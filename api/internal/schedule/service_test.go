@@ -1503,11 +1503,22 @@ func mustDateDayOffset(t *testing.T, value, base string) int {
 	return int(date.Sub(baseDate).Hours() / 24)
 }
 
-func TestSearchSlotNationwideAndValidatesExactTheaters(t *testing.T) {
+func TestSearchSlotRequiresBoundedScopeAndValidatesExactTheaters(t *testing.T) {
 	service := testService(t)
 	base := SlotQuery{Date: "2026-08-15", StartAfter: "12:00", FinishBefore: "14:00", Language: LanguageAll}
+	if _, err := service.SearchSlot(base); err == nil || err.Error() != "Le paramètre city ou theaters est requis." {
+		t.Fatalf("unscoped search err=%v", err)
+	}
+	base.TheaterIDs = []string{"ugc-25", "ugc-26", "ugc-99"}
 	if results, err := service.SearchSlot(base); err != nil || len(results) != 2 || results[0].Theater.City == results[1].Theater.City {
-		t.Fatalf("nationwide results=%+v err=%v", results, err)
+		t.Fatalf("multi-city results=%+v err=%v", results, err)
+	}
+	base.TheaterIDs = make([]string, MaxSelectedTheaters+1)
+	for i := range base.TheaterIDs {
+		base.TheaterIDs[i] = "ugc-25"
+	}
+	if _, err := service.SearchSlot(base); err == nil || err.Error() != "Le paramètre theaters accepte au plus 100 cinémas." {
+		t.Fatalf("oversized search err=%v", err)
 	}
 	base.City = "Lille"
 	base.TheaterIDs = []string{"ugc-25"}
@@ -1587,9 +1598,21 @@ func TestEmptyDefaultCityPreservesDefaultAndExplicitScopeSemantics(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll})
+	// Without a default city, a timeline needs an explicit, bounded theater list.
+	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters est requis." {
+		t.Fatalf("unscoped timeline err=%v", err)
+	}
+	ids := []string{data.Theaters[0].ID, data.Theaters[1].ID, data.Theaters[2].ID}
+	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", TheaterIDs: ids, Language: LanguageAll})
 	if err != nil || len(timeline.Theaters) != len(data.Theaters) {
-		t.Fatalf("empty default timeline=%+v err=%v", timeline, err)
+		t.Fatalf("explicit timeline=%+v err=%v", timeline, err)
+	}
+	oversized := make([]string, MaxSelectedTheaters+1)
+	for i := range oversized {
+		oversized[i] = ids[0]
+	}
+	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", TheaterIDs: oversized, Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters accepte au plus 100 cinémas." {
+		t.Fatalf("oversized timeline err=%v", err)
 	}
 	all, err := service.selectTheaters(service.source.Snapshot(), nil, "", false)
 	if err != nil || len(all) != len(data.Theaters) {
@@ -1601,9 +1624,9 @@ func TestEmptyDefaultCityPreservesDefaultAndExplicitScopeSemantics(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	timeline, err = service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll})
-	if err != nil || len(timeline.Theaters) != len(data.Theaters) {
-		t.Fatalf("empty default direct/alias timeline=%+v err=%v", timeline, err)
+	// An alias keyed by the empty city is not a default city.
+	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters est requis." {
+		t.Fatalf("empty default alias timeline err=%v", err)
 	}
 }
 

@@ -147,7 +147,7 @@ When admin access is enabled, configure both `ADMIN_PASSWORD` and an independent
 
 `ADMIN_API_TOKEN` is optional and requires admin access. A configured value must be exactly 64 lowercase hexadecimal characters (`openssl rand -hex 32`). Non-browser clients send it as `Authorization: Bearer <token>` to every `/api/v1/admin/*` route except login; token requests skip the browser `Origin` check, never receive a cookie, and each mutation is logged as `admin_token_mutation` without the token. A present but invalid `Authorization` header is rejected even alongside a valid session cookie. Leave it blank to disable token access; replace it and restart the API to rotate. `scripts/admin-api` wraps these calls for agents (see `.claude/skills/resolve-tmdb-matches/SKILL.md`). Every admin route is documented in `api/internal/httpapi/admin_openapi.yaml` (OpenAPI 3.1, with an `x-risk` level per operation), also served to authenticated clients at `GET /api/v1/admin/openapi.yaml`; `TestAdminOpenAPIDocumentsEveryRegisteredRoute` fails when a route and the spec diverge, so update the spec with any admin route change.
 
-`INTERNAL_API_SHARED_SECRET` is optional for local development. Leaving it blank disables internal service identity and keeps Nuxt on public API routes and quotas. A configured value must be exactly 64 lowercase hexadecimal characters, and server-side Nuxt must receive the same value as private `NUXT_INTERNAL_API_SHARED_SECRET`.
+`INTERNAL_API_SHARED_SECRET` is optional for local development. Leaving it blank disables internal service identity and keeps Nuxt on public API routes and quotas. `GET /api/v1/sitemap-data` accepts only the internal service, because each read loads the whole schedule from PostgreSQL and records page changes under a row lock: without the secret, `/sitemaps/films.xml`, `/sitemaps/cinemas.xml`, `/sitemaps/cities.xml` and `/llms-full.txt` answer `503` locally. A configured value must be exactly 64 lowercase hexadecimal characters, and server-side Nuxt must receive the same value as private `NUXT_INTERNAL_API_SHARED_SECRET`.
 
 Server rendering (HTML and Markdown pages) sends the visitor address as `X-Messeances-Client-IP` next to the internal token. The API trusts it only with a valid token and gives each visitor its own expensive-read budget (burst 30, 2 per second), under a global ceiling shared by all server rendering (burst 320, 40 per second). Internal calls without a visitor, such as sitemap generation, share one visitor budget. `NUXT_CLIENT_IP_HEADER` names the request header that holds the visitor address; production Compose sets `x-real-ip`, which the public reverse proxy must overwrite with the client address on every request. Left empty, Nuxt uses its socket peer. When an API call made during a server render fails with `429`, a `5xx` or a network error, the page still renders its error message but answers `503` with `Retry-After` and `Cache-Control: no-store`, so crawlers retry instead of keeping a page without showtimes. Production also caches the server render of public pages (`/`, `/films`, `/film/…`, `/cinemas`, `/cinema/…`, `/ville/…`) for five minutes, keyed by full URL, in a bounded in-memory LRU shared with the Markdown cache; browsers still receive `Cache-Control: no-cache`. Account state renders client-side only, so these pages contain no visitor data. Public `/api/v1` read routes answer `HEAD` like `GET`.
 
@@ -256,6 +256,25 @@ Persisted synchronization diagnostics in `sync_runs` have a 30-day maximum. Migr
 
 Short links become eligible for deletion once strictly older than 90 days. Migration 027 removes eligible links and adds an index on `created_at`. API startup repeats the strict cutoff purge and refuses to start if it fails; while running it retries every 24 hours, so healthy cleanup can retain an eligible link until the next daily run and failures can extend retention further. Periodic failures are logged without link targets or database details. Short-link resolution responses use `Cache-Control: no-store` so newly resolved targets cannot outlive database retention in browser or intermediary caches.
 
+## Production PostgreSQL settings
+
+Production Compose starts PostgreSQL with `shared_buffers=1GB` instead of the 128 MB default, so the hot schedule and history tables (about 2 GB on November 28, 2026, with a 95.5% buffer hit ratio at the default) stay in PostgreSQL's own cache, and with `shared_preload_libraries=pg_stat_statements` to record per-statement execution statistics. Normalized statement texts are kept in PostgreSQL's shared memory and data directory with the same access as other database contents; they hold query shapes with parameters, not parameter values.
+
+Both settings apply only when PostgreSQL starts. Recreating the service restarts the database: the API and web lose their connections for a few seconds and API health becomes unavailable until PostgreSQL is healthy again. Apply them from the deployed repository checkout during a quiet period, then create the extension once in the application database (the extension survives later restarts and upgrades of the same volume):
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml up -d --no-deps --pull never --wait postgres
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"'
+```
+
+Verify the settings and the first statistics after the API has handled traffic:
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW shared_buffers; SHOW shared_preload_libraries; SELECT count(*) > 0 FROM pg_stat_statements"'
+```
+
+Read the costliest statements by total execution time with `SELECT calls, round(total_exec_time) total_ms, round(mean_exec_time) mean_ms, left(query, 120) FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20`. `SELECT pg_stat_statements_reset()` starts a new measurement window. Rolling back means removing the `command` override and recreating the service the same way; the extension can stay installed or be removed with `DROP EXTENSION pg_stat_statements`.
+
 ## Production log retention
 
 Production Compose routes stdout and stderr from every container to Docker's `journald` logging driver. This includes API JSON logs on stderr. The repository also provides `deploy/journald/90-messeances-retention.conf`, which sets global `MaxRetentionSec=30day` and daily journal-file rotation with `MaxFileSec=1day`. This global policy is intended only for the confirmed dedicated VPS.
@@ -332,7 +351,7 @@ For a deliberate proxy-only Megarama full-chain contract smoke, run from `api/` 
 MEGARAMA_LIVE_PROXY_FILE=/absolute/path/to/proxies.txt go test ./internal/megarama -run '^TestProxyFullSyncContractIntegration$' -count=1 -v
 ```
 
-With the API and Nuxt already running from the current build, verify exact entity titles, breadcrumb and catalog `ItemList` structured data, current-only `/films` discovery, all-canonical sitemap inventory without `lastmod`, contextual entity links, historical redirects, and crawler error behavior:
+With the API and Nuxt already running from the current build, both configured with the same internal secret so sitemaps render, verify exact entity titles, breadcrumb and catalog `ItemList` structured data, current-only `/films` discovery, all-canonical sitemap inventory without `lastmod`, contextual entity links, historical redirects, and crawler error behavior:
 
 ```sh
 npm --prefix web run verify:crawlability
@@ -343,7 +362,7 @@ Run the failure mode with Nuxt configured against an intentionally unavailable A
 
 ### Core Web Vitals benchmark
 
-Use one unchanged production-like API/Nuxt runtime with populated current data. Command measures one URL per invocation and does not start or stop services. Before measuring, open running instance's `/sitemap.xml` and select one successful current film, cinema, and city URL that renders expected poster content. Do not use crawlability fixture slugs or empty/error routes.
+Use one unchanged production-like API/Nuxt runtime with populated current data. Command measures one URL per invocation and does not start or stop services. Before measuring, open running instance's `/sitemap.xml` (its film, cinema and city sitemaps need the internal secret) and select one successful current film, cinema, and city URL that renders expected poster content. Do not use crawlability fixture slugs or empty/error routes.
 
 Run five independent three-run mobile measurements with same absolute Chrome executable, preserving generated report filenames after each invocation:
 

@@ -8,6 +8,18 @@ import (
 	"time"
 )
 
+// MaxSelectedTheaters bounds the theaters of one timeline or slot search:
+// their responses grow with every theater, up to the whole country.
+const MaxSelectedTheaters = 100
+
+// boundedTheaterIDs rejects a theater list too long for one response.
+func boundedTheaterIDs(ids []string) error {
+	if len(ids) > MaxSelectedTheaters {
+		return invalid(fmt.Sprintf("Le paramètre theaters accepte au plus %d cinémas.", MaxSelectedTheaters))
+	}
+	return nil
+}
+
 func (s *Service) selectedTheaters(view *SnapshotView, ids []string) ([]int, error) {
 	return s.selectTheaters(view, ids, "", true)
 }

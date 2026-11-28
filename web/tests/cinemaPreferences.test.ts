@@ -354,7 +354,7 @@ async function selectionWatcher(
     errorMessage: ref(''),
     appendPending: ref(false),
     appendError: ref(''),
-    fallbackTheaterIds: ref<string[]>([]),
+    batchedTheaterIds: ref<string[]>([]),
     queriedTheaterCount: ref(0),
     route: { query: {} },
     OWNED_QUERY_KEYS: ['q'],

@@ -52,7 +52,7 @@ const endpoints = [
   {
     path: '/api/v1/timeline',
     description:
-      'Séances de plusieurs cinémas pour une date ; paramètres date et theaters.',
+      'Séances de plusieurs cinémas pour une date ; date et theaters obligatoires (100 cinémas au plus).',
   },
   {
     path: '/api/v1/movies',
@@ -66,7 +66,7 @@ const endpoints = [
   {
     path: '/api/v1/search/slot',
     description:
-      'Séances dans un créneau ; date, start_after, finish_before, city ou theaters.',
+      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus).',
   },
   {
     path: '/api/v1/movies/upcoming',

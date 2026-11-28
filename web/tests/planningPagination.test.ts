@@ -5,7 +5,6 @@ import ts from 'typescript'
 import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import type { TimelineQuery, TimelineResponse } from '../app/types/api.ts'
-import { isBroadTheaterSelection } from '../app/utils/cinemaSelection.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
 import * as filters from '../app/utils/showtimeFilters.ts'
 
@@ -135,7 +134,6 @@ function harness(
     computed,
     watch: (...args: Parameters<typeof watch>) =>
       scope.run(() => watch(...args)),
-    isBroadTheaterSelection,
     useRoute: () => route,
     useRouter: () => ({
       replace: async ({ query }: { query: LocationQuery }) => {
@@ -230,25 +228,45 @@ test('empty selection queries ordered explicit batches of 10, 10, remainder only
   assert.deepEqual(h.route.query, {})
 })
 
-test('nonempty configured/shared IDs stay complete; configured full catalog keeps omission', async (t) => {
-  for (const ids of [
-    ['cinema-23'],
-    Array.from({ length: 12 }, (_, index) => `cinema-${index + 1}`),
-    Array.from({ length: 23 }, (_, index) => `cinema-${index + 1}`),
-  ]) {
-    const h = harness(ids)
+test('nonempty configured/shared IDs up to 100 stay complete, full catalog included', async (t) => {
+  for (const [ids, catalogSize] of [
+    [['cinema-23'], 23],
+    [Array.from({ length: 12 }, (_, index) => `cinema-${index + 1}`), 23],
+    [Array.from({ length: 23 }, (_, index) => `cinema-${index + 1}`), 23],
+    [Array.from({ length: 100 }, (_, index) => `cinema-${index + 1}`), 100],
+  ] as const) {
+    const h = harness([...ids], undefined, catalogSize)
     t.after(h.close)
     await h.page.applyRoute()
     await h.page.loadMore()
     assert.equal(h.calls.length, 1)
-    assert.equal(
-      h.calls[0]?.theaters,
-      ids.length === 23 ? undefined : ids.join(','),
-    )
+    // The API rejects a timeline without theaters: never omit them.
+    assert.equal(h.calls[0]?.theaters, ids.join(','))
     assert.equal(h.page.fallbackScope.value, false)
     assert.equal(h.page.hasMoreTheaters.value, false)
     assert.deepEqual(h.preferences.activeTheaterIds.value, ids)
   }
+})
+
+test('more than 100 selected IDs load in ordered batches of 10 without the setup link', async (t) => {
+  const ids = Array.from({ length: 101 }, (_, index) => `cinema-${index + 1}`)
+  const h = harness(ids, undefined, 101)
+  t.after(h.close)
+  await h.page.applyRoute()
+  await settle()
+  assert.equal(h.page.fallbackScope.value, false)
+  assert.equal(h.page.hasMoreTheaters.value, true)
+  assert.equal(h.page.timeline.value?.theaters.length, 10)
+  await h.page.loadMore()
+  assert.deepEqual(
+    h.calls.map((query) => query.theaters?.split(',')),
+    [ids.slice(0, 10), ids.slice(10, 20)],
+  )
+  assert.equal(h.page.queriedTheaterCount.value, 20)
+  assert.ok(
+    h.calls.every((query) => (query.theaters?.split(',').length ?? 0) <= 100),
+  )
+  assert.deepEqual(h.preferences.activeTheaterIds.value, ids)
 })
 
 test('empty catalog never sends an unfiltered request and remains empty without loading', async (t) => {
@@ -496,11 +514,11 @@ test('preference initialization and retry completing after unmount cannot start 
   }
 })
 
-test('footer is independent of timeline/empty rows, only for fallback, with accessible append and retry', () => {
+test('footer is independent of timeline/empty rows, only for batched scopes, with accessible append and retry', () => {
   const footer = source.slice(source.lastIndexOf('<TimelineMatrix'))
   assert.match(
     footer,
-    /v-if="!pending && !errorMessage && preferences\.isInitialized\.value && fallbackScope"/,
+    /v-if="!pending && !errorMessage && preferences\.isInitialized\.value && batchedScope"/,
   )
   assert.match(footer, /v-if="hasMoreTheaters"/)
   assert.match(footer, /v-if="appendError"\s+role="alert"/)
@@ -509,6 +527,9 @@ test('footer is independent of timeline/empty rows, only for fallback, with acce
   assert.match(footer, /@click="loadMore"/)
   assert.match(footer, /Charger plus/)
   assert.match(footer, /Réessayer/)
-  assert.match(footer, /to="\/cinemas"[\s\S]*Configurer mes cinémas/)
+  assert.match(
+    footer,
+    /v-if="fallbackScope"\s+to="\/cinemas"[\s\S]*Configurer mes cinémas/,
+  )
   assert.doesNotMatch(source, /prefetch|fetchAll|setFavoriteTheaterIds/)
 })

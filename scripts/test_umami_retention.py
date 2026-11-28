@@ -57,8 +57,12 @@ def disposable_database():
         result = command("docker", "start", container)
         if result.returncode:
             raise RuntimeError("Disposable PostgreSQL startup failed")
+        # Probe over TCP: the image entrypoint first runs a temporary socket-only
+        # server for initialization, then stops it before starting the final one.
+        # A socket probe can succeed against that temporary server and let tests
+        # race its shutdown; only the final server listens on TCP.
         for _ in range(60):
-            if command("docker", "exec", container, "pg_isready", "-U", "postgres").returncode == 0:
+            if command("docker", "exec", container, "pg_isready", "-h", "127.0.0.1", "-U", "postgres").returncode == 0:
                 break
             time.sleep(0.5)
         else:

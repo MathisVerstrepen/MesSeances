@@ -64,8 +64,30 @@ type cityProgramme struct {
 	count    int
 }
 
-// aggregateProgramme makes one pass over sessions, independent of catalogue size.
+type dailyProgramme struct {
+	day       string
+	aggregate programmeAggregate
+}
+
+// aggregateProgramme returns the shared, read-only aggregate of the local
+// service day of now. Concurrent first requests of a day wait for one build.
 func aggregateProgramme(view *SnapshotView, now time.Time) programmeAggregate {
+	day := now.In(view.readiness.windowFrom.Location()).Format(dateLayout)
+	if cached := view.programme.Load(); cached != nil && cached.day == day {
+		return cached.aggregate
+	}
+	view.programmeMu.Lock()
+	defer view.programmeMu.Unlock()
+	if cached := view.programme.Load(); cached != nil && cached.day == day {
+		return cached.aggregate
+	}
+	aggregate := buildProgrammeAggregate(view, now)
+	view.programme.Store(&dailyProgramme{day: day, aggregate: aggregate})
+	return aggregate
+}
+
+// buildProgrammeAggregate makes one pass over sessions, independent of catalogue size.
+func buildProgrammeAggregate(view *SnapshotView, now time.Time) programmeAggregate {
 	a := programmeAggregate{movieCities: make(map[string]map[int]*cityProgramme), theaterMovies: make([]map[string]int, len(view.data.Theaters)), theaterCounts: make([]int, len(view.data.Theaters))}
 	if view.catalogOnly {
 		return a

@@ -12,6 +12,13 @@ func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 	if city != "" && hasTheaters {
 		return nil, invalid("Les paramètres city et theaters sont mutuellement exclusifs.")
 	}
+	// Without a scope, one search would return every matching session in the country.
+	if city == "" && !hasTheaters {
+		return nil, invalid("Le paramètre city ou theaters est requis.")
+	}
+	if err := boundedTheaterIDs(query.TheaterIDs); err != nil {
+		return nil, err
+	}
 	date, err := s.parseDate(query.Date)
 	if err != nil {
 		return nil, err

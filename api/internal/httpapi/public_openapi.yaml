@@ -148,7 +148,13 @@ paths:
       tags: [Séances]
       parameters:
         - $ref: "#/components/parameters/DateRequired"
-        - $ref: "#/components/parameters/Theaters"
+        - name: theaters
+          in: query
+          required: true
+          description: Identifiants de cinémas (`id`) séparés par des virgules, 100 au plus.
+          schema:
+            type: string
+          example: cgr-P0867,ticketingcine-EMS0204
         - $ref: "#/components/parameters/Language"
       responses:
         "200":
@@ -325,7 +331,7 @@ paths:
     get:
       operationId: searchSlot
       summary: Séances qui tiennent dans un créneau horaire
-      description: Séances qui commencent après `start_after` et finissent avant `finish_before`, publicité estimée comprise.
+      description: Séances qui commencent après `start_after` et finissent avant `finish_before`, publicité estimée comprise. `city` ou `theaters` est obligatoire ; `theaters` accepte 100 cinémas au plus.
       tags: [Séances]
       parameters:
         - $ref: "#/components/parameters/DateRequired"

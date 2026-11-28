@@ -204,7 +204,16 @@ const theaterSections = computed(() => {
   return cityDayTheaters(current.detail.theaters, current.page).map(
     (theater) => ({
       theater,
-      movies: groupShowtimesByMovie(timeline.get(theater.id)?.showtimes ?? []),
+      movies: groupShowtimesByMovie(
+        timeline.get(theater.id)?.showtimes ?? [],
+      ).map((group) => ({
+        movie: group.movie,
+        // Labels are formatted once per session: big cities render hundreds.
+        showtimes: group.showtimes.map((showtime) => ({
+          showtime,
+          label: showtimeLabel(group.movie, showtime),
+        })),
+      })),
     }),
   )
 })
@@ -217,12 +226,14 @@ const showtimeCount = computed(() =>
   ),
 )
 
-function showtimeLabel(group: CityDayMovieGroup, index: number) {
-  const showtime = group.showtimes[index]!
+function showtimeLabel(
+  movie: CityDayMovieGroup['movie'],
+  showtime: CityDayShowtime,
+) {
   const end = resolveShowtimeEnd(showtime)
   const details = [
     showtime.language
-      ? languageLabel(showtime.language, group.movie.original_language)
+      ? languageLabel(showtime.language, movie.original_language)
       : '',
     showtime.format ? formatLabel(showtime.format) : '',
   ].filter(Boolean)
@@ -582,7 +593,7 @@ useHead(() => ({
                 :aria-label="`Séances de ${group.movie.title}`"
               >
                 <li
-                  v-for="(showtime, index) in group.showtimes"
+                  v-for="{ showtime, label } in group.showtimes"
                   :key="showtime.id"
                 >
                   <BookingLink
@@ -590,19 +601,17 @@ useHead(() => ({
                     :provider="showtime.provider"
                     :showtime-id="showtime.id"
                     :theater-id="section.theater.id"
-                    :aria-label="`Réserver ${group.movie.title} à ${showtimeLabel(group, index).start}`"
+                    :aria-label="`Réserver ${group.movie.title} à ${label.start}`"
                     unstyled
                     class="showtime-chip"
                     available-class="showtime-chip-available"
                   >
                     <b
-                      >{{ showtimeLabel(group, index).start
-                      }}<small v-if="showtimeLabel(group, index).end">
-                        → {{ showtimeLabel(group, index).end }}</small
-                      ></b
+                      >{{ label.start
+                      }}<small v-if="label.end"> → {{ label.end }}</small></b
                     ><LanguageText
-                      v-if="showtimeLabel(group, index).details"
-                      :text="showtimeLabel(group, index).details"
+                      v-if="label.details"
+                      :text="label.details"
                       :focusable="false"
                     />
                   </BookingLink>
