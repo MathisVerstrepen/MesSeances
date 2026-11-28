@@ -213,3 +213,39 @@ func TestPublicDiscoveryMovieCardLimitCanonicalAndZeroRuntime(t *testing.T) {
 		t.Fatal("source alias leaked")
 	}
 }
+
+func TestAggregateProgrammeBuildsOncePerServiceDay(t *testing.T) {
+	view := NewSnapshotView(publicPageFixture())
+	first := aggregateProgramme(view, pageNow())
+	if first.window == nil || !reflect.DeepEqual(first, buildProgrammeAggregate(view, pageNow())) {
+		t.Fatalf("cached aggregate differs from a fresh build: %+v", first)
+	}
+	// 20:00 in Paris: same service day, so the same shared aggregate.
+	later := aggregateProgramme(view, pageNow().Add(10*time.Hour))
+	if reflect.ValueOf(later.movieCities).UnsafePointer() != reflect.ValueOf(first.movieCities).UnsafePointer() {
+		t.Fatal("aggregate rebuilt within one service day")
+	}
+	// 02:00 in Paris the next day: the window moves past the fixture.
+	nextDay := pageNow().Add(16 * time.Hour)
+	next := aggregateProgramme(view, nextDay)
+	if !reflect.DeepEqual(next, buildProgrammeAggregate(view, nextDay)) || next.window != nil {
+		t.Fatalf("next day aggregate=%+v", next)
+	}
+	if again := aggregateProgramme(view, pageNow()); !reflect.DeepEqual(again, first) {
+		t.Fatalf("returning to the first day changed the aggregate: %+v", again)
+	}
+}
+
+func TestAggregateProgrammeConcurrentFirstRequestsShareOneBuild(t *testing.T) {
+	view := NewSnapshotView(publicPageFixture())
+	results := make(chan programmeAggregate, 16)
+	for range cap(results) {
+		go func() { results <- aggregateProgramme(view, pageNow()) }()
+	}
+	first := <-results
+	for range cap(results) - 1 {
+		if result := <-results; reflect.ValueOf(result.movieCities).UnsafePointer() != reflect.ValueOf(first.movieCities).UnsafePointer() {
+			t.Fatal("concurrent requests built separate aggregates")
+		}
+	}
+}
