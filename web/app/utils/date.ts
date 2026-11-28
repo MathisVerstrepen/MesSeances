@@ -1,12 +1,45 @@
 const PARIS_TIMEZONE = 'Europe/Paris'
 
+// Building a time-zone formatter costs far more than formatting with it, and
+// big pages format hundreds of showtimes per server render: build each once.
+const parisCalendarDay = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: PARIS_TIMEZONE,
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+const parisTime = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: PARIS_TIMEZONE,
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+const parisLongDate = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: PARIS_TIMEZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
+const parisLongDateWithYear = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: PARIS_TIMEZONE,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+const parisDayMonth = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: PARIS_TIMEZONE,
+  day: 'numeric',
+  month: 'long',
+})
+const parisShortWeekday = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: PARIS_TIMEZONE,
+  weekday: 'short',
+  day: 'numeric',
+})
+
 export function todayInParis(): string {
-  const parts = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: PARIS_TIMEZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date())
+  const parts = parisCalendarDay.formatToParts(new Date())
 
   const value = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((part) => part.type === type)?.value ?? ''
@@ -14,26 +47,14 @@ export function todayInParis(): string {
 }
 
 export function formatParisTime(isoDate: string): string {
-  return new Intl.DateTimeFormat('fr-FR', {
-    timeZone: PARIS_TIMEZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-    .format(new Date(isoDate))
-    .replace(':', 'h')
+  return parisTime.format(new Date(isoDate)).replace(':', 'h')
 }
 
 export function formatLongDate(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   if (!year || !month || !day) return date
 
-  return new Intl.DateTimeFormat('fr-FR', {
-    timeZone: PARIS_TIMEZONE,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)))
+  return parisLongDate.format(new Date(Date.UTC(year, month - 1, day, 12)))
 }
 
 // Agents and search snippets need the year to judge freshness.
@@ -41,24 +62,16 @@ export function formatLongDateWithYear(date: string): string {
   const [year, month, day] = date.split('-').map(Number)
   if (!year || !month || !day) return date
 
-  return new Intl.DateTimeFormat('fr-FR', {
-    timeZone: PARIS_TIMEZONE,
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)))
+  return parisLongDateWithYear.format(
+    new Date(Date.UTC(year, month - 1, day, 12)),
+  )
 }
 
 // "28 novembre à 03h00", in Paris time.
 export function formatParisUpdate(isoDate: string): string {
   const instant = new Date(isoDate)
   if (!Number.isFinite(instant.getTime())) return ''
-  const day = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: PARIS_TIMEZONE,
-    day: 'numeric',
-    month: 'long',
-  }).format(instant)
+  const day = parisDayMonth.format(instant)
   return `${day} à ${formatParisTime(isoDate)}`
 }
 
@@ -118,11 +131,7 @@ export function formatDateLabel(
   const [year, month, day] = date.split('-').map(Number)
   if (!year || !month || !day) return date
 
-  return new Intl.DateTimeFormat('fr-FR', {
-    timeZone: PARIS_TIMEZONE,
-    weekday: 'short',
-    day: 'numeric',
-  }).format(new Date(Date.UTC(year, month - 1, day, 12)))
+  return parisShortWeekday.format(new Date(Date.UTC(year, month - 1, day, 12)))
 }
 
 export function createServiceTimeOptions(): Array<{
