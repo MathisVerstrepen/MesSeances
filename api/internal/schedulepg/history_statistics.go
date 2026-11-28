@@ -51,8 +51,11 @@ func (s *Store) historyReadWithTimeout(ctx context.Context, timeout time.Duratio
 	defer rollbackScheduleTx(tx)
 	// Filter selectivity varies widely. A cached generic plan can turn these
 	// bounded reads into nested-loop scans after repeated prepared executions.
-	// Replan within this transaction only; do not alter pooled session defaults.
-	if _, err = tx.Exec(ctx, `SELECT set_config('statement_timeout',$1,true),set_config('timezone','UTC',true),set_config('plan_cache_mode','force_custom_plan',true)`, statementTimeout); err == nil {
+	// Materialized CTE estimates are also far below real row counts, which can
+	// push plan costs past the JIT thresholds: compiling then took seconds for
+	// sub-second executions. Replan without JIT within this transaction only;
+	// do not alter pooled session defaults.
+	if _, err = tx.Exec(ctx, `SELECT set_config('statement_timeout',$1,true),set_config('timezone','UTC',true),set_config('plan_cache_mode','force_custom_plan',true),set_config('jit','off',true)`, statementTimeout); err == nil {
 		err = read(ctx, tx)
 	}
 	if err == nil {
@@ -141,12 +144,12 @@ var historyCanonicalCTE = `WITH genre_aliases(alias,labels) AS (VALUES ` + histo
  FROM source_movies s JOIN public_movies c ON c.id=s.movie_id LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=c.id
 ), movie_genres AS MATERIALIZED (
  SELECT m.id,coalesce(lower(g.label COLLATE pg_catalog.pg_c_utf8),'unknown') value,coalesce(min(g.label COLLATE "C"),'Non renseigné') label
-  FROM movies m LEFT JOIN LATERAL (
-   SELECT unnest(coalesce(a.labels,ARRAY[raw.label])) label
-   FROM (SELECT btrim(genre,` + historyWhitespace + `) label FROM unnest(m.genres) genre) raw
+  FROM movies m LEFT JOIN (
+   SELECT raw.id,unnest(coalesce(a.labels,ARRAY[raw.label])) label
+   FROM (SELECT m.id,btrim(genre,` + historyWhitespace + `) label FROM movies m CROSS JOIN LATERAL unnest(m.genres) genre) raw
    LEFT JOIN genre_aliases a ON a.alias=lower(raw.label COLLATE pg_catalog.pg_c_utf8)
    WHERE raw.label<>''
-  ) g ON true
+  ) g ON g.id=m.id
  GROUP BY m.id,lower(g.label COLLATE pg_catalog.pg_c_utf8)
 ), theaters AS MATERIALIZED (
  SELECT t.* FROM screening_history_theaters t WHERE EXISTS (SELECT 1 FROM screening_statistics_memberships h WHERE h.theater_id=t.id)
@@ -292,19 +295,33 @@ const historyCoverageSQL = `SELECT transaction_timestamp(),applied_revision,proc
 const historyEffectiveLanguageSQL = `CASE WHEN h.language='VF' AND s.original_language='fr' THEN 'VOF'
  WHEN h.language IN ('VF','VOSTFR','VO','VF_SME','VFSTF') THEN h.language ELSE 'unknown' END`
 
+// historyLocatedSQL is true when a city, theater, chain or pass filter
+// restricts theaters. Custom plans fold it to a constant.
+const historyLocatedSQL = `(coalesce(cardinality($3::text[]),0)>0 OR coalesce(cardinality($4::text[]),0)>0 OR $5<>'' OR $9<>'')`
+
 // Select theater keys once and semi-join them. Joining the materialized theater
 // inventory here can rescan it for every screening when combined filters are
 // underestimated; membership preserves the same unique-theater semantics.
+// Without a location filter the membership test is skipped: every counter row
+// has a membership row with the same dimensions, and the integrity check in
+// the same snapshot proves each membership theater exists. Underestimated, the
+// test still became a nested loop rescanning every theater for each row.
 // Count narrow canonical movie/theater pairs before joining display metadata.
 // Reuse their weights for rankings without multiplying screenings by genres,
 // passes or the number of source identities mapped to one public movie.
 // Shared predicates preserve exact cross-filter semantics for both time grains.
-const historyMatchedFiltersSQL = `h.theater_id IN (SELECT id FROM matched_theaters)
- AND ($10::bigint IS NULL OR s.movie_id=$10)
+const historyMatchedFiltersSQL = `(NOT ` + historyLocatedSQL + ` OR h.theater_id IN (SELECT id FROM matched_theaters))
+ AND ` + historyMovieFiltersSQL
+
+const historyMovieFiltersSQL = `($10::bigint IS NULL OR s.movie_id=$10)
  AND ($6='' OR ` + historyEffectiveLanguageSQL + `=$6)
  AND ($7='' OR CASE WHEN h.format IN ('2D','3D','IMAX','DOLBY','SCREENX','LASER_ULTRA','4DX','ICE','INFINITY_VISION') THEN h.format ELSE 'unknown' END=$7)
  AND ($8='' OR EXISTS (SELECT 1 FROM movie_genres g WHERE g.id=s.movie_id AND g.value=$8))`
 
+// All-time daily counts with a location filter start from the selected
+// theaters through the theater/date index. OFFSET 0 keeps the planner, misled
+// by tiny CTE estimates, from reading every movie's daily counters before
+// filtering theaters.
 var historyStatisticsSQL = historyCanonicalCTE + `, matched_theaters AS MATERIALIZED (
  SELECT t.id FROM theaters t
  WHERE (coalesce(cardinality($3::text[]),0)=0 OR t.city_slug=ANY($3)) AND (coalesce(cardinality($4::text[]),0)=0 OR t.id=ANY($4))
@@ -324,7 +341,12 @@ var historyStatisticsSQL = historyCanonicalCTE + `, matched_theaters AS MATERIAL
  SELECT service_date,sum(showtime_count) showtime_count FROM matched WHERE $1::text<>'' GROUP BY service_date
  UNION ALL
  SELECT h.service_date,sum(h.showtime_count) showtime_count FROM screening_statistics_daily h JOIN source_movies s USING(provider,movie_provider_id)
- WHERE $1::text='' AND ` + historyMatchedFiltersSQL + ` GROUP BY h.service_date
+ WHERE $1::text='' AND NOT ` + historyLocatedSQL + ` AND ` + historyMovieFiltersSQL + ` GROUP BY h.service_date
+ UNION ALL
+ SELECT h.service_date,sum(h.showtime_count) showtime_count FROM matched_theaters mt
+ CROSS JOIN LATERAL (SELECT d.provider,d.movie_provider_id,d.language,d.format,d.service_date,d.showtime_count FROM screening_statistics_daily d WHERE d.theater_id=mt.id OFFSET 0) h
+ JOIN source_movies s USING(provider,movie_provider_id)
+ WHERE $1::text='' AND ` + historyLocatedSQL + ` AND ` + historyMovieFiltersSQL + ` GROUP BY h.service_date
 ), daily_showtimes AS (
  SELECT (b.first_date+d.day_offset)::text date,coalesce(c.showtime_count,0) showtime_count
  FROM (SELECT min(service_date) first_date,max(service_date) last_date FROM daily_counts) b
