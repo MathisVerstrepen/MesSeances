@@ -112,14 +112,14 @@ test('planning clears old result and fences pending request before unresolved an
   for (const transition of ['unresolved', 'error']) {
     const response = deferred<{ stale: boolean }>()
     const bindings = {
-      isBroadTheaterSelection,
       requestId: 0,
       isUnmounted: false,
       appendPending: ref(false),
       appendError: ref(''),
-      fallbackTheaterIds: ref<string[]>([]),
+      batchedTheaterIds: ref<string[]>([]),
       queriedTheaterCount: ref(0),
       fallbackScope: ref(false),
+      batchedScope: ref(false),
       THEATER_BATCH_SIZE: 10,
       timeline: ref<{ stale: boolean } | null>({ stale: true }),
       preferences: {
@@ -215,7 +215,7 @@ test('movie catalog invalidates personalized requests but still permits explicit
   assert.equal(bindings.catalog.value?.total, 1)
 })
 
-test('resolved empty planning scope uses catalog IDs while configured full catalog omits theaters and partial IDs stay explicit', async () => {
+test('resolved empty planning scope uses catalog IDs while configured IDs, full catalog included, stay explicit', async () => {
   const code = await functionsFromPage('../app/pages/planning.vue', [
     'resetTimeline',
     'loadTimeline',
@@ -223,14 +223,14 @@ test('resolved empty planning scope uses catalog IDs while configured full catal
   for (const ids of [[], ['a', 'b'], ['a']]) {
     const requests: Array<{ theaters?: string }> = []
     const bindings = {
-      isBroadTheaterSelection,
       requestId: 0,
       isUnmounted: false,
       appendPending: ref(false),
       appendError: ref(''),
-      fallbackTheaterIds: ref<string[]>([]),
+      batchedTheaterIds: ref<string[]>([]),
       queriedTheaterCount: ref(0),
       fallbackScope: ref(ids.length === 0),
+      batchedScope: ref(ids.length === 0),
       THEATER_BATCH_SIZE: 10,
       timeline: ref(null),
       pending: ref(false),
@@ -258,10 +258,7 @@ test('resolved empty planning scope uses catalog IDs while configured full catal
     )(...Object.values(bindings)) as () => Promise<void>
     await load()
     assert.equal(requests.length, 1)
-    assert.equal(
-      requests[0]?.theaters,
-      ids.length === 0 ? 'a,b' : ids.length === 1 ? 'a' : undefined,
-    )
+    assert.equal(requests[0]?.theaters, ids.length === 1 ? 'a' : 'a,b')
     assert.equal(bindings.pending.value, false)
   }
 })

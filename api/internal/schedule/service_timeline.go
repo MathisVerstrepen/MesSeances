@@ -13,6 +13,14 @@ func (s *Service) Timeline(query TimelineQuery) (Timeline, error) {
 	if err := validateLanguage(query.Language); err != nil {
 		return Timeline{}, err
 	}
+	// Without theaters or a configured default city, one timeline would hold
+	// every theater in the country.
+	if len(query.TheaterIDs) == 0 && s.options.DefaultCity == "" {
+		return Timeline{}, invalid("Le paramètre theaters est requis.")
+	}
+	if err := boundedTheaterIDs(query.TheaterIDs); err != nil {
+		return Timeline{}, err
+	}
 	view := s.source.Snapshot()
 	selected, err := s.selectedTheaters(view, query.TheaterIDs)
 	if err != nil {
