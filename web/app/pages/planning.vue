@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { isBroadTheaterSelection } from '~/utils/cinemaSelection'
 import {
   AlertTriangle,
   CalendarDays,
@@ -27,6 +26,8 @@ const OWNED_QUERY_KEYS = ['date', 'language', 'format', 'mode', 'zoom'] as const
 const MODES: readonly TimelineMode[] = ['theater', 'movie']
 const ZOOMS: readonly string[] = ['15', '30', '60']
 const THEATER_BATCH_SIZE = 10
+// The API accepts at most this many theaters in one timeline request.
+const TIMELINE_THEATER_LIMIT = 100
 
 const api = useMesSeancesApi()
 const route = useRoute()
@@ -55,15 +56,22 @@ const pending = ref(true)
 const errorMessage = ref('')
 const appendPending = ref(false)
 const appendError = ref('')
-const fallbackTheaterIds = ref<string[]>([])
+const batchedTheaterIds = ref<string[]>([])
 const queriedTheaterCount = ref(0)
 const fallbackScope = computed(
   () => preferences.activeTheaterIds.value.length === 0,
 )
+// Without a selection, or with more theaters than one request accepts, the
+// timeline loads in batches on demand.
+const batchedScope = computed(
+  () =>
+    fallbackScope.value ||
+    preferences.activeTheaterIds.value.length > TIMELINE_THEATER_LIMIT,
+)
 const hasMoreTheaters = computed(
   () =>
-    fallbackScope.value &&
-    queriedTheaterCount.value < fallbackTheaterIds.value.length,
+    batchedScope.value &&
+    queriedTheaterCount.value < batchedTheaterIds.value.length,
 )
 let requestId = 0
 let isMounted = false
@@ -82,7 +90,7 @@ function resetTimeline() {
   timeline.value = null
   appendPending.value = false
   appendError.value = ''
-  fallbackTheaterIds.value = []
+  batchedTheaterIds.value = []
   queriedTheaterCount.value = 0
   errorMessage.value = ''
 }
@@ -103,28 +111,25 @@ async function loadTimeline() {
   }
   pending.value = true
   errorMessage.value = ''
-  if (fallbackScope.value) {
-    fallbackTheaterIds.value = preferences.theaters.value.map(
-      (theater) => theater.id,
-    )
-    if (fallbackTheaterIds.value.length === 0) {
+  if (batchedScope.value) {
+    batchedTheaterIds.value = fallbackScope.value
+      ? preferences.theaters.value.map((theater) => theater.id)
+      : [...preferences.activeTheaterIds.value]
+    if (batchedTheaterIds.value.length === 0) {
       pending.value = false
       return
     }
   }
-  const batch = fallbackTheaterIds.value.slice(0, THEATER_BATCH_SIZE)
+  const batch = batchedScope.value
+    ? batchedTheaterIds.value.slice(0, THEATER_BATCH_SIZE)
+    : []
   try {
     const response = await api.timeline({
       date: date.value,
       language: language.value,
-      theaters: fallbackScope.value
+      theaters: batchedScope.value
         ? batch.join(',')
-        : isBroadTheaterSelection(
-              preferences.activeTheaterIds.value,
-              preferences.theaters.value,
-            )
-          ? undefined
-          : preferences.activeTheaterIds.value.join(','),
+        : preferences.activeTheaterIds.value.join(','),
     })
     if (currentRequest === requestId) {
       timeline.value = response
@@ -153,7 +158,7 @@ async function loadMore() {
     return
   const currentRequest = requestId
   const currentTimeline = timeline.value
-  const batch = fallbackTheaterIds.value.slice(
+  const batch = batchedTheaterIds.value.slice(
     queriedTheaterCount.value,
     queriedTheaterCount.value + THEATER_BATCH_SIZE,
   )
@@ -551,7 +556,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         :zoom="zoom"
       />
       <div
-        v-if="!pending && !errorMessage && preferences.isInitialized.value && fallbackScope"
+        v-if="!pending && !errorMessage && preferences.isInitialized.value && batchedScope"
         class="mt-8 flex flex-wrap items-center justify-center gap-3"
       >
         <p
@@ -574,6 +579,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           }}
         </button>
         <NuxtLink
+          v-if="fallbackScope"
           to="/cinemas"
           class="inline-flex min-h-11 items-center justify-center border-2 border-ink px-4 py-2 text-sm font-bold hover:bg-highlight focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
           >Configurer mes cinémas</NuxtLink

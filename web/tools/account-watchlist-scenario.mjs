@@ -5017,7 +5017,11 @@ export async function watchlistBackendScenario({
   check(configured.status === 200, 'real search account has configured cinemas')
   const date = theaters.body[0].available_dates[0]
   const params = new URLSearchParams({
-    theaters: theaters.body.map((theater) => theater.id).join(','),
+    // The API accepts at most 100 theaters in one slot search.
+    theaters: theaters.body
+      .slice(0, 100)
+      .map((theater) => theater.id)
+      .join(','),
     date,
     start_after: '08:00',
     finish_before: '23:30',

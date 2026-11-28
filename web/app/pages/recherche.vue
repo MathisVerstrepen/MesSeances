@@ -79,6 +79,8 @@ const PARIS_TIMEZONE = 'Europe/Paris'
 const DEFAULT_RANGE_STEPS = 12
 const ADS_BUFFER_MINUTES = 15
 const THEATER_BATCH_SIZE = 10
+// The API accepts at most this many theaters in one slot search.
+const SLOT_THEATER_LIMIT = 100
 
 const api = useMesSeancesApi()
 const route = useRoute()
@@ -981,6 +983,10 @@ async function submitSearch() {
   if (theaterIds.length === 0 && !draftBroadScope.value) {
     theaterValidationMessage.value =
       'Sélectionnez au moins un cinéma pour lancer la recherche.'
+    return
+  }
+  if (theaterIds.length > SLOT_THEATER_LIMIT) {
+    theaterValidationMessage.value = `Sélectionnez au plus ${SLOT_THEATER_LIMIT} cinémas pour lancer la recherche.`
     return
   }
 

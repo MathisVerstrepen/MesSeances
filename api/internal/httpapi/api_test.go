@@ -1317,19 +1317,25 @@ func TestInternalMovieShowtimesPagingTransport(t *testing.T) {
 	}
 }
 
-func TestNationwideTimelineAndSlotTransport(t *testing.T) {
+func TestTimelineAndSlotRequireBoundedScopeTransport(t *testing.T) {
 	data := fixtureDataset(t)
 	service, err := schedule.NewService(fixtureSource{view: schedule.NewSnapshotView(data)}, schedule.ServiceOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	handler := NewHandler(service, "http://localhost:3000")
-	response := performRequest(t, handler, "/api/v1/timeline?date=2026-08-15")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/timeline?date=2026-08-15"), http.StatusBadRequest, "invalid_query", "Le paramètre theaters est requis.")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00"), http.StatusBadRequest, "invalid_query", "Le paramètre city ou theaters est requis.")
+	oversized := strings.TrimSuffix(strings.Repeat("ugc-25,", schedule.MaxSelectedTheaters+1), ",")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/timeline?date=2026-08-15&theaters="+oversized), http.StatusBadRequest, "invalid_query", "Le paramètre theaters accepte au plus 100 cinémas.")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00&theaters="+oversized), http.StatusBadRequest, "invalid_query", "Le paramètre theaters accepte au plus 100 cinémas.")
+
+	response := performRequest(t, handler, "/api/v1/timeline?date=2026-08-15&theaters=ugc-25,ugc-26,ugc-99")
 	var timeline schedule.Timeline
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &timeline) != nil || len(timeline.Theaters) != 3 {
 		t.Fatalf("timeline status=%d body=%s", response.Code, response.Body.String())
 	}
-	response = performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00")
+	response = performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00&theaters=ugc-25,ugc-26,ugc-99")
 	var results []schedule.SlotResult
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &results) != nil || len(results) != 3 {
 		t.Fatalf("slot status=%d body=%s", response.Code, response.Body.String())
