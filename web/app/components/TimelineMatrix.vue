@@ -9,6 +9,7 @@ import type {
 } from '~/types/api'
 import { formatLongDate, formatParisTime, todayInParis } from '~/utils/date'
 import { formatLabel } from '~/utils/formats'
+import { createOverlayHistory } from '~/utils/overlayHistory'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
@@ -55,6 +56,12 @@ let dragStartScroll = 0
 let didDrag = false
 let suppressClick = false
 let initialScrollFrame: number | undefined
+// The back gesture closes the inspector rather than leaving the planning page.
+const inspectorHistory = createOverlayHistory(
+  import.meta.client ? window : undefined,
+  'timelineInspector',
+  () => closeInspector({ restoreFocus: false }),
+)
 
 const pixelsPerMinute = computed(() => 60 / props.zoom)
 const INITIAL_SCROLL_GUTTER = 12
@@ -197,6 +204,7 @@ const currentTimeOffset = computed(() => {
 function selectShowtime(item: PlacedShowtime, event: MouseEvent) {
   const wasOpen = Boolean(selected.value)
   selected.value = item
+  inspectorHistory.show(inspectorHistoryValue(item))
   selectionTrigger =
     event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   if (!wasOpen && event.detail === 0)
@@ -206,8 +214,21 @@ function selectShowtime(item: PlacedShowtime, event: MouseEvent) {
 function closeInspector({ restoreFocus = true } = {}) {
   if (!selected.value) return
   selected.value = null
+  inspectorHistory.hide()
   if (restoreFocus && selectionTrigger?.isConnected)
     nextTick(() => selectionTrigger?.focus())
+}
+
+function inspectorHistoryValue(item: PlacedShowtime) {
+  return `${item.theater.id}:${item.showtime.id}`
+}
+
+function restoreInspector() {
+  const item = inspectorHistory.restore(
+    rows.value.flatMap((row) => row.showtimes),
+    inspectorHistoryValue,
+  )
+  if (item) selected.value = { showtime: item.showtime, theater: item.theater }
 }
 
 function handleEscape(event: KeyboardEvent) {
@@ -411,6 +432,7 @@ onMounted(() => {
   window.addEventListener('pointerup', pointerEnd)
   window.addEventListener('pointercancel', pointerEnd)
   scheduleInitialScroll()
+  restoreInspector()
 })
 
 onBeforeUnmount(() => {
@@ -423,6 +445,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerup', pointerEnd)
   window.removeEventListener('pointercancel', pointerEnd)
   document.removeEventListener('visibilitychange', handleClockVisibilityChange)
+  inspectorHistory.dispose()
 })
 </script>
 
