@@ -256,6 +256,25 @@ Persisted synchronization diagnostics in `sync_runs` have a 30-day maximum. Migr
 
 Short links become eligible for deletion once strictly older than 90 days. Migration 027 removes eligible links and adds an index on `created_at`. API startup repeats the strict cutoff purge and refuses to start if it fails; while running it retries every 24 hours, so healthy cleanup can retain an eligible link until the next daily run and failures can extend retention further. Periodic failures are logged without link targets or database details. Short-link resolution responses use `Cache-Control: no-store` so newly resolved targets cannot outlive database retention in browser or intermediary caches.
 
+## Production PostgreSQL settings
+
+Production Compose starts PostgreSQL with `shared_buffers=1GB` instead of the 128 MB default, so the hot schedule and history tables (about 2 GB on November 28, 2026, with a 95.5% buffer hit ratio at the default) stay in PostgreSQL's own cache, and with `shared_preload_libraries=pg_stat_statements` to record per-statement execution statistics. Normalized statement texts are kept in PostgreSQL's shared memory and data directory with the same access as other database contents; they hold query shapes with parameters, not parameter values.
+
+Both settings apply only when PostgreSQL starts. Recreating the service restarts the database: the API and web lose their connections for a few seconds and API health becomes unavailable until PostgreSQL is healthy again. Apply them from the deployed repository checkout during a quiet period, then create the extension once in the application database (the extension survives later restarts and upgrades of the same volume):
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml up -d --no-deps --pull never --wait postgres
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"'
+```
+
+Verify the settings and the first statistics after the API has handled traffic:
+
+```sh
+docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SHOW shared_buffers; SHOW shared_preload_libraries; SELECT count(*) > 0 FROM pg_stat_statements"'
+```
+
+Read the costliest statements by total execution time with `SELECT calls, round(total_exec_time) total_ms, round(mean_exec_time) mean_ms, left(query, 120) FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 20`. `SELECT pg_stat_statements_reset()` starts a new measurement window. Rolling back means removing the `command` override and recreating the service the same way; the extension can stay installed or be removed with `DROP EXTENSION pg_stat_statements`.
+
 ## Production log retention
 
 Production Compose routes stdout and stderr from every container to Docker's `journald` logging driver. This includes API JSON logs on stderr. The repository also provides `deploy/journald/90-messeances-retention.conf`, which sets global `MaxRetentionSec=30day` and daily journal-file rotation with `MaxFileSec=1day`. This global policy is intended only for the confirmed dedicated VPS.

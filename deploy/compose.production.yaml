@@ -10,6 +10,14 @@ services:
     image: postgres:18-alpine
     restart: unless-stopped
     logging: *journald-logging
+    # Both settings apply only when PostgreSQL starts. See README "Production
+    # PostgreSQL settings" before recreating this service.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - shared_preload_libraries=pg_stat_statements
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-movieflow}
       POSTGRES_USER: ${POSTGRES_USER:-movieflow}
