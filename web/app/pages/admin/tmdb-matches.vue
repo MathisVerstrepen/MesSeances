@@ -222,16 +222,23 @@ const rankedGroups = computed(() =>
 const showMissedGroupings = computed(
   () => activeTab.value === 'rejected' && missedGroupingsOpen.value,
 )
-const missedGroupings = computed(() =>
-  rejectedCatalogLoaded.value &&
-  !groupCatalogPending.value &&
-  !groupCatalogError.value
-    ? findMissedLocalGroupings(
-        adminPendingMatchesForFilter(rejectedCatalog.value, 'rejected'),
-        groupCatalog.value,
-        missedGroupingThreshold.value,
-      )
-    : [],
+const missedGroupingsRefreshing = computed(
+  () => rejectedCatalogPending.value || groupCatalogPending.value,
+)
+// While catalogs rebuild after a mutation, keep the previous suggestions
+// rendered (with actions disabled) so the panel does not collapse and reset scroll.
+const missedGroupings = computed<MissedLocalGrouping<AdminPendingMatch>[]>(
+  (previous) => {
+    if (rejectedCatalogError.value || groupCatalogError.value) return []
+    if (missedGroupingsRefreshing.value) return previous ?? []
+    return rejectedCatalogLoaded.value
+      ? findMissedLocalGroupings(
+          adminPendingMatchesForFilter(rejectedCatalog.value, 'rejected'),
+          groupCatalog.value,
+          missedGroupingThreshold.value,
+        )
+      : []
+  },
 )
 const selectedGroupList = computed(() => Object.values(selectedGroups.value))
 const canMergeGroups = computed(
@@ -242,14 +249,14 @@ const canMergeGroups = computed(
         selectedGroups.value[groupMergeTargetId.value],
     ),
 )
-const missedGroupMerges = computed(() =>
-  !groupCatalogPending.value && !groupCatalogError.value
-    ? findMissedLocalGroupMerges(
-        groupCatalog.value,
-        missedGroupMergeThreshold.value,
-      )
-    : [],
-)
+const missedGroupMerges = computed<MissedLocalGroupMerge[]>((previous) => {
+  if (groupCatalogError.value) return []
+  if (groupCatalogPending.value) return previous ?? []
+  return findMissedLocalGroupMerges(
+    groupCatalog.value,
+    missedGroupMergeThreshold.value,
+  )
+})
 const canMerge = computed(
   () =>
     selectedSourceList.value.length >= 2 &&
@@ -462,9 +469,9 @@ async function loadMatchedMatches(background = false) {
   }
 }
 
-async function loadGroups() {
+async function loadGroups(background = false) {
   const currentRequest = ++groupsRequestId
-  groupsPending.value = true
+  if (!background) groupsPending.value = true
   groupsError.value = ''
   unmergeConfirmation.value = ''
   try {
@@ -477,11 +484,12 @@ async function loadGroups() {
     groupsResult.value = response
   } catch (error) {
     if (currentRequest === groupsRequestId) {
-      groupsResult.value = null
+      if (!background) groupsResult.value = null
       groupsError.value = getFrenchAdminApiError(error)
     }
   } finally {
-    if (currentRequest === groupsRequestId) groupsPending.value = false
+    if (!background && currentRequest === groupsRequestId)
+      groupsPending.value = false
   }
 }
 
@@ -609,7 +617,7 @@ function clearGroupMergeSelection() {
 }
 
 function selectMissedGroupMerge(suggestion: MissedLocalGroupMerge) {
-  if (anyMutation.value) return
+  if (anyMutation.value || groupCatalogPending.value) return
   selectedGroups.value = Object.fromEntries(
     suggestion.groups.map(({ group }) => [group.local_movie_id, group]),
   )
@@ -752,13 +760,14 @@ async function applyRoute() {
   await Promise.all(loads)
 }
 
+// Mutation refreshes keep current lists rendered so the review scroll position survives.
 async function refreshResources() {
   void refreshGroupCatalog()
   await Promise.all([
-    loadMatches(),
-    loadRejectedMatches(),
-    loadMatchedMatches(),
-    loadGroups(),
+    loadMatches(true),
+    loadRejectedMatches(true),
+    loadMatchedMatches(true),
+    loadGroups(true),
   ])
   const nextPage =
     !matchesError.value && offset.value > 0 && result.value?.items.length === 0
@@ -1301,7 +1310,7 @@ function selectMissedGrouping(
   suggestion: MissedLocalGrouping<AdminPendingMatch>,
   event?: Event,
 ) {
-  if (anyMutation.value) return
+  if (anyMutation.value || missedGroupingsRefreshing.value) return
   selectedSources.value = Object.fromEntries(
     suggestion.members.map(({ source }) => [sourceKey(source), source]),
   )
@@ -1316,7 +1325,7 @@ function selectMissedGrouping(
 async function addMissedGroupingToGroup(
   suggestion: MissedLocalGrouping<AdminPendingMatch>,
 ) {
-  if (!suggestion.group) return
+  if (!suggestion.group || missedGroupingsRefreshing.value) return
   await addSourcesToGroup(
     suggestion.members.map(({ source }) => source),
     suggestion.group,
@@ -1887,7 +1896,7 @@ useHead({ title: 'Identités des films - MesSeances' })
               </div>
             </div>
             <EditorialStatePanel
-              v-else-if="rejectedCatalogPending || groupCatalogPending || !rejectedCatalogLoaded"
+              v-else-if="(missedGroupingsRefreshing || !rejectedCatalogLoaded) && !missedGroupings.length"
               class="mt-4"
               semantic="status"
               live="polite"
@@ -1920,9 +1929,15 @@ useHead({ title: 'Identités des films - MesSeances' })
             </EditorialStatePanel>
             <template v-else>
               <p class="mt-4 text-sm text-muted" role="status">
-                {{ missedGroupings.length }} suggestion(s) parmi
-                {{ rejectedCatalog.length }} film(s) Non-TMDB, de la plus à la
-                moins probable.
+                <template v-if="missedGroupingsRefreshing">
+                  Actualisation des suggestions…
+                </template>
+                <template v-else>
+                  {{ missedGroupings.length }}
+                  suggestion(s) parmi
+                  {{ rejectedCatalog.length }}
+                  film(s) Non-TMDB, de la plus à la moins probable.
+                </template>
               </p>
               <ul
                 class="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2"
@@ -2069,7 +2084,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                       v-if="suggestion.group"
                       type="button"
                       class="editorial-button"
-                      :disabled="anyMutation || groupCatalogPending"
+                      :disabled="anyMutation || missedGroupingsRefreshing"
                       :aria-label="`Ajouter ${suggestion.members.length} film(s) à ${suggestion.groupTitle} (${suggestion.group.local_movie_id})`"
                       @click="addMissedGroupingToGroup(suggestion)"
                     >
@@ -2085,7 +2100,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                     <button
                       type="button"
                       :class="suggestion.group ? 'editorial-button-outline' : 'editorial-button'"
-                      :disabled="anyMutation"
+                      :disabled="anyMutation || missedGroupingsRefreshing"
                       aria-controls="local-group-selection-sidebar"
                       @click="selectMissedGrouping(suggestion, $event)"
                     >
@@ -2877,7 +2892,7 @@ useHead({ title: 'Identités des films - MesSeances' })
               </div>
             </div>
             <EditorialStatePanel
-              v-else-if="groupCatalogPending"
+              v-else-if="groupCatalogPending && !missedGroupMerges.length"
               class="mt-4"
               semantic="status"
               live="polite"
@@ -2910,9 +2925,15 @@ useHead({ title: 'Identités des films - MesSeances' })
             </EditorialStatePanel>
             <template v-else>
               <p class="mt-4 text-sm text-muted" role="status">
-                {{ missedGroupMerges.length }} suggestion(s) parmi
-                {{ groupCatalog.length }} regroupement(s), de la plus à la moins
-                probable.
+                <template v-if="groupCatalogPending">
+                  Actualisation des suggestions…
+                </template>
+                <template v-else>
+                  {{ missedGroupMerges.length }}
+                  suggestion(s) parmi
+                  {{ groupCatalog.length }}
+                  regroupement(s), de la plus à la moins probable.
+                </template>
               </p>
               <ul
                 class="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-2"
@@ -3005,7 +3026,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                     <button
                       type="button"
                       class="editorial-button"
-                      :disabled="anyMutation"
+                      :disabled="anyMutation || groupCatalogPending"
                       aria-controls="group-merge-panel"
                       @click="selectMissedGroupMerge(suggestion)"
                     >

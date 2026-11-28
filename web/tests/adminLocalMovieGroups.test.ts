@@ -418,6 +418,7 @@ async function mountPage(
     loadRejectedMatches, selectedGroups, selectedGroupList, groupMergeTargetId, canMergeGroups,
     groupMergeConfirmation, groupMergeError, missedGroupMerges, toggleGroupMergeSelection,
     clearGroupMergeSelection, selectMissedGroupMerge, mergeSelectedGroups,
+    pending, rejectedPending, matchedPending, groupsPending, groupsResult,
   }; })()`,
     {
       ...Vue,
@@ -688,6 +689,38 @@ test('missed groupings load all Non-TMDB films only when shown and feed selectio
   state.toggleMissedGroupings()
   await state.loadRejectedMatches()
   assert.equal(state.rejectedCatalogLoaded.value, false)
+  unmount()
+})
+
+test('mutation refresh keeps lists and missed suggestions rendered so review scroll survives', async () => {
+  const first = group('local-film-1', 'Alien')
+  const second = group('local-film-2', 'Alien')
+  const { state, api, unmount } = await mountPage(async () =>
+    response([first, second]),
+  )
+  assert.equal(state.missedGroupMerges.value.length, 1)
+  const waiting = deferred<AdminLocalMovieGroupsResponse>()
+  api.adminLocalMovieGroups = () => waiting.promise
+  const refresh = state.unmerge(first)
+  await settle()
+  assert.equal(state.groupCatalogPending.value, true)
+  for (const key of [
+    'pending',
+    'rejectedPending',
+    'matchedPending',
+    'groupsPending',
+  ])
+    assert.equal(state[key].value, false, key)
+  assert.equal(state.groupsResult.value.items.length, 2)
+  assert.equal(state.missedGroupMerges.value.length, 1)
+  state.selectMissedGroupMerge(state.missedGroupMerges.value[0])
+  assert.equal(state.selectedGroupList.value.length, 0)
+  waiting.resolve(response([second]))
+  await refresh
+  await settle()
+  assert.equal(state.groupCatalogPending.value, false)
+  assert.equal(state.groupsResult.value.items.length, 1)
+  assert.equal(state.missedGroupMerges.value.length, 0)
   unmount()
 })
 
