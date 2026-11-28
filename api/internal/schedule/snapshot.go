@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 )
@@ -67,6 +69,10 @@ type SnapshotView struct {
 	theaterRank         []int
 	catalogRevision     string
 	catalogOnly         bool
+	// The discovery aggregate depends only on the view and the local service
+	// day, but scans every session: build it once per day, not per request.
+	programmeMu sync.Mutex
+	programme   atomic.Pointer[dailyProgramme]
 }
 
 type snapshotReadiness struct {
