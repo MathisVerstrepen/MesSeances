@@ -35,9 +35,14 @@ func (testSitemapObserver) ObserveSitemapData(context.Context) (schedule.Sitemap
 }
 
 func TestNewAPIHandlerWiresSitemapObserver(t *testing.T) {
-	handler := newAPIHandler(nil, runtimeconfig.Config{}, httpapi.AdminOptions{}, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, testSitemapObserver{})
+	secret := strings.Repeat("a", 64)
+	config := runtimeconfig.Config{}
+	config.Internal.SharedSecret = secret
+	handler := newAPIHandler(nil, config, httpapi.AdminOptions{}, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, testSitemapObserver{})
 	response := httptest.NewRecorder()
-	handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/sitemap-data", nil))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/sitemap-data", nil)
+	request.Header.Set("X-Messeances-Internal-Token", secret)
+	handler.ServeHTTP(response, request)
 	var result schedule.SitemapData
 	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &result) != nil || result.Revision != "schedule:0;enrichment:1;location:2" {
 		t.Fatalf("sitemap not wired: %d %s", response.Code, response.Body)
