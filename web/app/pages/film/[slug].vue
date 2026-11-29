@@ -6,7 +6,6 @@ import {
   CalendarDays,
   ChartNoAxesCombined,
   Film,
-  LoaderCircle,
   MapPin,
   RefreshCw,
   SlidersHorizontal,
@@ -76,6 +75,12 @@ const api = useMesSeancesApi()
 const preferences = usePageCinemaSelection()
 const today = ref(todayInParis())
 const schedule = ref<MovieShowtimesResponse | null>(null)
+const movieDirectors = computed(() => schedule.value?.movie.directors ?? [])
+function directorSeparator(index: number) {
+  const remaining = movieDirectors.value.length - index - 1
+  if (remaining <= 0) return ''
+  return remaining === 1 ? ' et ' : ', '
+}
 const originalTitleSubtitle = computed(() =>
   schedule.value ? movieOriginalTitleSubtitle(schedule.value.movie) : '',
 )
@@ -1090,23 +1095,30 @@ if (
     :aria-busy="pending"
     class="mx-auto max-w-[1440px] bg-[#f8f7f2] px-4 py-8 [background-image:linear-gradient(rgba(39,39,42,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.07)_1px,transparent_1px)] [background-size:28px_28px] sm:px-6 sm:py-10 lg:px-10 lg:py-14"
   >
-    <EditorialStatePanel
-      v-if="pending && !schedule"
-      semantic="status"
-      live="polite"
-      size="detail"
-      shadow="large"
-      class="film-state font-extrabold"
-    >
-      <template #icon
-        ><LoaderCircle
-          :size="34"
-          class="animate-spin"
-          aria-hidden="true"
-        /></template
+    <SkeletonStatus v-if="pending && !schedule" label="Chargement des séances…">
+      <div class="mb-6 flex min-h-6 items-center gap-3">
+        <div class="skeleton h-3 w-16" />
+        <div class="skeleton h-3 w-12" />
+        <div class="skeleton h-3 w-32" />
+      </div>
+      <div
+        class="grid gap-7 border-2 border-ink/20 bg-surface p-5 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-end sm:p-7 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10 lg:p-10"
       >
-      <p>Chargement des séances…</p>
-    </EditorialStatePanel>
+        <div
+          class="skeleton mx-auto aspect-[2/3] w-40 border-2 border-ink/20 sm:mx-0 sm:w-[180px] lg:w-[220px]"
+        />
+        <div class="min-w-0 space-y-4">
+          <div class="skeleton h-12 w-4/5 sm:h-16 lg:h-24" />
+          <div class="skeleton h-5 w-1/2" />
+          <div class="flex flex-wrap gap-2 pt-2">
+            <div class="skeleton h-6 w-16" />
+            <div class="skeleton h-6 w-20" />
+            <div class="skeleton h-6 w-14" />
+          </div>
+        </div>
+      </div>
+      <ShowtimeGroupsSkeleton class="mt-10" />
+    </SkeletonStatus>
 
     <EditorialStatePanel
       v-else-if="notFound"
@@ -1239,11 +1251,29 @@ if (
             {{ schedule.movie.title }}
           </h1>
           <p
-            v-if="originalTitleSubtitle"
+            v-if="originalTitleSubtitle || movieDirectors.length"
             class="mt-3 text-lg leading-snug opacity-70 sm:text-xl [overflow-wrap:anywhere]"
             :class="backdropAvailable ? 'text-white' : 'text-ink'"
           >
-            {{ originalTitleSubtitle }}
+            <span v-if="originalTitleSubtitle">{{
+              originalTitleSubtitle
+            }}</span>
+            <template v-if="movieDirectors.length">
+              <span>{{ originalTitleSubtitle ? ', par ' : 'Par ' }}</span>
+              <template
+                v-for="(director, index) in movieDirectors"
+                :key="director.id"
+              >
+                <NuxtLink
+                  :to="{ path: '/films', query: { directors: String(director.id) }, hash: '#tous-les-films' }"
+                  class="font-bold underline decoration-2 underline-offset-4 hover:decoration-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                  :title="`Voir les films de ${director.name} à l’affiche`"
+                  >{{
+                    director.name
+                  }}</NuxtLink
+                ><span>{{ directorSeparator(index) }}</span>
+              </template>
+            </template>
           </p>
           <div
             class="mt-6 flex flex-wrap items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em]"
@@ -1680,23 +1710,9 @@ if (
           :aria-label="`Séances du ${formatLongDate(selectedDate)}`"
           :aria-busy="pending"
         >
-          <EditorialStatePanel
-            v-if="pending"
-            semantic="status"
-            live="polite"
-            size="detail"
-            shadow="large"
-            class="film-state mt-10 font-extrabold"
-          >
-            <template #icon
-              ><LoaderCircle
-                :size="34"
-                class="animate-spin"
-                aria-hidden="true"
-              /></template
-            >
-            <p>Chargement des séances…</p>
-          </EditorialStatePanel>
+          <SkeletonStatus v-if="pending" label="Chargement des séances…">
+            <ShowtimeGroupsSkeleton class="mt-10" />
+          </SkeletonStatus>
 
           <EditorialStatePanel
             v-else-if="errorMessage"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, LoaderCircle } from '@lucide/vue'
+import { ArrowLeft } from '@lucide/vue'
 
 definePageMeta({ middleware: 'admin-auth' })
 
@@ -33,12 +33,7 @@ useHead({ title: 'Métadonnées des films - MesSeances' })
           size="compact"
           shadow="small"
         >
-          <LoaderCircle
-            :size="28"
-            class="animate-spin text-accent"
-            aria-hidden="true"
-          />
-          <p>Chargement de l’éditeur…</p>
+          <AdminSkeletonRows label="Chargement de l’éditeur…" :rows="6" />
         </EditorialStatePanel>
       </template>
     </ClientOnly>

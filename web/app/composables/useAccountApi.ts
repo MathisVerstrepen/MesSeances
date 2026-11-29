@@ -20,6 +20,7 @@ import type {
   NotificationDigest,
   NotificationTestChannel,
   NotificationTestResult,
+  DirectorSearch,
 } from '~/types/notifications'
 import { uploadAccountAvatar } from '~/utils/accountAvatar'
 import type {
@@ -319,7 +320,7 @@ export function useAccountApi() {
       },
       signal?: AbortSignal,
     ) => {
-      const fields = {
+      const base = {
         expected_username: input.expected_username,
         kind: input.rule.kind,
         theater_scope: input.rule.theater_scope,
@@ -335,6 +336,11 @@ export function useAccountApi() {
         push: input.rule.push ? 'true' : 'false',
         email: input.rule.email ? 'true' : 'false',
       }
+      const director =
+        input.rule.kind === 'director_screening' ? input.rule.director : null
+      const fields = director
+        ? { ...base, director_id: director.id, director_name: director.name }
+        : base
       return request<NotificationRules>(
         input.id
           ? '/account/notification-rules/update'
@@ -344,6 +350,16 @@ export function useAccountApi() {
         signal,
       )
     },
+    searchNotificationDirectors: (
+      input: { expected_username: string; query: string },
+      signal?: AbortSignal,
+    ) =>
+      request<DirectorSearch>(
+        '/account/notification-rules/directors/search',
+        { ...input },
+        'POST',
+        signal,
+      ),
     deleteNotificationRule: (
       input: { expected_username: string; id: string },
       signal?: AbortSignal,

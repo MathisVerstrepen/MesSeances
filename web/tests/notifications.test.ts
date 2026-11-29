@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { AccountNotification } from '../app/types/notifications.ts'
 import {
   formatNotificationTime,
+  notificationRuleTitle,
   notificationRuleTheaterCount,
   notificationScopeLabel,
   presentNotification,
@@ -178,4 +179,25 @@ test('custom cinema search ignores accents and case and is bounded', async () =>
     ['a'],
   )
   assert.deepEqual(filterNotificationTheaters(theaters, '  '), [])
+})
+
+test('presents director alerts with the director name', () => {
+  const item = notification({
+    kind: 'director_screening',
+    director: { id: '137427', name: 'Denis Villeneuve' },
+    theaters: [
+      { id: 'ugc-1', slug: 'ugc-1', name: 'UGC Ciné Cité', city: 'Paris' },
+    ],
+  })
+  const presented = presentNotification(item)
+  assert.equal(presented.context, 'Réalisateur · Denis Villeneuve')
+  assert.equal(presented.headline, 'Dune est programmé à UGC Ciné Cité')
+  assert.match(presented.target, /film-2/)
+  assert.equal(
+    notificationRuleTitle({
+      kind: 'director_screening',
+      director: { id: '137427', name: 'Denis Villeneuve' },
+    }),
+    'Films de Denis Villeneuve',
+  )
 })

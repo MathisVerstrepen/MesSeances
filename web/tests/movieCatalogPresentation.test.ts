@@ -252,12 +252,15 @@ test('original-title subtitles show distinct trimmed titles only', () => {
 
 test('film detail retains a smaller muted subtitle while catalog cards show only primary titles', () => {
   const subtitle = film.match(
-    /<\/h1>\s*<p\s+v-if="originalTitleSubtitle"[\s\S]*?<\/p>/,
+    /<\/h1>\s*<p\s+v-if="originalTitleSubtitle \|\| movieDirectors\.length"[\s\S]*?<\/p>/,
   )?.[0]
   assert.ok(subtitle)
   assert.match(subtitle, /text-lg/)
   assert.match(subtitle, /opacity-70/)
-  assert.match(subtitle, /\{\{ originalTitleSubtitle \}\}/)
+  assert.match(subtitle, /\{\{\s*originalTitleSubtitle\s*\}\}/)
+  // Directors follow the international title (", par …") or stand alone ("Par …").
+  assert.match(subtitle, /originalTitleSubtitle \? ', par ' : 'Par '/)
+  assert.match(subtitle, /query: \{ directors: String\(director\.id\) \}/)
   assert.match(film, /const originalTitleSubtitle = computed\(/)
   assert.match(film, /movieOriginalTitleSubtitle\(schedule\.value\.movie\)/)
   assert.match(card, /<h3[^>]*>\s*\{\{ movie\.title \}\}\s*<\/h3>/)

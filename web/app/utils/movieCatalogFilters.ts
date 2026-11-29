@@ -2,6 +2,7 @@ import { addCalendarDays, isCalendarDate } from './date.ts'
 
 export const MOVIE_DURATION_FILTERS = ['short', 'medium', 'long'] as const
 export const MOVIE_DATE_PRESETS = ['today', 'tomorrow', 'weekend'] as const
+export const MAX_MOVIE_DIRECTOR_FILTERS = 10
 
 export type MovieDurationFilter = (typeof MOVIE_DURATION_FILTERS)[number]
 export type MovieDatePreset = (typeof MOVIE_DATE_PRESETS)[number]
@@ -9,6 +10,8 @@ export type MovieDateMode = 'none' | MovieDatePreset | 'custom' | 'range'
 
 export interface MovieCatalogFilters {
   genres: string[]
+  /** TMDB person IDs, present only when at least one director is selected. */
+  directors?: string[]
   allTheaters?: true
   duration?: MovieDurationFilter
   date?: MovieDatePreset | string
@@ -17,6 +20,7 @@ export interface MovieCatalogFilters {
 
 export interface MovieCatalogFilterDraft {
   genres: string[]
+  directors: string[]
   allTheaters: boolean
   duration: MovieDurationFilter | ''
   dateMode: MovieDateMode
@@ -27,6 +31,7 @@ export interface MovieCatalogFilterDraft {
 
 interface SerializedMovieCatalogFilters {
   genres: string | undefined
+  directors: string | undefined
   all_theaters: '1' | undefined
   duration: MovieDurationFilter | undefined
   date: string | undefined
@@ -81,6 +86,30 @@ export function normalizeMovieGenres(genres: readonly string[]): string[] {
   )
 }
 
+const DIRECTOR_ID = /^[1-9]\d{0,17}$/
+
+/** Deduplicates valid director IDs in numeric order and keeps at most ten. */
+export function normalizeMovieDirectors(ids: readonly string[]): string[] {
+  const unique = [...new Set(ids.map((id) => id.trim()))].filter((id) =>
+    DIRECTOR_ID.test(id),
+  )
+  return unique
+    .sort(
+      (left, right) =>
+        left.length - right.length ||
+        (left < right ? -1 : left > right ? 1 : 0),
+    )
+    .slice(0, MAX_MOVIE_DIRECTOR_FILTERS)
+}
+
+function directorsFromQuery(value: QueryValue): string[] {
+  const raw = scalarQueryValue(value)
+  if (!raw) return []
+  const ids = raw.split(',')
+  if (ids.some((id) => !DIRECTOR_ID.test(id.trim()))) return []
+  return normalizeMovieDirectors(ids)
+}
+
 function genresFromQuery(value: QueryValue): string[] {
   const raw = scalarQueryValue(value)
   if (!raw) return []
@@ -98,6 +127,8 @@ export function parseMovieCatalogFilters(
   today: string,
 ): MovieCatalogFilters {
   const filters: MovieCatalogFilters = { genres: genresFromQuery(query.genres) }
+  const directors = directorsFromQuery(query.directors)
+  if (directors.length) filters.directors = directors
   if (scalarQueryValue(query.all_theaters) === '1') filters.allTheaters = true
   const duration = durationFilter(scalarQueryValue(query.duration))
   if (duration) filters.duration = duration
@@ -121,8 +152,10 @@ export function serializeMovieCatalogFilters(
   filters: MovieCatalogFilters,
 ): SerializedMovieCatalogFilters {
   const genres = normalizeMovieGenres(filters.genres)
+  const directors = normalizeMovieDirectors(filters.directors ?? [])
   return {
     genres: genres.length ? genres.join(',') : undefined,
+    directors: directors.length ? directors.join(',') : undefined,
     all_theaters: filters.allTheaters === true ? '1' : undefined,
     duration: filters.duration,
     date: filters.date,
@@ -136,6 +169,7 @@ export function movieCatalogFilterDraft(
 ): MovieCatalogFilterDraft {
   const base: MovieCatalogFilterDraft = {
     genres: normalizeMovieGenres(filters.genres),
+    directors: normalizeMovieDirectors(filters.directors ?? []),
     allTheaters: filters.allTheaters === true,
     duration: filters.duration ?? '',
     dateMode: 'none',
@@ -185,6 +219,8 @@ export function movieCatalogFiltersFromDraft(
     genres: normalizeMovieGenres(draft.genres),
     duration: draft.duration || undefined,
   }
+  const directors = normalizeMovieDirectors(draft.directors)
+  if (directors.length) filters.directors = directors
   if (draft.allTheaters) filters.allTheaters = true
   const preset = datePreset(draft.dateMode)
   if (preset) {
@@ -201,6 +237,7 @@ export function movieCatalogFiltersFromDraft(
 export function hasMovieCatalogFilters(filters: MovieCatalogFilters): boolean {
   return Boolean(
     filters.genres.length ||
+      filters.directors?.length ||
       filters.allTheaters ||
       filters.duration ||
       filters.date,
@@ -211,6 +248,7 @@ export function movieCatalogFiltersKey(filters: MovieCatalogFilters): string {
   const values = serializeMovieCatalogFilters(filters)
   return [
     values.genres,
+    values.directors,
     values.all_theaters,
     values.duration,
     values.date,

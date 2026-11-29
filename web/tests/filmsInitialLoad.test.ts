@@ -290,6 +290,19 @@ test('films client navigation preserves explicit all-theater search and route fi
   assert.equal(client.page.pending.value, false)
 })
 
+test('films director filter includes films without showtimes', async (t) => {
+  const client = await fixture({
+    query: { directors: '137427', all_theaters: '1' },
+    theaterIds: [],
+  })
+  t.after(client.dispose)
+  await client.mount()
+  assert.equal(client.requests.length, 1)
+  assert.equal(client.requests[0]?.include_ended, true)
+  assert.equal(client.requests[0]?.currently_screened, undefined)
+  assert.equal(client.requests[0]?.directors, '137427')
+})
+
 test('films client navigation with an empty selection browses nationwide movies', async (t) => {
   const client = await fixture({ theaterIds: [] })
   t.after(client.dispose)

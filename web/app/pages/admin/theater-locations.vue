@@ -609,12 +609,10 @@ useHead({ title: 'Localisations des cinémas - MesSeances' })
       size="compact"
       shadow="small"
     >
-      <LoaderCircle
-        :size="28"
-        class="animate-spin text-accent"
-        aria-hidden="true"
+      <AdminSkeletonRows
+        label="Chargement des localisations…"
+        row-class="h-24"
       />
-      <p>Chargement des localisations…</p>
     </EditorialStatePanel>
 
     <template v-else-if="result">

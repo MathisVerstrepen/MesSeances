@@ -18,6 +18,7 @@ const movie = {
   release_date: '2026-08-20',
   french_release_date: null,
   genres: ['Drame'],
+  directors: [{ id: 137427, name: 'Denis Villeneuve' }],
 }
 
 function showtime(id: string, start: string): Showtime {
@@ -107,6 +108,7 @@ test('builds compact shared-reference graph and retains every showtime without m
     description: 'Une histoire de cinéma.',
     datePublished: '2026-08-20',
     genre: ['Drame'],
+    director: [{ '@type': 'Person', name: 'Denis Villeneuve' }],
     image: [
       'https://image.tmdb.org/t/p/w500/poster.jpg',
       'https://image.tmdb.org/t/p/w780/backdrop.jpg',

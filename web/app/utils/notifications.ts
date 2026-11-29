@@ -41,6 +41,19 @@ export function presentNotification(
 ): NotificationPresentation {
   const movie = item.movies[0]
   const theater = item.theaters[0]
+  if (item.kind === 'director_screening') {
+    const director = item.director?.name ?? 'un réalisateur suivi'
+    return {
+      context: `Réalisateur · ${director}`,
+      headline: `${movie?.title ?? `Un film de ${director}`} est programmé à ${theaterLabel(item)}`,
+      detail: '',
+      target: movie
+        ? theater
+          ? cinemaMovieTarget(movie.slug, theater.id)
+          : `/film/${encodeURIComponent(movie.slug)}`
+        : '/compte/notifications',
+    }
+  }
   if (item.kind === 'watchlist_screening') {
     return {
       context: 'Watchlist',
@@ -85,9 +98,18 @@ export function formatNotificationTime(createdAt: string, now: Date): string {
 }
 
 export function notificationKindLabel(kind: NotificationKind): string {
+  if (kind === 'director_screening') return 'Film d’un réalisateur programmé'
   return kind === 'watchlist_screening'
     ? 'Film de ma watchlist programmé'
     : 'Nouveautés dans des cinémas'
+}
+
+export function notificationRuleTitle(
+  rule: Pick<NotificationRule, 'kind' | 'director'>,
+): string {
+  if (rule.kind === 'director_screening' && rule.director)
+    return `Films de ${rule.director.name}`
+  return notificationKindLabel(rule.kind)
 }
 
 export function notificationScopeLabel(

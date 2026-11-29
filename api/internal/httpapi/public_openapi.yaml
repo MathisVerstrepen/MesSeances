@@ -99,13 +99,20 @@ paths:
           example: cgr
       responses:
         "200":
-          description: Cinémas correspondant aux filtres.
+          description: "Cinémas correspondant aux filtres. Sans filtre, la réponse porte un `ETag` et `Cache-Control: no-cache`, et elle est servie compressée en brotli ou gzip selon `Accept-Encoding`."
+          headers:
+            ETag:
+              description: Version de l'annuaire complet, absente avec `city` ou `chain`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/TheaterCatalogItem"
+        "304":
+          description: Annuaire complet inchangé depuis l'`ETag` envoyé dans `If-None-Match`.
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/theaters/{slug}/showtimes:
@@ -193,6 +200,11 @@ paths:
         - name: genres
           in: query
           description: Genres séparés par des virgules (voir `available_genres`).
+          schema:
+            type: string
+        - name: directors
+          in: query
+          description: Identifiants TMDB de réalisateurs séparés par des virgules (10 au plus, voir `available_directors`). Un film correspond s’il est réalisé par l’un d’eux. Avec `include_ended`, les films avec séances sont listés en premier.
           schema:
             type: string
         - name: duration
@@ -784,6 +796,32 @@ components:
           type: array
           items:
             type: string
+        directors:
+          type: array
+          description: Réalisateurs TMDB, présents seulement pour un film à l’identité TMDB confirmée.
+          items:
+            $ref: "#/components/schemas/Director"
+    Director:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+    MovieCatalogDirector:
+      type: object
+      required: [id, name, movie_count]
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        movie_count:
+          type: integer
+          description: Nombre de films avec séances du résultat filtré (hors filtre réalisateur ; les films sans séance inclus par `include_ended` ne comptent pas) ; 0 pour un réalisateur sélectionné sans film correspondant.
     MovieScreeningWindow:
       type: object
       required: [as_of, timezone, from, through, day_count]
@@ -803,7 +841,7 @@ components:
           type: integer
     MovieCatalog:
       type: object
-      required: [generated_at, catalog_revision, items, available_genres, page, page_size, total]
+      required: [generated_at, catalog_revision, items, available_genres, available_directors, page, page_size, total]
       properties:
         generated_at:
           type: string
@@ -818,6 +856,10 @@ components:
           type: array
           items:
             type: string
+        available_directors:
+          type: array
+          items:
+            $ref: "#/components/schemas/MovieCatalogDirector"
         page:
           type: integer
         page_size:

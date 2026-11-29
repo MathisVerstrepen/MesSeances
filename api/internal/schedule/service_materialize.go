@@ -107,6 +107,9 @@ func materializePublicMovie(record PublicMovieRecord) MovieCatalogItem {
 	if title := strings.TrimSpace(record.OriginalTitle); record.TMDBID > 0 && title != "" {
 		item.OriginalTitle = &title
 	}
+	if record.TMDBID > 0 && len(record.Directors) > 0 {
+		item.Directors = append([]Director{}, record.Directors...)
+	}
 	if language := confirmedOriginalLanguage(record.TMDBID, record.OriginalLanguage); language != "" {
 		item.OriginalLanguage = &language
 	}

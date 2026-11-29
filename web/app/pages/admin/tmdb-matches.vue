@@ -2141,12 +2141,10 @@ useHead({ title: 'Identités des films - MesSeances' })
               size="compact"
               shadow="small"
             >
-              <LoaderCircle
-                :size="28"
-                class="animate-spin text-accent"
-                aria-hidden="true"
+              <AdminSkeletonRows
+                label="Chargement des films…"
+                row-class="h-24"
               />
-              <p>Chargement des films…</p>
             </EditorialStatePanel>
             <template v-else-if="activeMatchSection.result">
               <EditorialStatePanel
@@ -3065,12 +3063,10 @@ useHead({ title: 'Identités des films - MesSeances' })
               size="compact"
               shadow="small"
             >
-              <LoaderCircle
-                :size="28"
-                class="animate-spin text-accent"
-                aria-hidden="true"
+              <AdminSkeletonRows
+                label="Chargement des regroupements…"
+                row-class="h-24"
               />
-              <p>Chargement des regroupements…</p>
             </EditorialStatePanel>
             <EditorialStatePanel
               v-else-if="!groupsResult?.items.length"
@@ -3422,14 +3418,11 @@ useHead({ title: 'Identités des films - MesSeances' })
             Chargement de tous les regroupements…
             {{ groupCatalogLoadedCount }} chargé(s).
           </p>
-          <div
-            class="mt-3 space-y-3 motion-safe:animate-pulse"
-            aria-hidden="true"
-          >
+          <div class="mt-3 space-y-3" aria-hidden="true">
             <div
               v-for="index in 3"
               :key="index"
-              class="h-28 border-t border-ink/30 bg-ink/5"
+              class="skeleton h-28 border-t border-ink/30"
             />
           </div>
         </div>

@@ -153,7 +153,7 @@ useHead({
       size="compact"
       shadow="small"
     >
-      <p class="font-semibold text-ink">Chargement des cinémas sources…</p>
+      <AdminSkeletonRows label="Chargement des cinémas sources…" :rows="5" />
     </EditorialStatePanel>
 
     <div

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { Search, X } from '@lucide/vue'
+import { LoaderCircle, Search, X } from '@lucide/vue'
 import type {
+  DirectorSearchResult,
+  NotificationDirector,
   NotificationKind,
   NotificationRuleDraft,
   NotificationScope,
 } from '~/types/notifications'
+import { accountErrorMessage } from '~/utils/accountState'
 import {
   filterNotificationTheaters,
   notificationKindLabel,
@@ -22,6 +25,11 @@ const props = defineProps<{
   pushDeviceCount?: number
   emailAvailable?: boolean
   digestEnabled?: boolean
+  /** Kinds whose alert budget is exhausted; they cannot be created. */
+  unavailableKinds?: readonly NotificationKind[]
+  /** Directors that already have an alert. */
+  followedDirectorIds?: readonly string[]
+  username?: string
   theaters: readonly { id: string; name: string; city: string }[]
 }>()
 const emit = defineEmits<{
@@ -29,7 +37,60 @@ const emit = defineEmits<{
   cancel: []
 }>()
 
+const KINDS = [
+  'cinema_activity',
+  'watchlist_screening',
+  'director_screening',
+] as const satisfies readonly NotificationKind[]
 const kind = ref<NotificationKind>(props.initial.kind)
+const director = ref<NotificationDirector | null>(
+  props.initial.director ? { ...props.initial.director } : null,
+)
+const directorQuery = ref('')
+const directorResults = ref<DirectorSearchResult[]>([])
+const directorSearching = ref(false)
+const directorSearchError = ref('')
+const directorSearched = ref('')
+const api = useAccountApi()
+let directorRequest = 0
+
+async function searchDirectors() {
+  const query = directorQuery.value.trim()
+  if (query.length < 2 || !props.username) return
+  const current = ++directorRequest
+  directorSearching.value = true
+  directorSearchError.value = ''
+  try {
+    const result = await api.searchNotificationDirectors({
+      expected_username: props.username,
+      query,
+    })
+    if (current !== directorRequest) return
+    directorResults.value = result.directors
+    directorSearched.value = query
+  } catch (cause) {
+    if (current !== directorRequest) return
+    directorResults.value = []
+    directorSearchError.value = accountErrorMessage(cause)
+  } finally {
+    if (current === directorRequest) directorSearching.value = false
+  }
+}
+
+function chooseDirector(result: DirectorSearchResult) {
+  formError.value = ''
+  director.value = { id: result.id, name: result.name }
+  directorResults.value = []
+  directorQuery.value = ''
+  directorSearched.value = ''
+}
+
+const directorAlreadyFollowed = computed(
+  () =>
+    !props.editing &&
+    !!director.value &&
+    !!props.followedDirectorIds?.includes(director.value.id),
+)
 const scope = ref<NotificationScope>(props.initial.theater_scope)
 const custom = ref<string[]>([...props.initial.theater_ids])
 const includeReturns = ref(props.initial.include_returns)
@@ -72,12 +133,21 @@ function toggleTheater(id: string, checked: boolean) {
 }
 
 function submit() {
+  if (kind.value === 'director_screening' && !director.value) {
+    formError.value = 'Choisissez un réalisateur.'
+    return
+  }
+  if (directorAlreadyFollowed.value) {
+    formError.value = 'Une alerte existe déjà pour ce réalisateur.'
+    return
+  }
   if (scope.value === 'custom' && custom.value.length === 0) {
     formError.value = 'Choisissez au moins un cinéma.'
     return
   }
   emit('submit', {
     kind: kind.value,
+    director: kind.value === 'director_screening' ? director.value : null,
     theater_scope: scope.value,
     theater_ids: scope.value === 'custom' ? [...custom.value] : [],
     include_returns: kind.value === 'cinema_activity' && includeReturns.value,
@@ -96,30 +166,132 @@ function submit() {
   >
     <fieldset class="space-y-2" :disabled="editing || disabled">
       <legend class="account-label">Type d’alerte</legend>
-      <label
-        v-for="option in (['cinema_activity', 'watchlist_screening'] as const)"
-        :key="option"
-        class="account-choice"
-      >
+      <label v-for="option in KINDS" :key="option" class="account-choice">
         <input
           v-model="kind"
           type="radio"
           :name="`${uid}-kind`"
           :value="option"
+          :disabled="!editing && unavailableKinds?.includes(option) && kind !== option"
         >
         <span>
           {{ notificationKindLabel(option) }}
           <span class="mt-0.5 block text-xs font-normal text-muted">{{
             option === 'cinema_activity'
               ? 'Chaque nouveau film programmé dans les cinémas choisis.'
-              : 'La première séance d’un film de votre watchlist dans les cinémas choisis.'
+              : option === 'watchlist_screening'
+                ? 'La première séance d’un film de votre watchlist dans les cinémas choisis.'
+                : 'Un film du réalisateur choisi arrive ou revient à l’affiche dans les cinémas choisis : idéal pour les ressorties.'
           }}</span>
+          <span
+            v-if="!editing && unavailableKinds?.includes(option)"
+            class="mt-0.5 block text-xs font-normal text-muted"
+            >Nombre maximal d’alertes de ce type atteint.</span
+          >
         </span>
       </label>
       <p v-if="editing" class="text-xs text-muted">
         Le type d’une alerte existante ne peut pas être modifié.
       </p>
     </fieldset>
+
+    <div v-if="kind === 'director_screening'" class="space-y-3">
+      <p :id="`${uid}-director-label`" class="account-label">Réalisateur</p>
+      <div
+        v-if="director"
+        class="flex flex-wrap items-center gap-3"
+        :aria-labelledby="`${uid}-director-label`"
+      >
+        <span
+          class="inline-flex min-h-11 items-center border-2 border-ink bg-highlight px-3 text-sm font-bold"
+          >{{
+            director.name
+          }}</span
+        >
+        <button
+          v-if="!editing"
+          type="button"
+          class="account-link"
+          :disabled="disabled"
+          @click="director = null"
+        >
+          Changer
+        </button>
+      </div>
+      <template v-else>
+        <div class="flex gap-2" role="search">
+          <div class="relative min-w-0 flex-1">
+            <Search
+              :size="18"
+              class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              :id="`${uid}-director-search`"
+              v-model="directorQuery"
+              type="search"
+              autocomplete="off"
+              minlength="2"
+              maxlength="200"
+              class="account-input w-full pl-10!"
+              placeholder="Nom du réalisateur"
+              :aria-labelledby="`${uid}-director-label`"
+              :disabled="disabled"
+              @keydown.enter.prevent="searchDirectors"
+            >
+          </div>
+          <button
+            type="button"
+            class="account-secondary shrink-0"
+            :disabled="disabled || directorSearching || directorQuery.trim().length < 2"
+          >
+            <LoaderCircle
+              v-if="directorSearching"
+              :size="17"
+              class="motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            Rechercher
+          </button>
+        </div>
+        <p v-if="directorSearchError" role="alert" class="account-alert">
+          {{ directorSearchError }}
+        </p>
+        <ul
+          v-if="directorResults.length"
+          aria-label="Réalisateurs trouvés"
+          class="max-h-64 divide-y divide-ink/15 overflow-y-auto border-2 border-ink/30"
+        >
+          <li v-for="result in directorResults" :key="result.id">
+            <button
+              type="button"
+              class="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-subtle disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="disabled || !!followedDirectorIds?.includes(result.id)"
+              @click="chooseDirector(result)"
+            >
+              <span class="font-semibold">{{ result.name }}</span>
+              <span class="shrink-0 text-xs text-muted">{{
+                followedDirectorIds?.includes(result.id)
+                  ? 'Déjà suivi'
+                  : result.movie_count
+                    ? `${result.movie_count} film${result.movie_count > 1 ? 's' : ''} sur MesSeances`
+                    : ''
+              }}</span>
+            </button>
+          </li>
+        </ul>
+        <p
+          v-else-if="directorSearched && !directorSearching && !directorSearchError"
+          class="text-sm text-muted"
+          role="status"
+        >
+          Aucun réalisateur trouvé pour « {{ directorSearched }} ».
+        </p>
+      </template>
+      <p v-if="directorAlreadyFollowed" role="status" class="text-sm">
+        Une alerte existe déjà pour ce réalisateur.
+      </p>
+    </div>
 
     <fieldset class="space-y-2" :disabled="disabled">
       <legend class="account-label">Cinémas concernés</legend>

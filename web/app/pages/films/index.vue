@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CalendarDays,
   Film,
-  LoaderCircle,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -25,6 +24,7 @@ import {
   movieCatalogFilterDraft,
   movieCatalogFiltersFromDraft,
   movieCatalogFiltersKey,
+  MAX_MOVIE_DIRECTOR_FILTERS,
   normalizeMovieGenres,
   parseMovieCatalogFilters,
   serializeMovieCatalogFilters,
@@ -56,6 +56,7 @@ const OWNED_QUERY_KEYS = [
   'sort',
   'page',
   'genres',
+  'directors',
   'duration',
   'date',
   'date_to',
@@ -100,6 +101,10 @@ const genreExpandButton = ref<HTMLButtonElement | null>(null)
 const areGenresExpanded = ref(false)
 const collapsedGenreCount = ref(Number.POSITIVE_INFINITY)
 const genreActionNeedsRow = ref(false)
+const directorSearch = ref('')
+const directorListOpen = ref(false)
+const activeDirectorIndex = ref(-1)
+const directorCombobox = ref<HTMLElement | null>(null)
 const isCalendarOpen = ref(false)
 const catalogDatePicker = ref<{ closeMenu: () => void } | null>(null)
 let previousScrollStyles: { overflow: string; scrollbarGutter: string } | null =
@@ -141,6 +146,110 @@ const filteredGenres = computed(() => {
   )
 })
 const isGenreSearchActive = computed(() => Boolean(genreSearch.value.trim()))
+const directorNames = computed(
+  () =>
+    new Map(
+      (catalog.value?.available_directors ?? []).map((director) => [
+        String(director.id),
+        director.name,
+      ]),
+    ),
+)
+function directorName(id: string) {
+  return directorNames.value.get(id) ?? `Réalisateur ${id}`
+}
+const selectedDraftDirectors = computed(() =>
+  draftFilters.value.directors.map((id) => ({ id, name: directorName(id) })),
+)
+// Directors are only listed while searching, as a dropdown over the filters.
+const directorMatches = computed(() => {
+  const normalize = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLocaleLowerCase('fr-FR')
+  const terms = normalize(directorSearch.value).split(/\s+/u).filter(Boolean)
+  if (!terms.length) return []
+  const selected = new Set(draftFilters.value.directors)
+  return (catalog.value?.available_directors ?? [])
+    .filter((director) => {
+      if (director.movie_count === 0 || selected.has(String(director.id)))
+        return false
+      const name = normalize(director.name)
+      return terms.every((term) => name.includes(term))
+    })
+    .sort(
+      (left, right) =>
+        right.movie_count - left.movie_count ||
+        left.name.localeCompare(right.name, 'fr-FR'),
+    )
+    .slice(0, 30)
+})
+const isDirectorListOpen = computed(
+  () => directorListOpen.value && Boolean(directorSearch.value.trim()),
+)
+watch(directorMatches, (matches) => {
+  activeDirectorIndex.value = matches.length ? 0 : -1
+})
+function openDirectorList() {
+  directorListOpen.value = true
+}
+function closeDirectorListOnBlur(event: FocusEvent) {
+  const target = event.relatedTarget
+  if (target instanceof Node && directorCombobox.value?.contains(target)) return
+  directorListOpen.value = false
+}
+function selectDirectorMatch(id: number) {
+  toggleDraftDirector(String(id), true)
+  directorSearch.value = ''
+  directorListOpen.value = false
+}
+function handleDirectorKeydown(event: KeyboardEvent) {
+  const count = directorMatches.value.length
+  if (event.key === 'Escape' && isDirectorListOpen.value) {
+    // Close the dropdown only, not the filters dialog.
+    event.preventDefault()
+    event.stopPropagation()
+    directorListOpen.value = false
+    return
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (!count) return
+    event.preventDefault()
+    directorListOpen.value = true
+    const step = event.key === 'ArrowDown' ? 1 : -1
+    activeDirectorIndex.value =
+      (activeDirectorIndex.value + step + count) % count
+    return
+  }
+  if (event.key === 'Enter') {
+    // Never submit the filters form from the search field.
+    event.preventDefault()
+    const match = directorMatches.value[activeDirectorIndex.value]
+    if (isDirectorListOpen.value && match) selectDirectorMatch(match.id)
+  }
+}
+const isDirectorSelectionFull = computed(
+  () => draftFilters.value.directors.length >= MAX_MOVIE_DIRECTOR_FILTERS,
+)
+function toggleDraftDirector(id: string, selected: boolean) {
+  const current = draftFilters.value.directors
+  if (!selected) {
+    draftFilters.value.directors = current.filter((value) => value !== id)
+    return
+  }
+  if (current.includes(id) || isDirectorSelectionFull.value) return
+  draftFilters.value.directors = [...current, id]
+}
+const appliedDirectorNames = computed(() =>
+  (appliedFilters.value.directors ?? []).map(directorName),
+)
+const resultsHeading = computed(() => {
+  if (appliedSearch.value) return `Résultats pour « ${appliedSearch.value} »`
+  const names = appliedDirectorNames.value
+  if (names.length === 1) return `Films de ${names[0]}`
+  return 'Tous les films'
+})
 const hasMoreGenres = computed(
   () => collapsedGenreCount.value < filteredGenres.value.length,
 )
@@ -234,6 +343,7 @@ watch(
 const advancedFilterCount = computed(
   () =>
     appliedFilters.value.genres.length +
+    (appliedFilters.value.directors?.length ?? 0) +
     Number(Boolean(appliedFilters.value.allTheaters)) +
     Number(Boolean(appliedFilters.value.duration)) +
     Number(Boolean(appliedFilters.value.date)),
@@ -294,6 +404,10 @@ const appliedFilterSummary = computed(() => {
   const items: string[] = []
   if (filters.allTheaters) items.push('cinémas : tous les cinémas')
   if (filters.genres.length) items.push(`genres : ${filters.genres.join(', ')}`)
+  if (appliedDirectorNames.value.length)
+    items.push(
+      `${appliedDirectorNames.value.length > 1 ? 'réalisateurs' : 'réalisateur'} : ${appliedDirectorNames.value.join(', ')}`,
+    )
   const duration = DURATION_OPTIONS.find(
     (option) => option.value === filters.duration,
   )
@@ -317,8 +431,12 @@ function usesCinemaPreferences() {
 
 function buildMoviesQuery(theaters?: string): MoviesQuery {
   const filterQuery = serializeMovieCatalogFilters(appliedFilters.value)
-  const includeEnded = Boolean(appliedSearch.value)
-  return {
+  // Title searches and director filters also list films without showtimes,
+  // after those with showtimes.
+  const includeEnded = Boolean(
+    appliedSearch.value || appliedFilters.value.directors?.length,
+  )
+  const query: MoviesQuery = {
     ...(includeEnded ? { include_ended: true } : { currently_screened: true }),
     theaters,
     search: appliedSearch.value || undefined,
@@ -330,6 +448,8 @@ function buildMoviesQuery(theaters?: string): MoviesQuery {
     page: page.value,
     page_size: PAGE_SIZE,
   }
+  if (filterQuery.directors) query.directors = filterQuery.directors
+  return query
 }
 
 async function loadMovies() {
@@ -477,6 +597,8 @@ function submitSearch(nextSearch: string) {
 async function openAdvancedFilters() {
   if (isAdvancedFiltersOpen.value) return
   genreSearch.value = ''
+  directorSearch.value = ''
+  directorListOpen.value = false
   areGenresExpanded.value = false
   isAdvancedFiltersOpen.value = true
   await nextTick()
@@ -1034,6 +1156,123 @@ useHead(() => ({
                   </p>
                 </fieldset>
 
+                <fieldset
+                  class="min-w-0"
+                  aria-labelledby="film-directors-title"
+                >
+                  <legend class="mb-3 w-full">
+                    <span
+                      class="flex min-h-8 items-center justify-between gap-3"
+                    >
+                      <span
+                        id="film-directors-title"
+                        class="font-mono text-[0.65rem] font-extrabold uppercase tracking-[0.16em]"
+                        >Réalisateurs</span
+                      >
+                      <button
+                        v-if="draftFilters.directors.length"
+                        type="button"
+                        class="min-h-8 text-xs font-bold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ink"
+                        @click="draftFilters.directors = []"
+                      >
+                        Tout désélectionner
+                      </button>
+                    </span>
+                  </legend>
+                  <div class="space-y-3">
+                    <div
+                      ref="directorCombobox"
+                      class="relative"
+                      @focusout="closeDirectorListOnBlur"
+                    >
+                      <Search
+                        :size="17"
+                        class="pointer-events-none absolute left-3 top-[1.375rem] -translate-y-1/2 text-muted"
+                        aria-hidden="true"
+                      />
+                      <input
+                        v-model="directorSearch"
+                        type="search"
+                        role="combobox"
+                        aria-label="Rechercher un réalisateur"
+                        aria-autocomplete="list"
+                        aria-controls="film-director-options"
+                        :aria-expanded="isDirectorListOpen"
+                        :aria-activedescendant="isDirectorListOpen && activeDirectorIndex >= 0 ? `film-director-option-${activeDirectorIndex}` : undefined"
+                        placeholder="Rechercher un réalisateur"
+                        autocomplete="off"
+                        :disabled="isDirectorSelectionFull"
+                        class="min-h-11 w-full border-2 border-ink bg-surface py-2 pl-10 pr-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-55"
+                        @input="openDirectorList"
+                        @focus="openDirectorList"
+                        @keydown="handleDirectorKeydown"
+                      >
+                      <ul
+                        v-if="isDirectorListOpen"
+                        id="film-director-options"
+                        role="listbox"
+                        aria-label="Réalisateurs correspondants"
+                        class="absolute top-full right-0 left-0 z-20 mt-1 max-h-72 overflow-y-auto border-2 border-ink bg-surface shadow-[4px_4px_0_#27272a]"
+                      >
+                        <li
+                          v-for="(director, index) in directorMatches"
+                          :id="`film-director-option-${index}`"
+                          :key="director.id"
+                          role="option"
+                          :aria-selected="index === activeDirectorIndex"
+                          class="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm font-bold"
+                          :class="index === activeDirectorIndex ? 'bg-highlight' : 'hover:bg-[#e8e6de]'"
+                          @mousedown.prevent
+                          @mouseenter="activeDirectorIndex = index"
+                          @click="selectDirectorMatch(director.id)"
+                        >
+                          <span class="min-w-0 truncate">{{
+                            director.name
+                          }}</span>
+                          <span
+                            class="shrink-0 font-mono text-[0.65rem] font-black text-muted"
+                            >{{ director.movie_count }}
+                            film{{ director.movie_count > 1 ? 's' : '' }}</span
+                          >
+                        </li>
+                        <li
+                          v-if="!directorMatches.length"
+                          class="px-3 py-3 text-sm text-muted"
+                          role="presentation"
+                        >
+                          Aucun réalisateur ne correspond à votre recherche.
+                        </li>
+                      </ul>
+                    </div>
+                    <ul
+                      v-if="selectedDraftDirectors.length"
+                      class="flex flex-wrap gap-2"
+                      aria-label="Réalisateurs sélectionnés"
+                    >
+                      <li
+                        v-for="director in selectedDraftDirectors"
+                        :key="director.id"
+                      >
+                        <button
+                          type="button"
+                          class="inline-flex min-h-11 items-center gap-2 border-2 border-ink bg-ink px-3 py-2 text-[0.82rem] font-bold text-white shadow-[inset_0_-4px_0_var(--color-highlight)] hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ink"
+                          :aria-label="`Retirer ${director.name}`"
+                          @click="toggleDraftDirector(director.id, false)"
+                        >
+                          {{ director.name }}
+                          <X :size="15" aria-hidden="true" />
+                        </button>
+                      </li>
+                    </ul>
+                    <p
+                      v-if="isDirectorSelectionFull"
+                      class="text-xs text-muted"
+                    >
+                      {{ MAX_MOVIE_DIRECTOR_FILTERS }} réalisateurs au maximum.
+                    </p>
+                  </div>
+                </fieldset>
+
                 <div>
                   <fieldset>
                     <legend
@@ -1258,9 +1497,7 @@ useHead(() => ({
           <h2
             class="min-w-0 flex-1 text-xl font-black tracking-[-0.035em] max-sm:truncate sm:text-2xl"
           >
-            {{
-              appliedSearch ? `Résultats pour « ${appliedSearch} »` : 'Tous les films'
-            }}
+            {{ resultsHeading }}
           </h2>
           <div class="flex shrink-0 items-center gap-3 sm:justify-end">
             <p
@@ -1273,23 +1510,18 @@ useHead(() => ({
         </div>
 
         <WatchedReadiness v-if="discovery.blocked.value" />
-        <EditorialStatePanel
-          v-else-if="pending"
-          semantic="status"
-          live="polite"
-          size="tall"
-          shadow="large"
-          class="catalog-state mx-auto mb-4 mt-16 max-w-3xl font-extrabold max-sm:mt-10"
-        >
-          <template #icon
-            ><LoaderCircle
-              :size="34"
-              class="animate-spin"
-              aria-hidden="true"
-            /></template
+        <SkeletonStatus v-else-if="pending" label="Chargement des films…">
+          <div
+            class="mt-6 flex min-h-[4.875rem] items-center justify-between gap-3 border-b-2 border-ink py-4 sm:gap-6"
           >
-          <p>Chargement des films…</p>
-        </EditorialStatePanel>
+            <div class="skeleton h-6 w-40 sm:h-7 sm:w-56" />
+            <div class="flex shrink-0 items-center gap-3">
+              <div class="skeleton h-3 w-16" />
+              <div class="skeleton size-11 border-2 border-ink/20" />
+            </div>
+          </div>
+          <MovieCatalogGridSkeleton class="mt-8" />
+        </SkeletonStatus>
 
         <EditorialStatePanel
           v-else-if="errorMessage"

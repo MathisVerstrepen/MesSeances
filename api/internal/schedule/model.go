@@ -205,17 +205,34 @@ type MovieCatalogItem struct {
 	Overview               *string        `json:"overview"`
 	ReleaseDate            *string        `json:"release_date"`
 	Genres                 []string       `json:"genres"`
+	Directors              []Director     `json:"directors,omitempty"`
+}
+
+// Director is a TMDB person credited as director of a confirmed TMDB movie.
+type Director struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// MovieCatalogDirector is a director offered as a catalog filter.
+type MovieCatalogDirector struct {
+	ID         int64  `json:"id"`
+	Name       string `json:"name"`
+	MovieCount int    `json:"movie_count"`
 }
 
 type MovieCatalog struct {
-	GeneratedAt     time.Time             `json:"generated_at"`
-	CatalogRevision string                `json:"catalog_revision"`
-	Items           []MovieCatalogItem    `json:"items"`
-	AvailableGenres []string              `json:"available_genres"`
-	Page            int                   `json:"page"`
-	PageSize        int                   `json:"page_size"`
-	Total           int                   `json:"total"`
-	ScreeningWindow *MovieScreeningWindow `json:"screening_window,omitempty"`
+	GeneratedAt     time.Time          `json:"generated_at"`
+	CatalogRevision string             `json:"catalog_revision"`
+	Items           []MovieCatalogItem `json:"items"`
+	AvailableGenres []string           `json:"available_genres"`
+	// AvailableDirectors lists directors of the films matching every filter
+	// except the director filter, plus every selected director.
+	AvailableDirectors []MovieCatalogDirector `json:"available_directors"`
+	Page               int                    `json:"page"`
+	PageSize           int                    `json:"page_size"`
+	Total              int                    `json:"total"`
+	ScreeningWindow    *MovieScreeningWindow  `json:"screening_window,omitempty"`
 }
 
 type MovieScreeningWindow struct {
@@ -297,6 +314,7 @@ type MovieCatalogQuery struct {
 	Sort              MovieCatalogSort
 	TheaterIDs        []string
 	Genres            []string
+	Directors         []string
 	Duration          *MovieCatalogDuration
 	Date              *string
 	DateTo            *string
