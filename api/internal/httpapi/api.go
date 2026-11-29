@@ -30,6 +30,7 @@ type API struct {
 	historyCache        *HistoryCache
 	activity            ActivityReader
 	publicTheaterImages PublicTheaterImageController
+	theaterCatalog      theaterCatalogCache
 	sitemap             SitemapObserver
 	origin              string
 	openAPI             []byte
@@ -213,7 +214,7 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(noStoreHistory, expensiveReads).Get("/api/v1/statistics/history/options", api.historyOptions)
 	router.With(noStoreHistory, expensiveReads).Get("/api/v1/theaters/{slug}/activity", api.theaterActivity)
 	router.With(noStoreHistory, expensiveReads).Post("/api/v1/theaters/activity-preview", api.theaterActivityPreview)
-	router.With(noStorePublicTheaterImages, api.requireSchedule).Get("/api/v1/theaters", api.theaters)
+	router.With(api.requireSchedule).Get("/api/v1/theaters", api.theaters)
 	router.With(noStorePublicTheaterImages, api.requireSchedule, expensiveReads).Get("/api/v1/theaters/{slug}/showtimes", api.theaterShowtimes)
 	router.With(noStorePublicTheaterImages, expensiveReads).Get("/api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}", api.publicTheaterImage)
 	router.With(api.requireSchedule).Get("/api/v1/cities", api.cities)
