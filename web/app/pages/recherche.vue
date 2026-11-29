@@ -1139,17 +1139,18 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                   Réessayer
                 </button>
               </div>
-              <div
+              <SkeletonStatus
                 v-else-if="isLoading || !isInitialized"
-                class="clear-both flex min-h-11 items-center gap-2 border-2 border-ink bg-surface px-3 text-sm text-muted"
+                label="Chargement des cinémas…"
+                class="clear-both"
               >
-                <LoaderCircle
-                  :size="16"
-                  class="animate-spin"
-                  aria-hidden="true"
-                />
-                Chargement des cinémas…
-              </div>
+                <div
+                  class="flex min-h-12 items-center gap-3 border-2 border-ink/20 bg-surface px-3"
+                >
+                  <div class="skeleton h-3.5 w-2/5" />
+                  <div class="skeleton ml-auto h-3.5 w-12" />
+                </div>
+              </SkeletonStatus>
               <div
                 v-else-if="!draftBroadScope && searchScopeTheaters.length"
                 class="clear-both"
@@ -1585,22 +1586,17 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           </div>
         </div>
 
-        <EditorialStatePanel
+        <SkeletonStatus
           v-if="pending || isResolvingInitialSearch"
-          semantic="status"
-          size="tall"
-          shadow="medium"
-          class="search-state font-extrabold"
+          label="Recherche des séances compatibles…"
         >
-          <template #icon
-            ><LoaderCircle
-              :size="32"
-              class="animate-spin"
-              aria-hidden="true"
-            /></template
-          >
-          <p>Recherche des séances compatibles…</p>
-        </EditorialStatePanel>
+          <ShowtimeGroupsSkeleton
+            header="band"
+            :layout="resultLayout === 'boxes' ? 'boxes' : 'lines'"
+            :groups="3"
+            :showtimes="3"
+          />
+        </SkeletonStatus>
         <EditorialStatePanel
           v-else-if="errorMessage"
           semantic="alert"
@@ -1619,14 +1615,13 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         </EditorialStatePanel>
         <WatchedReadiness v-else-if="results && discovery.blocked.value" />
         <EditorialStatePanel
-          v-else-if="results && personalizedPending"
-          :semantic="watchlist.error.value ? 'alert' : 'status'"
+          v-else-if="results && personalizedPending && watchlist.error.value"
+          semantic="alert"
           size="tall"
           shadow="medium"
         >
-          <p>{{ watchlist.error.value || 'Chargement de votre watchlist…' }}</p>
+          <p>{{ watchlist.error.value }}</p>
           <button
-            v-if="watchlist.error.value"
             type="button"
             class="mt-3 min-h-11 font-bold underline"
             @click="watchlist.retry"
@@ -1634,6 +1629,17 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
             Réessayer
           </button>
         </EditorialStatePanel>
+        <SkeletonStatus
+          v-else-if="results && personalizedPending"
+          label="Chargement de votre watchlist…"
+        >
+          <ShowtimeGroupsSkeleton
+            header="band"
+            :layout="resultLayout === 'boxes' ? 'boxes' : 'lines'"
+            :groups="3"
+            :showtimes="3"
+          />
+        </SkeletonStatus>
         <EditorialStatePanel
           v-else-if="results && visibleResults.length === 0"
           size="tall"

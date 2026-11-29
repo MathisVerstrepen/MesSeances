@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Images, LoaderCircle, RefreshCw, X } from '@lucide/vue'
+import { Check, Images, RefreshCw, X } from '@lucide/vue'
 import { safePosterUrl } from '~/utils/safeImageUrl'
 
 const props = defineProps<{
@@ -128,12 +128,17 @@ onBeforeUnmount(() => closeModal({ restoreFocus: false }))
             size="compact"
             shadow="small"
           >
-            <LoaderCircle
-              :size="20"
-              class="animate-spin text-accent"
+            <p class="font-semibold text-ink">Chargement des affiches…</p>
+            <div
+              class="grid w-full grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4"
               aria-hidden="true"
-            />
-            Chargement des affiches…
+            >
+              <div
+                v-for="poster in 8"
+                :key="poster"
+                class="skeleton aspect-[2/3] border-2 border-ink/20"
+              />
+            </div>
           </EditorialStatePanel>
           <EditorialStatePanel
             v-else-if="status === 'error'"

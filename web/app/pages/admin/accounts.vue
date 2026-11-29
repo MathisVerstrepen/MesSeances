@@ -66,7 +66,7 @@ useHead({
           <div
             v-for="row in 3"
             :key="row"
-            class="h-8 border-b border-ink/20 bg-subtle"
+            class="skeleton h-8 border-b border-ink/20"
           />
         </div>
       </EditorialStatePanel>

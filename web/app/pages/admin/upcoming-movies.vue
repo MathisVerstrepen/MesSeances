@@ -268,19 +268,22 @@ onBeforeUnmount(() => {
 
     <section class="mt-4" aria-label="Sorties à examiner" :aria-busy="loading">
       <div
-        v-if="loading"
+        v-if="loading && loaded"
         class="flex min-h-16 items-center gap-3 text-sm text-muted"
         role="status"
       >
         <LoaderCircle :size="22" class="animate-spin" aria-hidden="true" />
         Chargement des sorties…
       </div>
-      <div v-if="!loaded && loading" class="space-y-4" aria-hidden="true">
-        <div
-          v-for="index in 3"
-          :key="index"
-          class="h-32 border-2 border-ink/20 bg-ink/10 motion-safe:animate-pulse"
-        />
+      <div v-else-if="loading" role="status">
+        <p class="sr-only">Chargement des sorties…</p>
+        <div class="space-y-4" aria-hidden="true">
+          <div
+            v-for="index in 3"
+            :key="index"
+            class="skeleton h-32 border-2 border-ink/20"
+          />
+        </div>
       </div>
       <template v-if="loaded">
         <p v-if="items.length" class="mb-3 text-sm text-muted">

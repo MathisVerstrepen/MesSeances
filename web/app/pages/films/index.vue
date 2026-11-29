@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   CalendarDays,
   Film,
-  LoaderCircle,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -1273,23 +1272,18 @@ useHead(() => ({
         </div>
 
         <WatchedReadiness v-if="discovery.blocked.value" />
-        <EditorialStatePanel
-          v-else-if="pending"
-          semantic="status"
-          live="polite"
-          size="tall"
-          shadow="large"
-          class="catalog-state mx-auto mb-4 mt-16 max-w-3xl font-extrabold max-sm:mt-10"
-        >
-          <template #icon
-            ><LoaderCircle
-              :size="34"
-              class="animate-spin"
-              aria-hidden="true"
-            /></template
+        <SkeletonStatus v-else-if="pending" label="Chargement des films…">
+          <div
+            class="mt-6 flex min-h-[4.875rem] items-center justify-between gap-3 border-b-2 border-ink py-4 sm:gap-6"
           >
-          <p>Chargement des films…</p>
-        </EditorialStatePanel>
+            <div class="skeleton h-6 w-40 sm:h-7 sm:w-56" />
+            <div class="flex shrink-0 items-center gap-3">
+              <div class="skeleton h-3 w-16" />
+              <div class="skeleton size-11 border-2 border-ink/20" />
+            </div>
+          </div>
+          <MovieCatalogGridSkeleton class="mt-8" />
+        </SkeletonStatus>
 
         <EditorialStatePanel
           v-else-if="errorMessage"

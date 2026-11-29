@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell, LoaderCircle } from '@lucide/vue'
+import { Bell } from '@lucide/vue'
 import type { AccountNotification } from '~/types/notifications'
 import { unreadBadge } from '~/utils/notifications'
 
@@ -125,17 +125,13 @@ onBeforeUnmount(() => {
         class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         :aria-busy="center.loading.value"
       >
-        <p
+        <SkeletonStatus
           v-if="center.loading.value && !center.items.value.length"
-          role="status"
-          class="flex items-center gap-2 p-4 text-sm"
+          label="Chargement des notifications…"
+          :delay="0"
         >
-          <LoaderCircle
-            :size="16"
-            class="motion-safe:animate-spin"
-            aria-hidden="true"
-          />Chargement…
-        </p>
+          <NotificationListSkeleton compact />
+        </SkeletonStatus>
         <div v-else-if="center.error.value" class="space-y-3 p-4">
           <p role="alert" class="editorial-alert p-3">
             {{ center.error.value }}

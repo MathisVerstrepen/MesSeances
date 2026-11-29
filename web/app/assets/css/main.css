@@ -99,6 +99,11 @@
     @apply border-2 border-primary bg-primary-soft text-sm text-primary;
   }
 
+  /* Placeholder surface for skeleton loaders; wrap groups in SkeletonStatus. */
+  .skeleton {
+    @apply bg-ink/10 motion-safe:animate-pulse;
+  }
+
   .watchlist-tag-chip {
     @apply inline-block max-w-full min-w-0 rounded-none border-2 px-2 py-0.5 font-mono text-xs font-bold leading-relaxed [overflow-wrap:anywhere];
   }

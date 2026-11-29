@@ -694,14 +694,13 @@ onBeforeRouteLeave(clearPageSearch)
                   activeTab === 'catalog' ? searchResults.catalog.length : searchResults.external.length
                 }} films trouvés.
               </p>
-              <div
+              <SkeletonStatus
                 v-if="searching"
-                role="status"
-                class="mt-3 space-y-3 motion-safe:animate-pulse"
+                label="Recherche des films…"
+                class="mt-3"
               >
-                <span class="sr-only">Recherche des films…</span>
-                <div class="h-24 bg-subtle" />
-              </div>
+                <WatchlistRowsSkeleton />
+              </SkeletonStatus>
               <section
                 v-show="activeTab === 'catalog'"
                 id="watchlist-catalog-panel"
@@ -991,15 +990,13 @@ onBeforeRouteLeave(clearPageSearch)
             Réessayer les séances
           </button>
         </div>
-        <div
+        <SkeletonStatus
           v-if="!ready && !error && !openTagEditor"
-          role="status"
-          class="mt-3 space-y-3 motion-safe:animate-pulse"
+          label="Chargement de la watchlist…"
+          class="mt-3"
         >
-          <span class="sr-only">Chargement de la watchlist…</span>
-          <div class="h-24 bg-subtle" />
-          <div class="h-24 bg-subtle" />
-        </div>
+          <WatchlistRowsSkeleton :count="3" />
+        </SkeletonStatus>
         <p v-else-if="ready && !items.length" class="mt-3 text-sm">
           Votre watchlist est vide. Recherchez un film pour l’ajouter.
         </p>

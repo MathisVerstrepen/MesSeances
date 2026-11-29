@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronDown, LoaderCircle, Settings2, X } from '@lucide/vue'
+import { Check, ChevronDown, Settings2, X } from '@lucide/vue'
 import type { Language, QueryFormat, Theater } from '~/types/api'
 import { theaterSelectionsEqual } from '~/utils/sharedTheaterSelection'
 import {
@@ -277,17 +277,18 @@ onBeforeUnmount(() => {
                   Réessayer
                 </button>
               </div>
-              <div
+              <SkeletonStatus
                 v-else-if="loading || !ready"
-                class="clear-both flex min-h-12 items-center gap-2 border-2 border-ink bg-surface px-3 text-sm text-muted"
+                label="Chargement des cinémas…"
+                class="clear-both"
               >
-                <LoaderCircle
-                  :size="16"
-                  class="animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-                Chargement des cinémas…
-              </div>
+                <div
+                  class="flex min-h-12 items-center gap-3 border-2 border-ink/20 bg-surface px-3"
+                >
+                  <div class="skeleton h-3.5 w-2/5" />
+                  <div class="skeleton ml-auto h-3.5 w-12" />
+                </div>
+              </SkeletonStatus>
               <div v-else-if="scopeTheaters.length" class="clear-both">
                 <button
                   type="button"
