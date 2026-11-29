@@ -2,13 +2,22 @@ package schedule
 
 import "strings"
 
+// CatalogView returns the current immutable snapshot. A new view is published
+// only when the snapshot revision changes, so callers may key derived caches on
+// its identity and pass it to TheatersIn for a coherent read.
+func (s *Service) CatalogView() *SnapshotView { return s.source.Snapshot() }
+
 func (s *Service) Theaters(query TheaterCatalogQuery) []TheaterCatalogItem {
+	return s.TheatersIn(s.source.Snapshot(), query)
+}
+
+// TheatersIn lists the catalog of one snapshot returned by CatalogView.
+func (s *Service) TheatersIn(view *SnapshotView, query TheaterCatalogQuery) []TheaterCatalogItem {
 	chain := strings.TrimSpace(string(query.Chain))
 	if _, known := SourceProviderFold(chain); chain != "" && !known && !strings.EqualFold(chain, string(ChainIndependent)) {
 		return []TheaterCatalogItem{}
 	}
 	city := strings.TrimSpace(query.City)
-	view := s.source.Snapshot()
 	positions := view.theaterCatalog
 	if city != "" {
 		positions = view.catalogPositionsForCities(s.cityLookupValues(city))

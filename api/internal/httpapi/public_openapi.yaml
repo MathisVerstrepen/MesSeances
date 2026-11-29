@@ -99,13 +99,20 @@ paths:
           example: cgr
       responses:
         "200":
-          description: Cinémas correspondant aux filtres.
+          description: "Cinémas correspondant aux filtres. Sans filtre, la réponse porte un `ETag` et `Cache-Control: no-cache`, et elle est servie compressée en brotli ou gzip selon `Accept-Encoding`."
+          headers:
+            ETag:
+              description: Version de l'annuaire complet, absente avec `city` ou `chain`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/TheaterCatalogItem"
+        "304":
+          description: Annuaire complet inchangé depuis l'`ETag` envoyé dans `If-None-Match`.
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/theaters/{slug}/showtimes:

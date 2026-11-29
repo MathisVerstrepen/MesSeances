@@ -135,6 +135,8 @@ Results are stored as `matched`, `ambiguous`, or `not_found`. Failed requests le
 
 `GET /api/v1/theaters` returns `latitude` and `longitude` as numbers when accepted and explicit JSON `null` otherwise. Other theater-bearing API responses remain unchanged.
 
+The unfiltered `GET /api/v1/theaters` catalog is encoded once per schedule snapshot and photo metadata set, then served pre-compressed with brotli (quality 10) or gzip according to `Accept-Encoding`, so the reverse proxy does not compress it again. It carries a strong `ETag` per encoding and `Cache-Control: no-cache`: browsers revalidate on every use and receive `304` while the catalog is unchanged. Photo metadata is still read on every request, so photo changes and removals apply immediately. Requests filtered by `city` or `chain` keep `Cache-Control: no-store` and no ETag.
+
 Then start PostgreSQL, the Go API, and Nuxt:
 
 ```sh

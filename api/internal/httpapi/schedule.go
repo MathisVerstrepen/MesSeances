@@ -47,23 +47,52 @@ func (api *API) timeline(w http.ResponseWriter, r *http.Request) {
 
 func (api *API) theaters(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	theaters := api.schedule.Theaters(schedule.TheaterCatalogQuery{
-		City:  query.Get("city"),
-		Chain: schedule.Provider(query.Get("chain")),
-	})
-	var images map[string]cinemaimage.PublicImage
-	if len(theaters) > 0 && api.publicTheaterImages != nil {
-		ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-		defer cancel()
-		current, err := api.publicTheaterImages.PublicImages(ctx)
-		if err == nil && ctx.Err() == nil {
-			images = current
-		}
-	}
-	if len(images) == 0 {
-		writeJSON(w, http.StatusOK, theaters)
+	catalogQuery := schedule.TheaterCatalogQuery{City: query.Get("city"), Chain: schedule.Provider(query.Get("chain"))}
+	if strings.TrimSpace(catalogQuery.City) == "" && strings.TrimSpace(string(catalogQuery.Chain)) == "" {
+		api.fullTheaterCatalog(w, r)
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
+	theaters := api.schedule.Theaters(catalogQuery)
+	var images map[string]cinemaimage.PublicImage
+	if len(theaters) > 0 {
+		images = api.currentTheaterImages(r)
+	}
+	writeJSON(w, http.StatusOK, withTheaterImages(theaters, images))
+}
+
+// fullTheaterCatalog serves the unfiltered catalog every visitor loads from a
+// per-snapshot encoded cache, with ETag revalidation and zstd/gzip encodings.
+func (api *API) fullTheaterCatalog(w http.ResponseWriter, r *http.Request) {
+	view := api.schedule.CatalogView()
+	images := api.currentTheaterImages(r)
+	entry, err := api.theaterCatalog.entry(view, images, func() []publicTheaterCatalogItem {
+		return withTheaterImages(api.schedule.TheatersIn(view, schedule.TheaterCatalogQuery{}), images)
+	})
+	if err != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		writeError(w, http.StatusInternalServerError, "internal_error", "Une erreur interne est survenue.")
+		return
+	}
+	entry.write(w, r)
+}
+
+// currentTheaterImages returns current photo metadata, or nil when photos are
+// disabled or the lookup fails or exceeds its deadline.
+func (api *API) currentTheaterImages(r *http.Request) map[string]cinemaimage.PublicImage {
+	if api.publicTheaterImages == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
+	defer cancel()
+	current, err := api.publicTheaterImages.PublicImages(ctx)
+	if err != nil || ctx.Err() != nil || len(current) == 0 {
+		return nil
+	}
+	return current
+}
+
+func withTheaterImages(theaters []schedule.TheaterCatalogItem, images map[string]cinemaimage.PublicImage) []publicTheaterCatalogItem {
 	out := make([]publicTheaterCatalogItem, 0, len(theaters))
 	for _, theater := range theaters {
 		item := publicTheaterCatalogItem{TheaterCatalogItem: theater}
@@ -72,7 +101,7 @@ func (api *API) theaters(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, item)
 	}
-	writeJSON(w, http.StatusOK, out)
+	return out
 }
 
 type publicTheaterCatalogItem struct {
