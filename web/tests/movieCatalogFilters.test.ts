@@ -5,6 +5,7 @@ import {
   movieCatalogFilterDraft,
   movieCatalogFiltersFromDraft,
   movieCatalogFiltersKey,
+  normalizeMovieDirectors,
   normalizeMovieGenres,
   parseMovieCatalogFilters,
   serializeMovieCatalogFilters,
@@ -54,6 +55,7 @@ test('hydrates duration values and omits unknown defaults', () => {
   )
   assert.deepEqual(serializeMovieCatalogFilters({ genres: [] }), {
     genres: undefined,
+    directors: undefined,
     all_theaters: undefined,
     duration: undefined,
     date: undefined,
@@ -86,6 +88,7 @@ test('hydrates and serializes only the canonical national theater scope', () => 
   })
   assert.deepEqual(serialized, {
     genres: 'Drame',
+    directors: undefined,
     all_theaters: '1',
     duration: 'medium',
     date: 'today',
@@ -232,4 +235,39 @@ test('rejects incomplete, past, and inverted custom drafts', () => {
   range.rangeStart = '2026-08-30'
   range.rangeEnd = '2026-08-29'
   assert.equal(movieCatalogFiltersFromDraft(range, TODAY), null)
+})
+
+test('hydrates director IDs canonically and rejects malformed lists', () => {
+  assert.deepEqual(
+    parseMovieCatalogFilters({ directors: '525, 137427,525' }, TODAY),
+    { genres: [], directors: ['525', '137427'] },
+  )
+  for (const directors of ['', '0', '01', 'abc', '525,,1', '-1', ['525']])
+    assert.deepEqual(parseMovieCatalogFilters({ directors }, TODAY), {
+      genres: [],
+    })
+  assert.deepEqual(normalizeMovieDirectors(['20', '3', '100', '3', 'x']), [
+    '3',
+    '20',
+    '100',
+  ])
+  assert.equal(
+    normalizeMovieDirectors(Array.from({ length: 12 }, (_, i) => String(i + 1)))
+      .length,
+    10,
+  )
+  const filters = { genres: [], directors: ['137427', '525'] }
+  assert.equal(serializeMovieCatalogFilters(filters).directors, '525,137427')
+  assert.equal(hasMovieCatalogFilters(filters), true)
+  assert.match(movieCatalogFiltersKey(filters), /525,137427/)
+  const draft = movieCatalogFilterDraft(filters, TODAY)
+  assert.deepEqual(draft.directors, ['525', '137427'])
+  assert.deepEqual(
+    movieCatalogFiltersFromDraft({ ...draft, directors: [] }, TODAY),
+    { genres: [], duration: undefined },
+  )
+  assert.deepEqual(movieCatalogFiltersFromDraft(draft, TODAY)?.directors, [
+    '525',
+    '137427',
+  ])
 })

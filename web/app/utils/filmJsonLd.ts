@@ -36,6 +36,11 @@ export function buildFilmJsonLd(
     movie.description = schedule.movie.overview.trim()
   if (options.datePublished) movie.datePublished = options.datePublished
   if (schedule.movie.genres.length) movie.genre = schedule.movie.genres
+  if (schedule.movie.directors?.length)
+    movie.director = schedule.movie.directors.map((director) => ({
+      '@type': 'Person',
+      name: director.name,
+    }))
   if (images.length === 1) movie.image = images[0]
   else if (images.length > 1) movie.image = images
   if (options.tmdbUrl) movie.sameAs = options.tmdbUrl

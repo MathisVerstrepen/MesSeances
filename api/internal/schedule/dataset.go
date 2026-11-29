@@ -54,6 +54,7 @@ type PublicMovieRecord struct {
 	Overview               string
 	ReleaseDate            string
 	Genres                 []string
+	Directors              []Director
 	TMDBID                 int64
 	TMDBRuntimeMinutes     int
 	IMDBID                 string

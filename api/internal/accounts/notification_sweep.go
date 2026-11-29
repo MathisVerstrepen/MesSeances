@@ -32,14 +32,16 @@ type NotificationSweepResult struct {
 // notificationMatchSQL projects surviving nonbaseline journal events in
 // ($1,$2] onto enabled rules whose arming position precedes the event. Cinema
 // scope is resolved at sweep time; $3 optionally restricts owner accounts.
+// Director rules match additions and returns of a film whose confirmed TMDB
+// movie credits the rule's director.
 const notificationMatchSQL = `WITH ev AS MATERIALIZED (
- SELECT e.id,e.theater_id,e.kind,c.id movie_id FROM cinema_activity_episodes e
+ SELECT e.id,e.theater_id,e.kind,c.id movie_id,c.confirmed_tmdb_id tmdb_id FROM cinema_activity_episodes e
  JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
  JOIN public_movies p ON p.id=s.public_movie_id
  JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL
  WHERE e.id>$1 AND e.id<=$2 AND e.superseded_by_id IS NULL AND e.kind<>'baseline'),
  rules AS MATERIALIZED (
- SELECT r.account_id,r.id,r.kind,r.include_returns,r.armed_after_event_id,
+ SELECT r.account_id,r.id,r.kind,r.include_returns,r.armed_after_event_id,r.director_id,
  CASE r.theater_scope WHEN 'custom' THEN r.theater_ids WHEN 'followed' THEN coalesce(f.theater_ids,'{}'::text[])
  ELSE coalesce(tp.theater_ids,'{}'::text[]) END theater_ids
  FROM account_notification_rules r
@@ -51,7 +53,10 @@ const notificationMatchSQL = `WITH ev AS MATERIALIZED (
  WHERE (r.kind='cinema_activity' AND (e.kind='added_to_program' OR r.include_returns))
  OR (r.kind='watchlist_screening' AND e.kind='added_to_program' AND EXISTS (
  SELECT 1 FROM account_watchlist_items w JOIN public_movies wp ON wp.id=w.public_movie_id
- WHERE w.account_id=r.account_id AND coalesce(wp.redirect_to_id,wp.id)=e.movie_id))`
+ WHERE w.account_id=r.account_id AND coalesce(wp.redirect_to_id,wp.id)=e.movie_id))
+ OR (r.kind='director_screening' AND e.tmdb_id IS NOT NULL AND EXISTS (
+ SELECT 1 FROM movie_metadata_cache m WHERE m.provider='tmdb' AND m.locale='fr-FR' AND m.provider_movie_id=e.tmdb_id
+ AND m.directors @> jsonb_build_array(jsonb_build_object('id',r.director_id))))`
 
 type notificationMatch struct {
 	account, rule, event, movie int64
@@ -227,13 +232,13 @@ func groupNotificationMatches(matches []notificationMatch) []*notificationGroup 
 	for i := len(matches) - 1; i >= 0; i-- {
 		m := matches[i]
 		key := [3]int64{m.account, m.rule, 0}
-		if m.kind == NotificationKindWatchlist {
+		if perFilmNotification(m.kind) {
 			key[2] = m.movie
 		}
 		g := index[key]
 		if g == nil {
 			g = &notificationGroup{account: m.account, rule: m.rule, kind: m.kind, last: m.event}
-			if m.kind == NotificationKindWatchlist {
+			if perFilmNotification(m.kind) {
 				g.movie = m.movie
 			}
 			index[key] = g
@@ -248,6 +253,11 @@ func groupNotificationMatches(matches []notificationMatch) []*notificationGroup 
 		groups[i], groups[j] = groups[j], groups[i]
 	}
 	return groups
+}
+
+// perFilmNotification reports kinds that notify once per rule and film.
+func perFilmNotification(kind string) bool {
+	return kind == NotificationKindWatchlist || kind == NotificationKindDirector
 }
 
 func appendDistinct[T comparable](items []T, item T) []T {
@@ -270,10 +280,25 @@ func mergeDistinct[T comparable](newer, older []T, limit int) []T {
 	return merged
 }
 
-// writeNotificationGroup returns the new inbox ID, or 0 when a watchlist film
-// was already notified for this rule.
+// writeNotificationGroup returns the new inbox ID, or 0 when a watchlist or
+// director film was already notified for this rule.
 func writeNotificationGroup(ctx context.Context, tx pgx.Tx, g *notificationGroup, now time.Time) (int64, error) {
 	var id int64
+	if g.kind == NotificationKindDirector {
+		// The director label is copied from the rule so the entry stays
+		// readable after the rule is deleted.
+		err := tx.QueryRow(ctx, `INSERT INTO account_notifications(account_id,rule_id,kind,public_movie_id,movie_ids,theater_ids,event_count,last_event_id,created_at,director_id,director_name)
+ SELECT $1,$2,'director_screening',$3,ARRAY[$3::bigint],$4,$5,$6,$7,r.director_id,r.director_name FROM account_notification_rules r WHERE r.account_id=$1 AND r.id=$2
+ ON CONFLICT (account_id,rule_id,public_movie_id) WHERE kind='director_screening' DO NOTHING RETURNING id`,
+			g.account, g.rule, g.movie, limitSlice(g.theaters, maxNotificationTheaters), g.events, g.last, now).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, nil
+		}
+		if err != nil {
+			return 0, ErrUnavailable
+		}
+		return id, nil
+	}
 	if g.kind == NotificationKindWatchlist {
 		err := tx.QueryRow(ctx, `INSERT INTO account_notifications(account_id,rule_id,kind,public_movie_id,movie_ids,theater_ids,event_count,last_event_id,created_at)
  VALUES($1,$2,'watchlist_screening',$3,ARRAY[$3::bigint],$4,$5,$6,$7)

@@ -75,6 +75,12 @@ const api = useMesSeancesApi()
 const preferences = usePageCinemaSelection()
 const today = ref(todayInParis())
 const schedule = ref<MovieShowtimesResponse | null>(null)
+const movieDirectors = computed(() => schedule.value?.movie.directors ?? [])
+function directorSeparator(index: number) {
+  const remaining = movieDirectors.value.length - index - 1
+  if (remaining <= 0) return ''
+  return remaining === 1 ? ' et ' : ', '
+}
 const originalTitleSubtitle = computed(() =>
   schedule.value ? movieOriginalTitleSubtitle(schedule.value.movie) : '',
 )
@@ -1245,11 +1251,29 @@ if (
             {{ schedule.movie.title }}
           </h1>
           <p
-            v-if="originalTitleSubtitle"
+            v-if="originalTitleSubtitle || movieDirectors.length"
             class="mt-3 text-lg leading-snug opacity-70 sm:text-xl [overflow-wrap:anywhere]"
             :class="backdropAvailable ? 'text-white' : 'text-ink'"
           >
-            {{ originalTitleSubtitle }}
+            <span v-if="originalTitleSubtitle">{{
+              originalTitleSubtitle
+            }}</span>
+            <template v-if="movieDirectors.length">
+              <span>{{ originalTitleSubtitle ? ', par ' : 'Par ' }}</span>
+              <template
+                v-for="(director, index) in movieDirectors"
+                :key="director.id"
+              >
+                <NuxtLink
+                  :to="{ path: '/films', query: { directors: String(director.id) }, hash: '#tous-les-films' }"
+                  class="font-bold underline decoration-2 underline-offset-4 hover:decoration-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current"
+                  :title="`Voir les films de ${director.name} à l’affiche`"
+                  >{{
+                    director.name
+                  }}</NuxtLink
+                ><span>{{ directorSeparator(index) }}</span>
+              </template>
+            </template>
           </p>
           <div
             class="mt-6 flex flex-wrap items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em]"

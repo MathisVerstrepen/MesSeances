@@ -37,6 +37,15 @@ type NotificationView struct {
 	TheaterCount int                      `json:"theater_count"`
 	Movies       []schedule.ActivityMovie `json:"movies"`
 	Theaters     []NotificationTheater    `json:"theaters"`
+	// Director is set for director alerts only.
+	Director *NotificationDirector `json:"director"`
+}
+
+func notificationDirector(id *int64, name *string) *NotificationDirector {
+	if id == nil || name == nil {
+		return nil
+	}
+	return &NotificationDirector{ID: strconv.FormatInt(*id, 10), Name: *name}
 }
 
 type NotificationStatusView struct {
@@ -116,7 +125,7 @@ func (s *Service) Notifications(ctx context.Context, rawSession string, limit in
 		if view.NotificationStatusView, err = readNotificationStatus(ctx, tx, a); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id,kind,rule_id,created_at,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:$4],theater_ids[1:$4]
+		rows, err := tx.Query(ctx, `SELECT id,kind,rule_id,created_at,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:$4],theater_ids[1:$4],director_id,director_name
  FROM account_notifications WHERE account_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT $3`, a.id, beforeID, limit+1, notificationPreviewSize)
 		if err != nil {
 			return ErrUnavailable
@@ -131,9 +140,12 @@ func (s *Service) Notifications(ctx context.Context, rawSession string, limit in
 			var ruleID *int64
 			var movieIDs []int64
 			var theaterIDs []string
-			if err := rows.Scan(&id, &item.Kind, &ruleID, &item.CreatedAt, &item.Read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs); err != nil {
+			var directorID *int64
+			var directorName *string
+			if err := rows.Scan(&id, &item.Kind, &ruleID, &item.CreatedAt, &item.Read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs, &directorID, &directorName); err != nil {
 				return ErrUnavailable
 			}
+			item.Director = notificationDirector(directorID, directorName)
 			item.ID, item.CreatedAt = strconv.FormatInt(id, 10), item.CreatedAt.UTC()
 			if ruleID != nil {
 				rule := strconv.FormatInt(*ruleID, 10)

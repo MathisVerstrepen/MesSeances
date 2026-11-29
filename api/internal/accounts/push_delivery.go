@@ -147,9 +147,12 @@ func (s *Service) deliverPushJob(ctx context.Context, job pushJob) (string, erro
 		var movieIDs []int64
 		var theaterIDs []string
 		var id int64
-		err = tx.QueryRow(ctx, `SELECT id,kind,rule_id,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:3],theater_ids[1:3]
+		var directorID *int64
+		var directorName *string
+		err = tx.QueryRow(ctx, `SELECT id,kind,rule_id,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:3],theater_ids[1:3],director_id,director_name
  FROM account_notifications WHERE account_id=$1 AND id=$2`, job.account, job.notification).
-			Scan(&id, &item.Kind, &ruleID, &read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs)
+			Scan(&id, &item.Kind, &ruleID, &read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs, &directorID, &directorName)
+		item.Director = notificationDirector(directorID, directorName)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && read) {
 			return nil // already read in the app or replaced by a merged entry
 		}
@@ -270,6 +273,18 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		if others := item.TheaterCount - 1; others > 0 {
 			theater += " et " + strconv.Itoa(others) + " " + plural(others, "autre cinéma", "autres cinémas")
 		}
+	}
+	if item.Kind == NotificationKindDirector {
+		director := "un réalisateur suivi"
+		if item.Director != nil {
+			director = item.Director.Name
+		}
+		payload := pushPayload{Title: "Film de " + director, Body: "Un film de " + director + " est programmé à " + theater, URL: "/compte/notifications", Tag: "notification-" + strconv.FormatInt(id, 10)}
+		if len(item.Movies) > 0 {
+			payload.Body = item.Movies[0].Title + " est programmé à " + theater
+			payload.URL = "/film/" + item.Movies[0].Slug
+		}
+		return payload
 	}
 	if item.Kind == NotificationKindWatchlist {
 		payload := pushPayload{Title: "Film de votre watchlist", Body: "Un film de votre watchlist est programmé à " + theater, URL: "/compte/watchlist", Tag: "notification-" + strconv.FormatInt(id, 10)}

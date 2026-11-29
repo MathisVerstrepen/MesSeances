@@ -36,7 +36,7 @@ func TestClientSearchAndDetails(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"results":[{"id":42,"title":"Amélie","original_title":"Le Fabuleux Destin d'Amélie Poulain","poster_path":"/poster.jpg"}]}`))
 		case "/3/movie/42":
-			appendResponse := "videos,external_ids,translations"
+			appendResponse := "videos,external_ids,translations,credits"
 			if r.URL.Query().Get("include_video_language") == "en" {
 				appendResponse = "videos"
 			}
@@ -45,7 +45,7 @@ func TestClientSearchAndDetails(t *testing.T) {
 			}
 			switch r.URL.Query().Get("include_video_language") {
 			case "fr":
-				_, _ = w.Write([]byte(`{"id":42,"imdb_id":"tt0211915","title":"Amélie","original_title":"Le Fabuleux Destin d'Amélie Poulain","original_language":"en","overview":"Résumé","release_date":"2001-04-25","poster_path":"/poster.jpg","backdrop_path":"/backdrop.jpg","runtime":122,"genres":[{"name":"Comédie"}],"videos":{"results":[{"key":"FRuno123456","site":"YouTube","type":"Trailer","iso_639_1":"fr","official":false}]}}`))
+				_, _ = w.Write([]byte(`{"id":42,"imdb_id":"tt0211915","title":"Amélie","original_title":"Le Fabuleux Destin d'Amélie Poulain","original_language":"en","overview":"Résumé","release_date":"2001-04-25","poster_path":"/poster.jpg","backdrop_path":"/backdrop.jpg","runtime":122,"genres":[{"name":"Comédie"}],"credits":{"cast":[{"id":9,"name":"Audrey Tautou"}],"crew":[{"id":7,"name":"Writer","job":"Screenplay"},{"id":5,"name":" Jean-Pierre  Jeunet ","job":"Director"},{"id":5,"name":"Jean-Pierre Jeunet","job":"Director"},{"id":0,"name":"Bad","job":"Director"},{"id":8,"name":"  ","job":"Director"}]},"videos":{"results":[{"key":"FRuno123456","site":"YouTube","type":"Trailer","iso_639_1":"fr","official":false}]}}`))
 			case "en":
 				_, _ = w.Write([]byte(`{"id":42,"videos":{"results":[{"key":"ENoff123456","site":"YouTube","type":"Trailer","iso_639_1":"en","official":true}]}}`))
 			default:
@@ -64,6 +64,9 @@ func TestClientSearchAndDetails(t *testing.T) {
 	details, err := client.Details(context.Background(), 42)
 	if err != nil || details.IMDBID != "tt0211915" || details.PosterURL != "https://image.tmdb.org/t/p/w500/poster.jpg" || details.BackdropURL != "https://image.tmdb.org/t/p/w780/backdrop.jpg" || details.OriginalLanguage != "en" || details.TrailerVFYouTubeKey != "FRuno123456" || details.TrailerVOYouTubeKey != "ENoff123456" || details.Runtime != 122 || len(details.Genres) != 1 {
 		t.Fatalf("details=%+v err=%v", details, err)
+	}
+	if len(details.Directors) != 1 || details.Directors[0] != (Person{ID: 5, Name: "Jean-Pierre Jeunet"}) {
+		t.Fatalf("directors=%+v", details.Directors)
 	}
 	if len(requests) != 4 {
 		t.Fatalf("requests=%v", requests)

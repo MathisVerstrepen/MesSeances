@@ -2,12 +2,13 @@
 import { BellPlus, LoaderCircle, Pencil, Trash2 } from '@lucide/vue'
 import type {
   AccountNotification,
+  NotificationKind,
   NotificationRule,
   NotificationRuleDraft,
 } from '~/types/notifications'
 import {
-  notificationKindLabel,
   notificationRuleTheaterCount,
+  notificationRuleTitle,
   notificationScopeLabel,
 } from '~/utils/notifications'
 
@@ -53,11 +54,41 @@ const blankDraft: NotificationRuleDraft = {
   push: false,
   email: false,
 }
+const newDraft = ref<NotificationRuleDraft>(blankDraft)
+const username = computed(() =>
+  account.session.value?.state === 'complete'
+    ? (account.session.value.account?.username ?? '')
+    : '',
+)
+const followedDirectorIds = computed(() =>
+  rules.rules.value.flatMap((rule) =>
+    rule.kind === 'director_screening' && rule.director
+      ? [rule.director.id]
+      : [],
+  ),
+)
+const unavailableKinds = computed<NotificationKind[]>(() => [
+  ...(rules.atLimit.value
+    ? (['cinema_activity', 'watchlist_screening'] as const)
+    : []),
+  ...(rules.directorAtLimit.value ? (['director_screening'] as const) : []),
+])
+const allKindsAtLimit = computed(
+  () => rules.atLimit.value && rules.directorAtLimit.value,
+)
+function openNewRule() {
+  newDraft.value = blankDraft
+  if (rules.atLimit.value && !rules.directorAtLimit.value)
+    newDraft.value = { ...blankDraft, kind: 'director_screening' }
+  editing.value = 'new'
+  confirmingDelete.value = null
+}
 const formInitial = computed<NotificationRuleDraft>(() => {
   const rule = rules.rules.value.find((item) => item.id === editing.value)
   return rule
     ? {
         kind: rule.kind,
+        director: rule.director ?? null,
         theater_scope: rule.theater_scope,
         theater_ids: [...rule.theater_ids],
         include_returns: rule.include_returns,
@@ -113,6 +144,7 @@ async function toggleRule(rule: NotificationRule, enabled: boolean) {
   await rules.save(
     {
       kind: rule.kind,
+      director: rule.director ?? null,
       theater_scope: rule.theater_scope,
       theater_ids: [...rule.theater_ids],
       include_returns: rule.include_returns,
@@ -226,8 +258,8 @@ watch(center.owner, (owner) => {
         <h2 class="account-heading">Aucune notification</h2>
         <p class="max-w-prose text-sm leading-relaxed">
           Les notifications apparaissent ici quand une de vos alertes se
-          déclenche : nouveautés dans vos cinémas ou première séance d’un film
-          de votre watchlist.
+          déclenche : nouveautés dans vos cinémas, première séance d’un film de
+          votre watchlist ou film d’un réalisateur que vous suivez.
         </p>
         <button
           type="button"
@@ -341,6 +373,7 @@ watch(center.owner, (owner) => {
               :push-device-count="push.devices.value.length"
               :email-available="emailAvailable"
               :digest-enabled="digestEnabled"
+              :username="username"
               :theaters="catalog"
               @submit="submitRule"
               @cancel="editing = null"
@@ -352,7 +385,7 @@ watch(center.owner, (owner) => {
             >
               <div class="min-w-0 space-y-1">
                 <h3 class="font-bold">
-                  {{ notificationKindLabel(rule.kind) }}
+                  {{ notificationRuleTitle(rule) }}
                 </h3>
                 <p class="text-sm [overflow-wrap:anywhere]">
                   {{ ruleScope(rule) }}
@@ -388,7 +421,7 @@ watch(center.owner, (owner) => {
                 <button
                   type="button"
                   class="grid size-11 place-items-center border-2 border-ink hover:bg-highlight disabled:opacity-50"
-                  :aria-label="`Modifier l’alerte ${notificationKindLabel(rule.kind)}`"
+                  :aria-label="`Modifier l’alerte ${notificationRuleTitle(rule)}`"
                   :disabled="writesDisabled"
                   @click="editing = rule.id; confirmingDelete = null"
                 >
@@ -415,7 +448,7 @@ watch(center.owner, (owner) => {
                   v-else
                   type="button"
                   class="grid size-11 place-items-center border-2 border-ink hover:bg-primary-soft disabled:opacity-50"
-                  :aria-label="`Supprimer l’alerte ${notificationKindLabel(rule.kind)}`"
+                  :aria-label="`Supprimer l’alerte ${notificationRuleTitle(rule)}`"
                   :disabled="writesDisabled"
                   @click="confirmingDelete = rule.id"
                 >
@@ -430,7 +463,9 @@ watch(center.owner, (owner) => {
         </p>
         <NotificationRuleForm
           v-if="editing === 'new'"
-          :initial="blankDraft"
+          :initial="newDraft"
+          :unavailable-kinds="unavailableKinds"
+          :followed-director-ids="followedDirectorIds"
           :editing="false"
           :saving="rules.saving.value"
           :disabled="writesDisabled"
@@ -441,6 +476,7 @@ watch(center.owner, (owner) => {
           :push-device-count="push.devices.value.length"
           :email-available="emailAvailable"
           :digest-enabled="digestEnabled"
+          :username="username"
           :theaters="catalog"
           @submit="submitRule"
           @cancel="editing = null"
@@ -449,15 +485,18 @@ watch(center.owner, (owner) => {
           <button
             type="button"
             class="account-primary"
-            :disabled="writesDisabled || rules.atLimit.value"
-            @click="editing = 'new'; confirmingDelete = null"
+            :disabled="writesDisabled || allKindsAtLimit"
+            @click="openNewRule"
           >
             <BellPlus :size="17" aria-hidden="true" />Créer une alerte
           </button>
-          <p v-if="rules.atLimit.value" class="mt-2 text-xs text-muted">
-            Nombre maximal d’alertes atteint ({{
+          <p v-if="allKindsAtLimit" class="mt-2 text-xs text-muted">
+            Nombre maximal d’alertes atteint.
+          </p>
+          <p v-else-if="rules.atLimit.value" class="mt-2 text-xs text-muted">
+            Nombre maximal d’alertes de cinémas et de watchlist atteint ({{
               rules.snapshot.value.max_rules
-            }}).
+            }}) ; vous pouvez encore suivre des réalisateurs.
           </p>
         </div>
       </template>

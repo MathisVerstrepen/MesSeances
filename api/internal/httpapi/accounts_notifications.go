@@ -21,6 +21,9 @@ type accountNotificationRule struct {
 	// Optional for clients predating push; absent means disabled.
 	Push  *string `json:"push"`
 	Email *string `json:"email"`
+	// Required for director alerts only.
+	DirectorID   *string `json:"director_id"`
+	DirectorName *string `json:"director_name"`
 }
 
 type accountNotificationRuleDelete struct {
@@ -71,7 +74,45 @@ func parseNotificationRule(input accountNotificationRule) (accounts.Notification
 	if input.ExpectedUsername == nil || input.Kind == nil || input.TheaterScope == nil || input.TheaterIDs == nil || !okReturns || !okEnabled {
 		return accounts.NotificationRuleInput{}, false
 	}
-	return accounts.NotificationRuleInput{Kind: *input.Kind, TheaterScope: *input.TheaterScope, TheaterIDs: accountList(*input.TheaterIDs), IncludeReturns: includeReturns, Enabled: enabled, Push: push, Email: email}, true
+	rule := accounts.NotificationRuleInput{Kind: *input.Kind, TheaterScope: *input.TheaterScope, TheaterIDs: accountList(*input.TheaterIDs), IncludeReturns: includeReturns, Enabled: enabled, Push: push, Email: email}
+	if (input.DirectorID == nil) != (input.DirectorName == nil) {
+		return accounts.NotificationRuleInput{}, false
+	}
+	if input.DirectorID != nil {
+		id, err := strconv.ParseInt(*input.DirectorID, 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != *input.DirectorID {
+			return accounts.NotificationRuleInput{}, false
+		}
+		rule.DirectorID, rule.DirectorName = id, *input.DirectorName
+	}
+	return rule, true
+}
+
+type accountDirectorSearch struct {
+	ExpectedUsername *string `json:"expected_username"`
+	Query            *string `json:"query"`
+}
+
+func (h *accountHTTP) searchNotificationDirectors(w http.ResponseWriter, r *http.Request) {
+	var input accountDirectorSearch
+	if !accountJSON(w, r, &input) {
+		return
+	}
+	if input.ExpectedUsername == nil || input.Query == nil {
+		accountError(w, accounts.ErrInvalidInput)
+		return
+	}
+	raw, err := h.cookie(r)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	view, err := h.service.SearchNotificationDirectors(r.Context(), raw, *input.ExpectedUsername, *input.Query)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 func parseAccountNotificationsQuery(raw string, forceQuery bool) (int, string, error) {

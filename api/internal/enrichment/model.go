@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/tmdb"
 	"messeances/api/internal/wikidata"
 )
 
@@ -80,6 +81,7 @@ type Metadata struct {
 	TrailerVOYouTubeKey string
 	RuntimeMinutes      int
 	Genres              []string
+	Directors           []tmdb.Person
 	FetchedAt           time.Time
 	RefreshAfter        time.Time
 }
@@ -219,6 +221,14 @@ func validateMetadata(metadata Metadata) error {
 	for _, genre := range metadata.Genres {
 		if strings.TrimSpace(genre) == "" || len(genre) > 256 {
 			return fmt.Errorf("invalid metadata genre")
+		}
+	}
+	if len(metadata.Directors) > 16 {
+		return fmt.Errorf("invalid metadata directors")
+	}
+	for _, director := range metadata.Directors {
+		if director.ID <= 0 || strings.TrimSpace(director.Name) == "" || len(director.Name) > 256 {
+			return fmt.Errorf("invalid metadata director")
 		}
 	}
 	return nil

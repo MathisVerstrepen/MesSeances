@@ -174,7 +174,7 @@ func (s *Service) sendTestEmail(ctx context.Context, rawSession, expectedUsernam
 		if a.id != accountID || a.verified == nil {
 			return ErrMailNotReady
 		}
-		items, err := queryNotificationViews(ctx, tx, `SELECT n.id,n.kind,n.rule_id,n.event_count,cardinality(n.movie_ids),cardinality(n.theater_ids),n.movie_ids[1:4],n.theater_ids[1:1]
+		items, err := queryNotificationViews(ctx, tx, `SELECT n.id,n.kind,n.rule_id,n.event_count,cardinality(n.movie_ids),cardinality(n.theater_ids),n.movie_ids[1:4],n.theater_ids[1:1],n.director_id,n.director_name
  FROM account_notifications n WHERE n.account_id=$1 ORDER BY n.id DESC LIMIT $2`, a.id, testEmailPreviewItems)
 		if err != nil {
 			return err

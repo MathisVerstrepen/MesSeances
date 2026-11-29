@@ -327,7 +327,8 @@ func metadataFromDetails(details tmdb.Details, sourceRuntime int, now time.Time)
 	}
 	genres := make([]string, len(details.Genres))
 	copy(genres, details.Genres)
-	return Metadata{Provider: ProviderTMDB, ProviderMovieID: details.ID, IMDBID: details.IMDBID, MetacriticID: details.MetacriticID, MetacriticChecked: details.MetacriticChecked, OriginalLanguage: details.OriginalLanguage, Locale: LocaleFrench, ProviderTitle: details.OriginalTitle, LocalizedTitle: details.Title, Overview: details.Overview, ReleaseDate: details.ReleaseDate, PosterURL: details.PosterURL, BackdropURL: details.BackdropURL, TrailerVFYouTubeKey: details.TrailerVFYouTubeKey, TrailerVOYouTubeKey: details.TrailerVOYouTubeKey, RuntimeMinutes: runtime, Genres: genres, FetchedAt: now, RefreshAfter: now.Add(metadataTTL)}
+	directors := append(make([]tmdb.Person, 0, len(details.Directors)), details.Directors...)
+	return Metadata{Directors: directors, Provider: ProviderTMDB, ProviderMovieID: details.ID, IMDBID: details.IMDBID, MetacriticID: details.MetacriticID, MetacriticChecked: details.MetacriticChecked, OriginalLanguage: details.OriginalLanguage, Locale: LocaleFrench, ProviderTitle: details.OriginalTitle, LocalizedTitle: details.Title, Overview: details.Overview, ReleaseDate: details.ReleaseDate, PosterURL: details.PosterURL, BackdropURL: details.BackdropURL, TrailerVFYouTubeKey: details.TrailerVFYouTubeKey, TrailerVOYouTubeKey: details.TrailerVOYouTubeKey, RuntimeMinutes: runtime, Genres: genres, FetchedAt: now, RefreshAfter: now.Add(metadataTTL)}
 }
 
 func candidateRecords(candidates []tmdb.Candidate) []Candidate {
