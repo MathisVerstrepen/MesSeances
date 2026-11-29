@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  CalendarDays,
-  Clock3,
-  LoaderCircle,
-  RefreshCw,
-} from '@lucide/vue'
+import { AlertTriangle, CalendarDays, Clock3, RefreshCw } from '@lucide/vue'
 import type { Language, QueryFormat, TimelineResponse } from '~/types/api'
 import { formatLongDate, todayInParis } from '~/utils/date'
 import {
@@ -490,23 +484,9 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       </div>
 
       <WatchedReadiness v-if="discovery.blocked.value" />
-      <EditorialStatePanel
-        v-else-if="pending"
-        semantic="status"
-        live="polite"
-        size="viewport"
-        shadow="small"
-        class="planning-state font-extrabold"
-      >
-        <template #icon
-          ><LoaderCircle
-            :size="30"
-            class="animate-spin motion-reduce:animate-none"
-            aria-hidden="true"
-          /></template
-        >
-        <p>Chargement des séances…</p>
-      </EditorialStatePanel>
+      <SkeletonStatus v-else-if="pending" label="Chargement des séances…">
+        <TimelineMatrixSkeleton />
+      </SkeletonStatus>
 
       <EditorialStatePanel
         v-else-if="errorMessage"

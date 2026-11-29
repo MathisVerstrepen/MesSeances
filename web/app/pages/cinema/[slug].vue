@@ -7,7 +7,6 @@ import {
   ChartNoAxesCombined,
   Clapperboard,
   Film,
-  LoaderCircle,
   MapPin,
   RefreshCw,
 } from '@lucide/vue'
@@ -649,23 +648,37 @@ useHead(() => ({
   <main
     class="mx-auto min-h-[70vh] max-w-[1440px] bg-[#f8f7f2] px-4 py-8 [background-image:linear-gradient(rgba(39,39,42,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.07)_1px,transparent_1px)] [background-size:28px_28px] sm:px-6 sm:py-10 lg:px-10 lg:py-14"
   >
-    <EditorialStatePanel
-      v-if="pending && !response"
-      semantic="status"
-      live="polite"
-      size="standard"
-      shadow="large"
-      class="discovery-state mx-auto max-w-3xl font-bold"
-    >
-      <template #icon
-        ><LoaderCircle
-          :size="34"
-          class="animate-spin"
-          aria-hidden="true"
-        /></template
-      >
-      <p>Chargement du cinéma…</p>
-    </EditorialStatePanel>
+    <SkeletonStatus v-if="pending && !response" label="Chargement du cinéma…">
+      <div class="mb-6 flex min-h-6 items-center gap-3">
+        <div class="skeleton h-3 w-16" />
+        <div class="skeleton h-3 w-20" />
+        <div class="skeleton h-3 w-36" />
+      </div>
+      <div class="border-2 border-ink/20 bg-surface">
+        <div
+          class="flex min-h-[200px] items-center bg-[#f1efe8] p-5 lg:min-h-[288px] lg:p-8"
+        >
+          <div class="w-full space-y-4">
+            <div class="skeleton h-3 w-28" />
+            <div class="skeleton h-10 w-3/4 max-w-xl lg:h-14" />
+            <div class="skeleton h-4 w-1/2 max-w-sm" />
+            <div class="flex flex-wrap gap-2 pt-2">
+              <div class="skeleton h-6 w-14" />
+              <div class="skeleton h-6 w-16" />
+              <div class="skeleton h-6 w-12" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-6 border-b-2 border-ink/20 pb-5 lg:mt-8">
+        <div class="skeleton h-10 w-48 sm:h-12" />
+        <div class="skeleton mt-3 h-3 w-32" />
+      </div>
+      <div class="mt-5 flex gap-2 overflow-hidden">
+        <div v-for="day in 6" :key="day" class="skeleton h-14 w-16 shrink-0" />
+      </div>
+      <ShowtimeGroupsSkeleton header="poster" class="mt-8" />
+    </SkeletonStatus>
     <EditorialStatePanel
       v-else-if="notFound"
       semantic="alert"
@@ -1057,22 +1070,9 @@ useHead(() => ({
             </div>
           </div>
 
-          <EditorialStatePanel
-            v-if="pending"
-            semantic="status"
-            live="polite"
-            size="standard"
-            shadow="large"
-            class="discovery-state mx-auto mt-8 max-w-3xl font-bold"
-            ><template #icon
-              ><LoaderCircle
-                :size="34"
-                class="animate-spin"
-                aria-hidden="true"
-              /></template
-            >
-            <p>Chargement des séances…</p></EditorialStatePanel
-          >
+          <SkeletonStatus v-if="pending" label="Chargement des séances…">
+            <ShowtimeGroupsSkeleton header="poster" class="mt-8" />
+          </SkeletonStatus>
           <EditorialStatePanel
             v-else-if="errorMessage"
             semantic="alert"
@@ -1178,22 +1178,12 @@ useHead(() => ({
             @search="submitFilmSearch"
             @sort="changeFilmSort"
           />
-          <EditorialStatePanel
-            v-if="moviesPending"
-            semantic="status"
-            live="polite"
-            size="standard"
-            shadow="large"
-            class="discovery-state mx-auto mt-8 max-w-3xl font-bold"
-            ><template #icon
-              ><LoaderCircle
-                :size="34"
-                class="animate-spin"
-                aria-hidden="true"
-              /></template
-            >
-            <p>Chargement des films…</p></EditorialStatePanel
-          >
+          <SkeletonStatus v-if="moviesPending" label="Chargement des films…">
+            <div class="mt-5 flex justify-end border-y-2 border-ink py-4">
+              <div class="skeleton h-3 w-16" />
+            </div>
+            <MovieCatalogGridSkeleton class="mt-8" />
+          </SkeletonStatus>
           <EditorialStatePanel
             v-else-if="moviesErrorMessage"
             semantic="alert"

@@ -370,12 +370,10 @@ useHead({ title: 'Synchronisation - MesSeances' })
       size="compact"
       shadow="small"
     >
-      <LoaderCircle
-        :size="28"
-        class="animate-spin text-accent"
-        aria-hidden="true"
+      <AdminSkeletonRows
+        label="Chargement de l’état de synchronisation…"
+        :rows="4"
       />
-      <p>Chargement de l’état de synchronisation…</p>
     </EditorialStatePanel>
 
     <template v-else>

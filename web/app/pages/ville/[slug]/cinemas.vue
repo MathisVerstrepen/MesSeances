@@ -5,7 +5,6 @@ import {
   ChartNoAxesCombined,
   Clock,
   Film,
-  LoaderCircle,
   MapPin,
   RefreshCw,
 } from '@lucide/vue'
@@ -397,22 +396,20 @@ useHead(() => ({
     :aria-busy="pending || (!!detail && (catalogPending || discovery.blocked.value))"
     class="mx-auto min-h-[70vh] max-w-[1440px] bg-[#f8f7f2] px-4 py-8 [background-image:linear-gradient(rgba(39,39,42,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.07)_1px,transparent_1px)] [background-size:28px_28px] sm:px-6 sm:py-10 lg:px-10 lg:py-14"
   >
-    <EditorialStatePanel
-      v-if="pending && !detail"
-      semantic="status"
-      live="polite"
-      size="standard"
-      shadow="large"
-      class="city-state mx-auto max-w-3xl font-bold"
-      ><template #icon
-        ><LoaderCircle
-          :size="34"
-          class="animate-spin"
-          aria-hidden="true"
-        /></template
-      >
-      <p>Chargement de la ville…</p></EditorialStatePanel
-    >
+    <SkeletonStatus v-if="pending && !detail" label="Chargement de la ville…">
+      <PageHeroSkeleton />
+      <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          v-for="theater in 6"
+          :key="theater"
+          class="space-y-3 border-2 border-ink/20 bg-surface p-5"
+        >
+          <div class="skeleton h-5 w-3/4" />
+          <div class="skeleton h-3 w-1/3" />
+          <div class="skeleton h-3 w-2/3" />
+        </div>
+      </div>
+    </SkeletonStatus>
     <EditorialStatePanel
       v-else-if="notFound"
       semantic="alert"
@@ -655,22 +652,18 @@ useHead(() => ({
           </p></EditorialStatePanel
         >
         <WatchedReadiness v-else-if="discovery.blocked.value" />
-        <EditorialStatePanel
+        <SkeletonStatus
           v-else-if="catalogPending"
-          semantic="status"
-          live="polite"
-          size="standard"
-          shadow="large"
-          class="city-state mx-auto mt-8 max-w-3xl font-bold"
-          ><template #icon
-            ><LoaderCircle
-              :size="34"
-              class="animate-spin"
-              aria-hidden="true"
-            /></template
-          >
-          <p>Chargement des films…</p></EditorialStatePanel
+          label="Chargement des films…"
         >
+          <div
+            class="mt-8 flex items-end justify-between gap-4 border-b-2 border-ink pb-4"
+          >
+            <div class="skeleton h-7 w-48" />
+            <div class="skeleton h-3 w-16" />
+          </div>
+          <MovieCatalogGridSkeleton class="mt-8" />
+        </SkeletonStatus>
         <EditorialStatePanel
           v-else-if="catalogErrorMessage"
           semantic="alert"

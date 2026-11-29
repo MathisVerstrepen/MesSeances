@@ -202,12 +202,12 @@ watch(center.owner, (owner) => {
       aria-labelledby="notifications-tab-inbox"
       :aria-busy="center.loading.value"
     >
-      <div v-if="center.loading.value && !center.loaded.value">
-        <p role="status" class="sr-only">Chargement des notifications…</p>
-        <div class="space-y-3 motion-safe:animate-pulse" aria-hidden="true">
-          <div v-for="n in 3" :key="n" class="h-20 bg-subtle" />
-        </div>
-      </div>
+      <SkeletonStatus
+        v-if="center.loading.value && !center.loaded.value"
+        label="Chargement des notifications…"
+      >
+        <NotificationListSkeleton :count="4" />
+      </SkeletonStatus>
       <div
         v-else-if="center.error.value && !center.items.value.length"
         class="space-y-4"

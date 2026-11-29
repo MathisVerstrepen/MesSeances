@@ -43,7 +43,7 @@ const headingId = useId()
             <div
               v-for="index in 2"
               :key="index"
-              class="h-28 rounded-[0.4rem] border-2 border-ink/25 bg-[#e8e6de]"
+              class="skeleton h-28 rounded-[0.4rem] border-2 border-ink/20"
             />
           </div>
         </div>

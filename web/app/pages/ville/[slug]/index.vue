@@ -1,11 +1,5 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  Building2,
-  LoaderCircle,
-  MapPin,
-  RefreshCw,
-} from '@lucide/vue'
+import { AlertTriangle, Building2, MapPin, RefreshCw } from '@lucide/vue'
 import type { CityDetailResponse, TimelineResponse } from '~/types/api'
 import {
   type CityDayMovieGroup,
@@ -356,22 +350,10 @@ useHead(() => ({
     :aria-busy="pending"
     class="mx-auto min-h-[70vh] max-w-[1440px] bg-[#f8f7f2] px-4 py-8 [background-image:linear-gradient(rgba(39,39,42,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.07)_1px,transparent_1px)] [background-size:28px_28px] sm:px-6 sm:py-10 lg:px-10 lg:py-14"
   >
-    <EditorialStatePanel
-      v-if="pending && !state"
-      semantic="status"
-      live="polite"
-      size="standard"
-      shadow="large"
-      class="mx-auto max-w-3xl font-bold"
-      ><template #icon
-        ><LoaderCircle
-          :size="34"
-          class="animate-spin"
-          aria-hidden="true"
-        /></template
-      >
-      <p>Chargement des séances…</p></EditorialStatePanel
-    >
+    <SkeletonStatus v-if="pending && !state" label="Chargement des séances…">
+      <PageHeroSkeleton dates />
+      <ShowtimeGroupsSkeleton class="mt-10" />
+    </SkeletonStatus>
     <EditorialStatePanel
       v-else-if="notFound"
       semantic="alert"

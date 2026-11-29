@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Building2,
   List,
-  LoaderCircle,
   LocateFixed,
   Map as MapIcon,
   Pencil,
@@ -741,23 +740,12 @@ useHead(() => ({
           </div>
         </div>
 
-        <EditorialStatePanel
+        <SkeletonStatus
           v-if="directoryTheaters.length === 0 && isLoading"
-          semantic="status"
-          live="polite"
-          size="tall"
-          shadow="large"
-          class="mx-auto mt-16 mb-4 max-w-3xl font-extrabold max-sm:mt-10"
+          label="Chargement des cinémas…"
         >
-          <template #icon
-            ><LoaderCircle
-              :size="34"
-              class="animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            /></template
-          >
-          <p>Chargement des cinémas…</p>
-        </EditorialStatePanel>
+          <CinemaDirectorySkeleton class="mt-6" />
+        </SkeletonStatus>
 
         <EditorialStatePanel
           v-else-if="directoryError"
@@ -826,18 +814,12 @@ useHead(() => ({
               </button>
             </div>
 
-            <div v-if="!preferencesReady" class="mt-5" role="status">
-              <p class="text-sm font-medium text-muted">
-                Chargement de vos cinémas…
-              </p>
-              <div class="mt-4 flex gap-4 overflow-hidden" aria-hidden="true">
-                <div
-                  v-for="item in 3"
-                  :key="item"
-                  class="h-48 w-[85%] shrink-0 rounded-[0.4rem] border-2 border-ink/25 bg-[#e8e6de] sm:h-52 sm:w-[calc((100%-1rem)/2)] lg:w-[calc((100%-2rem)/3)]"
-                />
-              </div>
-            </div>
+            <SkeletonStatus
+              v-if="!preferencesReady"
+              label="Chargement de vos cinémas…"
+            >
+              <CinemaFavoriteCardsSkeleton />
+            </SkeletonStatus>
 
             <CinemaFavoriteCards
               v-else-if="favoriteTheaters.length > 0"

@@ -1,10 +1,5 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  CalendarDays,
-  LoaderCircle,
-  RefreshCw,
-} from '@lucide/vue'
+import { AlertTriangle, CalendarDays, RefreshCw } from '@lucide/vue'
 import type { UpcomingMoviesResponse } from '~/types/api'
 import { queriesEqual } from '~/utils/routeQuery'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
@@ -379,21 +374,14 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         :aria-busy="pending || discovery.blocked.value"
       >
         <WatchedReadiness v-if="discovery.blocked.value" />
-        <EditorialStatePanel
-          v-else-if="pending"
-          semantic="status"
-          size="tall"
-          class="mt-8 font-bold"
-        >
-          <template #icon
-            ><LoaderCircle
-              :size="32"
-              class="animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            /></template
-          >
-          <p>Chargement des sorties…</p>
-        </EditorialStatePanel>
+        <SkeletonStatus v-else-if="pending" label="Chargement des sorties…">
+          <div v-for="week in 2" :key="week" class="mt-8">
+            <div class="border-b-2 border-ink pb-3">
+              <div class="skeleton h-8 w-64 max-w-full" />
+            </div>
+            <MovieCatalogGridSkeleton class="mt-6" :count="6" release />
+          </div>
+        </SkeletonStatus>
         <EditorialStatePanel
           v-else-if="errorMessage"
           semantic="alert"

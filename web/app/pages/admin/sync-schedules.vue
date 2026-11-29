@@ -549,12 +549,7 @@ useHead({ title: 'Planification des synchronisations - MesSeances' })
       size="compact"
       shadow="small"
     >
-      <LoaderCircle
-        :size="22"
-        class="animate-spin text-accent"
-        aria-hidden="true"
-      />
-      Chargement des planifications…
+      <AdminSkeletonRows label="Chargement des planifications…" :rows="4" />
     </EditorialStatePanel>
 
     <div
