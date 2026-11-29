@@ -29,10 +29,20 @@ export const PRIVATE_PATH_PREFIXES = [
   '/api/v1/internal',
 ] as const
 
+// Public URLs kept out of crawling. Filtered statistics views are noindex
+// variants of /statistiques, yet each one runs a live history aggregation:
+// crawlers walking every film, cinema and city filter made them most of the
+// database time. /statistiques itself stays crawlable.
+export const CRAWL_EXCLUDED_PREFIXES = ['/statistiques?'] as const
+
 export function renderRobotsTxt(siteUrl: string): string {
+  // Disallow lines come first: RFC 9309 crawlers apply the longest match
+  // wherever it is, while crawlers following the original convention stop
+  // at the first matching line and would otherwise read Allow: / first.
   const rules = [
-    'Allow: /',
     ...PRIVATE_PATH_PREFIXES.map((path) => `Disallow: ${path}`),
+    ...CRAWL_EXCLUDED_PREFIXES.map((path) => `Disallow: ${path}`),
+    'Allow: /',
   ]
   return [
     `# Guide pour agents IA et LLM : ${absoluteSiteUrl(siteUrl, '/llms.txt')}`,
