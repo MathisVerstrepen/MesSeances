@@ -43,6 +43,7 @@ export interface JsonLdNode {
   mainEntityOfPage?: string
   author?: JsonLdReference
   genre?: string[]
+  director?: { '@type': 'Person'; name: string }[]
   image?: string | string[]
   sameAs?: string
   itemListElement?: JsonLdBreadcrumbListItem[] | JsonLdSummaryListItem[]

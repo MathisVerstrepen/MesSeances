@@ -104,6 +104,7 @@ func registerAccountRoutes(router chi.Router, options AccountOptions) {
 	router.Post("/api/v1/account/notification-rules", unavailable)
 	router.Post("/api/v1/account/notification-rules/update", unavailable)
 	router.Post("/api/v1/account/notification-rules/delete", unavailable)
+	router.Post("/api/v1/account/notification-rules/directors/search", unavailable)
 	router.Get("/api/v1/account/push", unavailable)
 	router.Post("/api/v1/account/push/subscriptions", unavailable)
 	router.Post("/api/v1/account/push/subscriptions/delete", unavailable)

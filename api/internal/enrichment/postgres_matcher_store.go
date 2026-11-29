@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+
+	"messeances/api/internal/tmdb"
 )
 
 func (s *PostgresStore) Match(ctx context.Context, sourceProvider, sourceMovieID, metadataProvider string) (Match, bool, error) {
@@ -58,8 +60,8 @@ ORDER BY source_provider, source_movie_id`, excludeSourceProvider, metadataProvi
 func (s *PostgresStore) Metadata(ctx context.Context, provider string, movieID int64, locale string) (Metadata, bool, error) {
 	var metadata Metadata
 	var imdbID, overview, releaseDate, poster, backdrop, trailerVFYouTubeKey, trailerVOYouTubeKey *string
-	err := s.pool.QueryRow(ctx, `SELECT provider, provider_movie_id, imdb_id, locale, provider_title, localized_title, overview, release_date::text, poster_url, backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key, runtime_minutes, genres, fetched_at, refresh_after, COALESCE(original_language,''), COALESCE(metacritic_id,'')
-FROM movie_metadata_cache WHERE provider=$1 AND provider_movie_id=$2 AND locale=$3`, provider, movieID, locale).Scan(&metadata.Provider, &metadata.ProviderMovieID, &imdbID, &metadata.Locale, &metadata.ProviderTitle, &metadata.LocalizedTitle, &overview, &releaseDate, &poster, &backdrop, &trailerVFYouTubeKey, &trailerVOYouTubeKey, &metadata.RuntimeMinutes, &metadata.Genres, &metadata.FetchedAt, &metadata.RefreshAfter, &metadata.OriginalLanguage, &metadata.MetacriticID)
+	err := s.pool.QueryRow(ctx, `SELECT provider, provider_movie_id, imdb_id, locale, provider_title, localized_title, overview, release_date::text, poster_url, backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key, runtime_minutes, genres, fetched_at, refresh_after, COALESCE(original_language,''), COALESCE(metacritic_id,''), directors
+FROM movie_metadata_cache WHERE provider=$1 AND provider_movie_id=$2 AND locale=$3`, provider, movieID, locale).Scan(&metadata.Provider, &metadata.ProviderMovieID, &imdbID, &metadata.Locale, &metadata.ProviderTitle, &metadata.LocalizedTitle, &overview, &releaseDate, &poster, &backdrop, &trailerVFYouTubeKey, &trailerVOYouTubeKey, &metadata.RuntimeMinutes, &metadata.Genres, &metadata.FetchedAt, &metadata.RefreshAfter, &metadata.OriginalLanguage, &metadata.MetacriticID, &metadata.Directors)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Metadata{}, false, nil
 	}
@@ -89,6 +91,9 @@ FROM movie_metadata_cache WHERE provider=$1 AND provider_movie_id=$2 AND locale=
 	}
 	if metadata.Genres == nil {
 		metadata.Genres = []string{}
+	}
+	if metadata.Directors == nil {
+		metadata.Directors = []tmdb.Person{}
 	}
 	return metadata, true, nil
 }

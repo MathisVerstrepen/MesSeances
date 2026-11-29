@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -147,5 +148,5 @@ func sameMetadataContent(left, right Metadata) bool {
 			return false
 		}
 	}
-	return true
+	return slices.Equal(left.Directors, right.Directors)
 }

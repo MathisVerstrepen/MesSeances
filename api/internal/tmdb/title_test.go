@@ -22,7 +22,7 @@ func TestClientDetailsInternationalTitlePreservesFrenchMetadata(t *testing.T) {
 				_, _ = w.Write([]byte(`{"id":1234139,"videos":{"results":[{"key":"TAoff123456","site":"YouTube","type":"Trailer","iso_639_1":"ta","official":true}]}}`))
 				return
 			}
-			if r.URL.Query().Get("append_to_response") != "videos,external_ids,translations" || r.URL.Query().Get("include_video_language") != "fr" {
+			if r.URL.Query().Get("append_to_response") != "videos,external_ids,translations,credits" || r.URL.Query().Get("include_video_language") != "fr" {
 				t.Errorf("query=%s", r.URL.RawQuery)
 			}
 			_, _ = w.Write([]byte(`{"id":1234139,"adult":false,"imdb_id":"tt33318732","title":"ஜெயிலர் 2","original_title":"ஜெயிலர் 2","original_language":"ta","overview":"Un ancien gardien de prison revient.","release_date":"2027-01-01","poster_path":"/poster.jpg","backdrop_path":"/backdrop.jpg","runtime":150,"genres":[{"name":"Action"},{"name":"Comédie"}],"external_ids":{"wikidata_id":"Q42"},"videos":{"results":[{"key":"FRoff123456","site":"YouTube","type":"Trailer","iso_639_1":"fr","official":true}]},"translations":{"id":1234139,"translations":[{"iso_639_1":"en","iso_3166_1":"US","data":{"title":"Jailer 2","overview":"English synopsis","runtime":99}}]}}`))
@@ -40,7 +40,7 @@ func TestClientDetailsInternationalTitlePreservesFrenchMetadata(t *testing.T) {
 		Title: "Jailer 2", OriginalTitle: "ஜெயிலர் 2", OriginalLanguage: "ta",
 		Overview: "Un ancien gardien de prison revient.", ReleaseDate: "2027-01-01",
 		PosterURL: "https://image.tmdb.org/t/p/w500/poster.jpg", BackdropURL: "https://image.tmdb.org/t/p/w780/backdrop.jpg",
-		TrailerVFYouTubeKey: "FRoff123456", TrailerVOYouTubeKey: "TAoff123456", Runtime: 150, Genres: []string{"Action", "Comédie"},
+		TrailerVFYouTubeKey: "FRoff123456", TrailerVOYouTubeKey: "TAoff123456", Runtime: 150, Genres: []string{"Action", "Comédie"}, Directors: []Person{},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) || requests != 3 {
 		t.Fatalf("details=%+v want=%+v requests=%d err=%v", got, want, requests, err)

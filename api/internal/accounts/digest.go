@@ -325,7 +325,7 @@ func readDigestItems(ctx context.Context, tx pgx.Tx, accountID, after int64, sin
 	if total == 0 {
 		return nil, 0, nil
 	}
-	items, err := queryNotificationViews(ctx, tx, `SELECT n.id,n.kind,n.rule_id,n.event_count,cardinality(n.movie_ids),cardinality(n.theater_ids),n.movie_ids[1:4],n.theater_ids[1:1]
+	items, err := queryNotificationViews(ctx, tx, `SELECT n.id,n.kind,n.rule_id,n.event_count,cardinality(n.movie_ids),cardinality(n.theater_ids),n.movie_ids[1:4],n.theater_ids[1:1],n.director_id,n.director_name
  FROM account_notifications n JOIN account_notification_rules r ON r.account_id=n.account_id AND r.id=n.rule_id AND r.email
  WHERE n.account_id=$1 AND n.id>$2 AND n.read_at IS NULL AND n.created_at>$3 ORDER BY n.id DESC LIMIT $4`, accountID, after, since, digestMaxItems)
 	if err != nil {
@@ -335,8 +335,8 @@ func readDigestItems(ctx context.Context, tx pgx.Tx, accountID, after int64, sin
 }
 
 // queryNotificationViews runs a projection of (id, kind, rule_id, event count,
-// film count, cinema count, film IDs, cinema IDs) and resolves current film
-// metadata and cinema names.
+// film count, cinema count, film IDs, cinema IDs, director ID, director name)
+// and resolves current film metadata and cinema names.
 func queryNotificationViews(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]NotificationView, error) {
 	rows, err := tx.Query(ctx, sql, args...)
 	if err != nil {
@@ -351,7 +351,10 @@ func queryNotificationViews(ctx context.Context, tx pgx.Tx, sql string, args ...
 	}
 	collected, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
 		var v row
-		err := r.Scan(&v.id, &v.item.Kind, &v.rule, &v.item.EventCount, &v.item.MovieCount, &v.item.TheaterCount, &v.movies, &v.theaters)
+		var directorID *int64
+		var directorName *string
+		err := r.Scan(&v.id, &v.item.Kind, &v.rule, &v.item.EventCount, &v.item.MovieCount, &v.item.TheaterCount, &v.movies, &v.theaters, &directorID, &directorName)
+		v.item.Director = notificationDirector(directorID, directorName)
 		return v, err
 	})
 	if err != nil {

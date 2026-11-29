@@ -53,7 +53,16 @@ type Details struct {
 	TrailerVOYouTubeKey string
 	Runtime             int
 	Genres              []string
+	Directors           []Person
 }
+
+// Person is a TMDB person credited on a movie.
+type Person struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+const maxDirectors = 16
 
 type video struct {
 	Key      string `json:"key"`
@@ -66,6 +75,7 @@ type video struct {
 type movieDetailsResponse struct {
 	ExternalIDs      json.RawMessage `json:"external_ids"`
 	Translations     json.RawMessage `json:"translations"`
+	Credits          json.RawMessage `json:"credits"`
 	Adult            *bool           `json:"adult"`
 	ID               int64           `json:"id"`
 	IMDBID           string          `json:"imdb_id"`
@@ -206,7 +216,7 @@ func (c *Client) Details(ctx context.Context, id int64) (Details, error) {
 	}
 	var response movieDetailsResponse
 	query := url.Values{
-		"append_to_response":     {"videos,external_ids,translations"},
+		"append_to_response":     {"videos,external_ids,translations,credits"},
 		"include_video_language": {"fr"},
 		"language":               {"fr-FR"},
 	}
@@ -223,6 +233,7 @@ func (c *Client) Details(ctx context.Context, id int64) (Details, error) {
 	}
 	details := Details{ID: response.ID, IMDBID: response.IMDBID, Title: selectDisplayTitle(response), OriginalTitle: response.OriginalTitle, OriginalLanguage: response.OriginalLanguage, Overview: response.Overview, ReleaseDate: response.ReleaseDate, TrailerVFYouTubeKey: selectTrailerYouTubeKey(response.Videos.Results, "fr"), Runtime: response.Runtime, Genres: []string{}}
 	details.Adult = response.Adult
+	details.Directors = selectDirectors(response.Credits)
 	var externalIDs struct {
 		ID         *int64 `json:"id"`
 		WikidataID string `json:"wikidata_id"`
@@ -329,6 +340,48 @@ func selectDisplayTitle(response movieDetailsResponse) string {
 		return fallback
 	}
 	return response.Title
+}
+
+// selectDirectors keeps credited directors in TMDB order. Credits are
+// optional: a missing or malformed block yields no directors rather than
+// rejecting otherwise valid movie details.
+func selectDirectors(raw json.RawMessage) []Person {
+	directors := []Person{}
+	var credits struct {
+		Crew []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+			Job  string `json:"job"`
+		} `json:"crew"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &credits) != nil {
+		return directors
+	}
+	seen := map[int64]bool{}
+	for _, member := range credits.Crew {
+		name := strings.Join(strings.Fields(member.Name), " ")
+		if member.Job != "Director" || member.ID <= 0 || seen[member.ID] || !readablePersonName(name) {
+			continue
+		}
+		seen[member.ID] = true
+		directors = append(directors, Person{ID: member.ID, Name: name})
+		if len(directors) == maxDirectors {
+			break
+		}
+	}
+	return directors
+}
+
+func readablePersonName(name string) bool {
+	if !validText(name, 256) {
+		return false
+	}
+	for _, character := range name {
+		if unicode.IsControl(character) {
+			return false
+		}
+	}
+	return true
 }
 
 func readableTitle(title string) bool {

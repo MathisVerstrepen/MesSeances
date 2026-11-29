@@ -26,8 +26,18 @@ export function useNotificationRules() {
   const rules = computed(() =>
     snapshot.value?.username === owner.value ? snapshot.value.rules : [],
   )
+  // Director alerts have their own budget.
   const atLimit = computed(
-    () => !!snapshot.value && rules.value.length >= snapshot.value.max_rules,
+    () =>
+      !!snapshot.value &&
+      rules.value.filter((rule) => rule.kind !== 'director_screening').length >=
+        snapshot.value.max_rules,
+  )
+  const directorAtLimit = computed(
+    () =>
+      !!snapshot.value &&
+      rules.value.filter((rule) => rule.kind === 'director_screening').length >=
+        (snapshot.value.max_director_rules ?? 0),
   )
 
   function unauthorized(cause: unknown) {
@@ -121,6 +131,7 @@ export function useNotificationRules() {
     snapshot: computed(() => snapshot.value),
     rules,
     atLimit,
+    directorAtLimit,
     loading: readonly(loading),
     saving: readonly(saving),
     error: readonly(error),

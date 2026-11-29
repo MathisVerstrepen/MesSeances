@@ -216,6 +216,7 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 		Sort:              schedule.MovieCatalogSort(query.Get("sort")),
 		TheaterIDs:        parseCSVQuery(query, "theaters"),
 		Genres:            parseCSVQuery(query, "genres"),
+		Directors:         parseCSVQuery(query, "directors"),
 		Duration:          duration,
 		Date:              date,
 		DateTo:            dateTo,

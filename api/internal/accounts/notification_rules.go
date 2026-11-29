@@ -5,7 +5,10 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -13,18 +16,22 @@ import (
 const (
 	NotificationKindActivity  = "cinema_activity"
 	NotificationKindWatchlist = "watchlist_screening"
+	NotificationKindDirector  = "director_screening"
 
 	NotificationScopeFollowed  = "followed"
 	NotificationScopePreferred = "preferred"
 	NotificationScopeCustom    = "custom"
 
 	maxNotificationRules          = 20
+	maxDirectorNotificationRules  = 50
 	maxNotificationCustomTheaters = 64
+	maxDirectorNameLength         = 256
 )
 
 var (
 	ErrNotificationRuleNotFound = errors.New("notification rule not found")
 	ErrNotificationRuleLimit    = errors.New("notification rule limit reached")
+	ErrNotificationRuleExists   = errors.New("notification rule already exists")
 )
 
 // NotificationRuleInput is a complete rule definition. Kind is immutable after
@@ -38,34 +45,66 @@ type NotificationRuleInput struct {
 	Enabled        bool
 	Push           bool
 	Email          bool
+	// DirectorID and DirectorName identify the TMDB person of a director
+	// alert; both are empty for other kinds. The director is immutable.
+	DirectorID   int64
+	DirectorName string
+}
+
+// NotificationDirector is the TMDB person a director alert follows.
+type NotificationDirector struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type NotificationRuleView struct {
-	ID             string    `json:"id"`
-	Kind           string    `json:"kind"`
-	TheaterScope   string    `json:"theater_scope"`
-	TheaterIDs     []string  `json:"theater_ids"`
-	IncludeReturns bool      `json:"include_returns"`
-	Enabled        bool      `json:"enabled"`
-	Push           bool      `json:"push"`
-	Email          bool      `json:"email"`
-	CreatedAt      time.Time `json:"created_at"`
+	ID             string                `json:"id"`
+	Kind           string                `json:"kind"`
+	TheaterScope   string                `json:"theater_scope"`
+	TheaterIDs     []string              `json:"theater_ids"`
+	IncludeReturns bool                  `json:"include_returns"`
+	Enabled        bool                  `json:"enabled"`
+	Push           bool                  `json:"push"`
+	Email          bool                  `json:"email"`
+	Director       *NotificationDirector `json:"director"`
+	CreatedAt      time.Time             `json:"created_at"`
 }
 
 type NotificationRulesView struct {
 	Username          string                 `json:"username"`
 	Rules             []NotificationRuleView `json:"rules"`
 	MaxRules          int                    `json:"max_rules"`
+	MaxDirectorRules  int                    `json:"max_director_rules"`
 	MaxCustomTheaters int                    `json:"max_custom_theaters"`
+}
+
+// normalizeDirectorName collapses whitespace and rejects control characters.
+func normalizeDirectorName(raw string) (string, error) {
+	if !utf8.ValidString(raw) {
+		return "", ErrInvalidInput
+	}
+	name := strings.Join(strings.Fields(raw), " ")
+	if name == "" || len(name) > maxDirectorNameLength || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", ErrInvalidInput
+	}
+	return name, nil
 }
 
 func normalizeNotificationRule(in NotificationRuleInput) (NotificationRuleInput, error) {
 	switch in.Kind {
-	case NotificationKindActivity:
-	case NotificationKindWatchlist:
-		if in.IncludeReturns {
+	case NotificationKindActivity, NotificationKindWatchlist:
+		if in.Kind == NotificationKindWatchlist && in.IncludeReturns || in.DirectorID != 0 || in.DirectorName != "" {
 			return in, ErrInvalidInput
 		}
+	case NotificationKindDirector:
+		if in.IncludeReturns || in.DirectorID <= 0 {
+			return in, ErrInvalidInput
+		}
+		name, err := normalizeDirectorName(in.DirectorName)
+		if err != nil {
+			return in, err
+		}
+		in.DirectorName = name
 	default:
 		return in, ErrInvalidInput
 	}
@@ -100,8 +139,8 @@ func parseNotificationID(raw string) (int64, error) {
 
 // readNotificationRules requires the authorized account lock.
 func readNotificationRules(ctx context.Context, tx pgx.Tx, a account) (NotificationRulesView, error) {
-	view := NotificationRulesView{Username: *a.username, Rules: []NotificationRuleView{}, MaxRules: maxNotificationRules, MaxCustomTheaters: maxNotificationCustomTheaters}
-	rows, err := tx.Query(ctx, `SELECT id,kind,theater_scope,theater_ids,include_returns,enabled,push,email,created_at FROM account_notification_rules WHERE account_id=$1 ORDER BY id`, a.id)
+	view := NotificationRulesView{Username: *a.username, Rules: []NotificationRuleView{}, MaxRules: maxNotificationRules, MaxDirectorRules: maxDirectorNotificationRules, MaxCustomTheaters: maxNotificationCustomTheaters}
+	rows, err := tx.Query(ctx, `SELECT id,kind,theater_scope,theater_ids,include_returns,enabled,push,email,created_at,director_id,director_name FROM account_notification_rules WHERE account_id=$1 ORDER BY id`, a.id)
 	if err != nil {
 		return view, ErrUnavailable
 	}
@@ -109,8 +148,13 @@ func readNotificationRules(ctx context.Context, tx pgx.Tx, a account) (Notificat
 	for rows.Next() {
 		var rule NotificationRuleView
 		var id int64
-		if err := rows.Scan(&id, &rule.Kind, &rule.TheaterScope, &rule.TheaterIDs, &rule.IncludeReturns, &rule.Enabled, &rule.Push, &rule.Email, &rule.CreatedAt); err != nil {
+		var directorID *int64
+		var directorName *string
+		if err := rows.Scan(&id, &rule.Kind, &rule.TheaterScope, &rule.TheaterIDs, &rule.IncludeReturns, &rule.Enabled, &rule.Push, &rule.Email, &rule.CreatedAt, &directorID, &directorName); err != nil {
 			return view, ErrUnavailable
+		}
+		if directorID != nil && directorName != nil {
+			rule.Director = &NotificationDirector{ID: strconv.FormatInt(*directorID, 10), Name: *directorName}
 		}
 		rule.ID, rule.CreatedAt = strconv.FormatInt(id, 10), rule.CreatedAt.UTC()
 		slices.Sort(rule.TheaterIDs)
@@ -176,11 +220,17 @@ func (s *Service) CreateNotificationRule(ctx context.Context, rawSession, expect
 		return NotificationRulesView{}, err
 	}
 	return s.notificationRuleMutation(ctx, rawSession, expectedUsername, func(tx pgx.Tx, a account) error {
-		var count int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM account_notification_rules WHERE account_id=$1`, a.id).Scan(&count); err != nil {
+		// Director alerts have their own, larger budget: each one notifies at
+		// most once per film.
+		var count, same int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE (kind='director_screening')=$2), count(*) FILTER (WHERE kind='director_screening' AND director_id=$3)
+ FROM account_notification_rules WHERE account_id=$1`, a.id, input.Kind == NotificationKindDirector, input.DirectorID).Scan(&count, &same); err != nil {
 			return ErrUnavailable
 		}
-		if count >= maxNotificationRules {
+		if input.Kind == NotificationKindDirector && same > 0 {
+			return ErrNotificationRuleExists
+		}
+		if input.Kind == NotificationKindDirector && count >= maxDirectorNotificationRules || input.Kind != NotificationKindDirector && count >= maxNotificationRules {
 			return ErrNotificationRuleLimit
 		}
 		armed, err := notificationArmPosition(ctx, tx)
@@ -188,8 +238,12 @@ func (s *Service) CreateNotificationRule(ctx context.Context, rawSession, expect
 			return err
 		}
 		now := s.now().UTC()
-		_, err = tx.Exec(ctx, `INSERT INTO account_notification_rules(account_id,kind,theater_scope,theater_ids,include_returns,enabled,push,email,armed_after_event_id,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)`,
-			a.id, input.Kind, input.TheaterScope, input.TheaterIDs, input.IncludeReturns, input.Enabled, input.Push, input.Email, armed, now)
+		var directorID, directorName any
+		if input.Kind == NotificationKindDirector {
+			directorID, directorName = input.DirectorID, input.DirectorName
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO account_notification_rules(account_id,kind,theater_scope,theater_ids,include_returns,enabled,push,email,armed_after_event_id,created_at,updated_at,director_id,director_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12)`,
+			a.id, input.Kind, input.TheaterScope, input.TheaterIDs, input.IncludeReturns, input.Enabled, input.Push, input.Email, armed, now, directorID, directorName)
 		if err != nil {
 			return ErrUnavailable
 		}
@@ -210,14 +264,15 @@ func (s *Service) UpdateNotificationRule(ctx context.Context, rawSession, expect
 		var kind, scope string
 		var ids []string
 		var includeReturns, enabled, push, email bool
-		err := tx.QueryRow(ctx, `SELECT kind,theater_scope,theater_ids,include_returns,enabled,push,email FROM account_notification_rules WHERE account_id=$1 AND id=$2 FOR UPDATE`, a.id, id).Scan(&kind, &scope, &ids, &includeReturns, &enabled, &push, &email)
+		var directorID int64
+		err := tx.QueryRow(ctx, `SELECT kind,theater_scope,theater_ids,include_returns,enabled,push,email,coalesce(director_id,0) FROM account_notification_rules WHERE account_id=$1 AND id=$2 FOR UPDATE`, a.id, id).Scan(&kind, &scope, &ids, &includeReturns, &enabled, &push, &email, &directorID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotificationRuleNotFound
 		}
 		if err != nil {
 			return ErrUnavailable
 		}
-		if kind != input.Kind {
+		if kind != input.Kind || directorID != input.DirectorID {
 			return ErrInvalidInput
 		}
 		slices.Sort(ids)

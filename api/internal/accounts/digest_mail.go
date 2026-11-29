@@ -97,6 +97,17 @@ func digestLayout(origin string, item NotificationView) digestItem {
 		films = append(films, digestFilm{Title: m.Title, URL: origin + "/film/" + url.PathEscape(m.Slug), Poster: emailPoster(m.PosterURL), Initials: initials(m.Title)})
 	}
 	where := theaterPhrase(item)
+	if item.Kind == NotificationKindDirector {
+		director := "un réalisateur suivi"
+		if item.Director != nil {
+			director = item.Director.Name
+		}
+		layout := digestItem{Tag: "Film de " + director, Title: "Un film de " + director, Detail: "Programmé à " + where, ActionLabel: "Voir les séances", ActionURL: origin + "/compte/notifications"}
+		if len(films) > 0 {
+			layout.Featured, layout.Title, layout.ActionURL = &films[0], films[0].Title, films[0].URL
+		}
+		return layout
+	}
 	if item.Kind == NotificationKindWatchlist {
 		layout := digestItem{Tag: "De votre watchlist", Title: "Un film de votre watchlist", Detail: "Première séance à " + where, ActionLabel: "Voir les séances", ActionURL: origin + "/compte/watchlist"}
 		if len(films) > 0 {

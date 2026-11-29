@@ -84,6 +84,7 @@ func registerAccountLifecycle(router chi.Router, options AccountOptions, unavail
 	post("/account/notification-rules", h.createNotificationRule, h.theaters)
 	post("/account/notification-rules/update", h.updateNotificationRule, h.theaters)
 	post("/account/notification-rules/delete", h.deleteNotificationRule, h.theaters)
+	post("/account/notification-rules/directors/search", h.searchNotificationDirectors, h.watchlistSearches)
 	get("/account/push", h.pushDevices)
 	post("/account/push/subscriptions", h.savePushSubscription, h.theaters)
 	post("/account/push/subscriptions/delete", h.deletePushSubscription, h.theaters)

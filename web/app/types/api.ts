@@ -246,7 +246,18 @@ export interface CatalogMovie extends Movie {
   release_date: string | null
   french_release_date: string | null
   genres: string[]
+  /** TMDB directors; omitted when unknown or without a confirmed TMDB film. */
+  directors?: MovieDirector[]
   showtime_count?: number
+}
+
+export interface MovieDirector {
+  id: number
+  name: string
+}
+
+export interface CatalogDirector extends MovieDirector {
+  movie_count: number
 }
 
 export interface Showtime {
@@ -1116,6 +1127,7 @@ export interface MoviesQuery {
   theaters?: string
   search?: string
   genres?: string
+  directors?: string
   duration?: MovieDurationFilter
   date?: string
   date_to?: string
@@ -1127,6 +1139,7 @@ export interface MoviesQuery {
 export interface MoviesResponse {
   items: CatalogMovie[]
   available_genres: string[]
+  available_directors: CatalogDirector[]
   page: number
   page_size: number
   total: number

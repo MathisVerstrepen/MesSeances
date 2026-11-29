@@ -1,7 +1,9 @@
 package schedule
 
 import (
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,8 +49,12 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 	if view == nil || query.ScreeningSummary && view.catalogOnly {
 		return MovieCatalog{}, ErrNoCompleteSnapshot
 	}
-	result := MovieCatalog{GeneratedAt: view.data.GeneratedAt, CatalogRevision: view.catalogRevision, Items: []MovieCatalogItem{}, AvailableGenres: []string{}, Page: page, PageSize: pageSize}
+	result := MovieCatalog{GeneratedAt: view.data.GeneratedAt, CatalogRevision: view.catalogRevision, Items: []MovieCatalogItem{}, AvailableGenres: []string{}, AvailableDirectors: []MovieCatalogDirector{}, Page: page, PageSize: pageSize}
 	selectedGenres, err := validateMovieCatalogGenres(query.Genres)
+	if err != nil {
+		return MovieCatalog{}, err
+	}
+	selectedDirectors, err := validateMovieCatalogDirectors(query.Directors)
 	if err != nil {
 		return MovieCatalog{}, err
 	}
@@ -81,16 +87,20 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		}
 	}
 	if query.CurrentlyScreened != nil && !*query.CurrentlyScreened && !query.IncludeEnded {
+		result.AvailableDirectors = availableMovieCatalogDirectors(view, nil, selectedDirectors)
 		return result, nil
 	}
 	search := moviesearch.Compile(query.Search)
 	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded, dateWindow, screeningEnd)
 	result.AvailableGenres = availableMovieCatalogGenres(grouped)
 	grouped = filterCatalogMovies(grouped, selectedGenres, query.Duration)
+	result.AvailableDirectors = availableMovieCatalogDirectors(view, grouped, selectedDirectors)
+	grouped = filterCatalogMoviesByDirector(grouped, selectedDirectors)
 	sortMode := normalizeMovieCatalogSort(query.Sort)
 	sort.Slice(grouped, func(i, j int) bool {
 		left, right := grouped[i], grouped[j]
-		if query.IncludeEnded && !search.Blank() && (left.showtimeCount > 0) != (right.showtimeCount > 0) {
+		// Title searches and director filters list films with showtimes first.
+		if query.IncludeEnded && (!search.Blank() || len(selectedDirectors) > 0) && (left.showtimeCount > 0) != (right.showtimeCount > 0) {
 			return left.showtimeCount > 0
 		}
 		switch sortMode {
@@ -431,4 +441,93 @@ func compareMovieCatalogTitle(left, right MovieCatalogItem, descending bool) boo
 		return comparison < 0
 	}
 	return left.Slug < right.Slug
+}
+
+const maxMovieCatalogDirectors = 10
+
+func validateMovieCatalogDirectors(values []string) ([]int64, error) {
+	if values == nil {
+		return nil, nil
+	}
+	if len(values) > maxMovieCatalogDirectors {
+		return nil, invalid("Le paramètre directors accepte au plus 10 réalisateurs.")
+	}
+	result := make([]int64, 0, len(values))
+	for _, value := range values {
+		id, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != strings.TrimSpace(value) {
+			return nil, invalid("Le paramètre directors doit contenir des identifiants de réalisateurs séparés par des virgules.")
+		}
+		if !slices.Contains(result, id) {
+			result = append(result, id)
+		}
+	}
+	return result, nil
+}
+
+// availableMovieCatalogDirectors counts directors of the filtered films that
+// have showtimes, so ended films listed by include_ended never inflate the
+// filter. A selected director stays listed, with the name found anywhere in
+// the public catalog, even when none of their films currently matches.
+func availableMovieCatalogDirectors(view *SnapshotView, movies []catalogGroupedMovie, selected []int64) []MovieCatalogDirector {
+	result := []MovieCatalogDirector{}
+	positions := map[int64]int{}
+	add := func(director Director, count int) {
+		if position, ok := positions[director.ID]; ok {
+			result[position].MovieCount += count
+			return
+		}
+		positions[director.ID] = len(result)
+		result = append(result, MovieCatalogDirector{ID: director.ID, Name: director.Name, MovieCount: count})
+	}
+	for _, movie := range movies {
+		if movie.showtimeCount == 0 {
+			continue
+		}
+		for _, director := range movie.item.Directors {
+			add(director, 1)
+		}
+	}
+	for _, id := range selected {
+		if _, ok := positions[id]; ok {
+			continue
+		}
+		if director, ok := findCatalogDirector(view, id); ok {
+			add(director, 0)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if comparison := compareNormalized(result[i].Name, result[j].Name); comparison != 0 {
+			return comparison < 0
+		}
+		return result[i].ID < result[j].ID
+	})
+	return result
+}
+
+func findCatalogDirector(view *SnapshotView, id int64) (Director, bool) {
+	for _, movie := range view.data.PublicMovies {
+		if movie.TMDBID <= 0 {
+			continue
+		}
+		for _, director := range movie.Directors {
+			if director.ID == id {
+				return director, true
+			}
+		}
+	}
+	return Director{}, false
+}
+
+func filterCatalogMoviesByDirector(movies []catalogGroupedMovie, selected []int64) []catalogGroupedMovie {
+	if len(selected) == 0 {
+		return movies
+	}
+	filtered := make([]catalogGroupedMovie, 0, len(movies))
+	for _, movie := range movies {
+		if slices.ContainsFunc(movie.item.Directors, func(director Director) bool { return slices.Contains(selected, director.ID) }) {
+			filtered = append(filtered, movie)
+		}
+	}
+	return filtered
 }
