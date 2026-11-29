@@ -1217,6 +1217,7 @@ if (
         >
           <NuxtLink
             :to="{ path: '/statistiques', query: { period: 'all', film: schedule.movie.slug } }"
+            rel="nofollow"
             aria-label="Statistiques"
             title="Statistiques"
             class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface text-ink shadow-[3px_3px_0_#27272a] hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-3"

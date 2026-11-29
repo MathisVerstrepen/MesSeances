@@ -826,6 +826,7 @@ useHead(() => ({
             />
             <NuxtLink
               :to="{ path: '/statistiques', query: { period: 'all', theater: [response.theater.id] } }"
+              rel="nofollow"
               aria-label="Statistiques"
               title="Statistiques"
               class="inline-flex size-11 items-center justify-center border-2 border-ink bg-surface text-ink hover:bg-highlight focus-visible:ring-3 focus-visible:ring-surface focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-3 focus-visible:outline-ink"
@@ -867,6 +868,7 @@ useHead(() => ({
             />
             <NuxtLink
               :to="{ path: '/statistiques', query: { period: 'all', theater: [response.theater.id] } }"
+              rel="nofollow"
               aria-label="Statistiques"
               title="Statistiques"
               class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface text-ink hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink"

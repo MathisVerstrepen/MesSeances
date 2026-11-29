@@ -258,6 +258,16 @@ test('robots.txt welcomes AI crawlers, points to llms.txt and keeps private path
     assert.doesNotMatch(group, /^Disallow: \/$/m)
     for (const path of robots.PRIVATE_PATH_PREFIXES)
       assert.match(group, new RegExp(`^Disallow: ${path}$`, 'm'))
+    // Filtered statistics views are excluded; the unfiltered page is not.
+    assert.match(group, /^Disallow: \/statistiques\?$/m)
+    assert.doesNotMatch(group, /^Disallow: \/statistiques$/m)
+    // First-match crawlers must meet every Disallow line before Allow: /.
+    const lines = group.split('\n')
+    assert.ok(
+      lines.lastIndexOf(
+        lines.findLast((line) => line.startsWith('Disallow: ')) ?? '',
+      ) < lines.indexOf('Allow: /'),
+    )
   }
   assert.match(
     groups[0]!,
