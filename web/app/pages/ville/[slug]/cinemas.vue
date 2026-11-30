@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from '@lucide/vue'
 import type { CityDetailResponse, MoviesResponse, MovieSort } from '~/types/api'
+import { canonicalCitySlugRedirect } from '~/utils/cityDay'
 import { cityDescription } from '~/utils/entityDescriptions'
 import { formatLongDate } from '~/utils/date'
 import { formatShowtimeCount } from '~/utils/formats'
@@ -147,6 +148,20 @@ if (import.meta.server && initialState?.city.kind !== 'success') {
       initialState?.city.kind === 'not-found' ? 404 : 502,
     )
 }
+
+async function redirectToCanonicalCity() {
+  const target = canonicalCitySlugRedirect(slug.value, detail.value?.city.slug)
+  if (target)
+    await navigateTo(
+      {
+        path: `/ville/${encodeURIComponent(target)}/cinemas`,
+        query: route.query,
+      },
+      { redirectCode: 301, replace: true },
+    )
+}
+await redirectToCanonicalCity()
+watch(detail, () => void redirectToCanonicalCity())
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil((catalog.value?.total ?? 0) / PAGE_SIZE)),

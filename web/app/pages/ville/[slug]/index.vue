@@ -6,6 +6,7 @@ import {
   type CityDayMediaBySlug,
   type CityDayShowtime,
   type CityDayTheater,
+  canonicalCitySlugRedirect,
   cityAvailableDates,
   cityMovieMedia,
   compactCityShowtime,
@@ -147,6 +148,20 @@ if (import.meta.server && state.value && state.value.kind !== 'success') {
   if (event)
     setResponseStatus(event, state.value.kind === 'not-found' ? 404 : 502)
 }
+
+async function redirectToCanonicalCity() {
+  const target = canonicalCitySlugRedirect(
+    slug.value,
+    success.value?.detail.city.slug,
+  )
+  if (target)
+    await navigateTo(
+      { path: `/ville/${encodeURIComponent(target)}`, query: route.query },
+      { redirectCode: 301, replace: true },
+    )
+}
+await redirectToCanonicalCity()
+watch(data, () => void redirectToCanonicalCity())
 
 const today = computed(() => todayInParis())
 const defaultDate = computed(() =>
