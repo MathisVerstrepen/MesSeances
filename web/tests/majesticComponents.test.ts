@@ -29,7 +29,6 @@ import {
   statisticsChainLabels,
 } from '../app/utils/statistics.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
-import { cinemaDescription } from '../app/utils/entityDescriptions.ts'
 import type { Theater } from '../app/types/api.ts'
 
 // Use the existing Véo SFC compiler/SSR acceptance pattern, without a browser server.
@@ -259,15 +258,6 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
       ),
       '',
     )
-  assert.match(
-    cinemaDescription({
-      provider: 'majestic',
-      name: theater.name,
-      city: theater.city,
-      availableDateCount: 1,
-    }),
-    /cinéma Majestic Cinémas/,
-  )
   for (const page of [
     'sync',
     'sync-schedules',

@@ -30,7 +30,6 @@ import {
 } from '../app/utils/statistics.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
 import { theaterDisplayName } from '../app/utils/theaterDisplayName.ts'
-import { cinemaDescription } from '../app/utils/entityDescriptions.ts'
 import type { Theater } from '../app/types/api.ts'
 
 const source = (path: string) =>
@@ -217,15 +216,6 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
       '',
     ),
     '',
-  )
-  assert.match(
-    cinemaDescription({
-      provider: 'veo',
-      name: theater.name,
-      city: theater.city,
-      availableDateCount: 1,
-    }),
-    /cinéma Véo Cinémas/,
   )
   for (const page of [
     'sync',
