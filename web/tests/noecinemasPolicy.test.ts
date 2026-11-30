@@ -30,7 +30,6 @@ import {
   buildTheaterFeatureCollection,
 } from '../app/utils/theaterMap.ts'
 import { theaterDisplayName } from '../app/utils/theaterDisplayName.ts'
-import { cinemaDescription } from '../app/utils/entityDescriptions.ts'
 
 const hash = 'eb8c701bf9eb902f738cb7a32ed14cb55b9e2b42e0fc346ac79d9cf11d171bbc'
 const compactHash = '64xwG_nrkC9zjLejLtFMtVueK0Lg_DRqx52c8R0XG7w'
@@ -455,13 +454,4 @@ test('Noé brand-only names keep city context without corrupting other words', (
     'Noe Cinemas_centre',
   ])
     assert.equal(theaterDisplayName({ name, city: "L'Aigle" }), name)
-  assert.match(
-    cinemaDescription({
-      provider: 'noecinemas',
-      name: "Cinéma L'Aigle",
-      city: "L'Aigle",
-      availableDateCount: 2,
-    }),
-    /est un cinéma Noé Cinémas/,
-  )
 })

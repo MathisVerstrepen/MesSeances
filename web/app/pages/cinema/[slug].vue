@@ -25,7 +25,11 @@ import {
   todayInParis,
 } from '~/utils/date'
 import { formatOptions, formatShowtimeCount } from '~/utils/formats'
-import { cinemaDescription } from '~/utils/entityDescriptions'
+import {
+  cinemaDisplayName,
+  cinemaSeoDescription,
+  cinemaSeoTitle,
+} from '~/utils/cinemaSeo'
 import { titlesByShowtimeCount } from '~/utils/cityDay'
 import { serializeJsonLd, type JsonLdNode } from '~/utils/jsonLd'
 import {
@@ -477,24 +481,41 @@ const canonicalUrl = computed(() =>
     `/cinema/${encodeURIComponent(slug.value)}`,
   ),
 )
+const heroTheaterName = computed(() =>
+  response.value
+    ? cinemaDisplayName(
+        response.value.theater.name,
+        response.value.theater.city,
+      )
+    : '',
+)
 const pageTitle = computed(() =>
   response.value
-    ? `${response.value.theater.name}, ${response.value.theater.city} : séances et horaires`
+    ? cinemaSeoTitle(response.value.theater.name, response.value.theater.city)
     : 'Cinéma - MesSeances',
 )
 const pageDescription = computed(() =>
   response.value
-    ? cinemaDescription({
+    ? cinemaSeoDescription({
         name: response.value.theater.name,
-        provider: response.value.theater.provider,
         city: response.value.theater.city,
-        address: response.value.theater.address,
-        postalCode: response.value.theater.postal_code,
-        availableDateCount: response.value.theater.available_dates.length,
         movieTitles: titlesByShowtimeCount([response.value]),
+        languages: response.value.showtimes.map(
+          (showtime) => showtime.language,
+        ),
+        premiumFormats: theaterTechnologies.value
+          .filter((option) => option.brand !== '3D')
+          .map((option) => option.label),
       })
     : 'Consultez les séances et films programmés dans ce cinéma.',
 )
+const seoImageUrl = computed(() => {
+  const image = cinemaImageUrl.value
+  if (!image) return absoluteSiteUrl(config.public.siteUrl, '/pwa-512x512.png')
+  return /^https?:\/\//.test(image)
+    ? image
+    : absoluteSiteUrl(config.public.siteUrl, image)
+})
 const robots = computed(() =>
   response.value &&
   !pending.value &&
@@ -617,6 +638,7 @@ useSeoMeta({
   ogDescription: pageDescription,
   ogUrl: canonicalUrl,
   ogType: 'website',
+  ogImage: seoImageUrl,
 })
 useHead(() => ({
   link: [{ rel: 'canonical', href: canonicalUrl.value }],
@@ -736,7 +758,7 @@ useHead(() => ({
         :items="[
           { label: 'Accueil', to: '/' },
           { label: response.theater.city, to: `/ville/${encodeURIComponent(response.theater.city_slug)}/cinemas` },
-          { label: response.theater.name }
+          { label: heroTheaterName }
         ]"
       />
       <header class="border-2 border-ink bg-surface shadow-[8px_8px_0_#27272a]">
@@ -781,7 +803,7 @@ useHead(() => ({
               class="relative break-words text-[2.125rem] font-black leading-[1.05] tracking-[-0.05em] [overflow-wrap:anywhere] lg:text-[3.75rem]"
             >
               <TheaterName
-                :name="response.theater.name"
+                :name="heroTheaterName"
                 :provider="response.theater.provider"
                 variant="hero"
               />

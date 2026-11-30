@@ -31,7 +31,6 @@ import {
 } from '../app/utils/statistics.ts'
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
-import { cinemaDescription } from '../app/utils/entityDescriptions.ts'
 import { cinemovidaTheaters } from '../e2e/data.mjs'
 import * as cinemaChains from '../app/utils/cinemaChains.ts'
 
@@ -253,15 +252,6 @@ test('Ciné-Movida empty venue participates in directory, maps, images, admin an
       '',
     ),
     '',
-  )
-  assert.match(
-    cinemaDescription({
-      provider: 'cinemovida',
-      name: theater.name,
-      city: theater.city,
-      availableDateCount: 0,
-    }),
-    /cinéma Ciné-Movida/,
   )
   const table = await render(StatisticsChainTable!, {
     rows: [

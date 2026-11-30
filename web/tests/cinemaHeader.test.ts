@@ -360,11 +360,12 @@ test('header source guards full-width photo/illustrated fallback, responsive add
     headerMarkup,
     /v-if="displayLocation.address \|\| displayLocation.locality"/,
   )
-  // Date availability still feeds SEO, without recreating the removed programme box.
-  assert.match(
-    page,
-    /availableDateCount: response.value.theater.available_dates.length/,
-  )
+  // Search snippets come from the shared cinema templates; the hero and
+  // breadcrumb show the same display name, and shares get the cinema photo.
+  assert.match(page, /cinemaSeoTitle\(response.value.theater.name/)
+  assert.match(page, /cinemaSeoDescription\(\{/)
+  assert.match(page, /:name="heroTheaterName"/)
+  assert.match(page, /ogImage: seoImageUrl,/)
   assert.doesNotMatch(
     headerMarkup,
     /pageDescription|Programmation|available_dates\.length|itinéraire|indisponible|rounded-|truncate|line-clamp/,

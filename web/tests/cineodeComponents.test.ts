@@ -43,7 +43,6 @@ import {
 } from '../app/utils/statistics.ts'
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
-import { cinemaDescription } from '../app/utils/entityDescriptions.ts'
 import type { Theater } from '../app/types/api.ts'
 import { ocineShowingParts, ocineSlugs } from '../app/utils/ocine.ts'
 import {
@@ -304,15 +303,6 @@ test('Cinéode empty venues remain in chain directory, maps, admin filters, stat
       ),
       '',
     )
-  assert.match(
-    cinemaDescription({
-      provider: 'cineode',
-      name: theater.name,
-      city: theater.city,
-      availableDateCount: 0,
-    }),
-    /cinéma Cinéode/,
-  )
   const table = await render(StatisticsChainTable!, {
     rows: [
       {
@@ -603,15 +593,6 @@ test('Ociné all identities flow through provider maps, directory, URL filters, 
         new Set(),
       ).features[0]!.properties.provider,
       'ocine',
-    )
-    assert.match(
-      cinemaDescription({
-        provider: 'ocine',
-        name: venue.name,
-        city: venue.city,
-        availableDateCount: 2,
-      }),
-      /Ociné/,
     )
     const results = toTheaterShowtimeResults(ocineShowtimes(venue))
     assert.equal(results[0]!.end?.estimated, false)
