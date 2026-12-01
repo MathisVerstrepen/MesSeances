@@ -3,6 +3,7 @@ import test from 'node:test'
 import type { TimelineShowtime } from '../app/types/api.ts'
 import {
   CITY_DAY_PAGE_SIZE,
+  canonicalCitySlugRedirect,
   cityAvailableDates,
   cityMovieMedia,
   compactCityShowtime,
@@ -162,4 +163,13 @@ test('city film artwork is kept once per film, first safe URL wins', () => {
       'film-2': { poster: null, backdrop: null },
     },
   )
+})
+
+test('legacy hash-suffixed city slugs redirect to the merged city slug', () => {
+  assert.equal(canonicalCitySlugRedirect('nimes--2e986d36', 'nimes'), 'nimes')
+  assert.equal(canonicalCitySlugRedirect('nimes--deadbeef', ' nimes '), 'nimes')
+  assert.equal(canonicalCitySlugRedirect('nimes', 'nimes'), null)
+  assert.equal(canonicalCitySlugRedirect('nimes', undefined), null)
+  assert.equal(canonicalCitySlugRedirect('nimes', null), null)
+  assert.equal(canonicalCitySlugRedirect('nimes', '  '), null)
 })
