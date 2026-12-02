@@ -18,7 +18,7 @@ func TestNoeCinemasSharedBookingCorpus(t *testing.T) {
 	if err = json.Unmarshal(b, &corpus); err != nil {
 		t.Fatal(err)
 	}
-	if len(corpus.Valid) < 24 || len(corpus.Invalid) == 0 {
+	if len(corpus.Valid) < 25 || len(corpus.Invalid) == 0 {
 		t.Fatal("incomplete shared corpus")
 	}
 	for _, group := range []struct {

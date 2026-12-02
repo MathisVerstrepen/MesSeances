@@ -587,7 +587,7 @@ func boundEntryCheckout(row schedule.ShowtimeRecord, canonical string) bool {
 		!schedule.ValidVeoBookingURL(row.BookingURL, cinemaID, row.ProviderShowingID) {
 		return false
 	}
-	if row.TheaterID == "veo-G06DB" && !schedule.ValidVeoGueretRelayURL(row.BookingURL) {
+	if row.TheaterID == "veo-G06DB" && !schedule.ValidVeoGueretRelayURL(row.BookingURL) && !schedule.ValidVeoGueretAliasURL(row.BookingURL) {
 		return false
 	}
 	u, err := url.Parse(canonical)
@@ -640,7 +640,8 @@ func enrichCheckoutsWithinBudget(parent context.Context, g Getter, rows []schedu
 			// Started sessions remain part of their advertised date. Their portal
 			// may no longer be bookable: retain API room and an unknown canonical
 			// end, without confusing an error page with missing source metadata.
-			if !r.StartTime.After(now) {
+			// A session without a source booking link has no checkout to read.
+			if !r.StartTime.After(now) || r.BookingURL == "" {
 				rows[i].EndTime = r.StartTime
 				continue
 			}
@@ -703,7 +704,7 @@ func enrichCheckoutsWithinBudget(parent context.Context, g Getter, rows []schedu
 			if b.unavailableEnrichment && b.regularFinal404Unavailable {
 				regularFinal404Unavailable.Add(1)
 			}
-			if b.unavailableEnrichment && rows[index].TheaterID == "veo-G06DB" && schedule.ValidVeoGueretRelayURL(rows[index].BookingURL) {
+			if b.unavailableEnrichment && rows[index].TheaterID == "veo-G06DB" && (schedule.ValidVeoGueretRelayURL(rows[index].BookingURL) || schedule.ValidVeoGueretAliasURL(rows[index].BookingURL)) {
 				gueretUnavailable.Add(1)
 			}
 			if resolved.entryUnavailable && rows[index].TheaterID == "veo-G0699" {

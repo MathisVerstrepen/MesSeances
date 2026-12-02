@@ -160,6 +160,9 @@ func boundCheckoutURL(u *url.URL, b checkoutBinding) bool {
 	if schedule.ValidVeoSaintAffriqueRelayURL(b.source) {
 		return boundSaintAffriqueURL(u, b)
 	}
+	if schedule.ValidVeoGueretAliasURL(b.source) {
+		return boundGueretAliasURL(u, b)
+	}
 	if !checkoutFetchURLAllowed(u) {
 		return false
 	}
@@ -209,12 +212,12 @@ func regularFinal404Unavailable(req *http.Request, r *http.Response, b checkoutB
 	if b.response == nil || b.start.IsZero() || b.start.Nanosecond() != 0 || req == nil || req.Method != http.MethodGet ||
 		r == nil || r.StatusCode != http.StatusNotFound || len(r.Header.Values("Location")) != 0 ||
 		r.Request == nil || r.Request.Method != http.MethodGet || r.Request.URL == nil ||
-		!canonicalCheckoutURL(req.URL) || req.URL.Host != "achat.veocinemas.fr" || !boundCheckoutURL(req.URL, b) ||
+		!canonicalCheckoutURL(req.URL) || req.URL.Host != "achat.veocinemas.fr" && !schedule.ValidVeoGueretAliasURL(b.source) || !boundCheckoutURL(req.URL, b) ||
 		r.Request.URL.String() != req.URL.String() {
 		return false
 	}
 	source, err := url.Parse(b.source)
-	if err != nil || !checkoutURLAllowed(source) || source.Host != "achat.veocinemas.fr" {
+	if err != nil || !checkoutURLAllowed(source) || source.Host != "achat.veocinemas.fr" && !schedule.ValidVeoGueretAliasURL(b.source) {
 		return false
 	}
 	// Attest the actual one-hop redirect, not just a plausible final URL. The
@@ -289,7 +292,7 @@ func (t htmlTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if bound && binding.response != nil && req.Method == http.MethodGet && req.URL.String() == binding.source &&
 		r.StatusCode == http.StatusTemporaryRedirect && len(r.Header.Values("Location")) == 1 &&
-		r.Header.Get("Location") == "https://achat.veocinemas.fr/"+strings.Split(req.URL.Path, "/")[1]+"/reserver/" {
+		r.Header.Get("Location") == checkoutEntryURL(req.URL, binding) {
 		// This exact first-hop response means enrichment is unavailable, not that
 		// the cinema entry is a session page. Never follow or read its body. Stop
 		// through the existing non-retryable redirect classification; Checkout
@@ -305,7 +308,7 @@ func (t htmlTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		// a bare fragment marker. Relative/normalized aliases are not approved.
 		raw := r.Header.Get("Location")
 		target, err := url.Parse(raw)
-		if err != nil || target.String() != raw || strings.Contains(raw, "#") || !checkoutDestination.MatchString(target.Path) || !boundCheckoutURL(target, binding) {
+		if err != nil || target.String() != raw || strings.Contains(raw, "#") || !checkoutRedirectDestination(target, binding) || !boundCheckoutURL(target, binding) {
 			reason := "raw_location_parse"
 			if err == nil {
 				reason = redirectTargetReason(target, binding, 1)

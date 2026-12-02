@@ -38,6 +38,7 @@ const booking = 'https://achat.cinema-laigle.com/reserver/r/19'
 const theaters = [
   'B0158',
   'B0181',
+  'G0GWU',
   'P0089',
   'P0101',
   'P0276',
@@ -91,10 +92,10 @@ const crawler = runInNewContext(
   { URL },
 )
 
-test('Noé default desktop booking corpus freezes exactly 24 theater paths on 14 hosts', () => {
+test('Noé default desktop booking corpus freezes exactly 25 theater paths on 15 hosts', () => {
   assert.equal(
     new Set(corpus.valid.map((value) => new URL(value).hostname)).size,
-    14,
+    15,
   )
   assert.ok(corpus.valid.some((value) => value.length === 4096))
   assert.ok(corpus.invalid.some((value) => value.length === 4097))

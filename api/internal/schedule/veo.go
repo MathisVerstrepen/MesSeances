@@ -16,6 +16,15 @@ var veoShowing = regexp.MustCompile(`^([A-Z0-9]{5}|EMS1361)-[a-f0-9]{64}$`)
 var veoCheckout = regexp.MustCompile(`^https://achat\.veocinemas\.fr/[a-z0-9]+(-[a-z0-9]+)*/(reserver/)?r/[1-9][0-9]*$`)
 var veoTicketSession = regexp.MustCompile(`^emsx1361[0-9]{8}$`)
 
+// Guéret's own ticketing alias, published directly by the source since
+// 2026-12-02 instead of the relay.mvtx.us route.
+var veoGueretAlias = regexp.MustCompile(`^https://achat\.cinema-senechal\.com/r/[1-9][0-9]{0,19}$`)
+
+// ValidVeoGueretAliasURL accepts Guéret's direct source booking alias.
+func ValidVeoGueretAliasURL(raw string) bool {
+	return len(raw) <= maxURLLength && veoGueretAlias.MatchString(raw)
+}
+
 func ValidVeoIdentity(kind, value string) bool {
 	switch kind {
 	case "theater":
@@ -35,7 +44,7 @@ func VeoShowingID(theater, sourceSession string) string {
 }
 
 func ValidVeoCheckoutURL(raw string) bool {
-	return len(raw) <= maxURLLength && (veoCheckout.MatchString(raw) || ValidVeoGueretRelayURL(raw) || ValidVeoSaintAffriqueRelayURL(raw))
+	return len(raw) <= maxURLLength && (veoCheckout.MatchString(raw) || ValidVeoGueretRelayURL(raw) || ValidVeoGueretAliasURL(raw) || ValidVeoSaintAffriqueRelayURL(raw))
 }
 
 // ValidVeoGueretRelayURL is structural only. Acquisition binds the decoded date,
@@ -104,7 +113,9 @@ func ValidVeoBookingURL(raw, theater, showing string) bool {
 		return false
 	}
 	if theater != "EMS1361" {
-		return len(raw) <= maxURLLength && (veoCheckout.MatchString(raw) || theater == "G06DB" && ValidVeoGueretRelayURL(raw) || theater == "P0793" && ValidVeoSaintAffriqueRelayURL(raw))
+		// An empty booking is a session the source publishes without any
+		// ticketing entry (observed for Saint-Affrique on 2026-12-02).
+		return raw == "" || len(raw) <= maxURLLength && (veoCheckout.MatchString(raw) || theater == "G06DB" && (ValidVeoGueretRelayURL(raw) || ValidVeoGueretAliasURL(raw)) || theater == "P0793" && ValidVeoSaintAffriqueRelayURL(raw))
 	}
 	u, err := url.Parse(raw)
 	if err != nil || len(raw) > maxURLLength || u.Scheme != "https" || u.Host != "castelginest.miracinemas.fr" || u.User != nil || u.Opaque != "" || u.RawPath != "" || u.RawFragment != "" || u.RawQuery != "" || u.ForceQuery || (u.Path != "" && u.Path != "/") || strings.ContainsAny(raw, "%\\") {

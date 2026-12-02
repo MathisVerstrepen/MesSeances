@@ -49,7 +49,7 @@ func TestVeoGueretRelayStructuralPolicy(t *testing.T) {
 			}
 		}
 	}
-	bad := []string{raw + "&tags=x", raw + "&x=1", raw + "&", raw + "#", raw + "\n", raw + " ", strings.ReplaceAll(raw, "code_theater", "code%5ftheater"), strings.ReplaceAll(raw, "P1394", "G06DB"), strings.ReplaceAll(raw, "20261016", "20260229"), strings.ReplaceAll(raw, "20261016", "19000229"), strings.ReplaceAll(raw, "20261016", "00001016"), strings.ReplaceAll(raw, "15:00", "24:00"), strings.ReplaceAll(raw, "15:00", "15:60"), strings.ReplaceAll(raw, "https:", "http:"), strings.ReplaceAll(raw, "relay.mvtx.us", "relay.mvtx.us.evil.test"), strings.ReplaceAll(raw, "relay.mvtx.us", "relay.mvtx.us:443"), strings.ReplaceAll(raw, "https://", "https://user@"), strings.ReplaceAll(raw, "/ticketing/dbz", "/ticketing/%64bz"), strings.ReplaceAll(raw, "/ticketing/dbz", "/x/../ticketing/dbz"), "https://achat.cinema-senechal.com/r/1"}
+	bad := []string{raw + "&tags=x", raw + "&x=1", raw + "&", raw + "#", raw + "\n", raw + " ", strings.ReplaceAll(raw, "code_theater", "code%5ftheater"), strings.ReplaceAll(raw, "P1394", "G06DB"), strings.ReplaceAll(raw, "20261016", "20260229"), strings.ReplaceAll(raw, "20261016", "19000229"), strings.ReplaceAll(raw, "20261016", "00001016"), strings.ReplaceAll(raw, "15:00", "24:00"), strings.ReplaceAll(raw, "15:00", "15:60"), strings.ReplaceAll(raw, "https:", "http:"), strings.ReplaceAll(raw, "relay.mvtx.us", "relay.mvtx.us.evil.test"), strings.ReplaceAll(raw, "relay.mvtx.us", "relay.mvtx.us:443"), strings.ReplaceAll(raw, "https://", "https://user@"), strings.ReplaceAll(raw, "/ticketing/dbz", "/ticketing/%64bz"), strings.ReplaceAll(raw, "/ticketing/dbz", "/x/../ticketing/dbz")}
 	for _, value := range []string{"", "%", "%GG", "%252C", "%26x%3D1", "%3B", "%23", "%3F", "%2F", "%5C", "%00", "%0A", "+", "%20", "é", "%C3%A9", "a=b", strings.Repeat("a", 1025)} {
 		bad = append(bad, strings.ReplaceAll(raw, "fixture_123.opaque", value))
 	}
@@ -163,5 +163,33 @@ func TestVeoSaintAffriqueRelayStructuralPolicy(t *testing.T) {
 		if ValidVeoBookingURL(value, "P0793", id) || ValidVeoCheckoutURL(value) {
 			t.Fatal("unsafe source accepted")
 		}
+	}
+}
+
+func TestVeoGueretDirectAliasPolicy(t *testing.T) {
+	const raw = "https://achat.cinema-senechal.com/r/47445"
+	if !ValidVeoGueretAliasURL(raw) || !ValidVeoCheckoutURL(raw) || !ValidVeoBookingURL(raw, "G06DB", VeoShowingID("G06DB", "synthetic")) {
+		t.Fatal("Guéret direct alias rejected")
+	}
+	for _, theater := range []string{"P1394", "P0793", "W0067", "EMS1361"} {
+		if ValidVeoBookingURL(raw, theater, VeoShowingID(theater, "synthetic")) {
+			t.Fatal("Guéret alias escaped G06DB", theater)
+		}
+	}
+	for _, bad := range []string{"https://achat.cinema-senechal.com/r/0", "https://achat.cinema-senechal.com/r/1?x=1", "https://achat.cinema-senechal.com/r/1#x", "https://achat.cinema-senechal.com/r/1/", "http://achat.cinema-senechal.com/r/1", "https://achat.cinema-senechal.com:443/r/1", "https://achat.cinema-senechal.com/reserver/r/1", "https://achat.cinema-senechal.com/r/" + strings.Repeat("1", 21), "https://achat.cinema-senechal.com.evil.test/r/1"} {
+		if ValidVeoGueretAliasURL(bad) || ValidVeoBookingURL(bad, "G06DB", VeoShowingID("G06DB", "synthetic")) {
+			t.Fatal("unsafe Guéret alias accepted", bad)
+		}
+	}
+}
+
+func TestVeoEmptyBookingOnlyForNonTicketingCinemas(t *testing.T) {
+	for _, theater := range []string{"P0793", "G06DB", "W0067"} {
+		if !ValidVeoBookingURL("", theater, VeoShowingID(theater, "synthetic")) {
+			t.Fatal("session without ticketing rejected", theater)
+		}
+	}
+	if ValidVeoBookingURL("", "EMS1361", VeoShowingID("EMS1361", "synthetic")) || ValidVeoBookingURL("", "P0793", VeoShowingID("W0067", "synthetic")) {
+		t.Fatal("empty booking escaped its cinema policy")
 	}
 }

@@ -196,6 +196,11 @@ func TestSyncRejectsOtherMovieConflictsDespiteSynopsisDifference(t *testing.T) {
 					changed.Title = "Event label"
 				}
 				catalog := []film{original}
+				if source == "embedded duplicate" {
+					// Catalog values win over embedded copies, so embedded
+					// duplicates must agree only on uncataloged films.
+					catalog = []film{}
+				}
 				p.Types[0].Groups[0].Film = original
 				wantCalls := map[string]int{"cinemas": 1, "films": 1}
 				if source == "catalog" {
@@ -255,6 +260,38 @@ func TestSyncCatalogTitleWinsOverEmbeddedEventLabel(t *testing.T) {
 				t.Fatalf("movie=%+v want=%+v", d.Showtimes[0].Movie, want)
 			}
 		})
+	}
+}
+
+// Production 2026-12-02: two complex pages labeled the same cataloged film
+// with different event titles and posters.
+func TestSyncCatalogWinsOverConflictingEmbeddedEventDuplicates(t *testing.T) {
+	f, p, options := fixture(t)
+	g := p.Types[0].Groups[0]
+	canonical := g.Film
+	canonical.Genres = []struct {
+		Name string `json:"name"`
+	}{{Name: "Drama"}}
+	f.films = encode(t, map[string]any{"data": []film{canonical}})
+	first, second := g, g
+	runtime := 0
+	first.Film.Title, first.Film.Runtime = "Do the Right Thing", &runtime
+	second.Film.Title, second.Film.Poster = "La Cinémathèque idéale présente Do The Right Thing", "https://images.prismic.io/mk2/poster.jpg"
+	second.Film.OpeningDate, second.Film.Genres = "2026-01-07T00:00:00Z", []struct {
+		Name string `json:"name"`
+	}{{Name: "Débat"}}
+	p.Types[0].Groups = []group{first, second}
+	f.pages[p.Slug] = encode(t, p)
+	d, summary, err := Sync(t.Context(), f, options)
+	if err != nil || summary.Movies != 1 || len(d.Showtimes) != 1 {
+		t.Fatalf("data=%+v summary=%+v err=%v", d, summary, err)
+	}
+	want, err := parseMovie(canonical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(d.Showtimes[0].Movie, want) {
+		t.Fatalf("movie=%+v want=%+v", d.Showtimes[0].Movie, want)
 	}
 }
 
@@ -553,7 +590,8 @@ func TestSyncRejectsPartialOrConflictingData(t *testing.T) {
 		"missing catalog member": func(_ *fixtureFetcher, p *complex) { p.Cinemas = p.Cinemas[:1] },
 		"orphan cinema":          func(_ *fixtureFetcher, p *complex) { p.Types[0].Groups[0].Cinema.ID = "9" },
 		"orphan film":            func(_ *fixtureFetcher, p *complex) { p.Types[0].Groups[0].Film.ID = "HO9" },
-		"conflicting film": func(_ *fixtureFetcher, p *complex) {
+		"conflicting uncataloged film": func(f *fixtureFetcher, p *complex) {
+			f.films = []byte(`{"data":[]}`)
 			duplicate := p.Types[0].Groups[0]
 			duplicate.Film.OpeningDate = "2026-01-07T00:00:00Z"
 			p.Types[0].Groups = append(p.Types[0].Groups, duplicate)

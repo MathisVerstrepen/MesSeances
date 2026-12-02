@@ -85,6 +85,37 @@ func gueretRoot(u *url.URL) bool {
 	return true
 }
 
+// boundGueretAliasURL binds Guéret's direct source alias to itself and to its
+// one-hop canonical destination for the advertised start.
+func boundGueretAliasURL(u *url.URL, b checkoutBinding) bool {
+	if u == nil || !schedule.ValidVeoGueretAliasURL(b.source) || b.start.IsZero() || b.start.Nanosecond() != 0 {
+		return false
+	}
+	if u.String() == b.source {
+		return true
+	}
+	if !safeURL(u) || u.Host != "achat.cinema-senechal.com" || u.RawQuery != "" {
+		return false
+	}
+	parts := gueretDestination.FindStringSubmatch(u.Path)
+	return len(parts) != 0 && parts[1] == strconv.FormatInt(b.start.Unix(), 10)
+}
+
+// checkoutRedirectDestination accepts the one-hop canonical route shape for a
+// non-relay source: regular cinema paths, or Guéret paths for its own alias.
+func checkoutRedirectDestination(target *url.URL, b checkoutBinding) bool {
+	return checkoutDestination.MatchString(target.Path) || schedule.ValidVeoGueretAliasURL(b.source) && gueretDestination.MatchString(target.Path)
+}
+
+// checkoutEntryURL is the bare booking entry a non-relay source alias resolves
+// to when its session is not sold online.
+func checkoutEntryURL(source *url.URL, b checkoutBinding) string {
+	if schedule.ValidVeoGueretAliasURL(b.source) {
+		return gueretEntry
+	}
+	return "https://achat.veocinemas.fr/" + strings.Split(source.Path, "/")[1] + "/reserver/"
+}
+
 func gueretFetchURL(u *url.URL) bool {
 	return gueretRoot(u) || safeURL(u) && u.Host == "achat.cinema-senechal.com" && u.RawQuery == "" && (gueretAlias.MatchString(u.Path) || gueretDestination.MatchString(u.Path))
 }

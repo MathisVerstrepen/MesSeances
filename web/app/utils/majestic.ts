@@ -9,6 +9,8 @@ const websites = {
   EMS0957: 'cinevendome.fr',
 }
 
+const websiteHosts = new Map<string, string>(Object.entries(websites))
+
 export function isValidMajesticSessionId(value: string): boolean {
   const match = /^emsx([0-9]{4})[0-9]{8}$/.exec(value)
   return match?.[0] === value && Object.hasOwn(websites, `EMS${match[1]}`)
@@ -48,6 +50,22 @@ export function safeMajesticBooking(
       !isValidMajesticSessionId(session) ||
       ticketSite !== `EMS${session.slice(4, 8)}` ||
       (site && site !== ticketSite) ||
+      (showtimeId !== undefined && showtimeId !== `majestic-showing-${session}`)
+    )
+      return null
+    return { url: raw, kind: 'booking' }
+  }
+
+  // The cinema's own website session widget, bound to its site and session.
+  const widget =
+    /^https:\/\/([a-z0-9.-]+)\/?#showsession\?id=(emsx[0-9]{12})$/.exec(raw)
+  if (widget?.[0] === raw) {
+    const session = widget[2]!
+    const widgetSite = `EMS${session.slice(4, 8)}`
+    if (
+      !isValidMajesticSessionId(session) ||
+      websiteHosts.get(widgetSite) !== widget[1] ||
+      (site && site !== widgetSite) ||
       (showtimeId !== undefined && showtimeId !== `majestic-showing-${session}`)
     )
       return null

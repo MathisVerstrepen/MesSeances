@@ -74,6 +74,20 @@ test('Majestic seven-site global/local raw booking grammar and official roots ma
         assert.equal(safeBookingUrl(url)?.provider, 'majestic')
       }
     }
+    const session = id.slice('majestic-showing-'.length)
+    for (const slash of ['', '/']) {
+      const widget = `https://${hosts[index]}${slash}#showsession?id=${session}`
+      parity(widget, 'booking', id, theaterId)
+      parity(widget, 'booking')
+      parity(
+        `https://${hosts[(index + 1) % hosts.length]}${slash}#showsession?id=${session}`,
+        null,
+      )
+      parity(widget.replace('00000001', '00000002'), null, id, theaterId)
+      parity(`${widget}&ps=ticketingcine`, null, id, theaterId)
+      parity(widget.replace('https:', 'http:'), null, id, theaterId)
+      parity(widget.replace('#', '//#'), null, id, theaterId)
+    }
     parity(`https://${hosts[index]}/`, 'website', id, theaterId)
     parity(`https://${hosts[(index + 1) % hosts.length]}/`, null, id, theaterId)
   }
