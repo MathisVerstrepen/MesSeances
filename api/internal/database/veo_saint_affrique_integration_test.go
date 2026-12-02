@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"messeances/api/internal/schedule"
 )
 
 func TestVeoSaintAffriqueMigrationIntegration(t *testing.T) {
@@ -52,7 +50,7 @@ INSERT INTO screening_history_showtimes(id,provider,provider_showing_id,service_
 		showing := theater + "-" + strings.Repeat("a", 64)
 		for i, value := range values {
 			var got bool
-			if err := pool.QueryRow(ctx, `SELECT veo_booking_valid($1,$2,$3)`, value, theater, showing).Scan(&got); err != nil || got != schedule.ValidVeoBookingURL(value, theater, showing) {
+			if err := pool.QueryRow(ctx, `SELECT veo_booking_valid($1,$2,$3)`, value, theater, showing).Scan(&got); err != nil || got != veoPreRegistryBookingValid(value, theater, showing) {
 				t.Fatalf("Go/SQL decoder parity case=%d theater=%s err=%v", i, theater, err)
 			}
 		}
