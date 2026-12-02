@@ -446,6 +446,11 @@ function reservationUrl(showtime) {
             raw,
           )
         if (checkout?.[0] === raw && theater !== 'EMS1361') return raw
+        const gueret =
+          /^https:\/\/achat\.cinema-senechal\.com\/r\/[1-9][0-9]{0,19}$/.exec(
+            raw,
+          )
+        if (gueret?.[0] === raw && (!theater || theater === 'G06DB')) return raw
         if (
           (theater === 'G06DB' || theater === 'P0793') &&
           validVeoRelay(raw, theater)
@@ -471,6 +476,7 @@ function reservationUrl(showtime) {
   const noePrefixes = {
     B0158: 'https://achat.noecinemas.com/domont-ermitage/r/',
     B0181: 'https://achat.cinepal.fr/reserver/r/',
+    G0GWU: 'https://achat.cinemadelagarenne.com/r/',
     P0089: 'https://achat.noecinemas.com/pithiviers/reserver/r/',
     P0101: 'https://achat.omnia-cinemas.com/reserver/r/',
     P0276: 'https://achat.cinemamorny.fr/reserver/r/',
@@ -654,6 +660,21 @@ function majesticReservationUrl(showtime) {
       !validSession(session) ||
       ticketSite !== `EMS${session.slice(4, 8)}` ||
       (site && site !== ticketSite) ||
+      (showtime.id !== undefined &&
+        showtime.id !== `majestic-showing-${session}`)
+    )
+      return null
+    return raw
+  }
+  const widget =
+    /^https:\/\/([a-z0-9.-]+)\/?#showsession\?id=(emsx[0-9]{12})$/.exec(raw)
+  if (widget?.[0] === raw) {
+    const session = widget[2]
+    const widgetSite = `EMS${session.slice(4, 8)}`
+    if (
+      !validSession(session) ||
+      websites[widgetSite] !== widget[1] ||
+      (site && site !== widgetSite) ||
       (showtime.id !== undefined &&
         showtime.id !== `majestic-showing-${session}`)
     )

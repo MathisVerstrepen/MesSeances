@@ -254,3 +254,28 @@ func TestMajesticGlobalFilmWithSiteSessionBooking(t *testing.T) {
 		}
 	}
 }
+
+func TestMajesticOwnWebsiteSessionWidgetBooking(t *testing.T) {
+	for _, booking := range []string{"https://majestic-compiegne.fr#showsession?id=emsx070000000001", "https://majestic-compiegne.fr/#showsession?id=emsx070000000001"} {
+		g := fixtures(t)
+		p, err := parseProgram(g.bodies[sites[0]], sites[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Events[0].Sessions[0].BookingURL = booking
+		setProgram(t, g, sites[0], p)
+		d, _, err := runFixture(t, g)
+		if err != nil {
+			t.Fatal(booking, err)
+		}
+		found := false
+		for _, row := range d.Showtimes {
+			if row.TheaterID == "majestic-EMS0700" {
+				found = row.BookingURL == booking
+			}
+		}
+		if !found {
+			t.Fatal("website session booking lost", booking)
+		}
+	}
+}

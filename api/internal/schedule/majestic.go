@@ -50,7 +50,16 @@ func ValidMajesticBookingURL(raw, theater, showing string) bool {
 	if raw == root {
 		return true
 	}
-	return ValidMajesticIdentity("showing", showing) && megaramaShowingMatchesTheater(showing, theater) && ticketingcineSessionURL(raw, theater, showing)
+	return ValidMajesticIdentity("showing", showing) && megaramaShowingMatchesTheater(showing, theater) &&
+		(ticketingcineSessionURL(raw, theater, showing) || majesticSiteSessionURL(raw, theater, showing))
+}
+
+// majesticSiteSessionURL accepts the cinema's own website session widget,
+// first observed on 2026-12-02 for Vesoul (published without the root slash).
+func majesticSiteSessionURL(raw, theater, showing string) bool {
+	root := MajesticWebsite(theater)
+	fragment := "#showsession?id=" + showing
+	return root != "" && (raw == root+fragment || raw == strings.TrimSuffix(root, "/")+fragment)
 }
 
 func MajesticBookingMatchesMovie(raw, theater, showing, movie string) bool {
@@ -60,7 +69,8 @@ func MajesticBookingMatchesMovie(raw, theater, showing, movie string) bool {
 	if !megaramaGlobalIdentity.MatchString(movie) && !strings.HasPrefix(movie, theater+"-") {
 		return false
 	}
-	if raw == MajesticWebsite(theater) {
+	// The website root and its session widget serve global films and local events alike.
+	if raw == MajesticWebsite(theater) || majesticSiteSessionURL(raw, theater, showing) {
 		return true
 	}
 	return TicketingcineBookingMatchesMovie(raw, theater, movie)
