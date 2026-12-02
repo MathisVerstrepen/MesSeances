@@ -31,6 +31,7 @@ export const resultLayoutOptions: [
 
 export function toSlotShowtimeResults(
   results: readonly SlotResult[],
+  serviceDate: string | null = null,
 ): ShowtimeResultViewModel[] {
   return results.map((result) => ({
     key: `${result.showtime.provider}:${result.showtime.id}`,
@@ -43,6 +44,10 @@ export function toSlotShowtimeResults(
     movieRuntimeMinutes: result.showtime.movie.runtime_minutes,
     theaterName: result.theater.name,
     theaterId: result.theater.id,
+    theaterSlug: result.theater.slug,
+    theaterCity: result.theater.city,
+    citySlug: result.theater.city_slug,
+    serviceDate,
     advertisedStartTime: result.showtime.start_time,
     effectiveStartTime: result.effective_start_time,
     end: resolveShowtimeEnd(result.showtime),
@@ -69,6 +74,10 @@ export function toTheaterShowtimeResults(
     movieRuntimeMinutes: showtime.movie.runtime_minutes,
     theaterName: response.theater.name,
     theaterId: response.theater.id,
+    theaterSlug: response.theater.slug,
+    theaterCity: response.theater.city,
+    citySlug: response.theater.city_slug,
+    serviceDate: response.date,
     advertisedStartTime: showtime.start_time,
     effectiveStartTime: showtime.start_time,
     end: resolveShowtimeEnd(showtime),

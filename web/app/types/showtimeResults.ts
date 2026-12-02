@@ -16,6 +16,11 @@ export interface ShowtimeResultViewModel {
   movieRuntimeMinutes: number
   theaterName: string
   theaterId: string
+  theaterSlug: string
+  theaterCity: string
+  citySlug: string
+  /** Cinema day of the listing the showtime belongs to. */
+  serviceDate: string | null
   advertisedStartTime: string
   effectiveStartTime: string
   end: ResolvedShowtimeEnd | null

@@ -182,3 +182,59 @@ test('server rendering and malformed state are inert', () => {
   )
   assert.deepEqual(browser.target.history.state, browser.routerState)
 })
+
+test('a late overlay peeks at its entry without cleaning it, then reopens', () => {
+  const browser = browserFixture()
+  createOverlayHistory(browser.target, 'inspector', noop).show('a')
+
+  const overlay = createOverlayHistory(browser.target, 'inspector', noop)
+  assert.equal(overlay.peek(), 'a')
+  assert.equal(browser.target.history.state?.inspector?.value, 'a')
+  assert.equal(
+    overlay.restore(['a'], (value) => value),
+    'a',
+  )
+  assert.equal(overlay.peek(), null)
+  assert.equal(createOverlayHistory(undefined, 'inspector', noop).peek(), null)
+})
+
+test('releasing a vanished overlay keeps the current entry and its URL', async () => {
+  const browser = browserFixture()
+  let dismissed = 0
+  const overlay = createOverlayHistory(browser.target, 'inspector', () => {
+    dismissed++
+  })
+
+  overlay.show('a')
+  // The page replaced the overlay entry, e.g. with a new date in the query.
+  browser.target.history.replaceState({
+    ...browser.target.history.state!,
+    current: '/planning?date=2026-12-03',
+  })
+  overlay.release()
+  await Promise.resolve()
+
+  assert.equal(dismissed, 0)
+  assert.equal(browser.index, 2)
+  assert.equal(
+    browser.target.history.state?.current,
+    '/planning?date=2026-12-03',
+  )
+  assert.equal(browser.target.history.state?.inspector, undefined)
+  overlay.hide()
+  await Promise.resolve()
+  assert.equal(browser.index, 2)
+})
+
+test('releasing never touches a later entry', () => {
+  const browser = browserFixture()
+  const overlay = createOverlayHistory(browser.target, 'inspector', noop)
+
+  overlay.show('a')
+  const later = { position: 5, current: '/film/x' }
+  browser.target.history.pushState(later)
+  overlay.release()
+
+  assert.equal(browser.index, 3)
+  assert.deepEqual(browser.target.history.state, later)
+})

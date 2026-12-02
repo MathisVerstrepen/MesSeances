@@ -9,6 +9,7 @@ import type {
   MovieShowtimesResponse,
 } from '../app/types/api.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
+import { showtimeInspectorItem } from '../app/utils/showtimeInspector.ts'
 import * as filters from '../app/utils/showtimeFilters.ts'
 import * as showtimeTiming from '../app/utils/showtimeTiming.ts'
 import { isBroadTheaterSelection } from '../app/utils/cinemaSelection.ts'
@@ -184,6 +185,13 @@ function harness(
     resolveShowtimeEnd,
     ...showtimeTiming,
     useShowtimeClock: () => ref(null),
+    showtimeInspectorItem,
+    provideShowtimeInspector: () => ({
+      panelId: 'showtime-inspector',
+      isOpen: () => false,
+      open: () => {},
+    }),
+    useShowtimeInspectorItems: () => {},
     useRoute: () => route,
     useRouter: () => ({
       replace: async ({ query }: { query: LocationQuery }) => {

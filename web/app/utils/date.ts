@@ -46,6 +46,16 @@ export function todayInParis(): string {
   return `${value('year')}-${value('month')}-${value('day')}`
 }
 
+/** Paris calendar day (YYYY-MM-DD) of an instant, or '' when invalid. */
+export function parisCalendarDate(isoDate: string): string {
+  const value = new Date(isoDate)
+  if (Number.isNaN(value.getTime())) return ''
+  const parts = parisCalendarDay.formatToParts(value)
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
 export function formatParisTime(isoDate: string): string {
   return parisTime.format(new Date(isoDate)).replace(':', 'h')
 }

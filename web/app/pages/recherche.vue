@@ -84,6 +84,7 @@ const SLOT_THEATER_LIMIT = 100
 
 const api = useMesSeancesApi()
 const route = useRoute()
+const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const watchlist = useWatchlist()
 const discovery = useWatchedDiscovery('search')
@@ -191,7 +192,7 @@ const resultLayout = computed<ResultLayout>(() =>
 const groupingOptions = resultGroupingOptions
 const layoutOptions = resultLayoutOptions
 const normalizedResults = computed(() =>
-  toSlotShowtimeResults(results.value ?? []),
+  toSlotShowtimeResults(results.value ?? [], appliedSearch.value?.date ?? null),
 )
 const policyResults = computed(() =>
   discovery.filter(normalizedResults.value, (item) => item.movieSlug),
@@ -1707,5 +1708,6 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         </EditorialStatePanel>
       </section>
     </div>
+    <ShowtimeInspector :controller="showtimeInspector" />
   </main>
 </template>

@@ -855,7 +855,7 @@ test('Ciné-Movida SSR and hydrated programme preserve source ends, premium room
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
       await expect(link).toHaveAttribute(
         'aria-label',
-        /ouverture dans un nouvel onglet/,
+        /voir les détails de la séance$/,
       )
     }
     await expect(links.first()).toContainText('15h07')
@@ -865,9 +865,7 @@ test('Ciné-Movida SSR and hydrated programme preserve source ends, premium room
     await expect(links.nth(1)).toContainText('PREMIUM ICE')
     await expect(links.nth(1)).toContainText('2D')
     await expect(links.nth(1)).toContainText('VFSTF')
-    const disabled = page.locator(
-      'main [aria-disabled="true"][data-showtime-id]',
-    )
+    const disabled = page.locator('main button[data-showtime-id]')
     await expect(disabled).toHaveCount(1)
     await expect(disabled).not.toHaveAttribute('href')
     await expect(disabled).toContainText('Réservation indisponible')
@@ -918,7 +916,7 @@ test('Ciné-Movida film SSR and hydration retain canonical/estimated ends and un
       await expect(page.locator('main')).toContainText('15h07')
       await expect(page.locator('main')).toContainText('Fin estimée')
       const booking = page.getByRole('link', {
-        name: /^Séance de .*réserver, ouverture dans un nouvel onglet$/,
+        name: /^Séance de .*réserver, voir les détails de la séance$/,
       })
       await expect(booking).toHaveCount(2)
       await expect(booking.first()).toHaveAttribute(
@@ -926,7 +924,7 @@ test('Ciné-Movida film SSR and hydration retain canonical/estimated ends and un
         'https://achat.cinema-castillet.com/reserver/r/123',
       )
       await expect(booking.first()).toHaveAccessibleName(
-        /Perpignan - Castillet.*réserver.*nouvel onglet/,
+        /Perpignan - Castillet.*réserver, voir les détails de la séance$/,
       )
       await booking.first().focus()
       await expect(booking.first()).toBeFocused()
@@ -1100,7 +1098,7 @@ for (const venue of ocineTheaters) {
         await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
         await expect(link).toHaveAttribute(
           'aria-label',
-          /ouverture dans un nouvel onglet/,
+          /voir les détails de la séance$/,
         )
       }
       const canonical = links.filter({ hasText: '14h00' })
@@ -1122,7 +1120,10 @@ for (const venue of ocineTheaters) {
       await expect(unknown).not.toContainText(/fin|0 min/i)
       const past = page.locator('main [data-showtime-id$="-past"]')
       await expect(past).toHaveCount(1)
-      await expect(past).toHaveAttribute('aria-disabled', 'true')
+      await expect(past).toHaveAttribute(
+        'aria-label',
+        /réservation indisponible, voir les détails de la séance$/,
+      )
       await expect(past).not.toHaveAttribute('href')
       await expect(past).toContainText('Réservation indisponible')
       await expect(past).not.toContainText(/VF|VO|Muet|Salle|fin|0 min/i)
@@ -1169,14 +1170,13 @@ test('Ociné film SSR and hydrated mixed-language programme preserve all cinemas
     await openPage(page, url)
     const links = page.locator('main a[href^="https://www.ocine.fr/"]')
     await expect(links).toHaveCount(film === '631242' ? 6 : 3)
-    await expect(page.locator('main [aria-disabled="true"]')).toHaveCount(
-      film === '631242' ? 0 : 3,
+    const unavailable = page.locator(
+      'main button[aria-controls="showtime-inspector"]',
     )
+    await expect(unavailable).toHaveCount(film === '631242' ? 0 : 3)
     if (film === 'atelier-local') {
       await expect(page.locator('main')).not.toContainText(/\b0\s*min|Muet/)
-      for (const past of await page
-        .locator('main [aria-disabled="true"]')
-        .all()) {
+      for (const past of await unavailable.all()) {
         await expect(past).not.toContainText(/VF|VO|Salle|fin/i)
         await expect(past).not.toHaveAttribute('href')
       }
@@ -1275,8 +1275,8 @@ test('Cinéode SSR and hydrated cinema programme preserve website links, missing
   expect(html).toContain('cineode_logo')
   expect(html).toContain('L&#39;été')
   expect(html).toContain('VOSTFR')
-  expect(html).toContain(
-    'aria-label="Site du cinéma Cinéode, ouverture dans un nouvel onglet"',
+  expect(html).toMatch(
+    /aria-label="Séance de [^"]*, Site du cinéma Cinéode, voir les détails de la séance"/,
   )
   expect(html).not.toMatch(/>\s*Site du cinéma Cinéode\s*</)
   expect(html).not.toContain('href="https://www.cineode.fr/la-grange/seances/"')
@@ -1300,18 +1300,16 @@ test('Cinéode SSR and hydrated cinema programme preserve website links, missing
       )
       await expect(link).toHaveAttribute(
         'aria-label',
-        'Site du cinéma Cinéode, ouverture dans un nouvel onglet',
+        /^Séance de .*, Site du cinéma Cinéode, voir les détails de la séance$/,
       )
       await expect(link).toHaveAccessibleName(
-        'Site du cinéma Cinéode, ouverture dans un nouvel onglet',
+        /^Séance de .*, Site du cinéma Cinéode, voir les détails de la séance$/,
       )
       await expect(link).not.toContainText(/Site du cinéma|Réserver/)
       await expect(link).toHaveAttribute('target', '_blank')
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
     }
-    const disabled = page.locator(
-      'main [aria-disabled="true"][data-showtime-id]',
-    )
+    const disabled = page.locator('main button[data-showtime-id]')
     await expect(disabled).toHaveCount(1)
     await expect(disabled).not.toHaveAttribute('href')
     await expect(disabled).toContainText('Réservation indisponible')
@@ -1370,8 +1368,7 @@ test('Cinéode film SSR and hydrated programme keep local IDs, unknown metadata 
   expect(html).not.toMatch(/>0\s*min/)
   await openPage(page, url)
   const website = page.getByRole('link', {
-    name: 'Site du cinéma Cinéode, ouverture dans un nouvel onglet',
-    exact: true,
+    name: /^Séance de .*, Site du cinéma Cinéode, voir les détails de la séance$/,
   })
   await expect(website).toHaveCount(1)
   await expect(website).toHaveAttribute(
@@ -1487,11 +1484,10 @@ for (const venue of veoTheaters) {
       await expect(booking).toHaveAttribute('rel', 'noopener noreferrer')
       await expect(booking).toHaveAttribute(
         'aria-label',
-        /ouverture dans un nouvel onglet/,
+        /voir les détails de la séance$/,
       )
-      await expect(
-        page.locator('main [aria-disabled="true"][data-showtime-id]'),
-      ).toHaveCount(1)
+      // Sessions without booking still open their details.
+      await expect(page.locator('main button[data-showtime-id]')).toHaveCount(1)
       await expect(page.locator('main a[href*="evil.test"]')).toHaveCount(0)
       await expect(
         page.locator('main').getByText(/^Salle(?:\s|$)/),
@@ -1501,15 +1497,14 @@ for (const venue of veoTheaters) {
       )
       if (venue.id === 'veo-EMS1361') {
         const website = page.getByRole('link', {
-          name: 'Site du cinéma Véo, ouverture dans un nouvel onglet',
-          exact: true,
+          name: /, Site du cinéma Véo, voir les détails de la séance$/,
         })
         await expect(website).toHaveAttribute(
           'href',
           'https://castelginest.miracinemas.fr/',
         )
         await expect(website).toHaveAccessibleName(
-          'Site du cinéma Véo, ouverture dans un nouvel onglet',
+          /^Séance de .*, Site du cinéma Véo, voir les détails de la séance$/,
         )
         await expect(website).not.toContainText(/Site du cinéma|Réserver/)
         await expect(website).toHaveAttribute('target', '_blank')
