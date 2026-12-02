@@ -59,6 +59,7 @@ import {
 } from '~/utils/showtimeResults'
 
 const route = useRoute()
+const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const api = useMesSeancesApi()
 const followAccount = useAccountSession()
@@ -1299,5 +1300,6 @@ useHead(() => ({
         </template>
       </section>
     </template>
+    <ShowtimeInspector :controller="showtimeInspector" />
   </main>
 </template>

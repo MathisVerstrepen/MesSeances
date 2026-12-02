@@ -158,6 +158,11 @@ function harness(
     ...showtimeResults,
     partitionWatchlistResults,
     useWatchlist: () => watchlist,
+    provideShowtimeInspector: () => ({
+      panelId: 'showtime-inspector',
+      isOpen: () => false,
+      open: () => {},
+    }),
     computed,
     reactive,
     ref,

@@ -48,6 +48,8 @@ import { movieOriginalTitleSubtitle } from '~/utils/movieCatalogPresentation'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { formatFrenchReleaseDate } from '~/utils/upcomingMovies'
+import { showtimeInspectorItem } from '~/utils/showtimeInspector'
+import type { ShowtimeInspectorItem } from '~/types/showtimeInspector'
 import {
   availableFormatOptions,
   availableFilmLanguageOptions,
@@ -70,6 +72,7 @@ type MobileControlPanel = 'date' | 'filters'
 const OWNED_QUERY_KEYS = ['date', 'language', 'format', 'sort'] as const
 
 const route = useRoute()
+const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const api = useMesSeancesApi()
 const preferences = usePageCinemaSelection()
@@ -371,38 +374,60 @@ function resetFilters() {
 
 const visibleTheaters = computed<
   Array<
-    MovieShowtimesTheater & {
+    Omit<MovieShowtimesTheater, 'showtimes'> & {
       showtimes: Array<
         Showtime & {
           timingState: ShowtimeTimingState
           end: ResolvedShowtimeEnd | null
+          inspector: ShowtimeInspectorItem
         }
       >
     }
   >
 >(() => {
-  if (!schedule.value) return []
+  const current = schedule.value
+  if (!current) return []
 
   const favoriteOrder = new Map(
     preferences.activeTheaterIds.value.map((id, index) => [id, index]),
   )
   const sourceOrder = new Map(
-    schedule.value.theaters.map((theater, index) => [theater.id, index]),
+    current.theaters.map((theater, index) => [theater.id, index]),
   )
-  const theaters = schedule.value.theaters
-    .map((theater) => ({
-      ...theater,
-      showtimes: theater.showtimes
-        .filter((showtime) => broadScope.value || matchesFilter(showtime))
-        .map((showtime) => ({
-          ...showtime,
-          timingState: showtimeTimingState(
-            showtime.start_time,
-            currentTime.value,
-          ),
-          end: resolveShowtimeEnd(showtime),
-        })),
-    }))
+  const inspectorContext = {
+    serviceDate: current.date,
+    posterUrl: current.movie.poster_url,
+    backdropUrl: current.backdrop_url,
+  }
+  const theaters = current.theaters
+    .map((theater) => {
+      const inspectorTheater = {
+        id: theater.id,
+        provider: theater.provider,
+        slug: theater.slug,
+        name: theater.name,
+        city: theater.city,
+        citySlug: theater.city_slug,
+      }
+      return {
+        ...theater,
+        showtimes: theater.showtimes
+          .filter((showtime) => broadScope.value || matchesFilter(showtime))
+          .map((showtime) => ({
+            ...showtime,
+            timingState: showtimeTimingState(
+              showtime.start_time,
+              currentTime.value,
+            ),
+            end: resolveShowtimeEnd(showtime),
+            inspector: showtimeInspectorItem(
+              showtime,
+              inspectorTheater,
+              inspectorContext,
+            ),
+          })),
+      }
+    })
     .filter((theater) => theater.showtimes.length > 0)
 
   if (broadScope.value) return theaters
@@ -425,6 +450,11 @@ const visibleTheaters = computed<
     )
   })
 })
+useShowtimeInspectorItems(showtimeInspector, () =>
+  visibleTheaters.value.flatMap((theater) =>
+    theater.showtimes.map((showtime) => showtime.inspector),
+  ),
+)
 const visibleShowtimeCount = computed(() =>
   visibleTheaters.value.reduce(
     (total, theater) => total + theater.showtimes.length,
@@ -512,12 +542,20 @@ async function normalizeDynamicFilters() {
   if (!queriesEqual(route.query, query)) await router.replace({ query })
 }
 
+function showtimeLabel(
+  showtime: Showtime,
+  theater: MovieShowtimesTheater,
+  timingState: ShowtimeTimingState,
+): string {
+  return `Séance de ${formatParisTime(showtime.start_time)} à ${theater.name}${showtimeTimingSuffix(timingState)}`
+}
+
 function bookingLabel(
   showtime: Showtime,
   theater: MovieShowtimesTheater,
   timingState: ShowtimeTimingState,
 ): string {
-  return `Séance de ${formatParisTime(showtime.start_time)} à ${theater.name}${showtimeTimingSuffix(timingState)}, réserver`
+  return `${showtimeLabel(showtime, theater, timingState)}, réserver`
 }
 
 function formatRoom(room: string): string {
@@ -1859,11 +1897,15 @@ if (
                     :showtime-id="showtime.id"
                     :theater-id="theater.id"
                     :aria-label="bookingLabel(showtime, theater, showtime.timingState)"
+                    :details-label="showtimeLabel(showtime, theater, showtime.timingState)"
+                    :details-controls="showtimeInspector.panelId"
+                    :details-expanded="showtimeInspector.isOpen(showtime.inspector.key)"
                     unstyled
                     class="showtime-card group relative flex h-full min-h-32 w-full scroll-mt-[19rem] flex-col items-start justify-between border-2 p-3 text-left lg:scroll-mt-52"
                     :class="showtime.timingState === 'past' ? 'opacity-60' : showtime.timingState === 'warning' ? 'outline-[3px] outline-offset-2 outline-[#f59e0b]' : undefined"
                     :available-class="showtime.timingState === 'past' ? 'border-ink bg-surface text-ink' : 'border-ink bg-surface text-ink shadow-[4px_4px_0_#27272a] hover:bg-[#f1efe8]'"
-                    unavailable-class="cursor-not-allowed border-dashed border-muted bg-[#e8e6de] text-muted shadow-none"
+                    unavailable-class="border-dashed border-muted bg-[#e8e6de] text-muted shadow-none"
+                    @open-details="showtimeInspector.open(showtime.inspector, $event)"
                   >
                     <div
                       class="flex w-full items-baseline justify-between gap-2"
@@ -1970,5 +2012,6 @@ if (
         collapsible
       />
     </template>
+    <ShowtimeInspector :controller="showtimeInspector" />
   </main>
 </template>

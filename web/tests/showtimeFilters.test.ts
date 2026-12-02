@@ -262,9 +262,13 @@ test('every result layout, film, timeline and timeline accessible name use conte
     )?.length,
     2,
   )
+  const inspector = await readFile(
+    new URL('../app/components/ShowtimeInspector.vue', import.meta.url),
+    'utf8',
+  )
   assert.match(
-    timeline,
-    /languageLabel\(selected\.showtime\.language, selected\.showtime\.movie\.original_language\)/,
+    inspector,
+    /languageLabel\(item\.language, item\.movieOriginalLanguage\)/,
   )
   assert.match(
     film,

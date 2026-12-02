@@ -40,6 +40,16 @@ export function createOverlayHistory(
 
   return {
     /**
+     * Value of the overlay that was open when this entry was last shown, for
+     * pages whose candidates load later. Unlike restore, it never cleans up.
+     */
+    peek(): string | null {
+      const entry = target?.history.state?.[key]
+      if (!target || !entry || owned !== null) return null
+      // Values only ever match a candidate by strict string equality.
+      return NONCE_PATTERN.test(entry.nonce) ? `${entry.value}` : null
+    },
+    /**
      * Returns the candidate that was open when this entry was last shown and
      * takes the entry back over, or forgets an entry that can no longer reopen.
      */
@@ -67,6 +77,18 @@ export function createOverlayHistory(
       const ownsEntry = isCurrent()
       owned = null
       if (ownsEntry) target!.history.back()
+    },
+    /**
+     * Forgets the overlay without going back, for an overlay whose content
+     * vanished: the page may have just replaced this entry (a filter or a
+     * date in the query), and going back would undo that change.
+     */
+    release() {
+      const ownsEntry = isCurrent()
+      owned = null
+      if (!ownsEntry) return
+      const { [key]: _released, ...state } = target!.history.state
+      target!.history.replaceState(state, '')
     },
     dispose() {
       owned = null

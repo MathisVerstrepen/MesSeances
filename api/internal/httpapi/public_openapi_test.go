@@ -72,7 +72,7 @@ var publicOpenAPISchemaTypes = map[string]reflect.Type{
 	"MovieTheaterShowtimes":    reflect.TypeFor[schedule.MovieTheaterShowtimes](),
 	"MovieShowtimesPagination": reflect.TypeFor[schedule.MovieShowtimesPagination](),
 	"MovieSchedule":            reflect.TypeFor[schedule.MovieSchedule](),
-	"TheaterSummary":           reflect.TypeFor[schedule.TheaterSummary](),
+	"SlotTheater":              reflect.TypeFor[schedule.SlotTheater](),
 	"SlotResult":               reflect.TypeFor[schedule.SlotResult](),
 }
 

@@ -10,6 +10,7 @@ import type {
   ShowtimeLanguage,
 } from '../app/types/api.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
+import { showtimeInspectorItem } from '../app/utils/showtimeInspector.ts'
 import * as filters from '../app/utils/showtimeFilters.ts'
 import * as showtimeTiming from '../app/utils/showtimeTiming.ts'
 import { isShowtimeFormat } from '../app/utils/formats.ts'
@@ -130,6 +131,13 @@ function harness(
     resolveShowtimeEnd,
     ...showtimeTiming,
     useShowtimeClock: () => ref(null),
+    showtimeInspectorItem,
+    provideShowtimeInspector: () => ({
+      panelId: 'showtime-inspector',
+      isOpen: () => false,
+      open: () => {},
+    }),
+    useShowtimeInspectorItems: () => {},
     todayInParis: () => '2027-06-27',
     useRoute: () => route,
     useRouter: () => ({

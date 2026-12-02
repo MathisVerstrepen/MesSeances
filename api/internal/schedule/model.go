@@ -93,6 +93,7 @@ type TimelineTheater struct {
 	Slug           string             `json:"slug"`
 	Name           string             `json:"name"`
 	City           string             `json:"city"`
+	CitySlug       string             `json:"city_slug"`
 	AcceptedPasses []string           `json:"accepted_passes"`
 	Showtimes      []TimelineShowtime `json:"showtimes"`
 }
@@ -283,16 +284,26 @@ const (
 	MovieShowtimesSortNext    MovieShowtimesSort = "next"
 )
 
+// SlotTheater carries the slugs the search page links to.
+type SlotTheater struct {
+	Provider Provider `json:"provider"`
+	ID       string   `json:"id"`
+	Slug     string   `json:"slug"`
+	Name     string   `json:"name"`
+	City     string   `json:"city"`
+	CitySlug string   `json:"city_slug"`
+}
+
 type SlotResult struct {
-	Showtime           Showtime       `json:"showtime"`
-	Theater            TheaterSummary `json:"theater"`
-	EffectiveStartTime time.Time      `json:"effective_start_time"`
-	EffectiveEndTime   time.Time      `json:"effective_end_time"`
-	BufferAdsMinutes   int            `json:"buffer_ads_minutes"`
-	SlackBeforeMinutes int            `json:"slack_before_minutes"`
-	SlackAfterMinutes  int            `json:"slack_after_minutes"`
-	PosterURL          *string        `json:"poster_url"`
-	BackdropURL        *string        `json:"backdrop_url"`
+	Showtime           Showtime    `json:"showtime"`
+	Theater            SlotTheater `json:"theater"`
+	EffectiveStartTime time.Time   `json:"effective_start_time"`
+	EffectiveEndTime   time.Time   `json:"effective_end_time"`
+	BufferAdsMinutes   int         `json:"buffer_ads_minutes"`
+	SlackBeforeMinutes int         `json:"slack_before_minutes"`
+	SlackAfterMinutes  int         `json:"slack_after_minutes"`
+	PosterURL          *string     `json:"poster_url"`
+	BackdropURL        *string     `json:"backdrop_url"`
 }
 
 type TimelineQuery struct {
