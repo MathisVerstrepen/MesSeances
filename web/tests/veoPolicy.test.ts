@@ -260,7 +260,6 @@ test('Guéret relay single ASCII decoding has strict frontend/tool parity and ca
     raw.replace('https://', 'https://user@'),
     raw.replace('/ticketing/dbz', '/ticketing/%64bz'),
     raw.replace('/ticketing/dbz', '/x/../ticketing/dbz'),
-    'https://achat.cinema-senechal.com/r/1',
   ]
   for (const value of [
     '',
@@ -284,6 +283,28 @@ test('Guéret relay single ASCII decoding has strict frontend/tool parity and ca
   ])
     bad.push(raw.replace('fixture_123.opaque', value))
   for (const value of bad) parity(value, null, id, 'veo-G06DB')
+})
+
+test('Guéret direct source alias is scoped to its own cinema with frontend/tool parity', () => {
+  const raw = 'https://achat.cinema-senechal.com/r/47445'
+  const id = veoShowingId('G06DB', 'synthetic')
+  parity(raw, 'booking', id, 'veo-G06DB')
+  parity(raw, 'booking')
+  for (const theater of ['P1394', 'P0793', 'W0067', 'EMS1361'])
+    parity(raw, null, veoShowingId(theater, 'synthetic'), `veo-${theater}`)
+  for (const value of [
+    raw.replace('/r/47445', '/r/0'),
+    raw + '?x=1',
+    raw + '#x',
+    raw + '/',
+    raw + '\n',
+    raw.replace('https:', 'http:'),
+    raw.replace('.com', '.com:443'),
+    raw.replace('.com', '.com.evil.test'),
+    raw.replace('/r/', '/reserver/r/'),
+    raw.replace('47445', '1'.repeat(21)),
+  ])
+    parity(value, null, id, 'veo-G06DB')
 })
 
 test('Véo e tokens are full-string canonical cinema-qualified SHA-256 encodings, preserving share reload and other providers', () => {

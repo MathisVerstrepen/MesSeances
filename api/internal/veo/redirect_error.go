@@ -73,8 +73,8 @@ func checkoutStartMismatch(err error, row schedule.ShowtimeRecord) bool {
 		f.Branch == "regular" && f.Phase == "response" && f.Reason == "epoch_binding" &&
 		f.HopKnown && f.Hop == 0 && f.HTTPStatus == http.StatusTemporaryRedirect &&
 		f.LocationCount == 1 && !f.LocationCountTruncated &&
-		f.ExpectedHost == "regular" && f.ExpectedRoute == "canonical" &&
-		f.ObservedHost == "regular" && f.ObservedRoute == "canonical"
+		(f.ExpectedHost == "regular" || f.ExpectedHost == "dedicated") && f.ExpectedRoute == "canonical" &&
+		f.ObservedHost == f.ExpectedHost && f.ObservedRoute == "canonical"
 }
 
 func redirectURLClasses(u *url.URL) (host, route string) {
@@ -154,6 +154,25 @@ func redirectTargetReason(target *url.URL, b checkoutBinding, expectedHop int) s
 		}
 		return "unknown"
 	}
+	if schedule.ValidVeoGueretAliasURL(b.source) {
+		if target.Host != "achat.cinema-senechal.com" {
+			return "unsafe_authority"
+		}
+		if target.RawQuery != "" {
+			return "query"
+		}
+		parts := gueretDestination.FindStringSubmatch(target.Path)
+		if len(parts) == 0 {
+			return "route"
+		}
+		if b.start.IsZero() || b.start.Nanosecond() != 0 {
+			return "source_binding"
+		}
+		if parts[1] != strconv.FormatInt(b.start.Unix(), 10) {
+			return "epoch_binding"
+		}
+		return "unknown"
+	}
 	if target.Host != "achat.veocinemas.fr" {
 		return "unsafe_authority"
 	}
@@ -211,6 +230,9 @@ func recordCheckoutRedirect(b checkoutBinding, u *url.URL, r *http.Response, poo
 			f.ExpectedHost, f.ExpectedRoute = "dedicated", "canonical"
 		}
 	} else if u != nil {
+		if schedule.ValidVeoGueretAliasURL(b.source) {
+			f.ExpectedHost = "dedicated"
+		}
 		if u.String() == b.source {
 			f.HopKnown = true
 		} else if boundCheckoutURL(u, b) {

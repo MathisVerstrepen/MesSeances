@@ -163,8 +163,10 @@ func normalize(ctx context.Context, catalog map[string]cinema, movies map[string
 				if err != nil || movies[m.ProviderID].ProviderID == "" && embeddedMovies[m.ProviderID].ProviderID == "" && m.Title == "" {
 					return fail()
 				}
-				// Validate embedded duplicates independently of the catalog so a
-				// canonical metadata cannot hide conflicts within the same source.
+				// Complex pages can label one film per event (for example "X présente
+				// Film"). Catalog values win before embedded duplicates are compared,
+				// so only fields the catalog leaves empty must agree across pages.
+				m = preferCatalog(movies[m.ProviderID], m)
 				m, err = mergeMovie(embeddedMovies[m.ProviderID], m)
 				if err != nil {
 					return fail()
@@ -178,21 +180,7 @@ func normalize(ctx context.Context, catalog map[string]cinema, movies map[string
 	}
 	for id, embedded := range embeddedMovies {
 		canonical := movies[id]
-		// Complex pages can use event labels, runtimes, release dates and genres that
-		// differ from the catalog. Prefer nonempty catalog values only at this join.
-		if canonical.Title != "" {
-			embedded.Title = canonical.Title
-		}
-		if canonical.RuntimeMinutes != 0 {
-			embedded.RuntimeMinutes = canonical.RuntimeMinutes
-		}
-		if canonical.ReleaseDate != "" {
-			embedded.ReleaseDate = canonical.ReleaseDate
-		}
-		if len(canonical.Genres) != 0 {
-			embedded.Genres = canonical.Genres
-		}
-		merged, err := mergeMovie(canonical, embedded)
+		merged, err := mergeMovie(canonical, preferCatalog(canonical, embedded))
 		if err != nil {
 			return fail()
 		}
@@ -262,6 +250,26 @@ func normalize(ctx context.Context, catalog map[string]cinema, movies map[string
 	}
 	return data, len(usedMovies), nil
 }
+
+// preferCatalog replaces embedded complex-page values with nonempty catalog
+// values. Complex pages can use event labels, runtimes, release dates and
+// genres that differ from the catalog.
+func preferCatalog(canonical, embedded schedule.MovieRecord) schedule.MovieRecord {
+	if canonical.Title != "" {
+		embedded.Title = canonical.Title
+	}
+	if canonical.RuntimeMinutes != 0 {
+		embedded.RuntimeMinutes = canonical.RuntimeMinutes
+	}
+	if canonical.ReleaseDate != "" {
+		embedded.ReleaseDate = canonical.ReleaseDate
+	}
+	if len(canonical.Genres) != 0 {
+		embedded.Genres = canonical.Genres
+	}
+	return embedded
+}
+
 func payloadError(op Operation) error {
 	return syncproxy.SafeRequestError(sourceName, op, syncproxy.FailureInvalidJSON, 0, schedule.ErrDatasetValidation)
 }

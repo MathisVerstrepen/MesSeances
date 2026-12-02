@@ -418,7 +418,7 @@ func TestGueretDedicatedDisagreementIsAtomic(t *testing.T) {
 					}
 				case "wrong-provider":
 					if op == OperationSchedule {
-						text = strings.ReplaceAll(text, `"provider":"relay"`, `"provider":"default"`)
+						text = strings.ReplaceAll(text, `"provider":"relay"`, `"provider":"partner"`)
 					}
 				case "cross-cinema":
 					if op == OperationSchedule {

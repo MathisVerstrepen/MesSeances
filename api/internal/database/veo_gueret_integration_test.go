@@ -52,7 +52,7 @@ INSERT INTO screening_history_showtimes(id,provider,provider_showing_id,service_
 		showing := theater + "-" + strings.Repeat("a", 64)
 		for i, value := range values {
 			var got bool
-			if err := pool.QueryRow(ctx, `SELECT veo_booking_valid($1,$2,$3)`, value, theater, showing).Scan(&got); err != nil || got != schedule.ValidVeoBookingURL(value, theater, showing) {
+			if err := pool.QueryRow(ctx, `SELECT veo_booking_valid($1,$2,$3)`, value, theater, showing).Scan(&got); err != nil || got != veoPreRegistryBookingValid(value, theater, showing) {
 				t.Fatalf("Go/SQL decoder parity case=%d theater=%s err=%v", i, theater, err)
 			}
 		}
@@ -69,4 +69,16 @@ INSERT INTO screening_history_showtimes(id,provider,provider_showing_id,service_
 			t.Fatal("original bytes changed", err)
 		}
 	}
+}
+
+// veoPreRegistryBookingValid is the Véo booking rule as frozen in SQL through
+// migration 082. Migration 083 dropped veo_booking_valid, so application-only
+// extensions added afterwards (sessions published without a booking link and
+// Guéret's direct achat.cinema-senechal.com alias) have no SQL counterpart and
+// are excluded from Go/SQL parity.
+func veoPreRegistryBookingValid(raw, theater, showing string) bool {
+	if theater != "EMS1361" && (raw == "" || schedule.ValidVeoGueretAliasURL(raw)) {
+		return false
+	}
+	return schedule.ValidVeoBookingURL(raw, theater, showing)
 }

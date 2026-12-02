@@ -39,6 +39,13 @@ export function safeVeoBooking(
     )
   if (checkout?.[0] === raw)
     return theater === 'EMS1361' ? null : { url: raw, kind: 'booking' }
+  // Guéret's own alias host serves only that cinema.
+  const gueret =
+    /^https:\/\/achat\.cinema-senechal\.com\/r\/[1-9][0-9]{0,19}$/.exec(raw)
+  if (gueret?.[0] === raw)
+    return !theater || theater === 'G06DB'
+      ? { url: raw, kind: 'booking' }
+      : null
   if (
     (theater === 'G06DB' || theater === 'P0793') &&
     validVeoRelay(raw, theater)

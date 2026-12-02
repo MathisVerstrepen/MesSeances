@@ -19,6 +19,17 @@ func TestMajesticBookingIdentityPolicy(t *testing.T) {
 			t.Error("unsafe source accepted", raw)
 		}
 	}
+	widget := "https://majestic-compiegne.fr#showsession?id=emsx070000000001"
+	for _, raw := range []string{widget, strings.Replace(widget, "#", "/#", 1)} {
+		if !ValidMajesticBookingURL(raw, "EMS0700", "emsx070000000001") || !MajesticBookingMatchesMovie(raw, "EMS0700", "emsx070000000001", "EMS0700-emsx0700HC12") || !MajesticBookingMatchesMovie(raw, "EMS0700", "emsx070000000001", "ABCDE") {
+			t.Error("website session widget rejected", raw)
+		}
+	}
+	for _, raw := range []string{widget + "&ps=ticketingcine", strings.Replace(widget, "0000001", "0000002", 1), strings.Replace(widget, "https:", "http:", 1), strings.Replace(widget, "majestic-compiegne.fr", "majestic-douai.com", 1), strings.Replace(widget, ".fr", ".fr:443", 1), strings.Replace(widget, "#", "?x=1#", 1), strings.Replace(widget, "#", "//#", 1)} {
+		if ValidMajesticBookingURL(raw, "EMS0700", "emsx070000000001") {
+			t.Error("unsafe website session accepted", raw)
+		}
+	}
 	if MajesticBookingMatchesMovie(base, "EMS0700", "emsx070000000001", "ZZZZZ") || MajesticBookingMatchesMovie(MajesticWebsite("EMS0700"), "EMS0700", "emsx070000000001", "EMS0654-emsx0654HC12") {
 		t.Fatal("cross-film/site accepted")
 	}

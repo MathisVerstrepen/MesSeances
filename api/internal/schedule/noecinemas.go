@@ -11,10 +11,12 @@ var noeCinemasShowing = regexp.MustCompile(`^[A-Z0-9]{5}-[a-f0-9]{64}$`)
 var noeCinemasSession = regexp.MustCompile(`^[1-9][0-9]*$`)
 
 // Booking entries were verified against the complete advertised source on
-// 2026-09-14. Empty-program W8391 has no inferred booking permission.
+// 2026-09-14; G0GWU (Cinéma de la Garenne) added 2026-12-02. Empty-program
+// W8391 has no inferred booking permission.
 var noeCinemasBookingPrefixes = map[string]string{
 	"B0158": "https://achat.noecinemas.com/domont-ermitage/r/",
 	"B0181": "https://achat.cinepal.fr/reserver/r/",
+	"G0GWU": "https://achat.cinemadelagarenne.com/r/",
 	"P0089": "https://achat.noecinemas.com/pithiviers/reserver/r/",
 	"P0101": "https://achat.omnia-cinemas.com/reserver/r/",
 	"P0276": "https://achat.cinemamorny.fr/reserver/r/",

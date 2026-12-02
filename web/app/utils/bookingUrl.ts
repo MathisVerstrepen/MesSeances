@@ -99,6 +99,7 @@ function isSafeGrandEcranBooking(value: string): boolean {
 const NOE_CINEMAS_BOOKING_PREFIXES = {
   B0158: 'https://achat.noecinemas.com/domont-ermitage/r/',
   B0181: 'https://achat.cinepal.fr/reserver/r/',
+  G0GWU: 'https://achat.cinemadelagarenne.com/r/',
   P0089: 'https://achat.noecinemas.com/pithiviers/reserver/r/',
   P0101: 'https://achat.omnia-cinemas.com/reserver/r/',
   P0276: 'https://achat.cinemamorny.fr/reserver/r/',
