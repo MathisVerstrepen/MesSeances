@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -119,6 +120,129 @@ func TestClientRetriesOneServerFailure(t *testing.T) {
 	result, err := c.Get(context.Background(), "sitemap", "https://www.ugc.fr/test")
 	if err != nil || string(result.Body) != "ok" || result.FinalURL != "https://www.ugc.fr/test" || calls != 2 {
 		t.Fatalf("result=%+v calls=%d err=%v", result, calls, err)
+	}
+}
+
+// stalledBody mimics a body that times out after the proxy already answered,
+// as net/http reports when Client.Timeout expires mid-read.
+func stalledBody(request *http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(io.MultiReader(strings.NewReader("<html>partial"), errorReader{err: os.ErrDeadlineExceeded})), Request: request}, nil
+}
+
+func TestClientRetriesStalledResponseBodyOnDistinctProxy(t *testing.T) {
+	calls := []int{}
+	clients := []*http.Client{
+		{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			calls = append(calls, 0)
+			return stalledBody(request)
+		})},
+		{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			calls = append(calls, 1)
+			return response(http.StatusOK, "ok"), nil
+		})},
+	}
+	client := &Client{clients: clients, unavailable: make([]bool, 2), sleep: noRetrySleep}
+	result, err := client.Get(context.Background(), OperationShowings, "https://www.ugc.fr/test")
+	if err != nil || string(result.Body) != "ok" || len(calls) != 2 || calls[0] != 0 || calls[1] != 1 {
+		t.Fatalf("result=%+v calls=%v err=%v", result, calls, err)
+	}
+	if client.unavailable[0] || client.stalls[0] != 1 || client.stalls[1] != 0 {
+		t.Fatalf("one stall retired or miscounted the proxy: unavailable=%v stalls=%v", client.unavailable, client.stalls)
+	}
+}
+
+func TestClientReportsExhaustedStalledResponseBodyAsReadFailure(t *testing.T) {
+	clients := make([]*http.Client, 2)
+	for index := range clients {
+		clients[index] = &http.Client{Transport: roundTripFunc(stalledBody)}
+	}
+	client := &Client{clients: clients, unavailable: make([]bool, 2), sleep: noRetrySleep}
+	_, err := client.Get(context.Background(), OperationShowings, "https://www.ugc.fr/test")
+	var requestErr *RequestError
+	if !errors.As(err, &requestErr) || requestErr.Category != CategoryResponseRead || requestErr.Attempt != 2 || requestErr.AttemptLimit != maxRequestAttempts || client.RequestCount() != 2 {
+		t.Fatalf("error=%+v count=%d", requestErr, client.RequestCount())
+	}
+	if !errors.Is(err, os.ErrDeadlineExceeded) || strings.Contains(err.Error(), "deadline") {
+		t.Fatalf("cause must be wrapped, not printed: %v", err)
+	}
+}
+
+func TestClientRetiresProxyOnlyAfterConsecutiveStalls(t *testing.T) {
+	stall := true
+	clients := []*http.Client{
+		{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			if stall {
+				return stalledBody(request)
+			}
+			return response(http.StatusOK, "ok"), nil
+		})},
+		{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return response(http.StatusOK, "ok"), nil })},
+	}
+	client := &Client{clients: clients, unavailable: make([]bool, 2), sleep: noRetrySleep}
+	get := func() {
+		t.Helper()
+		client.next = 0
+		if _, err := client.Get(context.Background(), OperationShowings, "https://www.ugc.fr/test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range maxConsecutiveStalls - 1 {
+		get()
+	}
+	stall = false
+	get()
+	if client.unavailable[0] || client.stalls[0] != 0 {
+		t.Fatalf("success did not reset stalls: unavailable=%v stalls=%v", client.unavailable, client.stalls)
+	}
+	stall = true
+	for range maxConsecutiveStalls {
+		get()
+	}
+	if !client.unavailable[0] || client.unavailable[1] {
+		t.Fatalf("consecutive stalls did not retire only the stalled proxy: unavailable=%v stalls=%v", client.unavailable, client.stalls)
+	}
+}
+
+func TestClientTransportTimeoutIsSoftButConnectionFailureRetires(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		err     error
+		retired bool
+	}{
+		{name: "timeout", err: os.ErrDeadlineExceeded},
+		{name: "proxy authentication", err: errors.New("proxyconnect: Proxy Authentication Required"), retired: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			clients := []*http.Client{
+				{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, test.err })},
+				{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return response(http.StatusOK, "ok"), nil })},
+			}
+			client := &Client{clients: clients, unavailable: make([]bool, 2), sleep: noRetrySleep}
+			if _, err := client.Get(context.Background(), OperationShowings, "https://www.ugc.fr/test"); err != nil || client.RequestCount() != 2 {
+				t.Fatalf("count=%d err=%v", client.RequestCount(), err)
+			}
+			if client.unavailable[0] != test.retired {
+				t.Fatalf("unavailable=%v stalls=%v", client.unavailable, client.stalls)
+			}
+		})
+	}
+}
+
+func TestClientCancellationDuringBodyReadDoesNotRetry(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	clients := []*http.Client{
+		{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+			cancel()
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(errorReader{err: context.Canceled}), Request: request}, nil
+		})},
+		{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { t.Fatal("canceled read retried"); return nil, nil })},
+	}
+	client := &Client{clients: clients, unavailable: make([]bool, 2), sleep: noRetrySleep}
+	_, err := client.Get(ctx, OperationShowings, "https://www.ugc.fr/test")
+	var requestErr *RequestError
+	if !errors.As(err, &requestErr) || requestErr.Category != CategoryCanceled || client.unavailable[0] || client.stalls[0] != 0 {
+		t.Fatalf("error=%+v unavailable=%v stalls=%v", requestErr, client.unavailable, client.stalls)
 	}
 }
 

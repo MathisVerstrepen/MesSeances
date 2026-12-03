@@ -569,6 +569,49 @@ func TestProductionExecutorBuildsCanonicalUGCFailureLog(t *testing.T) {
 	}
 }
 
+// An HTTP client timeout wraps context.DeadlineExceeded. While the run's own
+// context is live, the typed UGC failure must keep its category instead of
+// being reported as an interrupted synchronization.
+func TestProductionExecutorKeepsUGCClientTimeoutAsFetchFailure(t *testing.T) {
+	timestamp := time.Date(2026, 12, 3, 0, 34, 47, 0, time.UTC)
+	clientTimeout := fmt.Errorf("read body: %w", context.DeadlineExceeded)
+	for _, test := range []struct {
+		name     string
+		category ugc.ErrorCategory
+		cancel   bool
+		code     FailureCode
+		want     string
+	}{
+		{name: "client timeout", category: ugc.CategoryResponseRead, code: FailureProviderSync, want: `level=error provider=ugc event=provider_failed stage=provider_fetch operation=showings category=response_read attempt=4/4 requests=376`},
+		{name: "parent canceled", category: ugc.CategoryCanceled, cancel: true, code: FailureCanceled, want: `level=warn provider=ugc event=provider_failed stage=provider_fetch operation=showings category=canceled attempt=4/4 requests=376`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if test.cancel {
+				cancel()
+			}
+			requestErr := &ugc.RequestError{Operation: ugc.OperationShowings, Category: test.category, Attempt: 4, AttemptLimit: 4}
+			executor := &ProductionExecutor{
+				now:    func() time.Time { return timestamp },
+				logger: slog.New(slog.DiscardHandler),
+				connectors: testConnectors(UGCConnector(func() (ugc.Getter, error) { return countedUGCGetter{requests: 376}, nil }).withSync(func(context.Context, ugc.Getter, ugc.SyncOptions) (schedule.Dataset, ugc.SyncSummary, error) {
+					return schedule.Dataset{}, ugc.SyncSummary{}, fmt.Errorf("%w: %w", requestErr, clientTimeout)
+				})),
+			}
+			_, err := executor.Run(ctx, TargetUGC, Window{From: "2026-12-03"})
+			var runErr *RunError
+			if !errors.As(err, &runErr) || runErr.Code != test.code || runErr.Stage != StageProviderFetch {
+				t.Fatalf("error=%v", err)
+			}
+			lines := runErr.logs[TargetUGC]
+			if len(lines) == 0 || !strings.Contains(lines[len(lines)-1], test.want) {
+				t.Fatalf("lines=%q", lines)
+			}
+		})
+	}
+}
+
 func TestProductionExecutorBoundsUGCParseReason(t *testing.T) {
 	const secret = "proxy-password token-secret provider-body-secret raw-url?query=secret"
 	timestamp := time.Date(2026, 8, 26, 9, 9, 51, 0, time.UTC)

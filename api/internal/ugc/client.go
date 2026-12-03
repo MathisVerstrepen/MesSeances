@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,6 +18,25 @@ import (
 const maxResponseBytes = 8 << 20
 const maxRequestAttempts = 4
 const maxRequestsPerProxy = 2
+
+// maxConsecutiveStalls is how many timeouts or broken response bodies in a row
+// a proxy may produce before the run stops routing requests to it. A complete
+// response resets the count, so an occasional slow page never shrinks the pool.
+const maxConsecutiveStalls = 3
+
+// proxyOutcome tells release how an attempt reflects on its proxy.
+type proxyOutcome uint8
+
+const (
+	// proxyNeutral: the attempt says nothing new about the proxy.
+	proxyNeutral proxyOutcome = iota
+	// proxyHealthy: the proxy delivered a complete response.
+	proxyHealthy
+	// proxyStalled: the proxy timed out or broke mid-response; transient.
+	proxyStalled
+	// proxyFailed: connection-level failure or server error; retire now.
+	proxyFailed
+)
 
 var (
 	errRedirectHost  = errors.New("redirect host rejected")
@@ -95,6 +115,7 @@ type Client struct {
 	clients         []*http.Client
 	unavailable     []bool
 	inFlight        []int
+	stalls          []int
 	capacityChanged chan struct{}
 	next            int
 	requestCount    int
@@ -116,6 +137,7 @@ func NewClient(config ClientConfig) (*Client, error) {
 		clients:         clients,
 		unavailable:     make([]bool, len(config.Proxies)),
 		inFlight:        make([]int, len(config.Proxies)),
+		stalls:          make([]int, len(config.Proxies)),
 		capacityChanged: make(chan struct{}),
 		sleep:           sleepContext,
 	}
@@ -149,7 +171,7 @@ func (c *Client) Get(ctx context.Context, operation Operation, rawURL string) (F
 		start = (ordinal + 1) % len(c.clients)
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 		if err != nil {
-			c.release(ordinal, false)
+			c.release(ordinal, proxyNeutral)
 			return FetchResult{}, requestError(operation, CategoryInvalidURL, 0, attempt+1, err)
 		}
 		req.Header.Set("User-Agent", "MesSeances-schedule-sync/1.0")
@@ -164,67 +186,74 @@ func (c *Client) Get(ctx context.Context, operation Operation, rawURL string) (F
 		response, requestErr := c.clients[ordinal].Do(req)
 		if requestErr != nil {
 			if ctx.Err() != nil {
-				c.release(ordinal, false)
+				c.release(ordinal, proxyNeutral)
 				return FetchResult{}, requestError(operation, CategoryCanceled, 0, attempt+1, ctx.Err())
 			}
 			if errors.Is(requestErr, errRedirectHost) || errors.Is(requestErr, errRedirectLimit) {
-				c.release(ordinal, false)
+				c.release(ordinal, proxyNeutral)
 				return FetchResult{}, requestError(operation, CategoryRedirect, 0, attempt+1, requestErr)
 			}
-			c.release(ordinal, true)
-			if retryErr := c.waitToRetry(ctx, attempted, attempt); retryErr == nil {
-				continue
+			outcome := proxyFailed
+			if isTimeout(requestErr) {
+				outcome = proxyStalled
 			}
-			if ctx.Err() != nil {
-				return FetchResult{}, requestError(operation, CategoryCanceled, 0, attempt+1, ctx.Err())
+			c.release(ordinal, outcome)
+			if err := c.retryOrFail(ctx, operation, attempted, attempt, requestError(operation, CategoryTransport, 0, attempt+1, requestErr)); err != nil {
+				return FetchResult{}, err
 			}
-			return FetchResult{}, requestError(operation, CategoryTransport, 0, attempt+1, requestErr)
+			continue
 		}
 		if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusTooManyRequests {
 			if response.Body != nil {
 				_ = response.Body.Close()
 			}
-			c.release(ordinal, false)
+			c.release(ordinal, proxyNeutral)
 			return FetchResult{}, requestError(operation, CategoryHTTPStatus, response.StatusCode, attempt+1, nil)
 		}
 		if response.Body == nil {
-			c.release(ordinal, false)
+			c.release(ordinal, proxyNeutral)
 			return FetchResult{}, requestError(operation, CategoryResponseRead, 0, attempt+1, nil)
 		}
 		body, readErr := readBounded(response.Body, response.ContentLength)
 		_ = response.Body.Close()
 		if readErr != nil {
-			c.release(ordinal, false)
-			category := CategoryResponseRead
 			if errors.Is(readErr, errResponseLarge) {
-				category = CategoryResponseLarge
+				c.release(ordinal, proxyNeutral)
+				return FetchResult{}, requestError(operation, CategoryResponseLarge, 0, attempt+1, readErr)
 			}
-			return FetchResult{}, requestError(operation, category, 0, attempt+1, readErr)
+			if ctx.Err() != nil {
+				c.release(ordinal, proxyNeutral)
+				return FetchResult{}, requestError(operation, CategoryCanceled, 0, attempt+1, ctx.Err())
+			}
+			// A body cut short or slowed past the client timeout is transient:
+			// the proxy already answered, so retry elsewhere without retiring it.
+			c.release(ordinal, proxyStalled)
+			if err := c.retryOrFail(ctx, operation, attempted, attempt, requestError(operation, CategoryResponseRead, 0, attempt+1, readErr)); err != nil {
+				return FetchResult{}, err
+			}
+			continue
 		}
 		if isChallenge(body) {
-			c.release(ordinal, false)
+			c.release(ordinal, proxyNeutral)
 			return FetchResult{}, requestError(operation, CategoryChallenge, 0, attempt+1, nil)
 		}
 		if response.StatusCode >= 500 {
-			c.release(ordinal, true)
-			if retryErr := c.waitToRetry(ctx, attempted, attempt); retryErr == nil {
-				continue
+			c.release(ordinal, proxyFailed)
+			if err := c.retryOrFail(ctx, operation, attempted, attempt, requestError(operation, CategoryHTTPStatus, response.StatusCode, attempt+1, nil)); err != nil {
+				return FetchResult{}, err
 			}
-			if ctx.Err() != nil {
-				return FetchResult{}, requestError(operation, CategoryCanceled, 0, attempt+1, ctx.Err())
-			}
-			return FetchResult{}, requestError(operation, CategoryHTTPStatus, response.StatusCode, attempt+1, nil)
+			continue
 		}
 		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			c.release(ordinal, false)
+			c.release(ordinal, proxyHealthy)
 			return FetchResult{}, requestError(operation, CategoryHTTPStatus, response.StatusCode, attempt+1, nil)
 		}
 		finalURL, finalURLErr := sanitizedFinalURL(response.Request)
 		if finalURLErr != nil {
-			c.release(ordinal, false)
+			c.release(ordinal, proxyHealthy)
 			return FetchResult{}, requestError(operation, CategoryRedirect, 0, attempt+1, finalURLErr)
 		}
-		c.release(ordinal, false)
+		c.release(ordinal, proxyHealthy)
 		return FetchResult{Body: body, FinalURL: finalURL}, nil
 	}
 	return FetchResult{}, requestError(operation, CategoryTransport, 0, maxRequestAttempts, nil)
@@ -302,21 +331,49 @@ func (c *Client) ensureCapacityStateLocked() {
 	if len(c.inFlight) != len(c.clients) {
 		c.inFlight = make([]int, len(c.clients))
 	}
+	if len(c.stalls) != len(c.clients) {
+		c.stalls = make([]int, len(c.clients))
+	}
 	if c.capacityChanged == nil {
 		c.capacityChanged = make(chan struct{})
 	}
 }
 
-func (c *Client) release(ordinal int, unavailable bool) {
+func (c *Client) release(ordinal int, outcome proxyOutcome) {
 	c.mu.Lock()
 	c.ensureCapacityStateLocked()
-	if unavailable {
+	switch outcome {
+	case proxyHealthy:
+		c.stalls[ordinal] = 0
+	case proxyStalled:
+		c.stalls[ordinal]++
+		if c.stalls[ordinal] >= maxConsecutiveStalls {
+			c.unavailable[ordinal] = true
+		}
+	case proxyFailed:
 		c.unavailable[ordinal] = true
 	}
 	c.inFlight[ordinal]--
 	close(c.capacityChanged)
 	c.capacityChanged = make(chan struct{})
 	c.mu.Unlock()
+}
+
+// retryOrFail waits before the next distinct-proxy attempt. It returns nil
+// when the caller should retry, otherwise the error that ends the request.
+func (c *Client) retryOrFail(ctx context.Context, operation Operation, attempted []bool, attempt int, final *RequestError) error {
+	if c.waitToRetry(ctx, attempted, attempt) == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return requestError(operation, CategoryCanceled, 0, attempt+1, ctx.Err())
+	}
+	return final
+}
+
+func isTimeout(err error) bool {
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 func (c *Client) waitToRetry(ctx context.Context, attempted []bool, attempt int) error {

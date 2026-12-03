@@ -71,7 +71,7 @@ func TestProviderTraitsPreserveRunPolicies(t *testing.T) {
 		if traits.retainLogs != (target == TargetVeo) || (traits.logArgs != nil) != (target == TargetVeo) {
 			t.Fatalf("%s log policy", target)
 		}
-		if (traits.typedFetchError != nil) != (target == TargetKinepolis) {
+		if (traits.typedFetchError != nil) != (target == TargetKinepolis || target == TargetUGC) {
 			t.Fatalf("%s typed fetch error policy", target)
 		}
 	}
