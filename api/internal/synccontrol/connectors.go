@@ -40,7 +40,7 @@ var (
 // providerRegistry holds the static traits of every synchronized provider.
 // Run order comes from schedule.SourceProviders, not from this table.
 var providerRegistry = [...]providerTraits{
-	{target: TargetUGC, classify: classifyUGC},
+	{target: TargetUGC, classify: classifyUGC, typedFetchError: isUGCRequestError},
 	{target: TargetKinepolis, classify: classifyKinepolis, typedFetchError: isKinepolisRequestError},
 	{target: TargetPathe, classify: classifyPathe},
 	{target: TargetCGR, classify: classifyCGR},
@@ -365,6 +365,13 @@ func reportVeo(e *ProductionExecutor, summary veo.SyncSummary, err error, lines 
 	if args := veoCheckoutRetryLogArgs(summary); len(args) != 0 {
 		e.logger.Info("veo_checkout_retry_summary", args...)
 	}
+}
+
+// isUGCRequestError keeps a typed UGC failure in its own category: an HTTP
+// client timeout wraps context.DeadlineExceeded but is not a cancellation.
+func isUGCRequestError(err error) bool {
+	var requestErr *ugc.RequestError
+	return errors.As(err, &requestErr)
 }
 
 func isKinepolisRequestError(err error) bool {
