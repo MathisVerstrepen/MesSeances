@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, Clock3, Film, MapPin, X } from '@lucide/vue'
+import { AlertTriangle, Film, MapPin } from '@lucide/vue'
 import type {
   Provider,
   QueryFormat,
@@ -7,12 +7,15 @@ import type {
   TimelineShowtime,
   TimelineTheater,
 } from '~/types/api'
-import { formatLongDate, formatParisTime, todayInParis } from '~/utils/date'
+import { formatParisTime, todayInParis } from '~/utils/date'
 import { formatLabel } from '~/utils/formats'
-import { createOverlayHistory } from '~/utils/overlayHistory'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
+import {
+  showtimeInspectorKey,
+  timelineInspectorItem,
+} from '~/utils/showtimeInspector'
 import {
   nextShowtimeTimingTransition,
   showtimeTimingState,
@@ -39,15 +42,11 @@ const props = defineProps<{
   zoom: TimelineZoom
 }>()
 
-const selected = ref<PlacedShowtime | null>(null)
-const selectedEnd = computed(() =>
-  selected.value ? resolveShowtimeEnd(selected.value.showtime) : null,
+const showtimeInspector = provideShowtimeInspector(
+  'timeline-showtime-inspector',
 )
 const scroller = ref<HTMLElement | null>(null)
-const inspector = ref<HTMLElement | null>(null)
-const inspectorCloseButton = ref<HTMLButtonElement | null>(null)
 const now = ref(new Date())
-let selectionTrigger: HTMLElement | null = null
 let clockTimer: number | undefined
 let isClockMounted = false
 let dragPointerId: number | null = null
@@ -56,12 +55,6 @@ let dragStartScroll = 0
 let didDrag = false
 let suppressClick = false
 let initialScrollFrame: number | undefined
-// The back gesture closes the inspector rather than leaving the planning page.
-const inspectorHistory = createOverlayHistory(
-  import.meta.client ? window : undefined,
-  'timelineInspector',
-  () => closeInspector({ restoreFocus: false }),
-)
 
 const pixelsPerMinute = computed(() => 60 / props.zoom)
 const INITIAL_SCROLL_GUTTER = 12
@@ -174,22 +167,13 @@ const rows = computed<TimelineRow[]>(() => {
     .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
 })
 
-watch(
-  rows,
-  (visibleRows) => {
-    if (!selected.value) return
-    const selectedId = selected.value.showtime.id
-    const selectedTheaterId = selected.value.theater.id
-    const isVisible = visibleRows.some((row) =>
-      row.showtimes.some(
-        (item) =>
-          item.showtime.id === selectedId &&
-          item.theater.id === selectedTheaterId,
-      ),
-    )
-    if (!isVisible) closeInspector({ restoreFocus: false })
-  },
-  { flush: 'sync' },
+// Visible sessions only: the panel closes when its session is filtered out.
+useShowtimeInspectorItems(showtimeInspector, () =>
+  rows.value.flatMap((row) =>
+    row.showtimes.map((item) =>
+      timelineInspectorItem(item.showtime, item.theater, props.timeline.date),
+    ),
+  ),
 )
 
 const currentTimeOffset = computed(() => {
@@ -202,48 +186,16 @@ const currentTimeOffset = computed(() => {
 })
 
 function selectShowtime(item: PlacedShowtime, event: MouseEvent) {
-  const wasOpen = Boolean(selected.value)
-  selected.value = item
-  inspectorHistory.show(inspectorHistoryValue(item))
-  selectionTrigger =
-    event.currentTarget instanceof HTMLElement ? event.currentTarget : null
-  if (!wasOpen && event.detail === 0)
-    nextTick(() => inspectorCloseButton.value?.focus())
-}
-
-function closeInspector({ restoreFocus = true } = {}) {
-  if (!selected.value) return
-  selected.value = null
-  inspectorHistory.hide()
-  if (restoreFocus && selectionTrigger?.isConnected)
-    nextTick(() => selectionTrigger?.focus())
-}
-
-function inspectorHistoryValue(item: PlacedShowtime) {
-  return `${item.theater.id}:${item.showtime.id}`
-}
-
-function restoreInspector() {
-  const item = inspectorHistory.restore(
-    rows.value.flatMap((row) => row.showtimes),
-    inspectorHistoryValue,
+  showtimeInspector.open(
+    timelineInspectorItem(item.showtime, item.theater, props.timeline.date),
+    event,
   )
-  if (item) selected.value = { showtime: item.showtime, theater: item.theater }
 }
 
-function handleEscape(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !selected.value) return
-  event.preventDefault()
-  closeInspector()
-}
-
-function handleOutsidePointer(event: PointerEvent) {
-  if (
-    !selected.value ||
-    (inspector.value && event.composedPath().includes(inspector.value))
+function isSelected(item: PlacedShowtime) {
+  return showtimeInspector.isOpen(
+    showtimeInspectorKey(item.theater.id, item.showtime.id),
   )
-    return
-  closeInspector({ restoreFocus: false })
 }
 
 function showtimeWidth(durationMinutes: number) {
@@ -301,18 +253,6 @@ function planningImageStyle(
     backgroundSize: 'cover',
     color: '#fff',
     textShadow: '0 1px 2px rgba(0, 0, 0, 0.72)',
-  }
-}
-
-function selectedBackdropStyle(url: string | null) {
-  const safeUrl = safeBackdropUrl(url)
-  if (!safeUrl) return {}
-
-  return {
-    backgroundImage: `url("${safeUrl}")`,
-    backgroundPosition: 'center 35%',
-    backgroundRepeat: 'no-repeat',
-    backgroundSize: 'cover',
   }
 }
 
@@ -427,12 +367,9 @@ onMounted(() => {
   isClockMounted = true
   scheduleClock()
   document.addEventListener('visibilitychange', handleClockVisibilityChange)
-  window.addEventListener('keydown', handleEscape)
-  window.addEventListener('pointerdown', handleOutsidePointer)
   window.addEventListener('pointerup', pointerEnd)
   window.addEventListener('pointercancel', pointerEnd)
   scheduleInitialScroll()
-  restoreInspector()
 })
 
 onBeforeUnmount(() => {
@@ -440,22 +377,14 @@ onBeforeUnmount(() => {
   if (clockTimer) window.clearTimeout(clockTimer)
   if (initialScrollFrame !== undefined)
     window.cancelAnimationFrame(initialScrollFrame)
-  window.removeEventListener('keydown', handleEscape)
-  window.removeEventListener('pointerdown', handleOutsidePointer)
   window.removeEventListener('pointerup', pointerEnd)
   window.removeEventListener('pointercancel', pointerEnd)
   document.removeEventListener('visibilitychange', handleClockVisibilityChange)
-  inspectorHistory.dispose()
 })
 </script>
 
 <template>
   <section class="timeline-matrix" aria-label="Frise des séances">
-    <p class="sr-only" aria-live="polite">
-      {{
-        selected ? `Détails de la séance ${selected.showtime.movie.title}` : ''
-      }}
-    </p>
     <EditorialStatePanel
       v-if="rows.length === 0"
       size="viewport-compact"
@@ -547,13 +476,13 @@ onBeforeUnmount(() => {
             class="absolute h-[72px] overflow-hidden border-2 px-2.5 py-2 text-left shadow-[3px_3px_0_rgba(39,39,42,0.72)] hover:shadow-[3px_3px_0_var(--color-highlight)] focus:z-[1] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent motion-reduce:transition-none"
             :class="[
               item.showtime.language === 'VOSTFR' ? 'bg-primary-soft text-primary' : 'bg-[#e8e6de] text-ink',
-              selected?.showtime.id === item.showtime.id ? 'shadow-[4px_4px_0_var(--color-highlight),inset_0_-3px_0_var(--color-highlight)]' : '',
+              isSelected(item) ? 'shadow-[4px_4px_0_var(--color-highlight),inset_0_-3px_0_var(--color-highlight)]' : '',
               timingState(item.showtime.start_time) === 'warning' ? 'border-[#f59e0b]' : 'border-ink',
               timingState(item.showtime.start_time) === 'past' ? 'opacity-[0.72] [filter:grayscale(0.8)_saturate(0.25)]' : ''
             ]"
             :style="[{ top: `calc(var(--timeline-row-heading-height) + ${16 + item.lane * 80}px)`, left: `calc(var(--timeline-label-width) + ${item.showtime.start_offset_minutes * pixelsPerMinute}px)`, width: `${item.width}px` }, planningImageStyle(item.showtime.backdrop_url, item.showtime.poster_url)]"
             :aria-label="`${item.showtime.movie.title}, ${item.theater.name}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
-            :aria-expanded="selected?.showtime.id === item.showtime.id && selected?.theater.id === item.theater.id"
+            :aria-expanded="isSelected(item)"
             aria-controls="timeline-showtime-inspector"
             @click="selectShowtime(item, $event)"
           >
@@ -614,163 +543,6 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <Transition
-      enter-active-class="transition duration-300 ease-out motion-reduce:transition-none"
-      enter-from-class="translate-x-full"
-      enter-to-class="translate-x-0"
-      leave-active-class="transition duration-200 ease-in motion-reduce:transition-none"
-      leave-from-class="translate-x-0"
-      leave-to-class="translate-x-full"
-    >
-      <aside
-        v-if="selected"
-        ref="inspector"
-        id="timeline-showtime-inspector"
-        class="fixed inset-y-0 right-0 z-50 flex w-full max-w-[29rem] flex-col overflow-y-auto border-l-2 border-ink bg-[#f8f7f2] shadow-[-8px_0_0_#27272a] [background-image:linear-gradient(rgba(39,39,42,0.055)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.055)_1px,transparent_1px)] [background-size:28px_28px]"
-        aria-labelledby="timeline-showtime-inspector-title"
-      >
-        <div class="relative h-48 shrink-0 overflow-hidden bg-ink sm:h-56">
-          <div
-            v-if="safeBackdropUrl(selected.showtime.backdrop_url)"
-            class="absolute inset-0"
-            :style="selectedBackdropStyle(selected.showtime.backdrop_url)"
-            aria-hidden="true"
-          />
-          <div
-            v-else
-            class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-ink to-black"
-            aria-hidden="true"
-          >
-            <Film :size="42" class="text-white/40" />
-          </div>
-          <div
-            class="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/40"
-            aria-hidden="true"
-          />
-          <button
-            ref="inspectorCloseButton"
-            type="button"
-            class="absolute top-4 right-4 inline-flex size-10 items-center justify-center border-2 border-white bg-ink text-white hover:bg-primary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
-            aria-label="Fermer les détails de la séance"
-            @click="closeInspector()"
-          >
-            <X :size="20" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div class="relative flex-1 px-5 pb-6 sm:px-6">
-          <div
-            class="relative -mt-16 mb-5 h-40 w-[108px] overflow-hidden border-2 border-ink bg-[#e8e6de] shadow-[5px_5px_0_#27272a]"
-          >
-            <PosterImage
-              :src="selected.showtime.poster_url"
-              :alt="`Affiche de ${selected.showtime.movie.title}`"
-              sizes="108px"
-              :reset-key="`${selected.theater.id}:${selected.showtime.id}`"
-              class="h-full w-full"
-              image-class="h-full w-full object-cover"
-              fallback-class="gap-2 px-2 text-center text-xs font-medium text-muted"
-              :fallback-icon-size="28"
-            />
-            <WatchedBadge :slug="selected.showtime.movie.slug" />
-          </div>
-
-          <p
-            class="font-mono text-[10px] font-black uppercase tracking-[0.14em] text-primary"
-          >
-            Séance sélectionnée
-          </p>
-          <h2
-            id="timeline-showtime-inspector-title"
-            class="mt-2 text-3xl font-black leading-[0.95] tracking-[-0.045em] text-ink"
-          >
-            {{ selected.showtime.movie.title }}
-          </h2>
-          <p
-            v-if="selected.showtime.movie.runtime_minutes > 0"
-            class="mt-3 font-mono text-[10px] font-black uppercase tracking-[0.1em] text-ink"
-          >
-            {{ selected.showtime.movie.runtime_minutes }} min
-          </p>
-
-          <dl
-            class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-4 border-y-2 border-ink py-5 text-sm"
-          >
-            <dt class="font-medium text-ink">Date</dt>
-            <dd class="text-right font-medium capitalize text-ink">
-              {{ formatLongDate(timeline.date) }}
-            </dd>
-            <dt class="font-medium text-ink">Horaire</dt>
-            <dd
-              class="flex items-center justify-end gap-2 font-semibold text-ink"
-            >
-              <Clock3 :size="16" class="text-primary" aria-hidden="true" />
-              {{ formatParisTime(selected.showtime.start_time) }}
-              <template v-if="selectedEnd"
-                >→
-                <ShowtimeEndTime
-                  :end="selectedEnd"
-                  :advertised-start="selected.showtime.start_time"
-                  :runtime-minutes="selected.showtime.movie.runtime_minutes"
-                /></template
-              >
-            </dd>
-            <dt class="font-medium text-ink">Cinéma</dt>
-            <dd class="text-right font-medium text-ink">
-              <TheaterName
-                :name="selected.theater.name"
-                :provider="selected.theater.provider"
-              />
-            </dd>
-            <dt class="font-medium text-ink">Ville</dt>
-            <dd class="text-right font-medium text-ink">
-              {{ selected.theater.city }}
-            </dd>
-            <dt class="font-medium text-ink">Salle</dt>
-            <dd class="text-right font-medium text-ink">
-              {{ selected.showtime.room }}
-            </dd>
-            <dt class="font-medium text-ink">Version</dt>
-            <dd class="text-right font-medium text-ink">
-              <template v-if="selected.showtime.language"
-                ><LanguageText
-                  :text="languageLabel(selected.showtime.language, selected.showtime.movie.original_language)"
-                />
-                ·
-              </template><ShowtimeFormat :format="selected.showtime.format" />
-            </dd>
-          </dl>
-
-          <p
-            v-if="timingState(selected.showtime.start_time) === 'warning'"
-            class="mt-4 inline-flex items-center gap-1.5 text-sm font-black text-amber-800"
-          >
-            <AlertTriangle :size="16" aria-hidden="true" />
-            Séance commencée
-          </p>
-          <p
-            v-else-if="timingState(selected.showtime.start_time) === 'past'"
-            class="mt-4 text-sm font-black text-muted"
-          >
-            Séance passée, réservation indisponible
-          </p>
-
-          <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-            <BookingLink
-              :url="timingState(selected.showtime.start_time) === 'past' ? null : selected.showtime.booking_url"
-              :provider="selected.showtime.provider"
-              :showtime-id="selected.showtime.id"
-              :theater-id="selected.theater.id"
-            />
-            <NuxtLink
-              :to="`/film/${selected.showtime.movie.slug}`"
-              class="inline-flex h-10 items-center justify-center border-2 border-ink bg-surface px-5 text-sm font-black text-ink hover:bg-[#e8e6de] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              Voir le film
-            </NuxtLink>
-          </div>
-        </div>
-      </aside>
-    </Transition>
+    <ShowtimeInspector :controller="showtimeInspector" />
   </section>
 </template>

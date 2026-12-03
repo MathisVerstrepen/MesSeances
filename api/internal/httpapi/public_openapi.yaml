@@ -1059,7 +1059,7 @@ components:
             type: string
     TimelineTheater:
       type: object
-      required: [provider, id, slug, name, city, accepted_passes, showtimes]
+      required: [provider, id, slug, name, city, city_slug, accepted_passes, showtimes]
       properties:
         provider:
           type: string
@@ -1070,6 +1070,8 @@ components:
         name:
           type: string
         city:
+          type: string
+        city_slug:
           type: string
         accepted_passes:
           type: array
@@ -1201,17 +1203,21 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MovieTheaterShowtimes"
-    TheaterSummary:
+    SlotTheater:
       type: object
-      required: [provider, id, name, city]
+      required: [provider, id, slug, name, city, city_slug]
       properties:
         provider:
           type: string
         id:
           type: string
+        slug:
+          type: string
         name:
           type: string
         city:
+          type: string
+        city_slug:
           type: string
     SlotResult:
       type: object
@@ -1220,7 +1226,7 @@ components:
         showtime:
           $ref: "#/components/schemas/Showtime"
         theater:
-          $ref: "#/components/schemas/TheaterSummary"
+          $ref: "#/components/schemas/SlotTheater"
         effective_start_time:
           type: string
           format: date-time

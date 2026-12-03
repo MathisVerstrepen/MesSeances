@@ -6,6 +6,7 @@ import type {
 } from '~/types/showtimeResults'
 import { formatParisTime } from '~/utils/date'
 import { languageLabel } from '~/utils/showtimeFilters'
+import { showtimeResultInspectorItem } from '~/utils/showtimeInspector'
 import {
   showtimeTimingState,
   showtimeTimingSuffix,
@@ -97,11 +98,23 @@ onMounted(() =>
   }),
 )
 
-function bookingLabel() {
+const {
+  controls: detailsControls,
+  expanded: detailsExpanded,
+  open: openDetails,
+} = useShowtimeInspectorTrigger(() => showtimeResultInspectorItem(props.result))
+
+function showtimeLabel() {
   const timing = showtimeTimingSuffix(timingState.value)
   if (props.scope === 'single-theater')
-    return `Séance de ${props.result.movieTitle} à ${formatParisTime(props.result.advertisedStartTime)} au ${props.result.theaterName}${timing}, réserver`
-  return `Réserver ${props.result.movieTitle}, séance annoncée à ${formatParisTime(props.result.advertisedStartTime)} au cinéma ${props.result.theaterName}${timing}`
+    return `Séance de ${props.result.movieTitle} à ${formatParisTime(props.result.advertisedStartTime)} au ${props.result.theaterName}${timing}`
+  return `${props.result.movieTitle}, séance annoncée à ${formatParisTime(props.result.advertisedStartTime)} au cinéma ${props.result.theaterName}${timing}`
+}
+
+function bookingLabel() {
+  return props.scope === 'single-theater'
+    ? `${showtimeLabel()}, réserver`
+    : `Réserver ${showtimeLabel()}`
 }
 
 function formatRoom(room: string) {
@@ -269,12 +282,16 @@ function formatRoom(room: string) {
         :showtime-id="result.showtimeId"
         :theater-id="result.theaterId"
         :aria-label="bookingLabel()"
+        :details-label="showtimeLabel()"
+        :details-controls="detailsControls"
+        :details-expanded="detailsExpanded"
         :data-showtime-id="result.showtimeId"
         unstyled
         class="inline-flex items-center justify-end border-b-2 border-transparent font-mono text-[10px] font-black uppercase tracking-[0.1em]"
         :class="scope === 'single-theater' ? 'col-start-3 row-start-1 row-span-2 min-h-11 max-w-28 self-center text-right sm:col-start-auto sm:row-start-auto sm:row-span-1 sm:max-w-none' : 'col-start-3 row-start-1 min-h-10 self-center sm:col-start-auto sm:row-start-auto'"
         :available-class="scope === 'multi-theater' ? 'relative z-20 text-ink hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2' : 'text-ink hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2'"
-        :unavailable-class="scope === 'multi-theater' ? 'pointer-events-none text-muted' : 'text-muted'"
+        :unavailable-class="scope === 'multi-theater' ? (detailsControls ? 'relative z-20 text-muted' : 'pointer-events-none text-muted') : 'text-muted'"
+        @open-details="openDetails"
       >
         <template #default="{ available, kind, label }">{{
           kind === 'website' ? label : available ? 'Réserver' : scope === 'single-theater' ? 'Réservation indisponible' : 'Indisponible'
@@ -374,12 +391,16 @@ function formatRoom(room: string) {
       :showtime-id="result.showtimeId"
       :theater-id="result.theaterId"
       :aria-label="bookingLabel()"
+      :details-label="showtimeLabel()"
+      :details-controls="detailsControls"
+      :details-expanded="detailsExpanded"
       :data-showtime-id="result.showtimeId"
       unstyled
       class="inline-flex items-center justify-end border-b-2 border-transparent font-mono text-[10px] font-black uppercase tracking-[0.1em]"
       :class="scope === 'single-theater' ? 'min-h-11 max-w-28 text-right sm:max-w-none' : 'min-h-10'"
       :available-class="scope === 'multi-theater' ? 'relative z-20 text-ink hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2' : 'text-ink hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2'"
-      :unavailable-class="scope === 'multi-theater' ? 'pointer-events-none text-muted' : 'text-muted'"
+      :unavailable-class="scope === 'multi-theater' ? (detailsControls ? 'relative z-20 text-muted' : 'pointer-events-none text-muted') : 'text-muted'"
+      @open-details="openDetails"
     >
       <template #default="{ available, kind, label }">{{
         kind === 'website' ? label : available ? 'Réserver' : scope === 'single-theater' ? 'Réservation indisponible' : 'Indisponible'

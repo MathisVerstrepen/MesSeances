@@ -32,6 +32,7 @@ import {
   singularQueryValue,
 } from '~/utils/routeQuery'
 import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
+import { showtimeInspectorItem } from '~/utils/showtimeInspector'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 
@@ -64,6 +65,7 @@ type CityDayState =
   | { kind: 'upstream-error'; errorMessage: string }
 
 const route = useRoute()
+const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const api = useMesSeancesApi()
 const config = useRuntimeConfig()
@@ -211,21 +213,51 @@ const theaterSections = computed(() => {
     current.timeline?.theaters.map((theater) => [theater.id, theater]) ?? [],
   )
   return cityDayTheaters(current.detail.theaters, current.page).map(
-    (theater) => ({
-      theater,
-      movies: groupShowtimesByMovie(
-        timeline.get(theater.id)?.showtimes ?? [],
-      ).map((group) => ({
-        movie: group.movie,
-        // Labels are formatted once per session: big cities render hundreds.
-        showtimes: group.showtimes.map((showtime) => ({
-          showtime,
-          label: showtimeLabel(group.movie, showtime),
-        })),
-      })),
-    }),
+    (theater) => {
+      const inspectorTheater = {
+        id: theater.id,
+        provider: theater.provider,
+        slug: theater.slug,
+        name: theater.name,
+        city: theater.city,
+        citySlug: current.detail.city.slug,
+      }
+      return {
+        theater,
+        movies: groupShowtimesByMovie(
+          timeline.get(theater.id)?.showtimes ?? [],
+        ).map((group) => {
+          const media = current.timeline?.media[group.movie.slug]
+          const inspectorContext = {
+            serviceDate: current.date,
+            posterUrl: media?.poster ?? null,
+            backdropUrl: media?.backdrop ?? null,
+          }
+          return {
+            movie: group.movie,
+            // Labels are formatted once per session: big cities render hundreds.
+            showtimes: group.showtimes.map((showtime) => ({
+              showtime,
+              label: showtimeLabel(group.movie, showtime),
+              inspector: showtimeInspectorItem(
+                showtime,
+                inspectorTheater,
+                inspectorContext,
+              ),
+            })),
+          }
+        }),
+      }
+    },
   )
 })
+useShowtimeInspectorItems(showtimeInspector, () =>
+  theaterSections.value.flatMap((section) =>
+    section.movies.flatMap((group) =>
+      group.showtimes.map(({ inspector }) => inspector),
+    ),
+  ),
+)
 const showtimeCount = computed(() =>
   theaterSections.value.reduce(
     (total, section) =>
@@ -590,7 +622,7 @@ useHead(() => ({
                 :aria-label="`Séances de ${group.movie.title}`"
               >
                 <li
-                  v-for="{ showtime, label } in group.showtimes"
+                  v-for="{ showtime, label, inspector } in group.showtimes"
                   :key="showtime.id"
                 >
                   <BookingLink
@@ -599,9 +631,13 @@ useHead(() => ({
                     :showtime-id="showtime.id"
                     :theater-id="section.theater.id"
                     :aria-label="`Réserver ${group.movie.title} à ${label.start}`"
+                    :details-label="`${group.movie.title} à ${label.start}`"
+                    :details-controls="showtimeInspector.panelId"
+                    :details-expanded="showtimeInspector.isOpen(inspector.key)"
                     unstyled
                     class="showtime-chip"
                     available-class="showtime-chip-available"
+                    @open-details="showtimeInspector.open(inspector, $event)"
                   >
                     <b
                       >{{ label.start
@@ -644,6 +680,7 @@ useHead(() => ({
         </nav>
       </div>
     </template>
+    <ShowtimeInspector :controller="showtimeInspector" />
   </main>
 </template>
 

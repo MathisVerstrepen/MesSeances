@@ -43,8 +43,10 @@ test('adapts slot results without mutation and preserves effective time, raw end
       theater: {
         provider: 'ugc',
         id: 'ugc-1',
+        slug: 'ugc-lille',
         name: 'UGC Lille',
         city: 'Lille',
+        city_slug: 'lille',
       },
       poster_url: 'https://image.tmdb.org/t/p/w500/poster.jpg',
       backdrop_url: 'https://image.tmdb.org/t/p/w780/backdrop.jpg',
@@ -57,7 +59,7 @@ test('adapts slot results without mutation and preserves effective time, raw end
   ]
   const before = structuredClone(source)
 
-  const [result] = toSlotShowtimeResults(source)
+  const [result] = toSlotShowtimeResults(source, '2026-08-24')
 
   assert.deepEqual(source, before)
   assert.deepEqual(result, {
@@ -71,6 +73,10 @@ test('adapts slot results without mutation and preserves effective time, raw end
     movieRuntimeMinutes: 101,
     theaterName: 'UGC Lille',
     theaterId: 'ugc-1',
+    theaterSlug: 'ugc-lille',
+    theaterCity: 'Lille',
+    citySlug: 'lille',
+    serviceDate: '2026-08-24',
     advertisedStartTime: '2026-08-24T18:00:00+02:00',
     effectiveStartTime: '2026-08-24T18:15:00+02:00',
     end: canonical('2026-08-24T20:01:00+02:00'),
@@ -128,6 +134,10 @@ test('adapts theater showtimes without mutation and injects theater while mappin
   assert.deepEqual(source, before)
   assert.equal(result?.theaterName, 'Kinepolis Lille')
   assert.equal(result?.theaterId, 'k-1')
+  assert.equal(result?.theaterSlug, 'kinepolis-lille')
+  assert.equal(result?.theaterCity, 'Lille')
+  assert.equal(result?.citySlug, 'lille')
+  assert.equal(result?.serviceDate, '2026-08-24')
   assert.equal(result?.effectiveStartTime, result?.advertisedStartTime)
   assert.deepEqual(result?.end, canonical(source.showtimes[0].end_time))
   assert.equal(result?.posterUrl, 'poster')

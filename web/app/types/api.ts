@@ -287,6 +287,7 @@ export interface TimelineTheater {
   slug: string
   name: string
   city: string
+  city_slug: string
   accepted_passes: string[]
   showtimes: TimelineShowtime[]
 }
@@ -302,8 +303,10 @@ export interface TimelineResponse {
 export interface SlotTheater {
   provider: Provider
   id: string
+  slug: string
   name: string
   city: string
+  city_slug: string
 }
 
 export interface SlotResult {

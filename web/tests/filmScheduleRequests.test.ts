@@ -18,6 +18,7 @@ import type {
   MovieShowtimesResponse,
 } from '../app/types/api.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
+import { showtimeInspectorItem } from '../app/utils/showtimeInspector.ts'
 import * as filters from '../app/utils/showtimeFilters.ts'
 import * as showtimeTiming from '../app/utils/showtimeTiming.ts'
 import * as initialSchedule from '../app/utils/filmInitialSchedule.ts'
@@ -177,6 +178,13 @@ async function harness(options: Options = {}) {
     buildFilmJsonLd,
     ...showtimeTiming,
     useShowtimeClock: () => ref(null),
+    showtimeInspectorItem,
+    provideShowtimeInspector: () => ({
+      panelId: 'showtime-inspector',
+      isOpen: () => false,
+      open: () => {},
+    }),
+    useShowtimeInspectorItems: () => {},
     serializeJsonLd,
     absoluteSiteUrl,
     buildMovieExternalLinks,

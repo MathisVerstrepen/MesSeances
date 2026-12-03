@@ -14,6 +14,15 @@ const props = defineProps<{
   availableClass?: string
   unavailableClass?: string
   unstyled?: boolean
+  /** Id of the showtime details panel a plain click opens instead. */
+  detailsControls?: string | null
+  detailsExpanded?: boolean
+  /** Showtime description, without any action, for the details names. */
+  detailsLabel?: string
+}>()
+
+const emit = defineEmits<{
+  openDetails: [event: MouseEvent]
 }>()
 
 defineSlots<{
@@ -71,6 +80,39 @@ const reservation = computed(() => {
         : labels[booking.provider],
   }
 })
+
+const DETAILS_ACTION = 'voir les détails de la séance'
+const linkLabel = computed(() => {
+  const value = reservation.value
+  if (!value) return undefined
+  if (!props.detailsControls)
+    return `${value.kind === 'website' ? value.label : props.ariaLabel || value.label}, ouverture dans un nouvel onglet`
+  // A website fallback never claims a reservation.
+  if (value.kind === 'website')
+    return `${props.detailsLabel ? `${props.detailsLabel}, ` : ''}${value.label}, ${DETAILS_ACTION}`
+  return `${props.ariaLabel || value.label}, ${DETAILS_ACTION}`
+})
+const unavailableLabel = computed(() =>
+  props.detailsLabel
+    ? `${props.detailsLabel}, réservation indisponible, ${DETAILS_ACTION}`
+    : undefined,
+)
+
+// Modified and middle clicks keep the native link: a new tab to the booking.
+function openDetails(event: MouseEvent) {
+  if (
+    !props.detailsControls ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return
+  event.preventDefault()
+  emit('openDetails', event)
+}
 </script>
 
 <template>
@@ -81,12 +123,29 @@ const reservation = computed(() => {
     target="_blank"
     rel="noopener noreferrer"
     :class="[unstyled ? '' : 'editorial-button', availableClass]"
-    :aria-label="`${reservation.kind === 'website' ? reservation.label : ariaLabel || reservation.label}, ouverture dans un nouvel onglet`"
+    :aria-label="linkLabel"
+    :aria-controls="detailsControls || undefined"
+    :aria-expanded="detailsControls ? detailsExpanded === true : undefined"
+    @click="openDetails"
   >
     <slot :available="true" :kind="reservation.kind" :label="reservation.label"
       ><BrandedText :text="reservation.label" decorative /></slot
     >
   </a>
+  <button
+    v-else-if="detailsControls"
+    v-bind="$attrs"
+    type="button"
+    :class="['cursor-pointer', unstyled ? '' : 'inline-flex h-10 items-center text-sm font-medium text-muted', unavailableClass]"
+    :aria-label="unavailableLabel"
+    :aria-controls="detailsControls"
+    :aria-expanded="detailsExpanded === true"
+    @click="emit('openDetails', $event)"
+  >
+    <slot :available="false" :kind="null" label="Réservation indisponible"
+      >Réservation indisponible</slot
+    >
+  </button>
   <span
     v-else
     v-bind="$attrs"
