@@ -4,6 +4,7 @@ import type {
   ShowtimeResultScope,
   ShowtimeResultViewModel,
 } from '~/types/showtimeResults'
+import { formatRuntime } from '~/utils/formats'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 
 const props = withDefaults(
@@ -136,7 +137,7 @@ onMounted(() =>
           class="mt-1 font-mono text-[0.68rem] font-black uppercase tracking-[0.1em]"
           :class="backgroundUrl ? 'text-white' : undefined"
         >
-          {{ movie.movieRuntimeMinutes }} min
+          {{ formatRuntime(movie.movieRuntimeMinutes) }}
         </p>
       </div>
     </header>
@@ -197,7 +198,7 @@ onMounted(() =>
               v-if="movie.movieRuntimeMinutes > 0"
               class="mt-1 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-white"
             >
-              {{ movie.movieRuntimeMinutes }} min
+              {{ formatRuntime(movie.movieRuntimeMinutes) }}
             </p>
           </div>
           <p

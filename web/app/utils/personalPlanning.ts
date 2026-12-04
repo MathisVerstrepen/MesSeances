@@ -17,6 +17,11 @@ export const PLANNING_VIEWS: readonly PlanningView[] = [
   'semaine',
   'mois',
 ]
+export const PLANNING_VIEW_LABELS = {
+  jour: 'Jour',
+  semaine: 'Semaine',
+  mois: 'Mois',
+} as const satisfies Record<PlanningView, string>
 export const WEEKDAY_LABELS = [
   { value: 1, short: 'Lun', long: 'lundi' },
   { value: 2, short: 'Mar', long: 'mardi' },

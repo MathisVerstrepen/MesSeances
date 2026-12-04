@@ -24,7 +24,7 @@ import {
   formatParisTime,
   todayInParis,
 } from '~/utils/date'
-import { isShowtimeFormat } from '~/utils/formats'
+import { formatRuntime, isShowtimeFormat } from '~/utils/formats'
 import {
   calendarDate,
   enumQueryValue,
@@ -1321,8 +1321,9 @@ if (
             <span
               v-if="schedule.movie.runtime_minutes > 0"
               class="border-2 border-ink bg-[#ffcf3f] px-[0.55rem] py-[0.35rem] leading-none text-ink"
-              >{{ schedule.movie.runtime_minutes }}
-              min</span
+              >{{
+                formatRuntime(schedule.movie.runtime_minutes)
+              }}</span
             >
             <time
               v-if="isUpcomingFilm && frenchReleaseLabel"
