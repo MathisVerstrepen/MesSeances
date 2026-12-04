@@ -49,7 +49,10 @@ test('exposes Infinity Vision as a branded canonical format after ICE', () => {
 })
 
 test('formats movie runtime without changing missing-duration copy', () => {
-  assert.equal(formatRuntime(125), '2h 5min')
+  assert.equal(formatRuntime(92), '1h 32min')
+  assert.equal(formatRuntime(125), '2h 05min')
+  assert.equal(formatRuntime(127), '2h 07min')
+  assert.equal(formatRuntime(5), '5min')
   assert.equal(formatRuntime(120), '2h')
   assert.equal(formatRuntime(45), '45min')
   assert.equal(formatRuntime(0), 'Durée non renseignée')

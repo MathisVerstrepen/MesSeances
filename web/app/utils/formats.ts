@@ -58,9 +58,9 @@ export function formatRuntime(runtimeMinutes: number): string {
     return 'Durée non renseignée'
   const hours = Math.floor(runtimeMinutes / 60)
   const minutes = runtimeMinutes % 60
-  return [hours ? `${hours}h` : '', minutes ? `${minutes}min` : '']
-    .filter(Boolean)
-    .join(' ')
+  if (!hours) return `${minutes}min`
+  if (!minutes) return `${hours}h`
+  return `${hours}h ${String(minutes).padStart(2, '0')}min`
 }
 
 export function formatShowtimeCount(showtimeCount: number): string {

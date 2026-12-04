@@ -15,6 +15,7 @@ import {
   parisCalendarDate,
   todayInParis,
 } from '~/utils/date'
+import { formatRuntime } from '~/utils/formats'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl } from '~/utils/safeImageUrl'
 import { inspectorLinks } from '~/utils/showtimeInspector'
@@ -156,7 +157,7 @@ const backdropStyle = computed(() => {
               v-if="item.movieRuntimeMinutes > 0"
               class="mt-3 font-mono text-[10px] font-black uppercase tracking-[0.1em] text-ink"
             >
-              {{ item.movieRuntimeMinutes }} min
+              {{ formatRuntime(item.movieRuntimeMinutes) }}
             </p>
 
             <dl
