@@ -286,6 +286,7 @@ watch(center.owner, (owner) => {
   <AccountShell
     title="Notifications"
     account-area
+    bare-title
     back-to-account
     hide-explore
     hide-logout

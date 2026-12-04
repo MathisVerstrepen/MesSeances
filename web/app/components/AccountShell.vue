@@ -10,6 +10,8 @@ defineProps<{
   backToAccount?: boolean
   /** Lets dense account tools, such as the planning, use the full width. */
   wide?: boolean
+  /** Drops the rule under the title, for pages that open on their own tabs. */
+  bareTitle?: boolean
 }>()
 const account = useAccountSession()
 const route = useRoute()
@@ -71,11 +73,11 @@ async function logout() {
           Mon compte
         </NuxtLink>
         <div
-          :class="$slots['title-actions'] ? 'mb-8 flex items-center justify-between gap-3 border-b-2 border-ink pb-6 sm:mb-9 sm:pb-8' : ''"
+          :class="$slots['title-actions'] ? ['mb-8 flex items-center justify-between gap-3 sm:mb-9', bareTitle ? '' : 'border-b-2 border-ink pb-6 sm:pb-8'] : ''"
         >
           <h1
             class="min-w-0 [font-family:'Noto_Sans_Variable',sans-serif] text-[clamp(2rem,6vw,3.5rem)] font-black leading-[1.05] tracking-[-0.065em]"
-            :class="$slots['title-actions'] ? '' : 'mb-8 border-b-2 border-ink pb-6 sm:mb-9 sm:pb-8'"
+            :class="$slots['title-actions'] ? '' : bareTitle ? 'mb-6 sm:mb-8' : 'mb-8 border-b-2 border-ink pb-6 sm:mb-9 sm:pb-8'"
           >
             {{ title }}
           </h1>
