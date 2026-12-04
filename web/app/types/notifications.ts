@@ -1,8 +1,39 @@
+/** Alerts driven by the personal planning, without cinema scope. */
+export type PlanningNotificationKind =
+  | 'planning_reminder'
+  | 'planning_change'
+  | 'planning_summary'
 export type NotificationKind =
   | 'cinema_activity'
   | 'watchlist_screening'
   | 'director_screening'
-export type NotificationScope = 'followed' | 'preferred' | 'custom'
+  | PlanningNotificationKind
+/** `none` belongs to planning alerts only. */
+export type NotificationScope = 'followed' | 'preferred' | 'custom' | 'none'
+
+/** A planned showtime as a planning alert announced it. */
+export interface PlanningAlertShowtime {
+  item_id: string
+  movie_title: string
+  movie_slug: string
+  theater_name: string
+  theater_slug: string
+  service_date: string
+  start_time: string
+  /** Set when the cinema moved the showtime. */
+  previous_start_time?: string
+  poster_url: string | null
+  backdrop_url: string | null
+}
+
+export interface PlanningAlert {
+  change?: 'unlisted' | 'moved'
+  lead_minutes?: number
+  /** Paris day of a morning summary. */
+  date?: string
+  showtimes: PlanningAlertShowtime[]
+  total: number
+}
 
 export interface NotificationMovie {
   slug: string
@@ -37,6 +68,8 @@ export interface AccountNotification {
   theaters: NotificationTheater[]
   /** Set for director alerts only. */
   director?: NotificationDirector | null
+  /** Set for planning alerts only. */
+  planning?: PlanningAlert | null
 }
 
 export interface NotificationDirector {
@@ -70,6 +103,8 @@ export interface NotificationRule {
   push: boolean
   email: boolean
   director?: NotificationDirector | null
+  /** Minutes before the showtime, for planning reminders only. */
+  lead_minutes?: number | null
   created_at: string
 }
 
@@ -79,6 +114,8 @@ export interface NotificationRules {
   max_rules: number
   max_director_rules?: number
   max_custom_theaters: number
+  /** Delays a planning reminder can use, in minutes. */
+  reminder_leads?: number[]
 }
 
 export interface NotificationRuleDraft {
@@ -91,6 +128,8 @@ export interface NotificationRuleDraft {
   enabled: boolean
   push: boolean
   email: boolean
+  /** Required for planning reminders. */
+  lead_minutes?: number | null
 }
 
 export type DigestFrequency = 'off' | 'daily' | 'weekly'

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { Bell } from '@lucide/vue'
+import { Bell, CalendarClock } from '@lucide/vue'
 import type { AccountNotification } from '~/types/notifications'
 import {
   formatNotificationTime,
+  isPlanningNotificationKind,
   presentNotification,
 } from '~/utils/notifications'
 
@@ -12,8 +13,13 @@ const props = defineProps<{
   compact?: boolean
 }>()
 const emit = defineEmits<{ open: [item: AccountNotification] }>()
-const view = computed(() => presentNotification(props.item))
-const poster = computed(() => props.item.movies[0]?.poster_url ?? null)
+const view = computed(() => presentNotification(props.item, props.now))
+const planning = computed(() => isPlanningNotificationKind(props.item.kind))
+const poster = computed(() =>
+  planning.value
+    ? (props.item.planning?.showtimes[0]?.poster_url ?? null)
+    : (props.item.movies[0]?.poster_url ?? null),
+)
 </script>
 
 <template>
@@ -43,6 +49,7 @@ const poster = computed(() => props.item.movies[0]?.poster_url ?? null)
         :size="18"
         class="text-ink/60"
       />
+      <CalendarClock v-else-if="planning" :size="18" class="text-ink/60" />
       <Bell v-else :size="18" class="text-ink/60" />
     </span>
     <span class="min-w-0 flex-1">

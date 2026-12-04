@@ -47,6 +47,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         if (event.data === 'theater-follows-changed') focus()
         if (event.data === 'activity-visited') focus()
         if (event.data === 'notifications-changed') focus()
+        if (event.data === 'planning-changed') focus()
       }
     if (account.status.value === 'idle') refresh()
     window.addEventListener('focus', focus)

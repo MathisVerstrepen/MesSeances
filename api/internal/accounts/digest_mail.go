@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"messeances/api/internal/accountmail"
 )
@@ -92,6 +93,10 @@ func theaterPhrase(item NotificationView) string {
 }
 
 func digestLayout(origin string, item NotificationView) digestItem {
+	if PlanningNotificationKind(item.Kind) {
+		// Emails are read later: their dates are absolute.
+		return planningDigestLayout(origin, item, time.Time{}, parisLocation())
+	}
 	films := make([]digestFilm, 0, len(item.Movies))
 	for _, m := range item.Movies {
 		films = append(films, digestFilm{Title: m.Title, URL: origin + "/film/" + url.PathEscape(m.Slug), Poster: emailPoster(m.PosterURL), Initials: initials(m.Title)})

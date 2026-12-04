@@ -130,6 +130,7 @@ func (s *Service) deliverPushJob(ctx context.Context, job pushJob) (string, erro
 	var envelope accountmail.Envelope
 	var payload []byte
 	var topic string
+	ttl := pushLifetime
 	valid := false
 	err := s.store.withTransaction(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT p.endpoint_digest,p.payload_key_id,p.payload_nonce,p.payload_ciphertext FROM account_push_subscriptions p
@@ -149,10 +150,11 @@ func (s *Service) deliverPushJob(ctx context.Context, job pushJob) (string, erro
 		var id int64
 		var directorID *int64
 		var directorName *string
-		err = tx.QueryRow(ctx, `SELECT id,kind,rule_id,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:3],theater_ids[1:3],director_id,director_name
+		var planning []byte
+		err = tx.QueryRow(ctx, `SELECT id,kind,rule_id,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:3],theater_ids[1:3],director_id,director_name,planning
  FROM account_notifications WHERE account_id=$1 AND id=$2`, job.account, job.notification).
-			Scan(&id, &item.Kind, &ruleID, &read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs, &directorID, &directorName)
-		item.Director = notificationDirector(directorID, directorName)
+			Scan(&id, &item.Kind, &ruleID, &read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs, &directorID, &directorName, &planning)
+		item.Director, item.Planning = notificationDirector(directorID, directorName), decodePlanningAlert(planning)
 		if errors.Is(err, pgx.ErrNoRows) || (err == nil && read) {
 			return nil // already read in the app or replaced by a merged entry
 		}
@@ -178,6 +180,17 @@ func (s *Service) deliverPushJob(ctx context.Context, job pushJob) (string, erro
 			}
 		}
 		message := renderPush(item, id, ruleID)
+		if PlanningNotificationKind(item.Kind) {
+			now := s.now()
+			// A reminder is pointless once its showtime started.
+			if start, ok := planningReminderStart(item); ok {
+				if start.Sub(now) < time.Minute {
+					return nil
+				}
+				ttl = min(ttl, start.Sub(now))
+			}
+			message = renderPlanningPush(item, id, now, parisLocation())
+		}
 		if payload, err = json.Marshal(message); err != nil {
 			return ErrUnavailable
 		}
@@ -199,7 +212,7 @@ func (s *Service) deliverPushJob(ctx context.Context, job pushJob) (string, erro
 		return "removed", s.finishPush(ctx, job, "removed")
 	}
 	sendCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	sendErr := s.push.Send(sendCtx, sub, webpush.Message{Payload: payload, TTL: pushLifetime, Topic: topic, Urgency: "normal"})
+	sendErr := s.push.Send(sendCtx, sub, webpush.Message{Payload: payload, TTL: ttl, Topic: topic, Urgency: "normal"})
 	cancel()
 	outcome := "sent"
 	switch {

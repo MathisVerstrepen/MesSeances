@@ -71,6 +71,16 @@ export function accountErrorMessage(cause: unknown): string {
     return 'Cette alerte n’existe plus. Vérifiez la liste actualisée avant de recommencer.'
   if (cause.code === 'notification_rule_limit_reached')
     return 'Vous avez atteint le nombre maximal d’alertes. Supprimez une alerte avant d’en créer une autre.'
+  if (cause.code === 'planning_item_not_found')
+    return 'Cette séance n’est plus dans votre planning. Vérifiez le planning actualisé.'
+  if (cause.code === 'planning_item_limit_reached')
+    return 'Votre planning contient déjà le nombre maximal de séances à venir. Retirez une séance à venir avant d’en ajouter une autre.'
+  if (cause.code === 'planning_showtime_not_found')
+    return 'Cette séance n’est plus programmée par le cinéma.'
+  if (cause.code === 'planning_block_not_found')
+    return 'Ce créneau n’existe plus. Vérifiez le planning actualisé.'
+  if (cause.code === 'planning_block_limit_reached')
+    return 'Vous avez atteint le nombre maximal de créneaux indisponibles. Supprimez un créneau avant d’en ajouter un autre.'
   if (cause.code === 'push_no_device')
     return 'Activez d’abord les notifications sur un appareil.'
   if (cause.code === 'email_not_verified')

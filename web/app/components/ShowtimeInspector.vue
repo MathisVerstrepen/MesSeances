@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { AlertTriangle, Clock3, Film, X } from '@lucide/vue'
+import {
+  AlertTriangle,
+  CalendarCheck,
+  CalendarPlus,
+  CalendarX,
+  Clock3,
+  Film,
+  X,
+} from '@lucide/vue'
 import type { ShowtimeInspectorController } from '~/composables/useShowtimeInspector'
 import {
   formatLongDate,
@@ -35,6 +43,24 @@ const dateLabel = computed(() =>
 )
 const links = computed(() =>
   item.value ? inspectorLinks(item.value, route.path, todayInParis()) : null,
+)
+const {
+  planned,
+  visible: planningVisible,
+  onPlanningPage,
+  blocked: planningBlocked,
+  atLimit: planningAtLimit,
+  conflictLabels,
+  planningLink,
+  error: planningError,
+  saving: planningSaving,
+  canRetry: planningCanRetry,
+  retry: retryPlanning,
+  add: addToPlanning,
+  remove: removeFromPlanning,
+} = useShowtimePlanning(
+  () => item.value,
+  () => timingState.value === 'past',
 )
 const backdropStyle = computed(() => {
   const url = safeBackdropUrl(item.value?.backdropUrl)
@@ -134,7 +160,7 @@ const backdropStyle = computed(() => {
             </p>
 
             <dl
-              class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-4 border-y-2 border-ink py-5 text-sm"
+              class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-4 border-t-2 border-ink py-5 text-sm"
             >
               <dt class="font-medium text-ink">Date</dt>
               <dd class="text-right font-medium capitalize text-ink">
@@ -214,23 +240,130 @@ const backdropStyle = computed(() => {
             >
               Séance passée, réservation indisponible
             </p>
+          </div>
 
-            <div class="mt-6 flex flex-col gap-3 sm:flex-row">
-              <BookingLink
-                :url="timingState === 'past' ? null : item.bookingUrl"
-                :provider="item.provider"
-                :showtime-id="item.showtimeId"
-                :theater-id="item.theaterId"
+          <footer
+            class="sticky bottom-0 z-10 mt-auto shrink-0 space-y-3 border-t-2 border-ink bg-[#f8f7f2] px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6"
+          >
+            <p
+              v-if="planningVisible && planned"
+              class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-black text-ink"
+            >
+              <span class="inline-flex items-center gap-2">
+                <CalendarCheck
+                  :size="18"
+                  class="text-accent"
+                  aria-hidden="true"
+                />
+                Dans mon planning
+              </span>
+              <NuxtLink
+                v-if="!onPlanningPage"
+                :to="planningLink"
+                class="font-bold underline decoration-2 underline-offset-4 hover:text-primary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >Voir le planning</NuxtLink
+              >
+            </p>
+            <p
+              v-if="planningVisible && conflictLabels.length"
+              class="flex gap-2 text-sm font-bold text-amber-800"
+            >
+              <AlertTriangle
+                :size="16"
+                class="mt-0.5 shrink-0"
+                aria-hidden="true"
               />
+              <span>Conflit avec {{ conflictLabels.join(', ') }}</span>
+            </p>
+            <p
+              v-if="planned?.listed === false"
+              class="flex gap-2 text-sm font-bold text-primary"
+            >
+              <AlertTriangle
+                :size="16"
+                class="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
+              Le cinéma ne programme plus cette séance.
+            </p>
+            <p
+              v-if="planningVisible && planningAtLimit"
+              class="text-sm font-bold text-muted"
+            >
+              Planning complet : retirez une séance à venir pour en ajouter une
+              autre.
+            </p>
+            <div
+              v-if="planningVisible && planningError"
+              role="alert"
+              class="editorial-alert p-3 text-sm"
+            >
+              <p>{{ planningError }}</p>
+              <button
+                v-if="planningCanRetry"
+                type="button"
+                class="mt-2 font-bold underline"
+                @click="retryPlanning"
+              >
+                Réessayer
+              </button>
+            </div>
+
+            <div
+              v-if="planningVisible || links?.film"
+              class="grid grid-cols-2 gap-3"
+            >
+              <button
+                v-if="planningVisible"
+                type="button"
+                class="inline-flex min-h-11 items-center justify-center gap-2 border-2 border-ink bg-surface px-3 py-1.5 text-center text-sm font-black leading-tight text-ink focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60"
+                :class="[
+                  links?.film ? '' : 'col-span-2',
+                  planned ? 'enabled:hover:bg-primary-soft enabled:hover:text-primary' : 'enabled:hover:bg-highlight',
+                ]"
+                :disabled="planningBlocked || (!planned && planningAtLimit)"
+                :aria-busy="planningSaving"
+                :aria-label="planned ? `Retirer ${item.movieTitle} de mon planning` : undefined"
+                @click="planned ? removeFromPlanning() : addToPlanning()"
+              >
+                <CalendarX
+                  v-if="planned"
+                  :size="17"
+                  class="shrink-0"
+                  aria-hidden="true"
+                />
+                <CalendarPlus
+                  v-else
+                  :size="17"
+                  class="shrink-0"
+                  aria-hidden="true"
+                />
+                {{
+                  planned
+                    ? 'Retirer du planning'
+                    : planningSaving
+                      ? 'Ajout…'
+                      : 'Ajouter au planning'
+                }}
+              </button>
               <NuxtLink
                 v-if="links?.film"
                 :to="links.film"
-                class="inline-flex h-10 items-center justify-center border-2 border-ink bg-surface px-5 text-sm font-black text-ink hover:bg-[#e8e6de] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
+                class="inline-flex min-h-11 items-center justify-center border-2 border-ink bg-surface px-3 py-1.5 text-center text-sm font-black leading-tight text-ink hover:bg-[#e8e6de] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
+                :class="planningVisible ? '' : 'col-span-2'"
               >
-                Voir le film
+                Détails du film
               </NuxtLink>
             </div>
-          </div>
+            <BookingLink
+              class="w-full"
+              unavailable-class="w-full justify-center"
+              :url="timingState === 'past' ? null : item.bookingUrl"
+              :provider="item.provider"
+              :showtime-id="item.showtimeId"
+              :theater-id="item.theaterId"
+            />
+          </footer>
         </aside>
       </Transition>
     </Teleport>

@@ -51,7 +51,9 @@ test('film showtimes open their details instead of the booking site, and keep th
     panel.getByRole('link', { name: /Réserver sur UGC/ }),
   ).toHaveAttribute('href', bookingUrl)
   // The film page does not link to itself.
-  await expect(panel.getByRole('link', { name: 'Voir le film' })).toHaveCount(0)
+  await expect(
+    panel.getByRole('link', { name: 'Détails du film' }),
+  ).toHaveCount(0)
   const cinema = panel.getByRole('link', { name: new RegExp(theater.name) })
   await expect(cinema).toHaveAttribute('href', `/cinema/${theater.slug}`)
   await expect(cinema).toHaveCSS('text-decoration-line', 'none')

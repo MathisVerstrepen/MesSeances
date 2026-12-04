@@ -7,9 +7,12 @@ import type {
   NotificationRuleDraft,
 } from '~/types/notifications'
 import {
+  isPlanningNotificationKind,
   notificationRuleTheaterCount,
   notificationRuleTitle,
   notificationScopeLabel,
+  PLANNING_NOTIFICATION_KINDS,
+  planningRuleDescription,
 } from '~/utils/notifications'
 
 definePageMeta({ middleware: 'account-auth' })
@@ -67,11 +70,37 @@ const followedDirectorIds = computed(() =>
       : [],
   ),
 )
+const reminderLeads = computed(
+  () => rules.snapshot.value?.reminder_leads ?? [15, 30, 60, 120, 180, 1440],
+)
+// Delays of the other planning reminders: each delay is used once.
+const usedReminderLeads = computed(() =>
+  rules.rules.value.flatMap((rule) =>
+    rule.kind === 'planning_reminder' &&
+    rule.lead_minutes &&
+    rule.id !== editing.value
+      ? [rule.lead_minutes]
+      : [],
+  ),
+)
 const unavailableKinds = computed<NotificationKind[]>(() => [
   ...(rules.atLimit.value
-    ? (['cinema_activity', 'watchlist_screening'] as const)
+    ? ([
+        'cinema_activity',
+        'watchlist_screening',
+        ...PLANNING_NOTIFICATION_KINDS,
+      ] as const)
     : []),
   ...(rules.directorAtLimit.value ? (['director_screening'] as const) : []),
+  // One change alert and one summary per account.
+  ...(['planning_change', 'planning_summary'] as const).filter((kind) =>
+    rules.rules.value.some((rule) => rule.kind === kind),
+  ),
+  ...(reminderLeads.value.every((lead) =>
+    usedReminderLeads.value.includes(lead),
+  )
+    ? (['planning_reminder'] as const)
+    : []),
 ])
 const allKindsAtLimit = computed(
   () => rules.atLimit.value && rules.directorAtLimit.value,
@@ -95,6 +124,7 @@ const formInitial = computed<NotificationRuleDraft>(() => {
         enabled: rule.enabled,
         push: rule.push,
         email: rule.email,
+        lead_minutes: rule.lead_minutes ?? null,
       }
     : blankDraft
 })
@@ -120,6 +150,8 @@ function tabKeys(event: KeyboardEvent) {
 }
 
 function ruleScope(rule: NotificationRule) {
+  if (isPlanningNotificationKind(rule.kind))
+    return planningRuleDescription(rule.kind)
   const label = notificationScopeLabel(
     rule.theater_scope,
     notificationRuleTheaterCount(
@@ -151,6 +183,7 @@ async function toggleRule(rule: NotificationRule, enabled: boolean) {
       enabled,
       push: rule.push,
       email: rule.email,
+      lead_minutes: rule.lead_minutes ?? null,
     },
     rule.id,
   )
@@ -325,8 +358,9 @@ watch(center.owner, (owner) => {
       class="space-y-6"
     >
       <p class="max-w-prose text-sm leading-relaxed">
-        Chaque alerte choisit ses cinémas. Elle ne concerne que les
-        programmations détectées après sa création. Les notifications
+        Les alertes de programmation choisissent leurs cinémas et ne concernent
+        que les programmations détectées après leur création. Les alertes de
+        planning suivent les séances de votre planning. Les notifications
         s’affichent dans la cloche en haut de page.
       </p>
       <div v-if="rules.loading.value && !rules.snapshot.value">
@@ -375,6 +409,8 @@ watch(center.owner, (owner) => {
               :digest-enabled="digestEnabled"
               :username="username"
               :theaters="catalog"
+              :reminder-leads="reminderLeads"
+              :used-reminder-leads="usedReminderLeads"
               @submit="submitRule"
               @cancel="editing = null"
             />
@@ -478,6 +514,8 @@ watch(center.owner, (owner) => {
           :digest-enabled="digestEnabled"
           :username="username"
           :theaters="catalog"
+          :reminder-leads="reminderLeads"
+          :used-reminder-leads="usedReminderLeads"
           @submit="submitRule"
           @cancel="editing = null"
         />

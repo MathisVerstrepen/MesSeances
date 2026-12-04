@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Activity, Bell, Settings, Users, Eye } from '@lucide/vue'
+import { Activity, Bell, CalendarDays, Settings, Users, Eye } from '@lucide/vue'
 import { unreadBadge } from '~/utils/notifications'
 
 const route = useRoute()
@@ -18,6 +18,9 @@ const watchlistActive = computed(
 const upcomingEntries = [{ label: 'Amis', icon: Users }]
 const watchedActive = computed(
   () => route.path.toLowerCase().replace(/\/+$/, '') === '/compte/films-vus',
+)
+const planningActive = computed(
+  () => route.path.toLowerCase().replace(/\/+$/, '') === '/compte/planning',
 )
 const activityActive = computed(
   () => route.path.toLowerCase().replace(/\/+$/, '') === '/compte/activite',
@@ -64,6 +67,18 @@ const activityActive = computed(
           class="flex min-h-12 items-center gap-2 border-l-4 px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <Eye :size="18" class="shrink-0" aria-hidden="true" />Films vus
+        </NuxtLink>
+      </li>
+      <li>
+        <NuxtLink
+          to="/compte/planning"
+          :prefetch="false"
+          :aria-current="planningActive ? 'page' : undefined"
+          :class="planningActive ? 'border-ink bg-ink text-white' : 'border-transparent hover:bg-ink/10'"
+          class="flex min-h-12 items-center gap-2 border-l-4 px-3 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          <CalendarDays :size="18" class="shrink-0" aria-hidden="true" />Mon
+          Planning
         </NuxtLink>
       </li>
       <li>
