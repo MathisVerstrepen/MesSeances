@@ -503,7 +503,10 @@ test('account area is opt-in, with one current route and disabled future categor
   )
   assert.match(header, /\? 'Mon compte' : 'Connexion'/)
   assert.match(shell, /accountArea\?: boolean/)
-  assert.match(shell, /<AccountAreaNavigation v-if="accountArea"/)
+  assert.match(
+    shell,
+    /<AccountAreaNavigation v-if="accountArea && !hideNavigation"/,
+  )
   assert.match(shell, /min-h-svh/)
   assert.match(shell, /lg:grid-cols-\[15rem_minmax\(0,1fr\)\]/)
   const root = await readFile(

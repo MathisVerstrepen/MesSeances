@@ -12,6 +12,8 @@ defineProps<{
   wide?: boolean
   /** Drops the rule under the title, for pages that open on their own tabs. */
   bareTitle?: boolean
+  /** Drops the desktop sidebar on the account home, whose cards already navigate. */
+  hideNavigation?: boolean
 }>()
 const account = useAccountSession()
 const route = useRoute()
@@ -44,12 +46,12 @@ async function logout() {
     :class="[
       { 'account-shell-compact': compact, 'account-shell-area': accountArea },
       accountArea
-        ? 'grid min-h-svh grid-rows-1 bg-canvas lg:grid-cols-[15rem_minmax(0,1fr)]'
+        ? ['grid min-h-svh grid-rows-1 bg-canvas', hideNavigation ? '' : 'lg:grid-cols-[15rem_minmax(0,1fr)]']
         : 'bg-[#f8f7f2] bg-[linear-gradient(rgba(39,39,42,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.07)_1px,transparent_1px)] bg-[size:28px_28px] px-4 py-8 sm:px-6 sm:py-14 lg:py-20',
     ]"
     class="account-shell w-full border-b-2 border-ink text-ink"
   >
-    <AccountAreaNavigation v-if="accountArea" />
+    <AccountAreaNavigation v-if="accountArea && !hideNavigation" />
     <div
       class="account-shell-content w-full min-w-0"
       :class="accountArea
