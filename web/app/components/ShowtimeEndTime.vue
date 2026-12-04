@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ResolvedShowtimeEnd } from '~/utils/showtimeEnd'
 import { formatParisTime } from '~/utils/date'
+import { formatRuntime } from '~/utils/formats'
 
 const props = defineProps<{
   end: ResolvedShowtimeEnd
@@ -21,7 +22,7 @@ const tooltipVisible = computed(
 )
 const explanation = computed(
   () =>
-    `Fin estimée : début annoncé à ${formatParisTime(props.advertisedStart)} + ${props.end.adsMinutes} min de publicités + ${props.runtimeMinutes} min de film.`,
+    `Fin estimée : début annoncé à ${formatParisTime(props.advertisedStart)} + ${props.end.adsMinutes ? formatRuntime(props.end.adsMinutes) : '0min'} de publicités + ${formatRuntime(props.runtimeMinutes)} de film.`,
 )
 
 function openTooltip(interaction: 'hover' | 'focus') {

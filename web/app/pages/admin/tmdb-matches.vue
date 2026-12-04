@@ -51,6 +51,7 @@ import {
   adminTMDBSearchURL,
   shouldRefreshAdminTMDBMatchLists,
 } from '~/utils/adminTmdbMatches'
+import { formatRuntime } from '~/utils/formats'
 import {
   mergeOwnedQuery,
   positiveSafeInteger,
@@ -1476,9 +1477,7 @@ function selectAdjacentTab(event: KeyboardEvent, index: number) {
 }
 
 function candidateRuntime(candidate: AdminTMDBCandidate): string {
-  return candidate.runtime_minutes
-    ? `${candidate.runtime_minutes} min`
-    : 'Durée non renseignée'
+  return formatRuntime(candidate.runtime_minutes ?? 0)
 }
 
 function candidateScore(candidate: AdminTMDBCandidate): string {
@@ -2018,7 +2017,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                             :text="providerLabel(source.source_provider)"
                           />
                           · {{ source.source_movie_id }} ·
-                          {{ source.source_runtime_minutes }} min
+                          {{ formatRuntime(source.source_runtime_minutes) }}
                         </p>
                         <a
                           v-if="source.source_detail_url"
@@ -2058,7 +2057,10 @@ useHead({ title: 'Identités des films - MesSeances' })
                         }}</span>
                         : {{ member.source_title ?? member.source_movie_id
                         }}<span v-if="member.source_runtime_minutes">
-                          · {{ member.source_runtime_minutes }} min</span
+                          ·
+                          {{
+                            formatRuntime(member.source_runtime_minutes)
+                          }}</span
                         ><span v-if="!member.available"> (indisponible)</span>
                       </li>
                     </ul>
@@ -2073,8 +2075,9 @@ useHead({ title: 'Identités des films - MesSeances' })
                       class="shrink-0"
                       aria-hidden="true"
                     />
-                    Écart de durée de {{ suggestion.runtimeGap }} min entre les
-                    films à regrouper.
+                    Écart de durée de
+                    {{ formatRuntime(suggestion.runtimeGap) }} entre les films à
+                    regrouper.
                   </p>
 
                   <div
@@ -2246,7 +2249,11 @@ useHead({ title: 'Identités des films - MesSeances' })
                           <dl class="mt-2 space-y-1 text-xs text-muted">
                             <div>
                               <dt class="sr-only">Durée source</dt>
-                              <dd>{{ match.source_runtime_minutes }} min</dd>
+                              <dd>
+                                {{
+                                  formatRuntime(match.source_runtime_minutes)
+                                }}
+                              </dd>
                             </div>
                             <div class="break-all">
                               <dt class="inline">
@@ -3002,7 +3009,10 @@ useHead({ title: 'Identités des films - MesSeances' })
                           }}</span>
                           : {{ member.source_title ?? member.source_movie_id
                           }}<span v-if="member.source_runtime_minutes">
-                            · {{ member.source_runtime_minutes }} min</span
+                            ·
+                            {{
+                              formatRuntime(member.source_runtime_minutes)
+                            }}</span
                           ><span v-if="!member.available"> (indisponible)</span>
                         </li>
                       </ul>
@@ -3017,8 +3027,9 @@ useHead({ title: 'Identités des films - MesSeances' })
                       class="shrink-0"
                       aria-hidden="true"
                     />
-                    Écart de durée de {{ suggestion.runtimeGap }} min entre les
-                    films disponibles.
+                    Écart de durée de
+                    {{ formatRuntime(suggestion.runtimeGap) }} entre les films
+                    disponibles.
                   </p>
                   <div class="mt-auto border-t border-ink/30 pt-4">
                     <button
@@ -3213,7 +3224,10 @@ useHead({ title: 'Identités des films - MesSeances' })
                         {{ providerLabel(member.source_provider) }} ·
                         {{ member.source_movie_id
                         }}<span v-if="member.source_runtime_minutes">
-                          · {{ member.source_runtime_minutes }} min</span
+                          ·
+                          {{
+                            formatRuntime(member.source_runtime_minutes)
+                          }}</span
                         >
                       </p>
                     </div>

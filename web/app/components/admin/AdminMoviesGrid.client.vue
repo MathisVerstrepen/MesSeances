@@ -50,6 +50,7 @@ import {
   type AdminMovieRouteState,
   type AdminMovieValidationErrors,
 } from '~/utils/adminMovies'
+import { formatRuntime } from '~/utils/formats'
 import { mergeOwnedQuery, queriesEqual } from '~/utils/routeQuery'
 
 const modules = [
@@ -484,7 +485,7 @@ function formatFieldValue(
 ): string {
   if (value === null || value === undefined) return ''
   if (Array.isArray(value)) return value.join(', ')
-  if (field === 'runtime_minutes') return `${value} min`
+  if (field === 'runtime_minutes') return formatRuntime(Number(value))
   return String(value)
 }
 

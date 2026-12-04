@@ -179,7 +179,7 @@ test('estimated end descriptions have unique associations, focus/Escape behavior
   await trigger.focus()
   await expect(tooltip).toBeVisible()
   await expect(tooltip).toContainText(
-    /début annoncé à .* \+ 15 min de publicités \+ 90 min de film/,
+    /début annoncé à .* \+ 15min de publicités \+ 1h 30min de film/,
   )
   const url = page.url()
   await trigger.click()
@@ -878,7 +878,7 @@ test('Ciné-Movida SSR and hydrated programme preserve source ends, premium room
       .filter({ hasText: 'Fin estimée' })
     await expect(estimate).toHaveCount(1)
     await estimate.focus()
-    await expect(page.getByRole('tooltip')).toContainText('100 min de film')
+    await expect(page.getByRole('tooltip')).toContainText('1h 40min de film')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('tooltip')).toBeHidden()
     expect(
@@ -1113,7 +1113,7 @@ for (const venue of ocineTheaters) {
         .filter({ hasText: 'Fin estimée' })
       await expect(estimate).toHaveCount(1)
       await estimate.focus()
-      await expect(page.getByRole('tooltip')).toContainText('100 min de film')
+      await expect(page.getByRole('tooltip')).toContainText('1h 40min de film')
       await page.keyboard.press('Escape')
       await expect(page.getByRole('tooltip')).toBeHidden()
       const unknown = links.filter({ hasText: '18h00' })
@@ -1331,7 +1331,7 @@ test('Cinéode SSR and hydrated cinema programme preserve website links, missing
     await estimate.focus()
     await expect(estimate).toBeFocused()
     await expect(page.getByRole('tooltip')).toContainText('Fin estimée')
-    await expect(page.getByRole('tooltip')).toContainText('100 min de film')
+    await expect(page.getByRole('tooltip')).toContainText('1h 40min de film')
     await page.keyboard.press('Escape')
     await expect(page.getByRole('tooltip')).toBeHidden()
     expect(

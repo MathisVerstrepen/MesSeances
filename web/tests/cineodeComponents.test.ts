@@ -43,6 +43,7 @@ import {
 } from '../app/utils/statistics.ts'
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
+import { formatRuntime } from '../app/utils/formats.ts'
 import type { Theater } from '../app/types/api.ts'
 import { ocineShowingParts, ocineSlugs } from '../app/utils/ocine.ts'
 import {
@@ -80,7 +81,9 @@ async function component(name: string): Promise<Component> {
             ? { safeBackdropUrl, safePosterUrl }
             : id === '~/utils/statistics'
               ? { statisticsChainLabels, statisticsCount }
-              : require(id)
+              : id === '~/utils/formats'
+                ? { formatRuntime }
+                : require(id)
   new Function(
     'require',
     'exports',
@@ -723,7 +726,7 @@ test('Cinéode grouped programme suppresses unknown runtime in single and multi-
         layout: 'boxes',
         scope,
       }),
-      />\s*100 min\s*</,
+      />\s*1h 40min\s*</,
     )
   }
 })
