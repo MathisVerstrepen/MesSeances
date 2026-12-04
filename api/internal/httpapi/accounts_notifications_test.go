@@ -8,6 +8,8 @@ import (
 )
 
 const notificationRulePath = "/api/v1/account/notification-rules"
+const planningReminderRule = `{"expected_username":"owner","kind":"planning_reminder","theater_scope":"none","theater_ids":"","include_returns":"false","enabled":"true","push":"true","lead_minutes":"60"}`
+const planningChangeRule = `{"expected_username":"owner","kind":"planning_change","theater_scope":"none","theater_ids":"","include_returns":"false","enabled":"true","email":"true"}`
 const validNotificationRule = `{"expected_username":"owner","kind":"cinema_activity","theater_scope":"custom","theater_ids":"ugc-1,ugc-2","include_returns":"true","enabled":"true"}`
 
 func TestNotificationRuleStrictInput(t *testing.T) {
@@ -41,6 +43,18 @@ func TestNotificationRuleStrictInput(t *testing.T) {
 		{"email casing", notificationRulePath, strings.TrimSuffix(validNotificationRule, "}") + `,"email":"yes"}`, 400},
 		{"push", notificationRulePath, strings.TrimSuffix(validNotificationRule, "}") + `,"push":"true"}`, 503},
 		{"push casing", notificationRulePath, strings.TrimSuffix(validNotificationRule, "}") + `,"push":"TRUE"}`, 400},
+		{"planning reminder", notificationRulePath, planningReminderRule, 503},
+		{"planning reminder day before", notificationRulePath, strings.Replace(planningReminderRule, `"60"`, `"1440"`, 1), 503},
+		{"planning reminder odd delay", notificationRulePath, strings.Replace(planningReminderRule, `"60"`, `"45"`, 1), 400},
+		{"planning reminder padded delay", notificationRulePath, strings.Replace(planningReminderRule, `"60"`, `"060"`, 1), 400},
+		{"planning reminder numeric delay", notificationRulePath, strings.Replace(planningReminderRule, `"60"`, `60`, 1), 400},
+		{"planning reminder without delay", notificationRulePath, strings.Replace(planningReminderRule, `,"lead_minutes":"60"`, "", 1), 400},
+		{"planning change", notificationRulePath, planningChangeRule, 503},
+		{"planning summary", notificationRulePath, strings.Replace(planningChangeRule, "planning_change", "planning_summary", 1), 503},
+		{"planning change with delay", notificationRulePath, strings.TrimSuffix(planningChangeRule, "}") + `,"lead_minutes":"60"}`, 400},
+		{"planning change with scope", notificationRulePath, strings.Replace(planningChangeRule, `"none"`, `"followed"`, 1), 400},
+		{"activity without scope", notificationRulePath, strings.Replace(planningChangeRule, "planning_change", "cinema_activity", 1), 400},
+		{"activity with delay", notificationRulePath, strings.TrimSuffix(validNotificationRule, "}") + `,"lead_minutes":"60"}`, 400},
 		{"read", "/api/v1/account/notifications/read", `{"expected_username":"owner","ids":"1,2"}`, 503},
 		{"read empty", "/api/v1/account/notifications/read", `{"expected_username":"owner","ids":""}`, 400},
 		{"read invalid", "/api/v1/account/notifications/read", `{"expected_username":"owner","ids":"1,x"}`, 400},

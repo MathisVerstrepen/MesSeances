@@ -24,6 +24,8 @@ type accountNotificationRule struct {
 	// Required for director alerts only.
 	DirectorID   *string `json:"director_id"`
 	DirectorName *string `json:"director_name"`
+	// Required for planning reminders only: minutes before the showtime.
+	LeadMinutes *string `json:"lead_minutes"`
 }
 
 type accountNotificationRuleDelete struct {
@@ -84,6 +86,13 @@ func parseNotificationRule(input accountNotificationRule) (accounts.Notification
 			return accounts.NotificationRuleInput{}, false
 		}
 		rule.DirectorID, rule.DirectorName = id, *input.DirectorName
+	}
+	if input.LeadMinutes != nil {
+		lead, err := strconv.Atoi(*input.LeadMinutes)
+		if err != nil || lead <= 0 || strconv.Itoa(lead) != *input.LeadMinutes {
+			return accounts.NotificationRuleInput{}, false
+		}
+		rule.LeadMinutes = lead
 	}
 	return rule, true
 }

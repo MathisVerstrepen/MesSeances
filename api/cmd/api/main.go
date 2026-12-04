@@ -318,6 +318,11 @@ func run(ctx context.Context) error {
 		go func() { defer polling.Done(); runAccountNotifications(workerCtx, accountService, logger) }()
 		polling.Add(1)
 		go func() { defer polling.Done(); runAccountDigests(workerCtx, accountService, logger) }()
+		polling.Add(1)
+		go func() {
+			defer polling.Done()
+			runAccountPlanningAlerts(workerCtx, accountService, schedules.service.PlanningListings, logger)
+		}()
 		if cfg.Accounts.PushPublicKey != "" {
 			polling.Add(1)
 			go func() { defer polling.Done(); runAccountPush(workerCtx, accountService, logger) }()

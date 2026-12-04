@@ -84,6 +84,15 @@ func (s *Service) PlanningListings(keys []PlanningKey) (listed map[PlanningKey]P
 				break
 			}
 		}
+		// A showtime moved to another day keeps its identity.
+		for _, showing := range view.theaterShowtimes[position] {
+			if found {
+				break
+			}
+			if record := view.data.Showtimes[showing]; record.ID == key.ShowtimeID {
+				listed[key], found = planningShowtime(view, position, record), true
+			}
+		}
 		if !found {
 			missing[key] = true
 		}

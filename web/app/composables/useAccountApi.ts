@@ -348,9 +348,13 @@ export function useAccountApi() {
       }
       const director =
         input.rule.kind === 'director_screening' ? input.rule.director : null
+      const lead =
+        input.rule.kind === 'planning_reminder' ? input.rule.lead_minutes : null
       const fields = director
         ? { ...base, director_id: director.id, director_name: director.name }
-        : base
+        : lead
+          ? { ...base, lead_minutes: String(lead) }
+          : base
       return request<NotificationRules>(
         input.id
           ? '/account/notification-rules/update'

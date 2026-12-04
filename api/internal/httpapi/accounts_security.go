@@ -86,7 +86,7 @@ func accountError(w http.ResponseWriter, err error) {
 	case errors.Is(err, accounts.ErrNotificationRuleNotFound):
 		status, code, message = 404, "notification_rule_not_found", "Cette alerte n’existe plus. Rechargez la liste."
 	case errors.Is(err, accounts.ErrNotificationRuleExists):
-		status, code, message = 409, "notification_rule_exists", "Une alerte existe déjà pour ce réalisateur."
+		status, code, message = 409, "notification_rule_exists", "Cette alerte existe déjà."
 	case errors.Is(err, accounts.ErrNotificationRuleLimit):
 		status, code, message = 409, "notification_rule_limit_reached", "Vous avez atteint le nombre maximal d’alertes. Supprimez une alerte avant d’en créer une autre."
 	case errors.Is(err, accounts.ErrPlanningItemNotFound):

@@ -39,6 +39,8 @@ type NotificationView struct {
 	Theaters     []NotificationTheater    `json:"theaters"`
 	// Director is set for director alerts only.
 	Director *NotificationDirector `json:"director"`
+	// Planning is set for planning alerts only: what they announce.
+	Planning *PlanningAlert `json:"planning"`
 }
 
 func notificationDirector(id *int64, name *string) *NotificationDirector {
@@ -125,7 +127,7 @@ func (s *Service) Notifications(ctx context.Context, rawSession string, limit in
 		if view.NotificationStatusView, err = readNotificationStatus(ctx, tx, a); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT id,kind,rule_id,created_at,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:$4],theater_ids[1:$4],director_id,director_name
+		rows, err := tx.Query(ctx, `SELECT id,kind,rule_id,created_at,read_at IS NOT NULL,event_count,cardinality(movie_ids),cardinality(theater_ids),movie_ids[1:$4],theater_ids[1:$4],director_id,director_name,planning
  FROM account_notifications WHERE account_id=$1 AND ($2::bigint=0 OR id<$2) ORDER BY id DESC LIMIT $3`, a.id, beforeID, limit+1, notificationPreviewSize)
 		if err != nil {
 			return ErrUnavailable
@@ -142,10 +144,11 @@ func (s *Service) Notifications(ctx context.Context, rawSession string, limit in
 			var theaterIDs []string
 			var directorID *int64
 			var directorName *string
-			if err := rows.Scan(&id, &item.Kind, &ruleID, &item.CreatedAt, &item.Read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs, &directorID, &directorName); err != nil {
+			var planning []byte
+			if err := rows.Scan(&id, &item.Kind, &ruleID, &item.CreatedAt, &item.Read, &item.EventCount, &item.MovieCount, &item.TheaterCount, &movieIDs, &theaterIDs, &directorID, &directorName, &planning); err != nil {
 				return ErrUnavailable
 			}
-			item.Director = notificationDirector(directorID, directorName)
+			item.Director, item.Planning = notificationDirector(directorID, directorName), decodePlanningAlert(planning)
 			item.ID, item.CreatedAt = strconv.FormatInt(id, 10), item.CreatedAt.UTC()
 			if ruleID != nil {
 				rule := strconv.FormatInt(*ruleID, 10)

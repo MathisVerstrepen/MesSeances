@@ -10,7 +10,9 @@ import type {
 import { accountErrorMessage } from '~/utils/accountState'
 import {
   filterNotificationTheaters,
+  isPlanningNotificationKind,
   notificationKindLabel,
+  planningLeadLabel,
 } from '~/utils/notifications'
 
 const props = defineProps<{
@@ -29,6 +31,10 @@ const props = defineProps<{
   unavailableKinds?: readonly NotificationKind[]
   /** Directors that already have an alert. */
   followedDirectorIds?: readonly string[]
+  /** Delays a planning reminder can use, in minutes. */
+  reminderLeads?: readonly number[]
+  /** Delays already used by another planning reminder. */
+  usedReminderLeads?: readonly number[]
   username?: string
   theaters: readonly { id: string; name: string; city: string }[]
 }>()
@@ -41,7 +47,23 @@ const KINDS = [
   'cinema_activity',
   'watchlist_screening',
   'director_screening',
+  'planning_reminder',
+  'planning_change',
+  'planning_summary',
 ] as const satisfies readonly NotificationKind[]
+const KIND_DESCRIPTIONS = {
+  cinema_activity: 'Chaque nouveau film programmé dans les cinémas choisis.',
+  watchlist_screening:
+    'La première séance d’un film de votre watchlist dans les cinémas choisis.',
+  director_screening:
+    'Un film du réalisateur choisi arrive ou revient à l’affiche dans les cinémas choisis : idéal pour les ressorties.',
+  planning_reminder: 'Un rappel avant chaque séance de votre planning.',
+  planning_change:
+    'Le cinéma retire ou déplace une séance à venir de votre planning.',
+  planning_summary:
+    'Chaque matin à 7h30, les séances de la journée dans votre planning.',
+} satisfies Record<NotificationKind, string>
+const DEFAULT_LEADS = [15, 30, 60, 120, 180, 1440]
 const kind = ref<NotificationKind>(props.initial.kind)
 const director = ref<NotificationDirector | null>(
   props.initial.director ? { ...props.initial.director } : null,
@@ -91,7 +113,21 @@ const directorAlreadyFollowed = computed(
     !!director.value &&
     !!props.followedDirectorIds?.includes(director.value.id),
 )
-const scope = ref<NotificationScope>(props.initial.theater_scope)
+const scope = ref<NotificationScope>(
+  props.initial.theater_scope === 'none'
+    ? 'followed'
+    : props.initial.theater_scope,
+)
+const planningKind = computed(() => isPlanningNotificationKind(kind.value))
+const leads = computed(() => props.reminderLeads ?? DEFAULT_LEADS)
+const leadMinutes = ref<number>(
+  props.initial.lead_minutes ??
+    leads.value.find(
+      (value) => value === 60 && !props.usedReminderLeads?.includes(value),
+    ) ??
+    leads.value.find((value) => !props.usedReminderLeads?.includes(value)) ??
+    60,
+)
 const custom = ref<string[]>([...props.initial.theater_ids])
 const includeReturns = ref(props.initial.include_returns)
 const push = ref(props.initial.push)
@@ -115,6 +151,7 @@ const customFull = computed(
   () => custom.value.length >= props.maxCustomTheaters,
 )
 const scopeWarning = computed(() => {
+  if (planningKind.value) return ''
   if (scope.value === 'followed' && props.followedCount === 0)
     return 'Vous ne suivez encore aucun cinéma : cette alerte ne se déclenchera pas tant que vous n’en suivez pas.'
   if (scope.value === 'preferred' && props.preferredCount === 0)
@@ -139,6 +176,28 @@ function submit() {
   }
   if (directorAlreadyFollowed.value) {
     formError.value = 'Une alerte existe déjà pour ce réalisateur.'
+    return
+  }
+  if (
+    kind.value === 'planning_reminder' &&
+    props.usedReminderLeads?.includes(leadMinutes.value)
+  ) {
+    formError.value = 'Un rappel avec ce délai existe déjà.'
+    return
+  }
+  if (planningKind.value) {
+    emit('submit', {
+      kind: kind.value,
+      director: null,
+      theater_scope: 'none',
+      theater_ids: [],
+      include_returns: false,
+      enabled: props.initial.enabled,
+      push: !!props.pushAvailable && push.value,
+      email: !!props.emailAvailable && email.value,
+      lead_minutes:
+        kind.value === 'planning_reminder' ? leadMinutes.value : null,
+    })
     return
   }
   if (scope.value === 'custom' && custom.value.length === 0) {
@@ -177,11 +236,7 @@ function submit() {
         <span>
           {{ notificationKindLabel(option) }}
           <span class="mt-0.5 block text-xs font-normal text-muted">{{
-            option === 'cinema_activity'
-              ? 'Chaque nouveau film programmé dans les cinémas choisis.'
-              : option === 'watchlist_screening'
-                ? 'La première séance d’un film de votre watchlist dans les cinémas choisis.'
-                : 'Un film du réalisateur choisi arrive ou revient à l’affiche dans les cinémas choisis : idéal pour les ressorties.'
+            KIND_DESCRIPTIONS[option]
           }}</span>
           <span
             v-if="!editing && unavailableKinds?.includes(option)"
@@ -293,7 +348,28 @@ function submit() {
       </p>
     </div>
 
-    <fieldset class="space-y-2" :disabled="disabled">
+    <div v-if="kind === 'planning_reminder'">
+      <label :for="`${uid}-lead`" class="account-label">Délai du rappel</label>
+      <select
+        :id="`${uid}-lead`"
+        v-model.number="leadMinutes"
+        class="account-input w-full sm:w-auto"
+        :disabled="disabled"
+      >
+        <option
+          v-for="lead in leads"
+          :key="lead"
+          :value="lead"
+          :disabled="usedReminderLeads?.includes(lead)"
+        >
+          {{ planningLeadLabel(lead) }} avant la séance{{
+            usedReminderLeads?.includes(lead) ? ' (déjà créé)' : ''
+          }}
+        </option>
+      </select>
+    </div>
+
+    <fieldset v-if="!planningKind" class="space-y-2" :disabled="disabled">
       <legend class="account-label">Cinémas concernés</legend>
       <label class="account-choice">
         <input
@@ -335,7 +411,7 @@ function submit() {
       <p v-if="scopeWarning" role="status">{{ scopeWarning }}</p>
     </fieldset>
 
-    <div v-if="scope === 'custom'" class="space-y-3">
+    <div v-if="!planningKind && scope === 'custom'" class="space-y-3">
       <label :for="`${uid}-search`" class="account-label"
         >Rechercher un cinéma ({{ custom.length }}/{{
           maxCustomTheaters

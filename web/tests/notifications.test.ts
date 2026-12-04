@@ -3,9 +3,12 @@ import test from 'node:test'
 import type { AccountNotification } from '../app/types/notifications.ts'
 import {
   formatNotificationTime,
+  isPlanningNotificationKind,
+  notificationKindLabel,
   notificationRuleTitle,
   notificationRuleTheaterCount,
   notificationScopeLabel,
+  planningLeadLabel,
   presentNotification,
   unreadBadge,
 } from '../app/utils/notifications.ts'
@@ -200,4 +203,128 @@ test('presents director alerts with the director name', () => {
     }),
     'Films de Denis Villeneuve',
   )
+})
+
+test('planning alerts present their showtimes and open the planning on their day', () => {
+  const now = new Date('2026-12-04T16:00:00Z')
+  const showtime = {
+    item_id: '3',
+    movie_title: 'Paper Tiger',
+    movie_slug: 'paper-tiger',
+    theater_name: 'UGC Lille',
+    theater_slug: 'ugc-1',
+    service_date: '2026-12-04',
+    start_time: '2026-12-04T19:15:00Z',
+    poster_url: null,
+    backdrop_url: null,
+  }
+  const base = {
+    movie_count: 0,
+    theater_count: 0,
+    movies: [],
+    theaters: [],
+  }
+  assert.deepEqual(
+    presentNotification(
+      notification({
+        ...base,
+        kind: 'planning_reminder',
+        planning: { lead_minutes: 60, showtimes: [showtime], total: 1 },
+      }),
+      now,
+    ),
+    {
+      context: 'Mon planning · Rappel',
+      headline: 'Paper Tiger, aujourd’hui à 20h15',
+      detail: 'UGC Lille',
+      target: '/compte/planning?date=2026-12-04',
+    },
+  )
+  const moved = presentNotification(
+    notification({
+      ...base,
+      kind: 'planning_change',
+      planning: {
+        change: 'moved',
+        showtimes: [
+          { ...showtime, previous_start_time: '2026-12-05T17:00:00Z' },
+        ],
+        total: 1,
+      },
+    }),
+    now,
+  )
+  assert.equal(
+    moved.headline,
+    'Paper Tiger : demain à 18h00 → aujourd’hui à 20h15',
+  )
+  assert.equal(moved.context, 'Mon planning · Horaire modifié')
+  const shifted = presentNotification(
+    notification({
+      ...base,
+      kind: 'planning_change',
+      planning: {
+        change: 'moved',
+        showtimes: [
+          { ...showtime, previous_start_time: '2026-12-04T18:00:00Z' },
+        ],
+        total: 1,
+      },
+    }),
+    now,
+  )
+  assert.equal(shifted.headline, 'Paper Tiger : aujourd’hui, 19h00 → 20h15')
+  const dropped = presentNotification(
+    notification({
+      ...base,
+      kind: 'planning_change',
+      planning: { change: 'unlisted', showtimes: [showtime], total: 1 },
+    }),
+    new Date('2026-12-01T10:00:00Z'),
+  )
+  assert.equal(
+    dropped.headline,
+    'Paper Tiger : la séance prévue vendredi 4 décembre à 20h15 n’est plus programmée',
+  )
+  const summary = presentNotification(
+    notification({
+      ...base,
+      kind: 'planning_summary',
+      planning: {
+        date: '2026-12-04',
+        showtimes: [
+          showtime,
+          {
+            ...showtime,
+            movie_title: 'Gabin',
+            start_time: '2026-12-04T21:00:00Z',
+          },
+        ],
+        total: 3,
+      },
+    }),
+    now,
+  )
+  assert.deepEqual(summary, {
+    context: 'Mon planning · Aujourd’hui',
+    headline: 'Vos 3 séances aujourd’hui',
+    detail: '20h15 Paper Tiger, 22h00 Gabin et 1 autre',
+    target: '/compte/planning?date=2026-12-04',
+  })
+})
+
+test('planning alert rules are named by their delay', () => {
+  assert.equal(planningLeadLabel(30), '30 min')
+  assert.equal(planningLeadLabel(120), '2 h')
+  assert.equal(planningLeadLabel(1440), '1 jour')
+  assert.equal(
+    notificationRuleTitle({ kind: 'planning_reminder', lead_minutes: 60 }),
+    'Rappel 1 h avant mes séances',
+  )
+  assert.equal(
+    notificationKindLabel('planning_summary'),
+    'Résumé du jour de mon planning',
+  )
+  assert.ok(isPlanningNotificationKind('planning_change'))
+  assert.ok(!isPlanningNotificationKind('watchlist_screening'))
 })
