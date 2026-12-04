@@ -91,6 +91,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
     for (const icon of [
       'Activity',
       'Bell',
+      'CalendarDays',
       'WatchlistIcon',
       'Settings',
       'ChevronRight',
@@ -101,7 +102,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
   const html = await render()
   assert.equal(title, 'Mon compte - MesSeances')
   assert.match(html, /<h1>Mon compte<\/h1>/)
-  assert.equal([...html.matchAll(/<li>/g)].length, 5)
+  assert.equal([...html.matchAll(/<li>/g)].length, 6)
   assert.match(html, /href="\/compte\/activite"/)
   assert.match(html, /href="\/compte\/watchlist"/)
   assert.match(html, /href="\/compte\/parametres"/)
@@ -112,6 +113,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
     '/compte/parametres',
     '/compte/watchlist',
     '/compte/films-vus',
+    '/compte/planning',
     '/compte/activite',
     '/compte/notifications',
   ])
@@ -122,6 +124,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
       watchlistActive: false,
       activityActive: false,
       watchedActive: false,
+      planningActive: false,
       notificationsActive: false,
       upcomingEntries: [],
       hasNewActivity: false,
@@ -133,7 +136,13 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
     props: ['to', 'prefetch'],
     template: '<a :href="to"><slot /></a>',
   })
-  for (const icon of ['Settings', 'WatchlistIcon', 'Activity', 'Bell'])
+  for (const icon of [
+    'Settings',
+    'WatchlistIcon',
+    'Activity',
+    'Bell',
+    'CalendarDays',
+  ])
     sidebar.component(icon, { template: '<svg />' })
   const sidebarHtml = await renderToString(sidebar)
   const sidebarHrefs = [

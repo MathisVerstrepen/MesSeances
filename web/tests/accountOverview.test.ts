@@ -524,13 +524,14 @@ test('account area is opt-in, with one current route and disabled future categor
   assert.doesNotMatch(navigation, /Films aimés/)
   assert.match(navigation, /<button\s+type="button"\s+disabled/)
   assert.match(navigation, /À venir/)
-  assert.equal([...navigation.matchAll(/to=/g)].length, 5)
+  assert.equal([...navigation.matchAll(/to=/g)].length, 6)
   assert.deepEqual(
     [...navigation.matchAll(/to="([^"]+)"/g)].map((match) => match[1]),
     [
       '/compte/parametres',
       '/compte/watchlist',
       '/compte/films-vus',
+      '/compte/planning',
       '/compte/activite',
       '/compte/notifications',
     ],

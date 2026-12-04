@@ -53,6 +53,7 @@ import type {
   DeleteWatchlistTag,
   AssignWatchlistTag,
 } from '~/types/watchlist'
+import type { PersonalPlanning, PlanningBlockDraft } from '~/types/planning'
 
 export function useAccountApi() {
   const config = useRuntimeConfig()
@@ -120,6 +121,11 @@ export function useAccountApi() {
         'theater_follow_limit_reached',
         'notification_rule_not_found',
         'notification_rule_limit_reached',
+        'planning_item_not_found',
+        'planning_item_limit_reached',
+        'planning_showtime_not_found',
+        'planning_block_not_found',
+        'planning_block_limit_reached',
         'push_unavailable',
         'push_device_limit_reached',
         'push_device_not_found',
@@ -393,6 +399,67 @@ export function useAccountApi() {
     ) =>
       request<NotificationDigest>(
         '/account/notification-digest',
+        { ...input },
+        'POST',
+        signal,
+      ),
+    planning: (signal?: AbortSignal) =>
+      request<PersonalPlanning>('/account/planning', undefined, 'GET', signal),
+    addPlanningItem: (
+      input: {
+        expected_username: string
+        theater_id: string
+        showtime_id: string
+      },
+      signal?: AbortSignal,
+    ) =>
+      request<PersonalPlanning>(
+        '/account/planning/items',
+        { ...input },
+        'POST',
+        signal,
+      ),
+    deletePlanningItem: (
+      input: { expected_username: string; id: string },
+      signal?: AbortSignal,
+    ) =>
+      request<PersonalPlanning>(
+        '/account/planning/items/delete',
+        { ...input },
+        'POST',
+        signal,
+      ),
+    savePlanningBlock: (
+      input: {
+        expected_username: string
+        id?: string
+        block: PlanningBlockDraft
+      },
+      signal?: AbortSignal,
+    ) => {
+      const fields = {
+        expected_username: input.expected_username,
+        label: input.block.label,
+        start: input.block.start,
+        end: input.block.end,
+        date: input.block.date ?? '',
+        weekdays: input.block.date ? '' : input.block.weekdays.join(','),
+      }
+      return request<PersonalPlanning>(
+        input.id
+          ? '/account/planning/blocks/update'
+          : '/account/planning/blocks',
+        input.id ? { ...fields, id: input.id } : fields,
+        'POST',
+        signal,
+      )
+    },
+    deletePlanningBlock: (
+      input: { expected_username: string; id: string },
+      signal?: AbortSignal,
+    ) =>
+      request<PersonalPlanning>(
+        '/account/planning/blocks/delete',
         { ...input },
         'POST',
         signal,

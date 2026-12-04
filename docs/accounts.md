@@ -68,6 +68,23 @@ The API worker (`account_notifications_*` logs, every 15 seconds) reads the cine
 
 These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections. Inbox reads share the expensive-read IP limiter; writes share the selected-theater write limiter. Unknown or foreign alerts return `404 notification_rule_not_found`; the 21st alert returns `409 notification_rule_limit_reached`. Alerts and inbox entries cascade on account deletion. Films and cinemas are resolved at read time to current canonical public metadata; entries whose film can no longer be resolved show counts without that film.
 
+### Personal planning
+
+Complete accounts keep a private calendar on `/compte/planning` with day, week and month views. The showtime details panel opened from any showtime offers **Ajouter à mon planning** (signed-out visitors are sent to login); planned showtimes use the film backdrop like the public `/planning` timeline and reopen the same details panel. Accounts can also mark unavailable hours ("banaliser"), either on one date or weekly on chosen weekdays, for example working hours; the panel warns when a showtime overlaps them or another planned showtime. The homepage shows signed-in accounts a **Mon planning** section, between their cinemas and the city links, with up to eight planned showtimes from now through the next six days (started showtimes stay listed during their 20-minute grace period); it is absent for signed-out visitors.
+
+Adding a showtime sends only its cinema and showtime IDs: the API copies the showtime from the published schedule held in memory (film, cinema, times, version, format, room, booking link, poster and backdrop), so entries survive later schedule generations and remain as history after the day. Adding a planned showtime again refreshes its copy. Reads return each entry with `listed`: `true` with current published data while the cinema still lists it, `false` when the cinema publishes that day without it, `null` when unknown (past days, cinema missing from the snapshot). Reads never write.
+
+| Endpoint | Request | Successful response |
+| --- | --- | --- |
+| `GET /api/v1/account/planning` | No query parameters | `{username, items, blocks, max_items, max_blocks}`; items ordered by start time, blocks by creation |
+| `POST /api/v1/account/planning/items` | `{expected_username, theater_id, showtime_id}` | Planning snapshot |
+| `POST /api/v1/account/planning/items/delete` | `{expected_username, id}` | Planning snapshot |
+| `POST /api/v1/account/planning/blocks` | `{expected_username, label, start, end, date, weekdays}`; `label` at most 60 characters (whitespace collapsed, may be empty); `start` `HH:MM` and `end` `HH:MM` or `24:00`, after start; exactly one of `date` (`YYYY-MM-DD`, years 2000-2100) and `weekdays` (comma-separated distinct ISO days 1-7), the other empty | Planning snapshot |
+| `POST /api/v1/account/planning/blocks/update` | Same fields plus `id` | Planning snapshot |
+| `POST /api/v1/account/planning/blocks/delete` | `{expected_username, id}` | Planning snapshot |
+
+These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Accounts keep at most 1,000 upcoming planned showtimes (`409 planning_item_limit_reached`); showtimes whose start has passed stay as history without counting or expiring and 50 blocks (`409 planning_block_limit_reached`). A showtime the schedule does not list returns `404 planning_showtime_not_found`; unknown or foreign entries return `404 planning_item_not_found` or `404 planning_block_not_found`; a missing schedule snapshot returns `503`. Block times are Europe/Paris wall-clock times. The planning lives only in authenticated client memory, refreshes on focus and same-browser broadcasts (`planning-changed`) and cascades on account deletion.
+
 ### Browser push
 
 Browser push is optional and enabled when `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` (base64url P-256 pair, generate with `cd api && go run ./cmd/push-keys`) and `WEB_PUSH_SUBJECT` (`mailto:` or `https:` contact) are all set; a partial or mismatched set blocks startup with the generic configuration error. The private key is a deployment secret. Without these values the inbox keeps working and push controls stay hidden.

@@ -89,6 +89,16 @@ func accountError(w http.ResponseWriter, err error) {
 		status, code, message = 409, "notification_rule_exists", "Une alerte existe déjà pour ce réalisateur."
 	case errors.Is(err, accounts.ErrNotificationRuleLimit):
 		status, code, message = 409, "notification_rule_limit_reached", "Vous avez atteint le nombre maximal d’alertes. Supprimez une alerte avant d’en créer une autre."
+	case errors.Is(err, accounts.ErrPlanningItemNotFound):
+		status, code, message = 404, "planning_item_not_found", "Cette séance n’est plus dans votre planning. Rechargez le planning."
+	case errors.Is(err, accounts.ErrPlanningItemLimit):
+		status, code, message = 409, "planning_item_limit_reached", "Votre planning contient déjà le nombre maximal de séances à venir. Retirez une séance à venir avant d’en ajouter une autre."
+	case errors.Is(err, accounts.ErrPlanningShowtimeNotFound):
+		status, code, message = 404, "planning_showtime_not_found", "Cette séance n’est plus programmée."
+	case errors.Is(err, accounts.ErrPlanningBlockNotFound):
+		status, code, message = 404, "planning_block_not_found", "Ce créneau n’existe plus. Rechargez le planning."
+	case errors.Is(err, accounts.ErrPlanningBlockLimit):
+		status, code, message = 409, "planning_block_limit_reached", "Vous avez atteint le nombre maximal de créneaux indisponibles. Supprimez un créneau avant d’en ajouter un autre."
 	case errors.Is(err, accounts.ErrPushUnavailable):
 		status, code, message = 503, "push_unavailable", "Les notifications push sont indisponibles."
 	case errors.Is(err, accounts.ErrPushNoDevice):

@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { Activity, Bell, ChevronRight, Settings, Eye } from '@lucide/vue'
+import {
+  Activity,
+  Bell,
+  CalendarDays,
+  ChevronRight,
+  Settings,
+  Eye,
+} from '@lucide/vue'
 import { unreadBadge } from '~/utils/notifications'
 import { accountDestination } from '~/utils/accountState'
 
@@ -51,6 +58,21 @@ useHead({ title: 'Mon compte - MesSeances' })
             class="flex min-h-12 items-center gap-3 py-4 text-lg font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <Eye :size="20" class="shrink-0" aria-hidden="true" />Films vus
+            <ChevronRight
+              :size="20"
+              class="ml-auto shrink-0"
+              aria-hidden="true"
+            />
+          </NuxtLink>
+        </li>
+        <li>
+          <NuxtLink
+            to="/compte/planning"
+            :prefetch="false"
+            class="flex min-h-12 items-center gap-3 py-4 text-lg font-semibold hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <CalendarDays :size="20" class="shrink-0" aria-hidden="true" />Mon
+            Planning
             <ChevronRight
               :size="20"
               class="ml-auto shrink-0"

@@ -8,6 +8,8 @@ defineProps<{
   compact?: boolean
   accountArea?: boolean
   backToAccount?: boolean
+  /** Lets dense account tools, such as the planning, use the full width. */
+  wide?: boolean
 }>()
 const account = useAccountSession()
 const route = useRoute()
@@ -52,7 +54,13 @@ async function logout() {
         ? 'px-4 py-8 sm:px-8 lg:px-12 lg:py-10'
         : 'mx-auto max-w-xl border-2 border-ink bg-canvas p-5 shadow-[6px_6px_0_#27272a] sm:p-9 sm:shadow-[8px_8px_0_#27272a]'"
     >
-      <div :class="{ 'account-area-inner mx-auto max-w-[60rem]': accountArea }">
+      <div
+        :class="{
+          'account-area-inner mx-auto': accountArea,
+          'max-w-[60rem]': accountArea && !wide,
+          'max-w-[96rem]': accountArea && wide,
+        }"
+      >
         <NuxtLink
           v-if="backToAccount"
           to="/compte"

@@ -318,6 +318,8 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
 
     <HomeCinemas />
 
+    <HomePlanning />
+
     <HomeCityLinks />
 
     <section
