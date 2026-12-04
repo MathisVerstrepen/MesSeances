@@ -9,6 +9,7 @@ import ts from 'typescript'
 import { type Component, computed, createSSRApp, ref } from 'vue'
 import * as accountState from '../app/utils/accountState.ts'
 import * as notificationUtils from '../app/utils/notifications.ts'
+import * as accountHome from '../app/utils/accountHome.ts'
 
 const require = createRequire(import.meta.url)
 const read = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
@@ -38,7 +39,9 @@ async function component(path: string, globals: Context = {}) {
           ? accountState
           : id === '~/utils/notifications'
             ? notificationUtils
-            : require(id),
+            : id === '~/utils/accountHome'
+              ? accountHome
+              : require(id),
       ...globals,
     },
   )
@@ -183,7 +186,21 @@ test('watchlist navigation and home reuse the plain clock without bookmark regre
       useRoute: () => ({ path: '/compte/watchlist' }),
       useAccountSession: () => ({ session: ref({ state: 'complete' }) }),
       useActivityNotification: () => ({ hasNew: ref(false) }),
-      useNotificationCenter: () => ({ unreadCount: ref(0) }),
+      useNotificationCenter: () => ({ unreadCount: ref(0), status: ref(null) }),
+      useWatchlist: () => ({
+        ready: ref(false),
+        items: ref([]),
+        error: ref(''),
+      }),
+      useWatched: () => ({ ready: ref(false), items: ref([]), error: ref('') }),
+      usePersonalPlanning: () => ({
+        ready: ref(false),
+        items: ref([]),
+        error: ref(''),
+        ensure: () => {},
+      }),
+      useShowtimeClock: () => ref(null),
+      onMounted: () => {},
       definePageMeta: () => {},
       useHead: () => {},
     })
@@ -200,7 +217,11 @@ test('watchlist navigation and home reuse the plain clock without bookmark regre
       /<a[^>]*href="\/compte\/watchlist"[^>]*>[\s\S]*?data-watchlist-icon="navigation"[\s\S]*?Watchlist/,
     )
     assert.doesNotMatch(html, /data-watchlist-icon="(?:add|remove)"/)
-    assert.match(html, /focus-visible:outline/)
+    // The account home draws its focus ring on the card, from scoped styles.
+    assert.match(
+      path.endsWith('index.vue') ? await read(path) : html,
+      /focus-visible:outline/,
+    )
     assert.doesNotMatch(await read(path), /Bookmark/)
   }
   assert.doesNotMatch(
