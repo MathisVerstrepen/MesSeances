@@ -30,6 +30,11 @@ type accountPlanningBlock struct {
 	Weekdays *string `json:"weekdays"`
 }
 
+type accountPlanningPreferences struct {
+	ExpectedUsername *string `json:"expected_username"`
+	DefaultView      *string `json:"default_view"`
+}
+
 func parsePlanningBlock(input accountPlanningBlock) (accounts.PlanningBlockInput, bool) {
 	if input.ExpectedUsername == nil || input.Label == nil || input.Start == nil || input.End == nil || input.Date == nil || input.Weekdays == nil {
 		return accounts.PlanningBlockInput{}, false
@@ -171,6 +176,28 @@ func (h *accountHTTP) deletePlanningBlock(w http.ResponseWriter, r *http.Request
 		return
 	}
 	view, err := h.service.DeletePlanningBlock(r.Context(), raw, *input.ExpectedUsername, *input.ID)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	h.writePlanning(w, view)
+}
+
+func (h *accountHTTP) savePlanningPreferences(w http.ResponseWriter, r *http.Request) {
+	var input accountPlanningPreferences
+	if !accountJSON(w, r, &input) {
+		return
+	}
+	if input.ExpectedUsername == nil || input.DefaultView == nil || !accounts.ValidPlanningView(*input.DefaultView) {
+		accountError(w, accounts.ErrInvalidInput)
+		return
+	}
+	raw, err := h.cookie(r)
+	if err != nil {
+		accountError(w, err)
+		return
+	}
+	view, err := h.service.SavePlanningPreferences(r.Context(), raw, *input.ExpectedUsername, *input.DefaultView)
 	if err != nil {
 		accountError(w, err)
 		return

@@ -43,6 +43,12 @@ func TestPlanningStrictInput(t *testing.T) {
 		{"block update bad id", planningPath + "/blocks/update", strings.Replace(withID, `"7"`, `"0"`, 1), 400},
 		{"block delete", planningPath + "/blocks/delete", `{"expected_username":"owner","id":"7"}`, 503},
 		{"block delete bad id", planningPath + "/blocks/delete", `{"expected_username":"owner","id":"x"}`, 400},
+		{"preferences", planningPath + "/preferences", `{"expected_username":"owner","default_view":"mois"}`, 503},
+		{"preferences day", planningPath + "/preferences", `{"expected_username":"owner","default_view":"jour"}`, 503},
+		{"preferences unknown view", planningPath + "/preferences", `{"expected_username":"owner","default_view":"month"}`, 400},
+		{"preferences casing", planningPath + "/preferences", `{"expected_username":"owner","default_view":"Mois"}`, 400},
+		{"preferences missing view", planningPath + "/preferences", `{"expected_username":"owner"}`, 400},
+		{"preferences extra", planningPath + "/preferences", `{"expected_username":"owner","default_view":"mois","zoom":"1"}`, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: lifecycleHTTPOptions(t)})
@@ -57,7 +63,7 @@ func TestPlanningStrictInput(t *testing.T) {
 }
 
 func TestPlanningMutationsRequireBrowserOrigin(t *testing.T) {
-	for _, path := range []string{planningPath + "/items", planningPath + "/items/delete", planningPath + "/blocks", planningPath + "/blocks/update", planningPath + "/blocks/delete"} {
+	for _, path := range []string{planningPath + "/items", planningPath + "/items/delete", planningPath + "/blocks", planningPath + "/blocks/update", planningPath + "/blocks/delete", planningPath + "/preferences"} {
 		h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: lifecycleHTTPOptions(t)})
 		r := theaterPreferenceRequest(t, "POST", path, validPlanningItem)
 		r.Header.Set("Origin", "https://evil.example")
@@ -90,6 +96,7 @@ func TestPlanningRoutesWhenAccountsDisabled(t *testing.T) {
 		for _, tc := range []struct{ method, path string }{
 			{"GET", planningPath}, {"POST", planningPath + "/items"}, {"POST", planningPath + "/items/delete"},
 			{"POST", planningPath + "/blocks"}, {"POST", planningPath + "/blocks/update"}, {"POST", planningPath + "/blocks/delete"},
+			{"POST", planningPath + "/preferences"},
 		} {
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, theaterPreferenceRequest(t, tc.method, tc.path, "{}"))

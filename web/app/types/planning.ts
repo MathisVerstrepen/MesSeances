@@ -53,6 +53,8 @@ export interface PersonalPlanning {
   blocks: PlanningBlock[]
   max_items: number
   max_blocks: number
+  /** View the planning opens with when a link names none. */
+  default_view: PlanningView
 }
 
 export interface PlanningBlockDraft {

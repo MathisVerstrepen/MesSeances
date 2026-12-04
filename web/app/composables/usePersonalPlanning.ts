@@ -2,6 +2,7 @@ import type {
   PersonalPlanning,
   PlanningBlockDraft,
   PlanningItem,
+  PlanningView,
 } from '~/types/planning'
 import { AccountApiError, accountErrorMessage } from '~/utils/accountState'
 import { planningItemKey } from '~/utils/personalPlanning'
@@ -63,6 +64,9 @@ function createPersonalPlanning() {
     ).length
     return upcoming >= snapshot.value!.max_items
   })
+  const defaultView = computed<PlanningView>(() =>
+    ready.value ? snapshot.value!.default_view : 'semaine',
+  )
   const atBlockLimit = computed(
     () => ready.value && blocks.value.length >= snapshot.value!.max_blocks,
   )
@@ -205,6 +209,7 @@ function createPersonalPlanning() {
     blocks,
     atItemLimit,
     atBlockLimit,
+    defaultView,
     loading: readonly(loading),
     saving: readonly(saving),
     error: readonly(error),
@@ -231,6 +236,13 @@ function createPersonalPlanning() {
     saveBlock: (block: PlanningBlockDraft, id?: string) =>
       write((username) =>
         api.savePlanningBlock({ expected_username: username, id, block }),
+      ),
+    saveDefaultView: (view: PlanningView) =>
+      write((username) =>
+        api.savePlanningPreferences({
+          expected_username: username,
+          default_view: view,
+        }),
       ),
     removeBlock: (id: string) =>
       write((username) =>

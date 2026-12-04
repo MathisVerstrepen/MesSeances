@@ -74,7 +74,8 @@ export function useShowtimePlanning(
   })
   const planningLink = computed(() => ({
     path: '/compte/planning',
-    query: { vue: 'jour', date: planned.value?.service_date },
+    // The account's default view applies.
+    query: { date: planned.value?.service_date },
   }))
   const error = computed(
     () =>

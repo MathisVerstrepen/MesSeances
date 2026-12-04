@@ -53,7 +53,11 @@ import type {
   DeleteWatchlistTag,
   AssignWatchlistTag,
 } from '~/types/watchlist'
-import type { PersonalPlanning, PlanningBlockDraft } from '~/types/planning'
+import type {
+  PersonalPlanning,
+  PlanningBlockDraft,
+  PlanningView,
+} from '~/types/planning'
 
 export function useAccountApi() {
   const config = useRuntimeConfig()
@@ -454,6 +458,16 @@ export function useAccountApi() {
         signal,
       )
     },
+    savePlanningPreferences: (
+      input: { expected_username: string; default_view: PlanningView },
+      signal?: AbortSignal,
+    ) =>
+      request<PersonalPlanning>(
+        '/account/planning/preferences',
+        { ...input },
+        'POST',
+        signal,
+      ),
     deletePlanningBlock: (
       input: { expected_username: string; id: string },
       signal?: AbortSignal,

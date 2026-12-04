@@ -97,6 +97,7 @@ func registerAccountLifecycle(router chi.Router, options AccountOptions, unavail
 	post("/account/planning/blocks", h.createPlanningBlock, h.theaters)
 	post("/account/planning/blocks/update", h.updatePlanningBlock, h.theaters)
 	post("/account/planning/blocks/delete", h.deletePlanningBlock, h.theaters)
+	post("/account/planning/preferences", h.savePlanningPreferences, h.theaters)
 	router.Post(digestUnsubscribePath, h.unsubscribeDigest)
 	router.Get("/api/v1/account/watchlist", h.watchlist)
 	post("/account/watchlist/next-screenings", h.watchlistNextScreenings, h.activityReads)

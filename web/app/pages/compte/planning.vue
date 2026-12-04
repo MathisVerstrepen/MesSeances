@@ -45,13 +45,16 @@ const VIEW_LABELS = {
 const route = useRoute()
 const router = useRouter()
 const planning = usePersonalPlanning()
+const account = useAccountSession()
 const inspector = provideShowtimeInspector('personal-planning-inspector')
 const today = ref(todayInParis())
 const now = ref(Date.now())
+const queryView = computed(() =>
+  enumQueryValue(singularQueryValue(route.query.vue), PLANNING_VIEWS),
+)
+// Links without a view open the account's default view.
 const view = computed<PlanningView>(
-  () =>
-    enumQueryValue(singularQueryValue(route.query.vue), PLANNING_VIEWS) ??
-    'semaine',
+  () => queryView.value ?? planning.defaultView.value,
 )
 const date = computed(
   () => calendarDate(singularQueryValue(route.query.date)) ?? today.value,
@@ -91,10 +94,28 @@ function navigate(values: { vue?: PlanningView; date?: string }) {
   const nextView = values.vue ?? view.value
   const nextDate = values.date ?? date.value
   const query = mergeOwnedQuery(route.query, OWNED_QUERY_KEYS, {
-    vue: nextView === 'semaine' ? undefined : nextView,
+    vue: nextView === planning.defaultView.value ? undefined : nextView,
     date: nextDate === today.value ? undefined : nextDate,
   })
   if (!queriesEqual(route.query, query)) void router.replace({ query })
+}
+
+// Selected default view; returns to the saved one when saving fails.
+const defaultViewChoice = ref<PlanningView>(planning.defaultView.value)
+watch(planning.defaultView, (value) => {
+  defaultViewChoice.value = value
+})
+
+async function saveDefaultView() {
+  const value = defaultViewChoice.value
+  if (value === planning.defaultView.value) return
+  // The view shown stays: pin it in the address before the default changes.
+  if (!queryView.value)
+    await router.replace({
+      query: mergeOwnedQuery(route.query, ['vue'], { vue: view.value }),
+    })
+  if (!(await planning.saveDefaultView(value)))
+    defaultViewChoice.value = planning.defaultView.value
 }
 
 function openItem(item: PlanningItem, event: MouseEvent) {
@@ -138,13 +159,14 @@ function tick() {
   clockTimer = window.setTimeout(tick, 60_000 - (Date.now() % 60_000))
 }
 
-// Keep canonical, valid queries in the address bar, once in the browser.
+// Keep canonical, valid queries in the address bar, once in the browser. An
+// explicit view stays: the default view is only known once loaded.
 watch(
   () => route.query,
   (query) => {
     if (import.meta.server) return
     const canonical = mergeOwnedQuery(query, OWNED_QUERY_KEYS, {
-      vue: view.value === 'semaine' ? undefined : view.value,
+      vue: queryView.value,
       date: date.value === today.value ? undefined : date.value,
     })
     if (!queriesEqual(query, canonical))
@@ -185,6 +207,7 @@ onBeforeUnmount(() => {
     </template>
 
     <div
+      v-if="planning.ready.value"
       class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3"
       role="toolbar"
       aria-label="Affichage du planning"
@@ -350,6 +373,46 @@ onBeforeUnmount(() => {
           Aucune heure banalisée. Utilisez « Banaliser des heures » pour
           indiquer vos indisponibilités.
         </p>
+      </section>
+
+      <section
+        aria-labelledby="planning-default-view-heading"
+        class="mt-10 grid gap-3 border-t-2 border-ink pt-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+      >
+        <h2 id="planning-default-view-heading" class="account-heading">
+          Vue par défaut
+        </h2>
+        <fieldset
+          class="min-w-0 justify-self-start sm:justify-self-end"
+          aria-labelledby="planning-default-view-heading"
+          :disabled="planning.saving.value || account.writesBlocked.value"
+          :aria-busy="planning.saving.value"
+        >
+          <div
+            class="grid w-fit grid-cols-3 divide-x divide-ink border-2 border-ink bg-surface"
+          >
+            <label
+              v-for="option in PLANNING_VIEWS"
+              :key="option"
+              class="relative cursor-pointer"
+            >
+              <input
+                v-model="defaultViewChoice"
+                type="radio"
+                name="planning-default-view"
+                :value="option"
+                class="peer absolute inset-0 z-20 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
+                @change="saveDefaultView"
+              >
+              <span
+                class="flex min-h-11 min-w-11 items-center justify-center px-4 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
+                >{{
+                  VIEW_LABELS[option]
+                }}</span
+              >
+            </label>
+          </div>
+        </fieldset>
       </section>
     </template>
 

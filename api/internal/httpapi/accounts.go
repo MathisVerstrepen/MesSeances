@@ -117,6 +117,7 @@ func registerAccountRoutes(router chi.Router, options AccountOptions) {
 	router.Post("/api/v1/account/planning/blocks", unavailable)
 	router.Post("/api/v1/account/planning/blocks/update", unavailable)
 	router.Post("/api/v1/account/planning/blocks/delete", unavailable)
+	router.Post("/api/v1/account/planning/preferences", unavailable)
 	router.Post(digestUnsubscribePath, unavailable)
 	router.Get("/api/v1/account/watchlist", unavailable)
 	router.Post("/api/v1/account/watchlist/next-screenings", unavailable)

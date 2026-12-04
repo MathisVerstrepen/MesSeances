@@ -35,8 +35,22 @@ func TestPlanningPersistenceIntegration(t *testing.T) {
 	start := time.Date(2026, 12, 5, 19, 30, 0, 0, time.UTC)
 
 	view, err := f.service.Planning(ctx, one.Cookie.Token)
-	if err != nil || view.Username != "planning_one" || view.Items == nil || len(view.Items) != 0 || view.Blocks == nil || view.MaxItems != MaxPlanningItems || view.MaxBlocks != MaxPlanningBlocks {
+	if err != nil || view.Username != "planning_one" || view.Items == nil || len(view.Items) != 0 || view.Blocks == nil || view.MaxItems != MaxPlanningItems || view.MaxBlocks != MaxPlanningBlocks || view.DefaultView != PlanningViewWeek {
 		t.Fatalf("empty view %+v: %v", view, err)
+	}
+	if _, err := f.service.SavePlanningPreferences(ctx, one.Cookie.Token, "planning_one", "month"); !errors.Is(err, ErrInvalidInput) {
+		t.Fatal("unknown view accepted", err)
+	}
+	if _, err := f.service.SavePlanningPreferences(ctx, two.Cookie.Token, "planning_one", PlanningViewMonth); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("client chose owner", err)
+	}
+	for _, defaultView := range []string{PlanningViewMonth, PlanningViewDay} {
+		if view, err = f.service.SavePlanningPreferences(ctx, one.Cookie.Token, "planning_one", defaultView); err != nil || view.DefaultView != defaultView {
+			t.Fatalf("save %s: %+v %v", defaultView, view.DefaultView, err)
+		}
+	}
+	if other, err := f.service.Planning(ctx, two.Cookie.Token); err != nil || other.DefaultView != PlanningViewWeek {
+		t.Fatal("preference leaked across accounts", other.DefaultView, err)
 	}
 	if _, err := f.service.AddPlanningItem(ctx, two.Cookie.Token, "planning_one", planningTestShowtime("ugc-1", "ugc-showing-1", start)); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("client chose owner", err)
@@ -104,7 +118,7 @@ func TestPlanningPersistenceIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows int
-	if err := f.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM account_planning_items)+(SELECT count(*) FROM account_planning_blocks)`).Scan(&rows); err != nil || rows != 0 {
+	if err := f.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM account_planning_items)+(SELECT count(*) FROM account_planning_blocks)+(SELECT count(*) FROM account_planning_preferences)`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatal("account deletion kept planning rows", rows, err)
 	}
 }

@@ -113,12 +113,13 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         programmation publiée (film, cinéma, horaires, version, salle et lien de
         réservation) et liées à votre compte sur le serveur, avec leur date
         d’ajout. Les heures que vous banalisez (libellé, horaires et jours ou
-        date) y sont également enregistrées. Ce planning reste privé, sans
-        stockage local ou de session, sans partage dans les liens et sans
-        transmission à la mesure d’audience. Il est actualisé au retour sur le
-        site et lors des changements signalés par les autres onglets. Les
-        séances passées restent dans le planning jusqu’à leur retrait ; la
-        suppression du compte efface le planning et les heures banalisées.
+        date) et la vue affichée par défaut y sont également enregistrées. Ce
+        planning reste privé, sans stockage local ou de session, sans partage
+        dans les liens et sans transmission à la mesure d’audience. Il est
+        actualisé au retour sur le site et lors des changements signalés par les
+        autres onglets. Les séances passées restent dans le planning jusqu’à
+        leur retrait ; la suppression du compte efface le planning et les heures
+        banalisées.
       </p>
 
       <h3>Géolocalisation et carte interactive</h3>

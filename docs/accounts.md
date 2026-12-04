@@ -76,14 +76,15 @@ Adding a showtime sends only its cinema and showtime IDs: the API copies the sho
 
 | Endpoint | Request | Successful response |
 | --- | --- | --- |
-| `GET /api/v1/account/planning` | No query parameters | `{username, items, blocks, max_items, max_blocks}`; items ordered by start time, blocks by creation |
+| `GET /api/v1/account/planning` | No query parameters | `{username, items, blocks, max_items, max_blocks, default_view}`; items ordered by start time, blocks by creation; `default_view` is `jour`, `semaine` (default) or `mois` |
 | `POST /api/v1/account/planning/items` | `{expected_username, theater_id, showtime_id}` | Planning snapshot |
 | `POST /api/v1/account/planning/items/delete` | `{expected_username, id}` | Planning snapshot |
 | `POST /api/v1/account/planning/blocks` | `{expected_username, label, start, end, date, weekdays}`; `label` at most 60 characters (whitespace collapsed, may be empty); `start` `HH:MM` and `end` `HH:MM` or `24:00`, after start; exactly one of `date` (`YYYY-MM-DD`, years 2000-2100) and `weekdays` (comma-separated distinct ISO days 1-7), the other empty | Planning snapshot |
 | `POST /api/v1/account/planning/blocks/update` | Same fields plus `id` | Planning snapshot |
 | `POST /api/v1/account/planning/blocks/delete` | `{expected_username, id}` | Planning snapshot |
+| `POST /api/v1/account/planning/preferences` | `{expected_username, default_view}`; `default_view` exactly `jour`, `semaine` or `mois` | Planning snapshot |
 
-These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Accounts keep at most 1,000 upcoming planned showtimes (`409 planning_item_limit_reached`); showtimes whose start has passed stay as history without counting or expiring and 50 blocks (`409 planning_block_limit_reached`). A showtime the schedule does not list returns `404 planning_showtime_not_found`; unknown or foreign entries return `404 planning_item_not_found` or `404 planning_block_not_found`; a missing schedule snapshot returns `503`. Block times are Europe/Paris wall-clock times. The planning lives only in authenticated client memory, refreshes on focus and same-browser broadcasts (`planning-changed`) and cascades on account deletion.
+These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Accounts keep at most 1,000 upcoming planned showtimes (`409 planning_item_limit_reached`) and 50 blocks (`409 planning_block_limit_reached`); showtimes whose start has passed stay as history without counting or expiring. A showtime the schedule does not list returns `404 planning_showtime_not_found`; unknown or foreign entries return `404 planning_item_not_found` or `404 planning_block_not_found`; a missing schedule snapshot returns `503`. Block times are Europe/Paris wall-clock times. Links to `/compte/planning` name no view, so it opens with the account's default view (chosen under **Vue par défaut** on the page); an explicit `?vue=` query wins. The planning lives only in authenticated client memory, refreshes on focus and same-browser broadcasts (`planning-changed`) and cascades on account deletion.
 
 ### Browser push
 

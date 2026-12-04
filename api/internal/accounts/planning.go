@@ -94,6 +94,20 @@ type PlanningView struct {
 	Blocks    []PlanningBlockView `json:"blocks"`
 	MaxItems  int                 `json:"max_items"`
 	MaxBlocks int                 `json:"max_blocks"`
+	// DefaultView is the view the planning opens with when a link names none.
+	DefaultView string `json:"default_view"`
+}
+
+// Planning views, named like the planning page query values.
+const (
+	PlanningViewDay   = "jour"
+	PlanningViewWeek  = "semaine"
+	PlanningViewMonth = "mois"
+)
+
+// ValidPlanningView reports whether a view can be the default view.
+func ValidPlanningView(view string) bool {
+	return view == PlanningViewDay || view == PlanningViewWeek || view == PlanningViewMonth
 }
 
 // PlanningBlockInput is the raw form of a block, validated by the service.
@@ -202,7 +216,11 @@ func ValidPlanningShowtimeKey(theaterID, showtimeID string) bool {
 
 // readPlanning requires the authorized account lock.
 func readPlanning(ctx context.Context, tx pgx.Tx, a account) (PlanningView, error) {
-	view := PlanningView{Username: *a.username, Items: []PlanningItemView{}, Blocks: []PlanningBlockView{}, MaxItems: MaxPlanningItems, MaxBlocks: MaxPlanningBlocks}
+	view := PlanningView{Username: *a.username, Items: []PlanningItemView{}, Blocks: []PlanningBlockView{}, MaxItems: MaxPlanningItems, MaxBlocks: MaxPlanningBlocks, DefaultView: PlanningViewWeek}
+	err := tx.QueryRow(ctx, `SELECT default_view FROM account_planning_preferences WHERE account_id=$1`, a.id).Scan(&view.DefaultView)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return view, ErrUnavailable
+	}
 	rows, err := tx.Query(ctx, `SELECT id,showtime_id,provider,theater_id,theater_provider,theater_slug,theater_name,city,city_slug,movie_slug,movie_title,movie_original_language,movie_runtime_minutes,service_date::text,start_time,end_time,estimated_end_time,estimated_end_ads_minutes,language,format,room,booking_url,poster_url,backdrop_url,created_at
  FROM account_planning_items WHERE account_id=$1 ORDER BY start_time,id`, a.id)
 	if err != nil {
@@ -435,4 +453,19 @@ func (item *PlanningItemView) refresh(live schedule.PlanningShowtime) {
 	item.EstimatedEndTime, item.EstimatedEndAdsMinutes = live.EstimatedEndTime, live.EstimatedEndAdsMinutes
 	item.Language, item.Format, item.Room = string(live.Language), string(live.Format), live.Room
 	item.BookingURL, item.PosterURL, item.BackdropURL = optionalText(live.BookingURL), optionalText(live.PosterURL), optionalText(live.BackdropURL)
+}
+
+// SavePlanningPreferences sets the view the planning opens with.
+func (s *Service) SavePlanningPreferences(ctx context.Context, rawSession, expectedUsername, defaultView string) (PlanningView, error) {
+	if !ValidPlanningView(defaultView) {
+		return PlanningView{}, ErrInvalidInput
+	}
+	return s.planningMutation(ctx, rawSession, expectedUsername, func(tx pgx.Tx, a account) error {
+		_, err := tx.Exec(ctx, `INSERT INTO account_planning_preferences(account_id,default_view,updated_at) VALUES($1,$2,$3)
+ ON CONFLICT (account_id) DO UPDATE SET default_view=EXCLUDED.default_view,updated_at=EXCLUDED.updated_at`, a.id, defaultView, s.now().UTC())
+		if err != nil {
+			return ErrUnavailable
+		}
+		return nil
+	})
 }
