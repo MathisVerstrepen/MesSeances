@@ -53,6 +53,18 @@ const preferences = useCinemaPreferences()
 const tab = computed<Tab>(() =>
   route.query.onglet === 'alertes' ? 'alerts' : 'inbox',
 )
+const tabs = computed(() => [
+  {
+    key: 'inbox' as const,
+    label: 'Reçues',
+    count: center.unreadCount.value || null,
+  },
+  {
+    key: 'alerts' as const,
+    label: 'Alertes',
+    count: rules.snapshot.value ? rules.rules.value.length : null,
+  },
+])
 const now = ref(new Date())
 const dialog = ref<Dialog | null>(null)
 const dialogError = ref('')
@@ -155,15 +167,6 @@ function selectTab(next: Tab) {
   void navigateTo(
     { query: next === 'alerts' ? { onglet: 'alertes' } : {} },
     { replace: true },
-  )
-}
-function tabKeys(event: KeyboardEvent) {
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  event.preventDefault()
-  const next = tab.value === 'inbox' ? 'alerts' : 'inbox'
-  selectTab(next)
-  void nextTick(() =>
-    document.getElementById(`notifications-tab-${next}`)?.focus(),
   )
 }
 
@@ -321,43 +324,13 @@ watch(center.owner, (owner) => {
     hide-logout
   >
     <p class="sr-only" role="status">{{ announcement }}</p>
-    <div
-      role="tablist"
-      aria-label="Notifications"
-      class="mb-8 flex border-b-2 border-ink"
-      @keydown="tabKeys"
-    >
-      <button
-        id="notifications-tab-inbox"
-        type="button"
-        role="tab"
-        aria-controls="notifications-panel-inbox"
-        :aria-selected="tab === 'inbox'"
-        :tabindex="tab === 'inbox' ? 0 : -1"
-        class="-mb-0.5 min-h-12 border-2 border-b-0 px-4 font-mono text-[0.72rem] font-extrabold uppercase tracking-[0.06em]"
-        :class="tab === 'inbox' ? 'border-ink bg-surface' : 'border-transparent text-muted hover:text-ink'"
-        @click="selectTab('inbox')"
-      >
-        Reçues<span v-if="center.unreadCount.value">
-          ({{ center.unreadCount.value }})</span
-        >
-      </button>
-      <button
-        id="notifications-tab-alerts"
-        type="button"
-        role="tab"
-        aria-controls="notifications-panel-alerts"
-        :aria-selected="tab === 'alerts'"
-        :tabindex="tab === 'alerts' ? 0 : -1"
-        class="-mb-0.5 min-h-12 border-2 border-b-0 px-4 font-mono text-[0.72rem] font-extrabold uppercase tracking-[0.06em]"
-        :class="tab === 'alerts' ? 'border-ink bg-surface' : 'border-transparent text-muted hover:text-ink'"
-        @click="selectTab('alerts')"
-      >
-        Alertes<span v-if="rules.snapshot.value">
-          ({{ rules.rules.value.length }})</span
-        >
-      </button>
-    </div>
+    <AccountTabs
+      id="notifications"
+      label="Notifications"
+      :selected="tab"
+      :tabs="tabs"
+      @select="selectTab"
+    />
 
     <section
       v-show="tab === 'inbox'"
