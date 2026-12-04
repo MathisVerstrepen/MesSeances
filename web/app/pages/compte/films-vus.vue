@@ -1,18 +1,50 @@
 <script setup lang="ts">
 definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Films vus - MesSeances' })
+
+type Tab = 'list' | 'preferences'
+
+const route = useRoute()
 const watched = useWatched()
 const account = useAccountSession()
+
+// Account pages strip URL fragments; the tab lives in the query instead.
+const tab = computed<Tab>(() =>
+  route.query.onglet === 'preferences' ? 'preferences' : 'list',
+)
+const tabs = computed(() => [
+  {
+    key: 'list' as const,
+    label: 'Mes films',
+    count: watched.snapshot.value ? watched.items.value.length : null,
+  },
+  { key: 'preferences' as const, label: 'Préférences' },
+])
+
+function selectTab(next: Tab) {
+  void navigateTo(
+    { query: next === 'preferences' ? { onglet: 'preferences' } : {} },
+    { replace: true },
+  )
+}
 </script>
 
 <template>
   <AccountShell
     title="Films vus"
     account-area
+    bare-title
     back-to-account
     hide-explore
     hide-logout
   >
+    <AccountTabs
+      id="watched"
+      label="Films vus"
+      :selected="tab"
+      :tabs="tabs"
+      @select="selectTab"
+    />
     <div
       v-if="watched.error.value"
       role="alert"
@@ -40,42 +72,48 @@ const account = useAccountSession()
         aria-hidden="true"
       />
     </div>
-    <template v-else>
+
+    <section
+      v-show="watched.snapshot.value && tab === 'list'"
+      id="watched-panel-list"
+      role="tabpanel"
+      aria-labelledby="watched-tab-list"
+    >
+      <ul v-if="watched.items.value.length" aria-label="Films vus">
+        <WatchlistMovieRow
+          v-for="movie in watched.items.value"
+          :key="movie.slug"
+          :slug="movie.slug"
+          :title="movie.title"
+          :poster-url="movie.poster_url"
+          :release-date="movie.release_date"
+        >
+          <button
+            type="button"
+            class="account-secondary shrink-0"
+            :disabled="watched.writesBlocked.value"
+            :aria-label="`Marquer ${movie.title} comme non vu`"
+            @click="watched.save(movie.slug, false)"
+          >
+            Non vu
+          </button>
+        </WatchlistMovieRow>
+      </ul>
+      <div v-else class="space-y-4">
+        <p>Aucun film marqué comme vu.</p>
+        <NuxtLink to="/films" class="account-secondary"
+          >Explorer les films</NuxtLink
+        >
+      </div>
+    </section>
+
+    <section
+      v-show="watched.snapshot.value && tab === 'preferences'"
+      id="watched-panel-preferences"
+      role="tabpanel"
+      aria-labelledby="watched-tab-preferences"
+    >
       <WatchedPreferences />
-      <section
-        aria-labelledby="watched-films-heading"
-        class="mt-10 border-t-2 border-ink pt-6"
-      >
-        <h2 id="watched-films-heading" class="account-heading">
-          Mes films vus ({{ watched.items.value.length }})
-        </h2>
-        <ul v-if="watched.items.value.length" aria-label="Films vus">
-          <WatchlistMovieRow
-            v-for="movie in watched.items.value"
-            :key="movie.slug"
-            :slug="movie.slug"
-            :title="movie.title"
-            :poster-url="movie.poster_url"
-            :release-date="movie.release_date"
-          >
-            <button
-              type="button"
-              class="account-secondary shrink-0"
-              :disabled="watched.writesBlocked.value"
-              :aria-label="`Marquer ${movie.title} comme non vu`"
-              @click="watched.save(movie.slug, false)"
-            >
-              Non vu
-            </button>
-          </WatchlistMovieRow>
-        </ul>
-        <div v-else class="mt-4 space-y-4">
-          <p>Aucun film marqué comme vu.</p>
-          <NuxtLink to="/films" class="account-secondary"
-            >Explorer les films</NuxtLink
-          >
-        </div>
-      </section>
-    </template>
+    </section>
   </AccountShell>
 </template>

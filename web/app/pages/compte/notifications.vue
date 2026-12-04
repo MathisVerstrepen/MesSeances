@@ -1,31 +1,51 @@
 <script setup lang="ts">
-import { BellPlus, LoaderCircle, Pencil, Trash2 } from '@lucide/vue'
+import {
+  Bell,
+  BellPlus,
+  ChevronRight,
+  LoaderCircle,
+  Mail,
+  Plus,
+  Smartphone,
+} from '@lucide/vue'
 import type {
   AccountNotification,
-  NotificationKind,
+  DigestFrequency,
   NotificationRule,
   NotificationRuleDraft,
 } from '~/types/notifications'
 import {
+  digestFrequencySummary,
+  groupNotificationsByDate,
+  isPlanningNotificationKind,
+  notificationRuleSuggestions,
   notificationRuleTheaterCount,
   notificationRuleTitle,
-  notificationScopeLabel,
+  notificationScopeSummary,
+  planningRuleDescription,
+  unavailableNotificationKinds,
 } from '~/utils/notifications'
+import { singularQueryValue } from '~/utils/routeQuery'
 
 definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Notifications - MesSeances' })
 
 type Tab = 'inbox' | 'alerts'
+type Dialog =
+  | {
+      type: 'rule'
+      rule: NotificationRule | null
+      preset: Partial<NotificationRuleDraft> | null
+    }
+  | { type: 'push' }
+  | { type: 'email' }
+
 const route = useRoute()
 const account = useAccountSession()
 const center = useNotificationCenter()
 const rules = useNotificationRules()
 const push = useWebPush()
 const digest = useNotificationDigest()
-const emailAvailable = computed(() => !!digest.digest.value?.available)
-const digestEnabled = computed(
-  () => !!digest.digest.value && digest.digest.value.frequency !== 'off',
-)
 const follows = useCinemaFollows()
 const preferences = useCinemaPreferences()
 
@@ -33,33 +53,43 @@ const preferences = useCinemaPreferences()
 const tab = computed<Tab>(() =>
   route.query.onglet === 'alertes' ? 'alerts' : 'inbox',
 )
+const tabs = computed(() => [
+  {
+    key: 'inbox' as const,
+    label: 'Reçues',
+    count: center.unreadCount.value || null,
+  },
+  {
+    key: 'alerts' as const,
+    label: 'Alertes',
+    count: rules.snapshot.value ? rules.rules.value.length : null,
+  },
+])
 const now = ref(new Date())
-const editing = ref<string | 'new' | null>(null)
-const confirmingDelete = ref<string | null>(null)
+const dialog = ref<Dialog | null>(null)
+const dialogError = ref('')
+const listError = ref('')
+const announcement = ref('')
+const highlighted = ref<string | null>(null)
+// Switch positions shown while their save is in flight.
+const pendingToggles = ref<Record<string, boolean>>({})
+let highlightTimer: ReturnType<typeof setTimeout> | undefined
 
-const followedCount = computed(() => follows.ids.value.size)
-const preferredCount = computed(
-  () => preferences.favoriteTheaterIds.value.length,
-)
+const followedIds = computed(() => [...follows.ids.value])
+const preferredIds = computed(() => preferences.favoriteTheaterIds.value)
 const catalog = computed(() => preferences.theaters.value)
 const theaterNames = computed(
   () => new Map(catalog.value.map((theater) => [theater.id, theater.name])),
 )
-const blankDraft: NotificationRuleDraft = {
-  kind: 'watchlist_screening',
-  theater_scope: 'followed',
-  theater_ids: [],
-  include_returns: false,
-  enabled: true,
-  push: false,
-  email: false,
-}
-const newDraft = ref<NotificationRuleDraft>(blankDraft)
 const username = computed(() =>
   account.session.value?.state === 'complete'
     ? (account.session.value.account?.username ?? '')
     : '',
 )
+const digestFrequency = computed<DigestFrequency | null>(() =>
+  digest.digest.value?.available ? digest.digest.value.frequency : null,
+)
+const emailAvailable = computed(() => digestFrequency.value !== null)
 const followedDirectorIds = computed(() =>
   rules.rules.value.flatMap((rule) =>
     rule.kind === 'director_screening' && rule.director
@@ -67,37 +97,67 @@ const followedDirectorIds = computed(() =>
       : [],
   ),
 )
-const unavailableKinds = computed<NotificationKind[]>(() => [
-  ...(rules.atLimit.value
-    ? (['cinema_activity', 'watchlist_screening'] as const)
-    : []),
-  ...(rules.directorAtLimit.value ? (['director_screening'] as const) : []),
-])
+const reminderLeads = computed(
+  () => rules.snapshot.value?.reminder_leads ?? [15, 30, 60, 120, 180, 1440],
+)
+const editedRuleId = computed(() =>
+  dialog.value?.type === 'rule' ? (dialog.value.rule?.id ?? null) : null,
+)
+// Delays of the other planning reminders: each delay is used once.
+const usedReminderLeads = computed(() =>
+  rules.rules.value.flatMap((rule) =>
+    rule.kind === 'planning_reminder' &&
+    rule.lead_minutes &&
+    rule.id !== editedRuleId.value
+      ? [rule.lead_minutes]
+      : [],
+  ),
+)
+const unavailableKinds = computed(() =>
+  unavailableNotificationKinds(rules.rules.value, {
+    atLimit: rules.atLimit.value,
+    directorAtLimit: rules.directorAtLimit.value,
+    reminderLeads: reminderLeads.value,
+  }),
+)
 const allKindsAtLimit = computed(
   () => rules.atLimit.value && rules.directorAtLimit.value,
 )
-function openNewRule() {
-  newDraft.value = blankDraft
-  if (rules.atLimit.value && !rules.directorAtLimit.value)
-    newDraft.value = { ...blankDraft, kind: 'director_screening' }
-  editing.value = 'new'
-  confirmingDelete.value = null
-}
-const formInitial = computed<NotificationRuleDraft>(() => {
-  const rule = rules.rules.value.find((item) => item.id === editing.value)
-  return rule
-    ? {
-        kind: rule.kind,
-        director: rule.director ?? null,
-        theater_scope: rule.theater_scope,
-        theater_ids: [...rule.theater_ids],
-        include_returns: rule.include_returns,
-        enabled: rule.enabled,
-        push: rule.push,
-        email: rule.email,
-      }
-    : blankDraft
-})
+const suggestions = computed(() =>
+  notificationRuleSuggestions(rules.rules.value, {
+    followedCount: followedIds.value.length,
+    preferredCount: preferredIds.value.length,
+    reminderLeads: reminderLeads.value,
+    unavailable: unavailableKinds.value,
+  }),
+)
+const groups = computed(() =>
+  [
+    {
+      key: 'cinemas',
+      label: 'À l’affiche',
+      rules: rules.rules.value.filter(
+        (rule) => !isPlanningNotificationKind(rule.kind),
+      ),
+    },
+    {
+      key: 'planning',
+      label: 'Mon planning',
+      rules: rules.rules.value.filter((rule) =>
+        isPlanningNotificationKind(rule.kind),
+      ),
+    },
+  ].filter((group) => group.rules.length),
+)
+const emailRules = computed(() =>
+  rules.rules.value.filter((rule) => rule.email),
+)
+const inboxGroups = computed(() =>
+  groupNotificationsByDate(center.items.value, now.value),
+)
+const rulesById = computed(
+  () => new Map(rules.rules.value.map((rule) => [rule.id, rule])),
+)
 const writesDisabled = computed(
   () => account.writesBlocked.value || rules.saving.value,
 )
@@ -109,39 +169,89 @@ function selectTab(next: Tab) {
     { replace: true },
   )
 }
-function tabKeys(event: KeyboardEvent) {
-  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-  event.preventDefault()
-  const next = tab.value === 'inbox' ? 'alerts' : 'inbox'
-  selectTab(next)
-  void nextTick(() =>
-    document.getElementById(`notifications-tab-${next}`)?.focus(),
-  )
-}
 
-function ruleScope(rule: NotificationRule) {
-  const label = notificationScopeLabel(
+function ruleDetail(rule: NotificationRule) {
+  if (isPlanningNotificationKind(rule.kind))
+    return planningRuleDescription(rule.kind)
+  const scope = notificationScopeSummary(
     rule.theater_scope,
     notificationRuleTheaterCount(
       rule,
-      followedCount.value,
-      preferredCount.value,
+      followedIds.value.length,
+      preferredIds.value.length,
     ),
+    rule.theater_scope === 'custom'
+      ? rule.theater_ids.map((id) => theaterNames.value.get(id) ?? id)
+      : [],
   )
-  if (rule.theater_scope !== 'custom') return label
-  const names = rule.theater_ids
-    .slice(0, 3)
-    .map((id) => theaterNames.value.get(id) ?? id)
-  const others = rule.theater_ids.length - names.length
-  return `${label} : ${names.join(', ')}${others > 0 ? ` et ${others} autres` : ''}`
+  return rule.include_returns ? `${scope} · reprises incluses` : scope
 }
 
-async function submitRule(draft: NotificationRuleDraft) {
-  const id = editing.value === 'new' ? undefined : (editing.value ?? undefined)
-  if (await rules.save(draft, id)) editing.value = null
+function announce(text: string) {
+  announcement.value = ''
+  void nextTick(() => {
+    announcement.value = text
+  })
+}
+function highlight(id: string | null) {
+  clearTimeout(highlightTimer)
+  highlighted.value = id
+  highlightTimer = setTimeout(() => {
+    highlighted.value = null
+  }, 2000)
+}
+
+function openRule(
+  rule: NotificationRule | null = null,
+  preset: Partial<NotificationRuleDraft> | null = null,
+) {
+  dialogError.value = ''
+  dialog.value = { type: 'rule', rule, preset }
+}
+function closeDialog() {
+  dialog.value = null
+  dialogError.value = ''
+}
+
+async function submitRule(
+  draft: NotificationRuleDraft,
+  frequency: DigestFrequency | null,
+) {
+  const current = dialog.value
+  if (current?.type !== 'rule') return
+  const id = current.rule?.id
+  const before = new Set(rules.rules.value.map((rule) => rule.id))
+  dialogError.value = ''
+  if (!(await rules.save(draft, id))) {
+    dialogError.value = rules.actionError.value
+    return
+  }
+  // Turning email on for a first alert also starts the digest.
+  if (frequency) await digest.save(frequency)
+  closeDialog()
+  announce(id ? 'Alerte enregistrée.' : 'Alerte créée.')
+  highlight(
+    id ?? rules.rules.value.find((rule) => !before.has(rule.id))?.id ?? null,
+  )
+}
+async function deleteFromDialog() {
+  const current = dialog.value
+  if (current?.type !== 'rule' || !current.rule) return
+  dialogError.value = ''
+  if (await rules.remove(current.rule.id)) {
+    closeDialog()
+    announce('Alerte supprimée.')
+  } else dialogError.value = rules.actionError.value
+}
+async function deleteRule(rule: NotificationRule) {
+  listError.value = ''
+  if (await rules.remove(rule.id)) announce('Alerte supprimée.')
+  else listError.value = rules.actionError.value
 }
 async function toggleRule(rule: NotificationRule, enabled: boolean) {
-  await rules.save(
+  listError.value = ''
+  pendingToggles.value = { ...pendingToggles.value, [rule.id]: enabled }
+  const saved = await rules.save(
     {
       kind: rule.kind,
       director: rule.director ?? null,
@@ -151,16 +261,27 @@ async function toggleRule(rule: NotificationRule, enabled: boolean) {
       enabled,
       push: rule.push,
       email: rule.email,
+      lead_minutes: rule.lead_minutes ?? null,
     },
     rule.id,
   )
-}
-async function deleteRule(id: string) {
-  if (await rules.remove(id)) confirmingDelete.value = null
-  if (editing.value === id) editing.value = null
+  const { [rule.id]: _done, ...others } = pendingToggles.value
+  pendingToggles.value = others
+  if (saved) announce(enabled ? 'Alerte activée.' : 'Alerte mise en pause.')
+  else listError.value = rules.actionError.value
 }
 function open(item: AccountNotification) {
   void center.markRead(item)
+}
+function ruleOf(item: AccountNotification) {
+  return item.rule_id ? (rulesById.value.get(item.rule_id) ?? null) : null
+}
+// Opens the alert's editor from one of its notifications.
+function editRuleOf(rule: NotificationRule) {
+  void navigateTo(
+    { query: { onglet: 'alertes', alerte: rule.id } },
+    { replace: true },
+  )
 }
 
 function loadAll() {
@@ -173,6 +294,18 @@ function loadAll() {
 }
 // Start after hydration: loading flags must not differ from the server render.
 onMounted(loadAll)
+onBeforeUnmount(() => clearTimeout(highlightTimer))
+// `?alerte=<id>` opens that alert's editor once the alerts are loaded.
+watch(
+  () => [singularQueryValue(route.query.alerte), rules.snapshot.value] as const,
+  ([id, snapshot]) => {
+    if (id === undefined || !snapshot) return
+    const rule = rulesById.value.get(id)
+    void navigateTo({ query: { onglet: 'alertes' } }, { replace: true })
+    if (rule) openRule(rule)
+  },
+  { immediate: true },
+)
 // Rules and push devices reload themselves when the owner changes.
 watch(center.owner, (owner) => {
   if (!owner) return
@@ -185,47 +318,19 @@ watch(center.owner, (owner) => {
   <AccountShell
     title="Notifications"
     account-area
+    bare-title
     back-to-account
     hide-explore
     hide-logout
   >
-    <div
-      role="tablist"
-      aria-label="Notifications"
-      class="mb-8 flex border-b-2 border-ink"
-      @keydown="tabKeys"
-    >
-      <button
-        id="notifications-tab-inbox"
-        type="button"
-        role="tab"
-        aria-controls="notifications-panel-inbox"
-        :aria-selected="tab === 'inbox'"
-        :tabindex="tab === 'inbox' ? 0 : -1"
-        class="-mb-0.5 min-h-12 border-2 border-b-0 px-4 font-mono text-[0.72rem] font-extrabold uppercase tracking-[0.06em]"
-        :class="tab === 'inbox' ? 'border-ink bg-surface' : 'border-transparent text-muted hover:text-ink'"
-        @click="selectTab('inbox')"
-      >
-        Reçues<span v-if="center.unreadCount.value">
-          ({{ center.unreadCount.value }})</span
-        >
-      </button>
-      <button
-        id="notifications-tab-alerts"
-        type="button"
-        role="tab"
-        aria-controls="notifications-panel-alerts"
-        :aria-selected="tab === 'alerts'"
-        :tabindex="tab === 'alerts' ? 0 : -1"
-        class="-mb-0.5 min-h-12 border-2 border-b-0 px-4 font-mono text-[0.72rem] font-extrabold uppercase tracking-[0.06em]"
-        :class="tab === 'alerts' ? 'border-ink bg-surface' : 'border-transparent text-muted hover:text-ink'"
-        @click="selectTab('alerts')"
-      >
-        Alertes<span v-if="rules.snapshot.value">
-          ({{ rules.rules.value.length }})</span
-        >
-      </button>
-    </div>
+    <p class="sr-only" role="status">{{ announcement }}</p>
+    <AccountTabs
+      id="notifications"
+      label="Notifications"
+      :selected="tab"
+      :tabs="tabs"
+      @select="selectTab"
+    />
 
     <section
       v-show="tab === 'inbox'"
@@ -270,10 +375,11 @@ watch(center.owner, (owner) => {
         </button>
       </div>
       <template v-else>
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p class="text-sm text-muted">Conservées 90 jours.</p>
+        <div
+          v-if="center.unreadCount.value"
+          class="-mt-3 mb-1 flex justify-end"
+        >
           <button
-            v-if="center.unreadCount.value"
             type="button"
             class="account-link"
             :disabled="center.pendingRead.value || account.writesBlocked.value"
@@ -289,16 +395,41 @@ watch(center.owner, (owner) => {
         >
           {{ center.actionError.value }}
         </p>
-        <ul class="divide-y divide-ink/15 border-y-2 border-ink">
-          <li v-for="item in center.items.value" :key="item.id">
-            <NotificationListItem :item="item" :now="now" @open="open" />
-          </li>
-        </ul>
-        <div v-if="center.nextCursor.value" class="mt-6 space-y-3">
-          <p v-if="center.error.value" role="alert" class="account-alert">
-            Impossible de charger la suite. {{ center.error.value }}
-          </p>
+        <p v-if="listError" role="alert" class="account-alert mb-4">
+          {{ listError }}
+        </p>
+        <div class="space-y-7">
+          <section
+            v-for="group in inboxGroups"
+            :key="group.key"
+            :aria-labelledby="`inbox-${group.key}`"
+          >
+            <h2
+              :id="`inbox-${group.key}`"
+              class="mb-1.5 pl-7 font-mono text-[0.68rem] font-extrabold tracking-[0.1em] text-muted uppercase sm:pl-8"
+            >
+              {{ group.label }}
+            </h2>
+            <ul class="space-y-1">
+              <li v-for="item in group.items" :key="item.id">
+                <NotificationListItem
+                  :item="item"
+                  :now="now"
+                  :rule="ruleOf(item)"
+                  :disabled="writesDisabled"
+                  @open="open"
+                  @read="open"
+                  @edit-rule="editRuleOf"
+                  @toggle-rule="toggleRule"
+                />
+              </li>
+            </ul>
+          </section>
+        </div>
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-sm text-muted">Conservées 90 jours.</p>
           <button
+            v-if="center.nextCursor.value"
             type="button"
             class="account-secondary"
             :disabled="center.morePending.value || account.writesBlocked.value"
@@ -313,6 +444,13 @@ watch(center.owner, (owner) => {
             {{ center.morePending.value ? 'Chargement…' : 'Afficher plus' }}
           </button>
         </div>
+        <p
+          v-if="center.nextCursor.value && center.error.value"
+          role="alert"
+          class="account-alert mt-3"
+        >
+          Impossible de charger la suite. {{ center.error.value }}
+        </p>
       </template>
     </section>
 
@@ -322,187 +460,253 @@ watch(center.owner, (owner) => {
       role="tabpanel"
       aria-labelledby="notifications-tab-alerts"
       :aria-busy="rules.loading.value || rules.saving.value"
-      class="space-y-6"
+      class="space-y-10"
     >
-      <p class="max-w-prose text-sm leading-relaxed">
-        Chaque alerte choisit ses cinémas. Elle ne concerne que les
-        programmations détectées après sa création. Les notifications
-        s’affichent dans la cloche en haut de page.
-      </p>
-      <div v-if="rules.loading.value && !rules.snapshot.value">
-        <p role="status" class="sr-only">Chargement des alertes…</p>
-        <div
-          class="h-24 bg-subtle motion-safe:animate-pulse"
-          aria-hidden="true"
-        />
-      </div>
-      <div
-        v-else-if="rules.error.value && !rules.snapshot.value"
-        class="space-y-4"
-      >
-        <p role="alert" class="account-alert">{{ rules.error.value }}</p>
-        <button
-          type="button"
-          class="account-secondary"
-          :disabled="account.writesBlocked.value"
-          @click="rules.load()"
-        >
-          Réessayer
-        </button>
-      </div>
-      <template v-else-if="rules.snapshot.value">
-        <p v-if="rules.actionError.value" role="alert" class="account-alert">
-          {{ rules.actionError.value }}
-        </p>
-        <ul
-          v-if="rules.rules.value.length"
-          class="space-y-4"
-          aria-label="Mes alertes"
-        >
-          <li v-for="rule in rules.rules.value" :key="rule.id">
-            <NotificationRuleForm
-              v-if="editing === rule.id"
-              :initial="formInitial"
-              editing
-              :saving="rules.saving.value"
-              :disabled="writesDisabled"
-              :max-custom-theaters="rules.snapshot.value.max_custom_theaters"
-              :followed-count="followedCount"
-              :preferred-count="preferredCount"
-              :push-available="push.available.value"
-              :push-device-count="push.devices.value.length"
-              :email-available="emailAvailable"
-              :digest-enabled="digestEnabled"
-              :username="username"
-              :theaters="catalog"
-              @submit="submitRule"
-              @cancel="editing = null"
-            />
-            <article
-              v-else
-              class="flex flex-col gap-4 border-2 border-ink bg-surface p-4 sm:flex-row sm:items-start sm:justify-between"
-              :class="rule.enabled ? '' : 'opacity-70'"
-            >
-              <div class="min-w-0 space-y-1">
-                <h3 class="font-bold">
-                  {{ notificationRuleTitle(rule) }}
-                </h3>
-                <p class="text-sm [overflow-wrap:anywhere]">
-                  {{ ruleScope(rule) }}
-                </p>
-                <p
-                  v-if="rule.include_returns || (rule.push && push.available.value) || (rule.email && emailAvailable)"
-                  class="text-xs text-muted"
-                >
-                  {{
-                    [
-                      rule.include_returns ? 'Reprises incluses' : '',
-                      rule.push && push.available.value ? 'Push' : '',
-                      rule.email && emailAvailable ? 'E-mail' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-                  }}
-                </p>
-              </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <label
-                  class="flex min-h-11 cursor-pointer items-center gap-2 px-2 text-sm font-semibold"
-                >
-                  <input
-                    type="checkbox"
-                    class="size-5 accent-ink"
-                    :checked="rule.enabled"
-                    :disabled="writesDisabled"
-                    @change="toggleRule(rule, ($event.target as HTMLInputElement).checked)"
-                  >
-                  Active
-                </label>
-                <button
-                  type="button"
-                  class="grid size-11 place-items-center border-2 border-ink hover:bg-highlight disabled:opacity-50"
-                  :aria-label="`Modifier l’alerte ${notificationRuleTitle(rule)}`"
-                  :disabled="writesDisabled"
-                  @click="editing = rule.id; confirmingDelete = null"
-                >
-                  <Pencil :size="17" aria-hidden="true" />
-                </button>
-                <template v-if="confirmingDelete === rule.id">
-                  <button
-                    type="button"
-                    class="account-danger min-h-11"
-                    :disabled="writesDisabled"
-                    @click="deleteRule(rule.id)"
-                  >
-                    Supprimer
-                  </button>
-                  <button
-                    type="button"
-                    class="account-link"
-                    @click="confirmingDelete = null"
-                  >
-                    Annuler
-                  </button>
-                </template>
-                <button
-                  v-else
-                  type="button"
-                  class="grid size-11 place-items-center border-2 border-ink hover:bg-primary-soft disabled:opacity-50"
-                  :aria-label="`Supprimer l’alerte ${notificationRuleTitle(rule)}`"
-                  :disabled="writesDisabled"
-                  @click="confirmingDelete = rule.id"
-                >
-                  <Trash2 :size="17" aria-hidden="true" />
-                </button>
-              </div>
-            </article>
-          </li>
-        </ul>
-        <p v-else-if="editing !== 'new'" class="text-sm font-semibold">
-          Aucune alerte configurée.
-        </p>
-        <NotificationRuleForm
-          v-if="editing === 'new'"
-          :initial="newDraft"
-          :unavailable-kinds="unavailableKinds"
-          :followed-director-ids="followedDirectorIds"
-          :editing="false"
-          :saving="rules.saving.value"
-          :disabled="writesDisabled"
-          :max-custom-theaters="rules.snapshot.value.max_custom_theaters"
-          :followed-count="followedCount"
-          :preferred-count="preferredCount"
-          :push-available="push.available.value"
-          :push-device-count="push.devices.value.length"
-          :email-available="emailAvailable"
-          :digest-enabled="digestEnabled"
-          :username="username"
-          :theaters="catalog"
-          @submit="submitRule"
-          @cancel="editing = null"
-        />
-        <div v-else>
+      <div class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 class="account-heading">Mes alertes</h2>
           <button
+            v-if="rules.snapshot.value"
             type="button"
             class="account-primary"
             :disabled="writesDisabled || allKindsAtLimit"
-            @click="openNewRule"
+            @click="openRule()"
           >
-            <BellPlus :size="17" aria-hidden="true" />Créer une alerte
+            <Plus :size="17" aria-hidden="true" />Nouvelle alerte
           </button>
-          <p v-if="allKindsAtLimit" class="mt-2 text-xs text-muted">
+        </div>
+        <div v-if="rules.loading.value && !rules.snapshot.value">
+          <p role="status" class="sr-only">Chargement des alertes…</p>
+          <div
+            class="h-32 bg-subtle motion-safe:animate-pulse"
+            aria-hidden="true"
+          />
+        </div>
+        <div
+          v-else-if="rules.error.value && !rules.snapshot.value"
+          class="space-y-4"
+        >
+          <p role="alert" class="account-alert">{{ rules.error.value }}</p>
+          <button
+            type="button"
+            class="account-secondary"
+            :disabled="account.writesBlocked.value"
+            @click="rules.load()"
+          >
+            Réessayer
+          </button>
+        </div>
+        <template v-else-if="rules.snapshot.value">
+          <p v-if="allKindsAtLimit" class="text-xs text-muted">
             Nombre maximal d’alertes atteint.
           </p>
-          <p v-else-if="rules.atLimit.value" class="mt-2 text-xs text-muted">
-            Nombre maximal d’alertes de cinémas et de watchlist atteint ({{
-              rules.snapshot.value.max_rules
-            }}) ; vous pouvez encore suivre des réalisateurs.
+          <p v-if="listError" role="alert" class="account-alert">
+            {{ listError }}
           </p>
-        </div>
-      </template>
-      <NotificationPushDevices :state="push" />
-      <NotificationDigestSettings :state="digest" />
-      <NotificationTestSend :push="push" :digest="digest" />
+          <section
+            v-for="group in groups"
+            :key="group.key"
+            :aria-labelledby="`alerts-${group.key}`"
+          >
+            <h3 :id="`alerts-${group.key}`" class="account-label text-muted">
+              {{ group.label }}
+            </h3>
+            <ul class="divide-y divide-ink/15 border-y-2 border-ink bg-surface">
+              <NotificationRuleRow
+                v-for="rule in group.rules"
+                :key="rule.id"
+                :rule="rule"
+                :title="notificationRuleTitle(rule)"
+                :detail="ruleDetail(rule)"
+                :enabled="pendingToggles[rule.id] ?? rule.enabled"
+                :push="rule.push && push.available.value"
+                :email="rule.email && emailAvailable"
+                :disabled="writesDisabled"
+                :highlighted="highlighted === rule.id"
+                @edit="openRule(rule)"
+                @toggle="toggleRule(rule, $event)"
+                @delete="deleteRule(rule)"
+              />
+            </ul>
+          </section>
+          <p
+            v-if="!rules.rules.value.length"
+            class="border-2 border-dashed border-ink/40 p-6 text-center text-sm text-muted"
+          >
+            Aucune alerte pour l’instant.
+          </p>
+          <section
+            v-if="suggestions.length"
+            aria-labelledby="alerts-suggestions"
+          >
+            <h3 id="alerts-suggestions" class="account-label text-muted">
+              Suggestions
+            </h3>
+            <ul class="flex flex-wrap gap-2">
+              <li v-for="suggestion in suggestions" :key="suggestion.key">
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 items-center gap-2 border-2 border-dashed border-ink px-3 text-left text-sm font-semibold enabled:hover:border-solid enabled:hover:bg-highlight/30 disabled:cursor-not-allowed disabled:opacity-50"
+                  :disabled="writesDisabled"
+                  @click="openRule(null, { ...suggestion.rule })"
+                >
+                  <Plus :size="16" class="shrink-0" aria-hidden="true" />
+                  {{ suggestion.label }}
+                </button>
+              </li>
+            </ul>
+          </section>
+        </template>
+      </div>
+
+      <section
+        v-if="push.available.value || emailAvailable"
+        aria-labelledby="alerts-delivery"
+      >
+        <h2 id="alerts-delivery" class="account-label">Réception</h2>
+        <ul
+          class="grid border-2 border-ink bg-surface"
+          :class="push.available.value && emailAvailable ? 'sm:grid-cols-3' : 'sm:grid-cols-2'"
+        >
+          <li class="flex min-h-16 items-center gap-3 px-4 py-3">
+            <span
+              class="grid size-8 shrink-0 place-items-center border-2 border-ink bg-ink/5"
+              aria-hidden="true"
+              ><Bell :size="16" /></span
+            >
+            <span class="min-w-0 text-sm">
+              <span class="block font-bold">Cloche</span>
+              <span class="block text-xs text-muted">Toujours active</span>
+            </span>
+          </li>
+          <li
+            v-if="push.available.value"
+            class="border-t border-ink/15 sm:border-t-0 sm:border-l"
+          >
+            <button
+              type="button"
+              class="flex h-full min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-highlight/20"
+              @click="dialog = { type: 'push' }"
+            >
+              <span
+                class="grid size-8 shrink-0 place-items-center border-2 border-ink bg-ink/5"
+                aria-hidden="true"
+                ><Smartphone :size="16" /></span
+              >
+              <span class="min-w-0 flex-1 text-sm">
+                <span class="block font-bold">Notifications push</span>
+                <span class="block text-xs text-muted">{{
+                  push.devices.value.length
+                    ? `${push.devices.value.length} appareil${push.devices.value.length > 1 ? 's' : ''}`
+                    : 'Non activées'
+                }}</span>
+              </span>
+              <ChevronRight
+                :size="18"
+                class="shrink-0 text-muted"
+                aria-hidden="true"
+              />
+            </button>
+          </li>
+          <li
+            v-if="emailAvailable"
+            class="border-t border-ink/15 sm:border-t-0 sm:border-l"
+          >
+            <button
+              type="button"
+              class="flex h-full min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-highlight/20"
+              @click="dialog = { type: 'email' }"
+            >
+              <span
+                class="grid size-8 shrink-0 place-items-center border-2 border-ink bg-ink/5"
+                aria-hidden="true"
+                ><Mail :size="16" /></span
+              >
+              <span class="min-w-0 flex-1 text-sm">
+                <span class="block font-bold">Résumé par e-mail</span>
+                <span class="block text-xs text-muted">{{
+                  digestFrequencySummary(digestFrequency ?? 'off')
+                }}</span>
+              </span>
+              <ChevronRight
+                :size="18"
+                class="shrink-0 text-muted"
+                aria-hidden="true"
+              />
+            </button>
+          </li>
+        </ul>
+        <p
+          v-if="digest.error.value && dialog?.type !== 'email'"
+          role="alert"
+          class="account-alert mt-3"
+        >
+          {{ digest.error.value }}
+        </p>
+      </section>
+
+      <NotificationRuleDialog
+        v-if="dialog?.type === 'rule' && rules.snapshot.value"
+        :rule="dialog.rule"
+        :preset="dialog.preset"
+        :saving="rules.saving.value"
+        :disabled="writesDisabled"
+        :error="dialogError"
+        :username="username"
+        :theaters="catalog"
+        :followed-theater-ids="followedIds"
+        :preferred-theater-ids="preferredIds"
+        :max-custom-theaters="rules.snapshot.value.max_custom_theaters"
+        :unavailable-kinds="unavailableKinds"
+        :followed-director-ids="followedDirectorIds"
+        :reminder-leads="reminderLeads"
+        :used-reminder-leads="usedReminderLeads"
+        :push="push"
+        :digest-frequency="digestFrequency"
+        @close="closeDialog"
+        @submit="submitRule"
+        @delete="deleteFromDialog"
+      />
+      <AccountDialog
+        v-else-if="dialog?.type === 'push'"
+        labelledby="push-dialog-title"
+        eyebrow="Réception"
+        @close="closeDialog"
+      >
+        <h2 id="push-dialog-title" class="account-heading mt-2 mb-4">
+          Notifications push
+        </h2>
+        <NotificationPushDevices :state="push" />
+        <template #footer>
+          <button
+            type="button"
+            class="account-primary ml-auto"
+            @click="closeDialog"
+          >
+            Terminé
+          </button>
+        </template>
+      </AccountDialog>
+      <AccountDialog
+        v-else-if="dialog?.type === 'email'"
+        labelledby="digest-dialog-title"
+        eyebrow="Réception"
+        @close="closeDialog"
+      >
+        <h2 id="digest-dialog-title" class="account-heading mt-2 mb-4">
+          Résumé par e-mail
+        </h2>
+        <NotificationDigestSettings :state="digest" :rules="emailRules" />
+        <template #footer>
+          <button
+            type="button"
+            class="account-primary ml-auto"
+            @click="closeDialog"
+          >
+            Terminé
+          </button>
+        </template>
+      </AccountDialog>
     </section>
   </AccountShell>
 </template>

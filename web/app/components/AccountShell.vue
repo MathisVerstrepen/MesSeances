@@ -8,6 +8,12 @@ defineProps<{
   compact?: boolean
   accountArea?: boolean
   backToAccount?: boolean
+  /** Lets dense account tools, such as the planning, use the full width. */
+  wide?: boolean
+  /** Drops the rule under the title, for pages that open on their own tabs. */
+  bareTitle?: boolean
+  /** Drops the desktop sidebar on the account home, whose cards already navigate. */
+  hideNavigation?: boolean
 }>()
 const account = useAccountSession()
 const route = useRoute()
@@ -40,19 +46,25 @@ async function logout() {
     :class="[
       { 'account-shell-compact': compact, 'account-shell-area': accountArea },
       accountArea
-        ? 'grid min-h-svh grid-rows-1 bg-canvas lg:grid-cols-[15rem_minmax(0,1fr)]'
+        ? ['grid min-h-svh grid-rows-1 bg-canvas', hideNavigation ? '' : 'lg:grid-cols-[15rem_minmax(0,1fr)]']
         : 'bg-[#f8f7f2] bg-[linear-gradient(rgba(39,39,42,0.07)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.07)_1px,transparent_1px)] bg-[size:28px_28px] px-4 py-8 sm:px-6 sm:py-14 lg:py-20',
     ]"
     class="account-shell w-full border-b-2 border-ink text-ink"
   >
-    <AccountAreaNavigation v-if="accountArea" />
+    <AccountAreaNavigation v-if="accountArea && !hideNavigation" />
     <div
       class="account-shell-content w-full min-w-0"
       :class="accountArea
         ? 'px-4 py-8 sm:px-8 lg:px-12 lg:py-10'
         : 'mx-auto max-w-xl border-2 border-ink bg-canvas p-5 shadow-[6px_6px_0_#27272a] sm:p-9 sm:shadow-[8px_8px_0_#27272a]'"
     >
-      <div :class="{ 'account-area-inner mx-auto max-w-[60rem]': accountArea }">
+      <div
+        :class="{
+          'account-area-inner mx-auto': accountArea,
+          'max-w-[60rem]': accountArea && !wide,
+          'max-w-[96rem]': accountArea && wide,
+        }"
+      >
         <NuxtLink
           v-if="backToAccount"
           to="/compte"
@@ -63,11 +75,11 @@ async function logout() {
           Mon compte
         </NuxtLink>
         <div
-          :class="$slots['title-actions'] ? 'mb-8 flex items-center justify-between gap-3 border-b-2 border-ink pb-6 sm:mb-9 sm:pb-8' : ''"
+          :class="$slots['title-actions'] ? ['mb-8 flex items-center justify-between gap-3 sm:mb-9', bareTitle ? '' : 'border-b-2 border-ink pb-6 sm:pb-8'] : ''"
         >
           <h1
             class="min-w-0 [font-family:'Noto_Sans_Variable',sans-serif] text-[clamp(2rem,6vw,3.5rem)] font-black leading-[1.05] tracking-[-0.065em]"
-            :class="$slots['title-actions'] ? '' : 'mb-8 border-b-2 border-ink pb-6 sm:mb-9 sm:pb-8'"
+            :class="$slots['title-actions'] ? '' : bareTitle ? 'mb-6 sm:mb-8' : 'mb-8 border-b-2 border-ink pb-6 sm:mb-9 sm:pb-8'"
           >
             {{ title }}
           </h1>

@@ -277,7 +277,7 @@ func (s *Service) sendDigest(ctx context.Context, accountID int64) (bool, error)
 		if err := tx.QueryRow(ctx, `SELECT coalesce(max(id),0) FROM account_notifications WHERE account_id=$1`, accountID).Scan(&newest); err != nil {
 			return ErrUnavailable
 		}
-		items, total, err := readDigestItems(ctx, tx, accountID, last, now.Add(-digestMaxAge))
+		items, total, err := readDigestItems(ctx, tx, accountID, last, now.Add(-digestMaxAge), now)
 		if err != nil {
 			return err
 		}
@@ -312,22 +312,25 @@ func (s *Service) sendDigest(ctx context.Context, accountID int64) (bool, error)
 	return sent, err
 }
 
+// digestFreshSQL leaves out reminders of showtimes that already started.
+const digestFreshSQL = ` AND NOT (n.kind='planning_reminder' AND (n.planning->'showtimes'->0->>'start_time')::timestamptz<=$4)`
+
 // readDigestItems selects unread entries of email-enabled alerts delivered
 // since the previous digest, newest first, with up to four resolved films
 // (posters included) and their first cinema.
-func readDigestItems(ctx context.Context, tx pgx.Tx, accountID, after int64, since time.Time) ([]NotificationView, int, error) {
+func readDigestItems(ctx context.Context, tx pgx.Tx, accountID, after int64, since, now time.Time) ([]NotificationView, int, error) {
 	var total int
 	err := tx.QueryRow(ctx, `SELECT count(*) FROM account_notifications n JOIN account_notification_rules r ON r.account_id=n.account_id AND r.id=n.rule_id AND r.email
- WHERE n.account_id=$1 AND n.id>$2 AND n.read_at IS NULL AND n.created_at>$3`, accountID, after, since).Scan(&total)
+ WHERE n.account_id=$1 AND n.id>$2 AND n.read_at IS NULL AND n.created_at>$3`+digestFreshSQL, accountID, after, since, now).Scan(&total)
 	if err != nil {
 		return nil, 0, ErrUnavailable
 	}
 	if total == 0 {
 		return nil, 0, nil
 	}
-	items, err := queryNotificationViews(ctx, tx, `SELECT n.id,n.kind,n.rule_id,n.event_count,cardinality(n.movie_ids),cardinality(n.theater_ids),n.movie_ids[1:4],n.theater_ids[1:1],n.director_id,n.director_name
+	items, err := queryNotificationViews(ctx, tx, `SELECT n.id,n.kind,n.rule_id,n.event_count,cardinality(n.movie_ids),cardinality(n.theater_ids),n.movie_ids[1:4],n.theater_ids[1:1],n.director_id,n.director_name,n.planning
  FROM account_notifications n JOIN account_notification_rules r ON r.account_id=n.account_id AND r.id=n.rule_id AND r.email
- WHERE n.account_id=$1 AND n.id>$2 AND n.read_at IS NULL AND n.created_at>$3 ORDER BY n.id DESC LIMIT $4`, accountID, after, since, digestMaxItems)
+ WHERE n.account_id=$1 AND n.id>$2 AND n.read_at IS NULL AND n.created_at>$3`+digestFreshSQL+` ORDER BY n.id DESC LIMIT $5`, accountID, after, since, now, digestMaxItems)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -335,7 +338,8 @@ func readDigestItems(ctx context.Context, tx pgx.Tx, accountID, after int64, sin
 }
 
 // queryNotificationViews runs a projection of (id, kind, rule_id, event count,
-// film count, cinema count, film IDs, cinema IDs, director ID, director name)
+// film count, cinema count, film IDs, cinema IDs, director ID, director name,
+// planning payload)
 // and resolves current film metadata and cinema names.
 func queryNotificationViews(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]NotificationView, error) {
 	rows, err := tx.Query(ctx, sql, args...)
@@ -353,8 +357,9 @@ func queryNotificationViews(ctx context.Context, tx pgx.Tx, sql string, args ...
 		var v row
 		var directorID *int64
 		var directorName *string
-		err := r.Scan(&v.id, &v.item.Kind, &v.rule, &v.item.EventCount, &v.item.MovieCount, &v.item.TheaterCount, &v.movies, &v.theaters, &directorID, &directorName)
-		v.item.Director = notificationDirector(directorID, directorName)
+		var planning []byte
+		err := r.Scan(&v.id, &v.item.Kind, &v.rule, &v.item.EventCount, &v.item.MovieCount, &v.item.TheaterCount, &v.movies, &v.theaters, &directorID, &directorName, &planning)
+		v.item.Director, v.item.Planning = notificationDirector(directorID, directorName), decodePlanningAlert(planning)
 		return v, err
 	})
 	if err != nil {

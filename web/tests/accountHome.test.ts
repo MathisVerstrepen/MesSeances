@@ -8,7 +8,9 @@ import { renderToString } from '@vue/server-renderer'
 import { compile, computed, createSSRApp, ref, type Ref } from 'vue'
 import * as accountState from '../app/utils/accountState.ts'
 import * as notificationUtils from '../app/utils/notifications.ts'
+import * as accountHome from '../app/utils/accountHome.ts'
 import type { AccountSession } from '../app/types/account.ts'
+import type { PlanningItem } from '../app/types/planning.ts'
 
 const read = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
 const home = await read('../app/pages/compte/index.vue')
@@ -46,16 +48,92 @@ function evaluate(source: string, globals: Context) {
   return exports
 }
 
-test('home renders settings, watchlist, watched films and activity in sidebar order without initializing settings data or secrets', async () => {
+function planningItem(overrides: Partial<PlanningItem> = {}): PlanningItem {
+  return {
+    id: '1',
+    showtime_id: 'ugc-showing-1',
+    provider: 'ugc',
+    theater_id: 'ugc-1',
+    theater_provider: 'ugc',
+    theater_slug: 'ugc-1',
+    theater_name: 'UGC Lille',
+    city: 'Lille',
+    city_slug: 'lille',
+    movie_slug: 'film-a',
+    movie_title: 'Film A',
+    movie_original_language: 'en',
+    movie_runtime_minutes: 100,
+    service_date: '2026-12-05',
+    start_time: '2026-12-05T19:30:00Z',
+    end_time: '2026-12-05T21:10:00Z',
+    estimated_end_time: null,
+    estimated_end_ads_minutes: null,
+    language: 'VOSTFR',
+    format: '2D',
+    room: 'Salle 1',
+    booking_url: null,
+    poster_url: null,
+    backdrop_url: null,
+    listed: true,
+    created_at: '2026-12-01T10:00:00Z',
+    ...overrides,
+  }
+}
+
+const NOW = Date.parse('2026-12-04T10:00:00Z')
+
+function homeFixture() {
   const session = ref<AccountSession | null>({
     enabled: true,
     state: 'complete',
-    account: null,
+    account: {
+      email: 'owner@example.test',
+      username: 'owner',
+      has_password: true,
+      google_linked: true,
+    },
   })
-  const { descriptor } = parse(home)
+  const watchlistReady = ref(true)
+  const watchlistItems = ref([
+    {
+      slug: 'a',
+      title: 'Film A',
+      tag_ids: [],
+      added_at: '2026-12-01T10:00:00Z',
+    },
+    {
+      slug: 'b',
+      title: 'Film B',
+      tag_ids: [],
+      added_at: '2026-12-03T10:00:00Z',
+    },
+  ])
+  const watchedReady = ref(true)
+  const watchedItems = ref([
+    { slug: 'c', title: 'Film C', watched_at: '2026-12-02T10:00:00Z' },
+  ])
+  const planningReady = ref(true)
+  const planningError = ref('')
+  const planningItems = ref<PlanningItem[]>([
+    planningItem({ id: 'past', start_time: '2026-12-03T19:00:00Z' }),
+    planningItem({
+      id: 'far',
+      movie_title: 'Film B',
+      start_time: '2026-12-20T18:00:00Z',
+    }),
+    planningItem(),
+  ])
+  const clock = ref<number | null>(NOW)
+  const hasNew = ref(false)
+  const unreadCount = ref(3)
+  const notificationStatus = ref<{ unread_count: number } | null>({
+    unread_count: 3,
+  })
+  let ensures = 0
   let title = ''
+  const { descriptor } = parse(home)
   const state = evaluate(
-    `${descriptor.scriptSetup!.content}\nexports.state = { account, complete, hasNewActivity, unreadCount, unreadBadge, accountDestination };`,
+    `${descriptor.scriptSetup!.content}\nexports.state = { account, complete, profile, signInMethods, watchlistCount, watchlistPending, lastWatchlistTitle, watchedCount, watchedPending, lastWatchedTitle, planningReady, planningPending, nextShowtime, notificationsKnown, hasNewActivity, unreadCount, unreadBadge, accountDestination, filmCountLabel, otherShowtimesLabel, unreadLabel };`,
     {
       computed,
       require: (name: string) =>
@@ -63,15 +141,38 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
           ? {}
           : name === '~/utils/notifications'
             ? notificationUtils
-            : accountState,
+            : name === '~/utils/accountHome'
+              ? accountHome
+              : accountState,
       definePageMeta: (meta: { middleware: string }) =>
         assert.equal(meta.middleware, 'account-auth'),
       useHead: (head: { title: string }) => {
         title = head.title
       },
+      onMounted: (callback: () => void) => callback(),
       useAccountSession: () => ({ session }),
-      useActivityNotification: () => ({ hasNew: ref(false) }),
-      useNotificationCenter: () => ({ unreadCount: ref(0) }),
+      useWatchlist: () => ({
+        ready: watchlistReady,
+        items: watchlistItems,
+        error: ref(''),
+      }),
+      useWatched: () => ({
+        ready: watchedReady,
+        items: watchedItems,
+        error: ref(''),
+      }),
+      usePersonalPlanning: () => ({
+        ready: planningReady,
+        items: planningItems,
+        error: planningError,
+        ensure: () => ensures++,
+      }),
+      useShowtimeClock: () => clock,
+      useActivityNotification: () => ({ hasNew }),
+      useNotificationCenter: () => ({
+        unreadCount,
+        status: notificationStatus,
+      }),
     },
   ).state
   assert.ok(state)
@@ -88,9 +189,14 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
       props: ['to', 'prefetch'],
       template: '<a :href="to"><slot /></a>',
     })
+    app.component('ActivityNotificationDot', {
+      template: '<span data-activity-notification />',
+    })
     for (const icon of [
       'Activity',
       'Bell',
+      'CalendarDays',
+      'Eye',
       'WatchlistIcon',
       'Settings',
       'ChevronRight',
@@ -98,10 +204,38 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
       app.component(icon, { template: '<svg />' })
     return renderToString(app)
   }
-  const html = await render()
-  assert.equal(title, 'Mon compte - MesSeances')
+  return {
+    session,
+    watchlistReady,
+    watchlistItems,
+    watchedReady,
+    watchedItems,
+    planningReady,
+    planningError,
+    planningItems,
+    clock,
+    hasNew,
+    unreadCount,
+    notificationStatus,
+    render,
+    title: () => title,
+    ensures: () => ensures,
+  }
+}
+
+const text = (html: string) =>
+  html
+    .replace(/<!--[^]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+test('home renders settings, watchlist, watched films and activity in sidebar order without initializing settings data or secrets', async () => {
+  const f = homeFixture()
+  const html = await f.render()
+  assert.equal(f.title(), 'Mon compte - MesSeances')
   assert.match(html, /<h1>Mon compte<\/h1>/)
-  assert.equal([...html.matchAll(/<li>/g)].length, 5)
+  assert.equal([...html.matchAll(/<li\b/g)].length, 6)
   assert.match(html, /href="\/compte\/activite"/)
   assert.match(html, /href="\/compte\/watchlist"/)
   assert.match(html, /href="\/compte\/parametres"/)
@@ -112,9 +246,24 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
     '/compte/parametres',
     '/compte/watchlist',
     '/compte/films-vus',
+    '/compte/planning',
     '/compte/activite',
     '/compte/notifications',
   ])
+  // Each link is named by its section alone: summaries sit outside it.
+  assert.deepEqual(
+    [...html.matchAll(/<a\b[^>]*>([^]*?)<\/a>/g)].map((match) =>
+      text(match[1]!),
+    ),
+    [
+      'Paramètres',
+      'Watchlist',
+      'Films vus',
+      'Mon Planning',
+      'Activité',
+      'Notifications',
+    ],
+  )
   const sidebar = createSSRApp({
     render: compile(parse(navigation).descriptor.template!.content),
     setup: () => ({
@@ -122,6 +271,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
       watchlistActive: false,
       activityActive: false,
       watchedActive: false,
+      planningActive: false,
       notificationsActive: false,
       upcomingEntries: [],
       hasNewActivity: false,
@@ -133,7 +283,13 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
     props: ['to', 'prefetch'],
     template: '<a :href="to"><slot /></a>',
   })
-  for (const icon of ['Settings', 'WatchlistIcon', 'Activity', 'Bell'])
+  for (const icon of [
+    'Settings',
+    'WatchlistIcon',
+    'Activity',
+    'Bell',
+    'CalendarDays',
+  ])
     sidebar.component(icon, { template: '<svg />' })
   const sidebarHtml = await renderToString(sidebar)
   const sidebarHrefs = [
@@ -142,6 +298,8 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
   assert.deepEqual(homeHrefs, sidebarHrefs)
   assert.match(home, /:prefetch="false"/)
   assert.match(home, /min-h-12/)
+  assert.match(home, /\shide-navigation[\s>]/)
+  assert.doesNotMatch(home, /hide-logout/)
   assert.doesNotMatch(
     home,
     /useAccount(?:Api|Details|PasswordAction|Google|Secrets)|AccountAvatar|Amis/,
@@ -152,14 +310,133 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
     ['pending_email', '/verification'],
     ['pending_username', '/finaliser'],
   ] as const) {
-    session.value = { enabled: true, state: next, account: null }
-    const lost = await render()
+    f.session.value = { enabled: true, state: next, account: null }
+    const lost = await f.render()
     assert.doesNotMatch(lost, /Rubriques du compte|href="\/compte\/parametres"/)
     assert.match(lost, /Reprendre la connexion/)
     assert.ok(lost.includes(`href="${destination}"`))
   }
-  session.value = null
-  assert.match(await render(), /href="\/connexion"/)
+  f.session.value = null
+  assert.match(await f.render(), /href="\/connexion"/)
+})
+
+test('home cards summarize identity, collections, planning, activity and notifications', async () => {
+  const f = homeFixture()
+  const content = text(await f.render())
+  assert.equal(f.ensures(), 1)
+  assert.match(
+    content,
+    /owner owner@example\.test Google Mot de passe Paramètres/,
+  )
+  assert.match(content, /Watchlist 2 films Dernier ajout : Film B/)
+  assert.match(content, /Films vus 1 film Dernier vu : Film C/)
+  assert.match(
+    content,
+    /Mon Planning Prochaine séance Demain · 20h30 Film A · UGC Lille \+1 autre séance prévue/,
+  )
+  assert.match(content, /Activité Les changements de programme/)
+  assert.doesNotMatch(content, /Du nouveau/)
+  assert.match(content, /Notifications 3 non lues/)
+
+  f.hasNew.value = true
+  f.unreadCount.value = 0
+  f.notificationStatus.value = { unread_count: 0 }
+  f.planningItems.value = [
+    planningItem({ listed: false, movie_title: 'Film D' }),
+  ]
+  f.watchlistItems.value = []
+  let html = await f.render()
+  assert.match(html, /data-activity-notification/)
+  assert.match(text(html), /Activité Du nouveau Des programmes ont changé/)
+  assert.match(text(html), /Notifications Tout est lu/)
+  assert.match(text(html), /Film D · UGC Lille · déprogrammée/)
+  assert.doesNotMatch(text(html), /autre séance/)
+  assert.match(text(html), /Watchlist 0 film Les films que vous voulez voir\./)
+
+  f.planningItems.value = []
+  assert.match(text(await f.render()), /Aucune séance prévue/)
+
+  // Unknown states show placeholders, never zero counts or a stale planning.
+  f.watchlistReady.value = false
+  f.watchedReady.value = false
+  f.planningReady.value = false
+  f.notificationStatus.value = null
+  html = await f.render()
+  assert.equal([...html.matchAll(/class="hub-skeleton"/g)].length, 3)
+  assert.doesNotMatch(text(html), /\d+ films?|Tout est lu|Aucune séance/)
+  f.planningError.value = 'down'
+  assert.match(text(await f.render()), /Planning indisponible pour le moment\./)
+  f.planningError.value = ''
+  f.planningReady.value = true
+  f.clock.value = null
+  assert.doesNotMatch(text(await f.render()), /Aucune séance prévue/)
+})
+
+test('account home summaries pick the latest titles and the next upcoming showtime', () => {
+  assert.equal(
+    accountHome.latestTitle([], () => ''),
+    '',
+  )
+  assert.equal(
+    accountHome.latestTitle(
+      [
+        { title: 'Old', at: '2026-01-01T00:00:00Z' },
+        { title: 'Broken', at: 'not a date' },
+        { title: 'New', at: '2026-02-01T00:00:00Z' },
+      ],
+      (item) => item.at,
+    ),
+    'New',
+  )
+  assert.equal(accountHome.nextShowtimeSummary([], NOW), null)
+  assert.equal(
+    accountHome.nextShowtimeSummary(
+      [planningItem({ start_time: '2026-12-03T19:00:00Z' })],
+      NOW,
+    ),
+    null,
+  )
+  assert.deepEqual(
+    accountHome.nextShowtimeSummary(
+      [planningItem({ start_time: '2026-12-04T19:00:00Z' })],
+      NOW,
+    ),
+    {
+      when: 'Aujourd’hui · 20h00',
+      title: 'Film A',
+      theater: 'UGC Lille',
+      unlisted: false,
+      others: 0,
+    },
+  )
+  // Beyond a week, the weekday alone is ambiguous: the month is added.
+  assert.equal(
+    accountHome.nextShowtimeSummary(
+      [planningItem({ start_time: '2027-01-20T18:00:00Z' })],
+      NOW,
+    )?.when,
+    'mer. 20 janv. · 19h00',
+  )
+  assert.deepEqual(
+    accountHome.signInMethodLabels({
+      google_linked: false,
+      has_password: true,
+    }),
+    ['Mot de passe'],
+  )
+  assert.deepEqual(
+    accountHome.signInMethodLabels({
+      google_linked: true,
+      has_password: false,
+    }),
+    ['Google'],
+  )
+  assert.equal(accountHome.filmCountLabel(0), 'film')
+  assert.equal(accountHome.filmCountLabel(2), 'films')
+  assert.equal(accountHome.unreadLabel(1), 'non lue')
+  assert.equal(accountHome.unreadLabel(5), 'non lues')
+  assert.equal(accountHome.otherShowtimesLabel(1), '+1 autre séance prévue')
+  assert.equal(accountHome.otherShowtimesLabel(3), '+3 autres séances prévues')
 })
 
 test('desktop settings selection follows exact normalized route, not account home', async () => {

@@ -31,6 +31,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
       '/compte/parametres',
       '/compte/watchlist',
       '/compte/films-vus',
+      '/compte/planning',
       '/compte/activite',
     ].includes(path) &&
     session.value.state !== 'complete'
