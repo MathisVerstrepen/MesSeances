@@ -62,7 +62,6 @@ const date = computed(
 const dates = computed(() => viewDates(view.value, date.value))
 const segments = computed(() => segmentsByDate(planning.items.value))
 const periodLabel = computed(() => planningPeriodLabel(view.value, date.value))
-const showsToday = computed(() => dates.value.includes(today.value))
 const selectedKey = computed(() => inspector.selected.value?.key ?? '')
 const upcomingCount = computed(
   () =>
@@ -225,38 +224,31 @@ onBeforeUnmount(() => {
           {{ VIEW_LABELS[option] }}
         </button>
       </div>
-      <div class="flex items-center gap-1">
+      <!-- Fixed width: the arrows stay in place whatever the period label. -->
+      <div class="flex w-full items-center gap-2 sm:w-[30rem] sm:gap-3">
         <button
           type="button"
-          class="inline-flex size-11 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
+          class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
           aria-label="Période précédente"
           @click="navigate({ date: shiftPlanningDate(view, date, -1) })"
         >
           <ChevronLeft :size="18" aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          class="min-h-11 border-2 border-ink bg-surface px-3 font-mono text-xs font-black uppercase tracking-[0.06em] hover:bg-highlight disabled:cursor-default disabled:opacity-50"
-          :disabled="showsToday"
-          @click="navigate({ date: today })"
+        <h2
+          class="min-w-0 flex-1 text-center text-xl font-black capitalize leading-tight tracking-[-0.035em] text-balance sm:text-2xl"
+          aria-live="polite"
         >
-          Aujourd’hui
-        </button>
+          {{ periodLabel }}
+        </h2>
         <button
           type="button"
-          class="inline-flex size-11 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
+          class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
           aria-label="Période suivante"
           @click="navigate({ date: shiftPlanningDate(view, date, 1) })"
         >
           <ChevronRight :size="18" aria-hidden="true" />
         </button>
       </div>
-      <h2
-        class="min-w-0 text-xl font-black capitalize leading-tight tracking-[-0.035em] sm:text-2xl"
-        aria-live="polite"
-      >
-        {{ periodLabel }}
-      </h2>
     </div>
 
     <div
