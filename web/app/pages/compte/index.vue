@@ -64,7 +64,13 @@ onMounted(() => planning.ensure())
 </script>
 
 <template>
-  <AccountShell title="Mon compte" hide-explore account-area hide-navigation>
+  <AccountShell
+    title="Mon compte"
+    hide-explore
+    account-area
+    hide-navigation
+    bare-on-phone
+  >
     <nav v-if="complete" aria-label="Rubriques du compte">
       <ul class="grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-6">
         <li class="hub-profile group">

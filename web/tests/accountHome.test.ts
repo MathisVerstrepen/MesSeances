@@ -299,6 +299,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
   assert.match(home, /:prefetch="false"/)
   assert.match(home, /min-h-12/)
   assert.match(home, /\shide-navigation[\s>]/)
+  assert.match(home, /\sbare-on-phone[\s>]/)
   assert.doesNotMatch(home, /hide-logout/)
   assert.doesNotMatch(
     home,
@@ -509,6 +510,15 @@ test('mobile section return precedes sole heading and leaves desktop geometry in
   assert.doesNotMatch(shell, /grid-rows-\[auto_1fr\]/)
   assert.match(shell, /lg:grid-cols-\[15rem_minmax\(0,1fr\)\]/)
   assert.match(shell, /max-w-\[60rem\]/)
+  // The home drops the title and sign-out rules on phones only.
+  assert.match(
+    shell,
+    /bareOnPhone \? 'mb-6 sm:mb-9 sm:border-b-2 sm:border-ink sm:pb-8'/,
+  )
+  assert.match(
+    shell,
+    /bareOnPhone \? 'mt-6 sm:mt-8 sm:border-t-2 sm:border-ink sm:pt-4'/,
+  )
   for (const state of [
     "status === 'idle'",
     "status === 'loading'",
