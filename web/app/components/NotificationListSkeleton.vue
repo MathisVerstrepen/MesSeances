@@ -10,7 +10,7 @@ withDefaults(defineProps<{ count?: number; compact?: boolean }>(), {
     <div
       v-for="item in count"
       :key="item"
-      class="flex min-h-16 items-start gap-3 px-3 py-3"
+      class="flex min-h-16 items-start gap-3 py-3 pr-3 pl-7"
     >
       <div
         class="skeleton shrink-0 border-2 border-ink/20"

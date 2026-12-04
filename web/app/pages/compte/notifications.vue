@@ -433,7 +433,7 @@ watch(center.owner, (owner) => {
           >
             <h2
               :id="`inbox-${group.key}`"
-              class="mb-1.5 font-mono text-[0.68rem] font-extrabold tracking-[0.1em] text-muted uppercase"
+              class="mb-1.5 pl-7 font-mono text-[0.68rem] font-extrabold tracking-[0.1em] text-muted uppercase sm:pl-8"
             >
               {{ group.label }}
             </h2>

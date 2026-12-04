@@ -128,16 +128,16 @@ function toggleRule() {
 
 <template>
   <article
-    class="group relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-3 py-3 transition-colors hover:bg-highlight/25"
+    class="group relative grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 py-3 pr-3 pl-7 transition-colors hover:bg-highlight/25"
     :class="[
-      compact ? '' : 'sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-4',
+      compact ? '' : 'sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:pr-4 sm:pl-8',
       item.read ? '' : 'bg-surface',
       important ? 'shadow-[inset_3px_0_0_var(--color-highlight)]' : '',
     ]"
   >
     <span
       v-if="!item.read"
-      class="absolute top-[1.35rem] left-1 size-2 rounded-full bg-primary"
+      class="absolute top-[1.1rem] left-2.5 size-2 rounded-full bg-primary"
       aria-hidden="true"
     />
     <span
