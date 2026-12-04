@@ -17,6 +17,7 @@ import {
   blockLabel,
   blockRecurrenceLabel,
   formatClockLabel,
+  PLANNING_VIEW_LABELS,
   PLANNING_VIEWS,
   planningInspectorItem,
   planningPeriodLabel,
@@ -36,11 +37,6 @@ definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Mon planning - MesSeances' })
 
 const OWNED_QUERY_KEYS = ['vue', 'date'] as const
-const VIEW_LABELS = {
-  jour: 'Jour',
-  semaine: 'Semaine',
-  mois: 'Mois',
-} satisfies Record<PlanningView, string>
 
 const route = useRoute()
 const router = useRouter()
@@ -191,18 +187,27 @@ onBeforeUnmount(() => {
     hide-explore
     hide-logout
     wide
+    bare-on-phone
   >
+    <!-- Phones fit everything on the title row: view menu and icon-only button. -->
     <template #title-actions>
-      <button
-        type="button"
-        class="account-secondary shrink-0"
-        :disabled="!planning.ready.value || planning.atBlockLimit.value"
-        @click="newBlock()"
-      >
-        <Ban :size="16" aria-hidden="true" />
-        <span class="hidden sm:inline">Banaliser des heures</span>
-        <span class="sm:hidden">Banaliser</span>
-      </button>
+      <div class="flex shrink-0 items-center gap-2">
+        <PlanningViewMenu
+          class="sm:hidden"
+          :view="view"
+          :disabled="!planning.ready.value"
+          @select="navigate({ vue: $event })"
+        />
+        <button
+          type="button"
+          class="account-secondary shrink-0 max-sm:size-12 max-sm:px-0!"
+          :disabled="!planning.ready.value || planning.atBlockLimit.value"
+          @click="newBlock()"
+        >
+          <Ban :size="16" aria-hidden="true" />
+          <span class="max-sm:sr-only">Banaliser des heures</span>
+        </button>
+      </div>
     </template>
 
     <div
@@ -211,7 +216,11 @@ onBeforeUnmount(() => {
       role="toolbar"
       aria-label="Affichage du planning"
     >
-      <div class="flex border-2 border-ink" role="group" aria-label="Vue">
+      <div
+        class="flex border-2 border-ink max-sm:hidden"
+        role="group"
+        aria-label="Vue"
+      >
         <button
           v-for="option in PLANNING_VIEWS"
           :key="option"
@@ -221,7 +230,7 @@ onBeforeUnmount(() => {
           :aria-pressed="view === option"
           @click="navigate({ vue: option })"
         >
-          {{ VIEW_LABELS[option] }}
+          {{ PLANNING_VIEW_LABELS[option] }}
         </button>
       </div>
       <!-- Fixed width: the arrows stay in place whatever the period label. -->
@@ -399,7 +408,7 @@ onBeforeUnmount(() => {
               <span
                 class="flex min-h-11 min-w-11 items-center justify-center px-4 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
                 >{{
-                  VIEW_LABELS[option]
+                  PLANNING_VIEW_LABELS[option]
                 }}</span
               >
             </label>
