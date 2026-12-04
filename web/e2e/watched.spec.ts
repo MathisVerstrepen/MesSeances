@@ -212,7 +212,7 @@ test('auto removal is opt-in, non-retrospective and commits both resources witho
   await mark(page).click()
   await expect(unmark(page)).toBeEnabled()
   expect((await state(request)).watchlist).toEqual(before)
-  await openPage(page, '/compte/films-vus')
+  await openPage(page, '/compte/films-vus?onglet=preferences')
   await page.getByRole('checkbox', { name: /Retirer de la watchlist/ }).check()
   expect((await state(request)).watchedPreferencePosts).toBe(0)
   await page
@@ -758,7 +758,7 @@ test('segmented visibility preferences align, retain native keyboard behavior an
   request,
 }, info) => {
   await seed(request)
-  await openPage(page, '/compte/films-vus')
+  await openPage(page, '/compte/films-vus?onglet=preferences')
   const form = page.getByRole('form', { name: 'Préférences des films vus' })
   const names = [
     'Recherche',
@@ -960,7 +960,7 @@ test('preference conflict preserves edits and retries only on a new explicit sub
   request,
 }) => {
   await seed(request)
-  await openPage(page, '/compte/films-vus')
+  await openPage(page, '/compte/films-vus?onglet=preferences')
   const defaults = page.getByRole('group', {
     name: 'Par défaut dans l’application',
     exact: true,
