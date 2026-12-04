@@ -11,7 +11,15 @@ import type { Component } from 'vue'
 import type { NotificationKind } from '~/types/notifications'
 import { isPlanningNotificationKind } from '~/utils/notifications'
 
-const props = defineProps<{ kind: NotificationKind; small?: boolean }>()
+const props = withDefaults(
+  defineProps<{ kind: NotificationKind; size?: 'xs' | 'sm' | 'md' }>(),
+  { size: 'md' },
+)
+const SIZES = {
+  xs: { box: 'size-5 border-[1.5px]', icon: 12 },
+  sm: { box: 'size-7 border-2', icon: 14 },
+  md: { box: 'size-10 border-2', icon: 19 },
+} as const
 const ICONS = {
   cinema_activity: Sparkles,
   watchlist_screening: Clock,
@@ -25,12 +33,12 @@ const ICONS = {
 <template>
   <span
     aria-hidden="true"
-    class="grid shrink-0 place-items-center border-2 border-ink"
+    class="grid shrink-0 place-items-center border-ink"
     :class="[
-      small ? 'size-7' : 'size-10',
+      SIZES[props.size].box,
       isPlanningNotificationKind(props.kind) ? 'bg-accent-line' : 'bg-highlight',
     ]"
   >
-    <component :is="ICONS[props.kind]" :size="small ? 14 : 19" />
+    <component :is="ICONS[props.kind]" :size="SIZES[props.size].icon" />
   </span>
 </template>

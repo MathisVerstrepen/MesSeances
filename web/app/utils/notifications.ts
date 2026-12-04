@@ -53,11 +53,20 @@ function planningWhen(iso: string, now: Date): string {
   return `${planningDay(iso, now)} à ${formatParisTime(iso)}`
 }
 
-// "aujourd’hui, 17h00 → 18h00" within a day, both full dates otherwise.
-function planningMove(previous: string, current: string, now: Date): string {
-  if (parisCalendarDate(previous) === parisCalendarDate(current))
-    return `${planningDay(current, now)}, ${formatParisTime(previous)} → ${formatParisTime(current)}`
-  return `${planningWhen(previous, now)} → ${planningWhen(current, now)}`
+// Old and new times of a moved showtime; the old one drops its day when
+// unchanged: "17h00" → "aujourd’hui à 18h00".
+function planningMove(
+  previous: string,
+  current: string,
+  now: Date,
+): ShowtimeChange {
+  return {
+    from:
+      parisCalendarDate(previous) === parisCalendarDate(current)
+        ? formatParisTime(previous)
+        : planningWhen(previous, now),
+    to: planningWhen(current, now),
+  }
 }
 
 function planningTarget(alert: PlanningAlert | null | undefined): string {
@@ -86,7 +95,7 @@ function presentPlanning(
     )
     const others = alert.total - listed.length
     return {
-      context: 'Mon planning · Aujourd’hui',
+      context: 'Programme du jour',
       headline:
         alert.total === 1
           ? 'Votre séance aujourd’hui'
@@ -103,31 +112,41 @@ function presentPlanning(
   if (item.kind === 'planning_change') {
     if (alert.change === 'moved' && first.previous_start_time)
       return {
-        context: 'Mon planning · Horaire modifié',
-        headline: `${first.movie_title} : ${planningMove(first.previous_start_time, first.start_time, now)}`,
+        context: 'Séance déplacée',
+        headline: `${first.movie_title} : séance déplacée`,
         detail: first.theater_name,
         target,
+        change: planningMove(first.previous_start_time, first.start_time, now),
       }
     return {
-      context: 'Mon planning · Séance déprogrammée',
-      headline: `${first.movie_title} : la séance prévue ${planningWhen(first.start_time, now)} n’est plus programmée`,
-      detail: first.theater_name,
+      context: 'Séance retirée',
+      headline: `${first.movie_title} : séance retirée par le cinéma`,
+      detail: `Prévue ${planningWhen(first.start_time, now)} · ${first.theater_name}`,
       target,
     }
   }
   return {
-    context: 'Mon planning · Rappel',
+    context: 'Rappel',
     headline: `${first.movie_title}, ${planningWhen(first.start_time, now)}`,
     detail: first.theater_name,
     target,
   }
 }
 
+/** Old and new times of a moved showtime. */
+export interface ShowtimeChange {
+  from: string
+  to: string
+}
+
 export interface NotificationPresentation {
+  /** Short type label, such as "Watchlist" or "Rappel". */
   context: string
   headline: string
   detail: string
   target: string
+  /** Shown before the detail of a moved showtime. */
+  change?: ShowtimeChange
 }
 
 /** "de Jacques Demy", "d’Agnès Varda". */
@@ -139,13 +158,21 @@ function plural(count: number, singular: string, pluralForm: string) {
   return count === 1 ? singular : pluralForm
 }
 
-function theaterLabel(item: AccountNotification): string {
+/** "au Majestic", "aux Arcades", "à UGC Ciné Cité". */
+export function atPlace(name: string): string {
+  const match = /^(les?)\s+(\S.*)$/i.exec(name)
+  if (!match) return `à ${name}`
+  return `${match[1]?.toLowerCase() === 'le' ? 'au' : 'aux'} ${match[2]}`
+}
+
+// "au Majestic et 2 autres cinémas", or "dans 3 cinémas" without names.
+function theaterPlace(item: AccountNotification): string {
   const first = item.theaters[0]?.name
   const others = item.theater_count - (first ? 1 : 0)
   if (!first)
-    return `${item.theater_count} ${plural(item.theater_count, 'cinéma', 'cinémas')}`
-  if (others <= 0) return first
-  return `${first} et ${others} ${plural(others, 'autre cinéma', 'autres cinémas')}`
+    return `dans ${item.theater_count} ${plural(item.theater_count, 'cinéma', 'cinémas')}`
+  if (others <= 0) return atPlace(first)
+  return `${atPlace(first)} et ${others} ${plural(others, 'autre cinéma', 'autres cinémas')}`
 }
 
 function movieList(item: AccountNotification): string {
@@ -169,7 +196,7 @@ export function presentNotification(
     const director = item.director?.name ?? 'un réalisateur suivi'
     return {
       context: `Réalisateur · ${director}`,
-      headline: `${movie?.title ?? `Un film ${ofName(director)}`} est programmé à ${theaterLabel(item)}`,
+      headline: `${movie?.title ?? `Un film ${ofName(director)}`} est programmé ${theaterPlace(item)}`,
       detail: '',
       target: movie
         ? theater
@@ -181,7 +208,7 @@ export function presentNotification(
   if (item.kind === 'watchlist_screening') {
     return {
       context: 'Watchlist',
-      headline: `${movie?.title ?? 'Un film de votre watchlist'} est programmé à ${theaterLabel(item)}`,
+      headline: `${movie?.title ?? 'Un film de votre watchlist'} est programmé ${theaterPlace(item)}`,
       detail: '',
       target: movie
         ? theater
@@ -192,10 +219,10 @@ export function presentNotification(
   }
   const single = item.movie_count === 1 && movie
   return {
-    context: 'Activité des cinémas',
+    context: 'Nouveautés',
     headline: single
-      ? `${movie.title} arrive à ${theaterLabel(item)}`
-      : `${item.movie_count} ${plural(item.movie_count, 'nouveau film', 'nouveaux films')} à ${theaterLabel(item)}`,
+      ? `${movie.title} arrive ${theaterPlace(item)}`
+      : `${item.movie_count} ${plural(item.movie_count, 'nouveau film', 'nouveaux films')} ${theaterPlace(item)}`,
     detail: single ? '' : movieList(item),
     target: '/compte/activite',
   }
@@ -204,6 +231,66 @@ export function presentNotification(
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+
+/** Rare, actionable alerts that stand out in the list. */
+export function isImportantNotification(kind: NotificationKind): boolean {
+  return (
+    kind === 'watchlist_screening' ||
+    kind === 'director_screening' ||
+    kind === 'planning_change'
+  )
+}
+
+/** Countdown to a showtime within the next day: "Dans 45 min", "Dans 1 h 30". */
+export function startsInLabel(start: string, now: Date): string {
+  const minutes = Math.round(
+    (new Date(start).getTime() - now.getTime()) / MINUTE,
+  )
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) return ''
+  if (minutes < 60) return `Dans ${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours >= 3 || rest === 0) return `Dans ${hours} h`
+  return `Dans ${hours} h ${String(rest).padStart(2, '0')}`
+}
+
+export type NotificationDateGroup = 'today' | 'yesterday' | 'week' | 'older'
+
+const DATE_GROUP_LABELS = {
+  today: 'Aujourd’hui',
+  yesterday: 'Hier',
+  week: 'Cette semaine',
+  older: 'Plus ancien',
+} as const satisfies Record<NotificationDateGroup, string>
+
+/** Paris day bucket of a notification: today, yesterday, the past week, older. */
+export function notificationDateGroup(
+  createdAt: string,
+  now: Date,
+): NotificationDateGroup {
+  const day = parisCalendarDate(createdAt)
+  const today = parisCalendarDate(now.toISOString())
+  if (day === today) return 'today'
+  if (day === addCalendarDays(today, -1)) return 'yesterday'
+  // ISO calendar dates compare in order as strings.
+  if (day >= addCalendarDays(today, -6)) return 'week'
+  return 'older'
+}
+
+/** Consecutive notifications by date bucket, newest first like the inbox. */
+export function groupNotificationsByDate<T extends { created_at: string }>(
+  items: readonly T[],
+  now: Date,
+): { key: NotificationDateGroup; label: string; items: T[] }[] {
+  const groups: { key: NotificationDateGroup; label: string; items: T[] }[] = []
+  for (const item of items) {
+    const key = notificationDateGroup(item.created_at, now)
+    const last = groups.at(-1)
+    if (last?.key === key) last.items.push(item)
+    else groups.push({ key, label: DATE_GROUP_LABELS[key], items: [item] })
+  }
+  return groups
+}
 
 export function formatNotificationTime(createdAt: string, now: Date): string {
   const created = new Date(createdAt)

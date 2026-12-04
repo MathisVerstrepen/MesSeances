@@ -16,6 +16,7 @@ import type {
 } from '~/types/notifications'
 import {
   digestFrequencySummary,
+  groupNotificationsByDate,
   isPlanningNotificationKind,
   notificationRuleSuggestions,
   notificationRuleTheaterCount,
@@ -24,6 +25,7 @@ import {
   planningRuleDescription,
   unavailableNotificationKinds,
 } from '~/utils/notifications'
+import { singularQueryValue } from '~/utils/routeQuery'
 
 definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Notifications - MesSeances' })
@@ -137,6 +139,12 @@ const groups = computed(() =>
 )
 const emailRules = computed(() =>
   rules.rules.value.filter((rule) => rule.email),
+)
+const inboxGroups = computed(() =>
+  groupNotificationsByDate(center.items.value, now.value),
+)
+const rulesById = computed(
+  () => new Map(rules.rules.value.map((rule) => [rule.id, rule])),
 )
 const writesDisabled = computed(
   () => account.writesBlocked.value || rules.saving.value,
@@ -262,6 +270,16 @@ async function toggleRule(rule: NotificationRule, enabled: boolean) {
 function open(item: AccountNotification) {
   void center.markRead(item)
 }
+function ruleOf(item: AccountNotification) {
+  return item.rule_id ? (rulesById.value.get(item.rule_id) ?? null) : null
+}
+// Opens the alert's editor from one of its notifications.
+function editRuleOf(rule: NotificationRule) {
+  void navigateTo(
+    { query: { onglet: 'alertes', alerte: rule.id } },
+    { replace: true },
+  )
+}
 
 function loadAll() {
   if (!center.owner.value) return
@@ -274,6 +292,17 @@ function loadAll() {
 // Start after hydration: loading flags must not differ from the server render.
 onMounted(loadAll)
 onBeforeUnmount(() => clearTimeout(highlightTimer))
+// `?alerte=<id>` opens that alert's editor once the alerts are loaded.
+watch(
+  () => [singularQueryValue(route.query.alerte), rules.snapshot.value] as const,
+  ([id, snapshot]) => {
+    if (id === undefined || !snapshot) return
+    const rule = rulesById.value.get(id)
+    void navigateTo({ query: { onglet: 'alertes' } }, { replace: true })
+    if (rule) openRule(rule)
+  },
+  { immediate: true },
+)
 // Rules and push devices reload themselves when the owner changes.
 watch(center.owner, (owner) => {
   if (!owner) return
@@ -291,6 +320,7 @@ watch(center.owner, (owner) => {
     hide-explore
     hide-logout
   >
+    <p class="sr-only" role="status">{{ announcement }}</p>
     <div
       role="tablist"
       aria-label="Notifications"
@@ -372,10 +402,11 @@ watch(center.owner, (owner) => {
         </button>
       </div>
       <template v-else>
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p class="text-sm text-muted">Conservées 90 jours.</p>
+        <div
+          v-if="center.unreadCount.value"
+          class="-mt-3 mb-1 flex justify-end"
+        >
           <button
-            v-if="center.unreadCount.value"
             type="button"
             class="account-link"
             :disabled="center.pendingRead.value || account.writesBlocked.value"
@@ -391,16 +422,41 @@ watch(center.owner, (owner) => {
         >
           {{ center.actionError.value }}
         </p>
-        <ul class="divide-y divide-ink/15 border-y-2 border-ink">
-          <li v-for="item in center.items.value" :key="item.id">
-            <NotificationListItem :item="item" :now="now" @open="open" />
-          </li>
-        </ul>
-        <div v-if="center.nextCursor.value" class="mt-6 space-y-3">
-          <p v-if="center.error.value" role="alert" class="account-alert">
-            Impossible de charger la suite. {{ center.error.value }}
-          </p>
+        <p v-if="listError" role="alert" class="account-alert mb-4">
+          {{ listError }}
+        </p>
+        <div class="space-y-7">
+          <section
+            v-for="group in inboxGroups"
+            :key="group.key"
+            :aria-labelledby="`inbox-${group.key}`"
+          >
+            <h2
+              :id="`inbox-${group.key}`"
+              class="mb-1.5 font-mono text-[0.68rem] font-extrabold tracking-[0.1em] text-muted uppercase"
+            >
+              {{ group.label }}
+            </h2>
+            <ul class="space-y-1">
+              <li v-for="item in group.items" :key="item.id">
+                <NotificationListItem
+                  :item="item"
+                  :now="now"
+                  :rule="ruleOf(item)"
+                  :disabled="writesDisabled"
+                  @open="open"
+                  @read="open"
+                  @edit-rule="editRuleOf"
+                  @toggle-rule="toggleRule"
+                />
+              </li>
+            </ul>
+          </section>
+        </div>
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-sm text-muted">Conservées 90 jours.</p>
           <button
+            v-if="center.nextCursor.value"
             type="button"
             class="account-secondary"
             :disabled="center.morePending.value || account.writesBlocked.value"
@@ -415,6 +471,13 @@ watch(center.owner, (owner) => {
             {{ center.morePending.value ? 'Chargement…' : 'Afficher plus' }}
           </button>
         </div>
+        <p
+          v-if="center.nextCursor.value && center.error.value"
+          role="alert"
+          class="account-alert mt-3"
+        >
+          Impossible de charger la suite. {{ center.error.value }}
+        </p>
       </template>
     </section>
 
@@ -426,7 +489,6 @@ watch(center.owner, (owner) => {
       :aria-busy="rules.loading.value || rules.saving.value"
       class="space-y-10"
     >
-      <p class="sr-only" role="status">{{ announcement }}</p>
       <div class="space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 class="account-heading">Mes alertes</h2>

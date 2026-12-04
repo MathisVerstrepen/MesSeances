@@ -108,7 +108,7 @@ async function sendTest() {
           :key="rule.id"
           class="flex items-center gap-2.5 text-sm font-semibold"
         >
-          <NotificationKindIcon :kind="rule.kind" small />
+          <NotificationKindIcon :kind="rule.kind" size="sm" />
           {{ notificationRuleTitle(rule) }}
         </li>
       </ul>

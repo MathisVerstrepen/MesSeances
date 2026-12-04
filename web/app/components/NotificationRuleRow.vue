@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ellipsis, Mail, Pencil, Smartphone, Trash2, X } from '@lucide/vue'
+import { Mail, Pencil, Smartphone, Trash2, X } from '@lucide/vue'
 import type { NotificationRule } from '~/types/notifications'
 
 // One alert in the list: opens its editor, pauses it, or deletes it.
@@ -21,48 +21,18 @@ const emit = defineEmits<{
   delete: []
 }>()
 
-const uid = useId()
-const menuOpen = ref(false)
 const confirming = ref(false)
-const root = ref<HTMLElement | null>(null)
-const menuButton = ref<HTMLButtonElement | null>(null)
-const confirmButton = ref<HTMLButtonElement | null>(null)
+const confirmation = ref<HTMLElement | null>(null)
 const channels = computed(() =>
   [props.push ? 'push' : '', props.email ? 'e-mail' : '']
     .filter(Boolean)
     .join(' et '),
 )
 
-function closeMenu(focus = false) {
-  menuOpen.value = false
-  confirming.value = false
-  if (focus) menuButton.value?.focus()
-}
-
-function outside(event: PointerEvent) {
-  if (root.value && !event.composedPath().includes(root.value)) closeMenu()
-}
-
-watch(menuOpen, (open, _previous, onCleanup) => {
-  if (!open) return
-  document.addEventListener('pointerdown', outside)
-  onCleanup(() => document.removeEventListener('pointerdown', outside))
-})
-
-function edit() {
-  closeMenu()
-  emit('edit')
-}
-
 async function askDelete() {
   confirming.value = true
   await nextTick()
-  confirmButton.value?.focus()
-}
-
-function remove() {
-  closeMenu()
-  emit('delete')
+  confirmation.value?.querySelector('button')?.focus()
 }
 </script>
 
@@ -109,62 +79,33 @@ function remove() {
       :disabled="disabled"
       @update:model-value="emit('toggle', $event)"
     />
-    <div ref="root" class="relative" @keydown.esc.stop="closeMenu(true)">
-      <button
-        ref="menuButton"
-        type="button"
-        class="grid size-11 place-items-center border-2 border-transparent hover:border-ink disabled:cursor-not-allowed disabled:opacity-50 aria-expanded:border-ink"
-        :aria-expanded="menuOpen"
-        :aria-controls="`${uid}-menu`"
-        :aria-label="`Plus d’actions pour « ${title} »`"
-        :disabled="disabled"
-        @click="menuOpen ? closeMenu() : (menuOpen = true)"
-      >
-        <Ellipsis :size="20" aria-hidden="true" />
-      </button>
-      <div
-        v-if="menuOpen"
-        :id="`${uid}-menu`"
-        class="absolute top-full right-0 z-10 mt-1 w-56 border-2 border-ink bg-surface p-1 shadow-[4px_4px_0_#27272a]"
-      >
-        <template v-if="confirming">
+    <ActionMenu
+      :label="`Plus d’actions pour « ${title} »`"
+      :disabled="disabled"
+      @close="confirming = false"
+    >
+      <template #default="{ close }">
+        <div v-if="confirming" ref="confirmation">
           <p class="px-3 pt-2 pb-1 text-xs text-muted">
             Supprimer cette alerte&nbsp;?
           </p>
-          <button
-            ref="confirmButton"
-            type="button"
-            class="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm font-semibold text-primary hover:bg-primary-soft"
-            @click="remove"
+          <ActionMenuItem :icon="Trash2" danger @click="close();emit('delete')">
+            Oui, supprimer
+          </ActionMenuItem>
+          <ActionMenuItem :icon="X" @click="close(true)"
+            >Annuler</ActionMenuItem
           >
-            <Trash2 :size="16" aria-hidden="true" />Oui, supprimer
-          </button>
-          <button
-            type="button"
-            class="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm font-semibold hover:bg-ink/5"
-            @click="closeMenu(true)"
-          >
-            <X :size="16" aria-hidden="true" />Annuler
-          </button>
-        </template>
+        </div>
         <template v-else>
-          <button
-            type="button"
-            class="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm font-semibold hover:bg-ink/5"
-            @click="edit"
-          >
-            <Pencil :size="16" aria-hidden="true" />Modifier
-          </button>
-          <button
-            type="button"
-            class="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm font-semibold text-primary hover:bg-primary-soft"
-            @click="askDelete"
-          >
-            <Trash2 :size="16" aria-hidden="true" />Supprimer
-          </button>
+          <ActionMenuItem :icon="Pencil" @click="close();emit('edit')">
+            Modifier
+          </ActionMenuItem>
+          <ActionMenuItem :icon="Trash2" danger @click="askDelete">
+            Supprimer
+          </ActionMenuItem>
         </template>
-      </div>
-    </div>
+      </template>
+    </ActionMenu>
   </li>
 </template>
 

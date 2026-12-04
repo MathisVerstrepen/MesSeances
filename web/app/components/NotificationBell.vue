@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Bell } from '@lucide/vue'
+import { Bell, Check } from '@lucide/vue'
 import type { AccountNotification } from '~/types/notifications'
 import { unreadBadge } from '~/utils/notifications'
 
@@ -16,9 +16,19 @@ const now = ref(new Date())
 const root = useTemplateRef('root')
 const trigger = useTemplateRef('trigger')
 const badge = computed(() => unreadBadge(center.unreadCount.value))
-const visible = computed(() => center.items.value.slice(0, PANEL_ITEMS))
-const hasUnreadVisible = computed(() =>
-  center.items.value.some((item) => !item.read),
+// The panel opens on unread notifications when there are some.
+const mode = ref<'unread' | 'all'>('all')
+const unreadItems = computed(() =>
+  center.items.value.filter((item) => !item.read),
+)
+const visible = computed(() =>
+  (mode.value === 'unread' ? unreadItems.value : center.items.value).slice(
+    0,
+    PANEL_ITEMS,
+  ),
+)
+const hasUnread = computed(
+  () => center.unreadCount.value > 0 || unreadItems.value.length > 0,
 )
 const label = computed(() =>
   center.unreadCount.value
@@ -34,6 +44,7 @@ function close(restoreFocus = false) {
 function toggle() {
   if (open.value) return close()
   now.value = new Date()
+  mode.value = hasUnread.value ? 'unread' : 'all'
   open.value = true
   void center.load()
 }
@@ -103,23 +114,53 @@ onBeforeUnmount(() => {
       class="absolute top-full right-0 z-40 flex max-h-[min(32rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-2rem))] flex-col border-2 border-ink bg-surface text-ink shadow-[6px_6px_0_#27272a]"
       :class="variant === 'nav' ? 'mt-0.5' : 'mt-2'"
     >
-      <header
-        class="flex shrink-0 items-center justify-between gap-3 border-b-2 border-ink px-4 py-3"
-      >
-        <h2
-          class="[font-family:'Noto_Sans_Variable',sans-serif] text-lg font-black tracking-[-0.035em]"
+      <header class="shrink-0 border-b-2 border-ink px-4 py-3">
+        <div class="flex items-center justify-between gap-3">
+          <h2
+            class="flex min-w-0 items-baseline gap-2 [font-family:'Noto_Sans_Variable',sans-serif] text-lg font-black tracking-[-0.035em]"
+          >
+            Notifications
+            <span
+              v-if="center.unreadCount.value"
+              class="font-sans text-xs font-semibold tracking-normal text-muted"
+              >{{ center.unreadCount.value }}
+              non
+              {{ center.unreadCount.value === 1 ? 'lue' : 'lues' }}</span
+            >
+          </h2>
+          <button
+            v-if="hasUnread"
+            type="button"
+            class="-my-3 min-h-11 shrink-0 font-mono text-[0.68rem] font-bold uppercase underline decoration-2 underline-offset-4 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="center.pendingRead.value"
+            @click="center.markAllRead()"
+          >
+            Tout lire
+          </button>
+        </div>
+        <div
+          v-if="center.items.value.length"
+          role="group"
+          aria-label="Notifications affichées"
+          class="mt-3 grid grid-cols-2 border-2 border-ink"
         >
-          Notifications
-        </h2>
-        <button
-          v-if="hasUnreadVisible"
-          type="button"
-          class="min-h-11 font-mono text-[0.68rem] font-bold uppercase underline decoration-2 underline-offset-4 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="center.pendingRead.value"
-          @click="center.markAllRead()"
-        >
-          Tout marquer comme lu
-        </button>
+          <button
+            type="button"
+            class="min-h-9 text-xs font-bold hover:bg-highlight/40 aria-pressed:bg-ink aria-pressed:text-white"
+            :aria-pressed="mode === 'unread'"
+            @click="mode = 'unread'"
+          >
+            Non lues
+          </button>
+          <button
+            type="button"
+            class="min-h-9 border-l-2 border-ink text-xs font-bold hover:bg-highlight/40 aria-pressed:bg-ink aria-pressed:text-white"
+            :aria-pressed="mode === 'all'"
+            @click="mode = 'all'"
+          >
+            Toutes
+          </button>
+        </div>
       </header>
       <div
         class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
@@ -153,7 +194,28 @@ onBeforeUnmount(() => {
             ou de la programmation des films de votre watchlist.
           </p>
         </div>
-        <ul v-else class="divide-y divide-ink/15">
+        <div
+          v-else-if="mode === 'unread' && !unreadItems.length"
+          class="px-4 py-7 text-center"
+        >
+          <span
+            class="mx-auto mb-2 grid size-11 place-items-center border-2 border-ink bg-highlight"
+            aria-hidden="true"
+            ><Check :size="20" /></span
+          >
+          <p class="font-bold">Vous êtes à jour</p>
+          <p class="mt-1 text-sm text-muted">
+            Les nouvelles notifications arriveront ici.
+          </p>
+          <button
+            type="button"
+            class="mt-2 min-h-11 font-mono text-[0.68rem] font-bold uppercase underline decoration-2 underline-offset-4 hover:text-primary"
+            @click="mode = 'all'"
+          >
+            Voir les précédentes
+          </button>
+        </div>
+        <ul v-else class="divide-y divide-ink/10">
           <li v-for="item in visible" :key="item.id">
             <NotificationListItem
               :item="item"

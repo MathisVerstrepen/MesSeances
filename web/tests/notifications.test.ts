@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AccountNotification } from '../app/types/notifications.ts'
 import {
+  atPlace,
   formatNotificationTime,
+  groupNotificationsByDate,
+  isImportantNotification,
   isPlanningNotificationKind,
   notificationKindLabel,
   notificationRuleTitle,
@@ -12,10 +15,12 @@ import {
   notificationRuleSuggestions,
   notificationRuleTheaterCount,
   notificationScopePhrase,
+  notificationDateGroup,
   notificationScopeSummary,
   planningLeadLabel,
   planningReminderExample,
   presentNotification,
+  startsInLabel,
   unavailableNotificationKinds,
   unreadBadge,
 } from '../app/utils/notifications.ts'
@@ -63,14 +68,14 @@ test('watchlist notifications link to the film in the first cinema', () => {
   )
   assert.equal(
     unresolved.headline,
-    'Un film de votre watchlist est programmé à 1 cinéma',
+    'Un film de votre watchlist est programmé dans 1 cinéma',
   )
   assert.equal(unresolved.target, '/compte/watchlist')
 })
 
 test('activity notifications summarize films and link to the feed', () => {
   assert.deepEqual(presentNotification(notification()), {
-    context: 'Activité des cinémas',
+    context: 'Nouveautés',
     headline: 'Dune arrive à UGC Les Halles',
     detail: '',
     target: '/compte/activite',
@@ -104,6 +109,67 @@ test('activity notifications summarize films and link to the feed', () => {
     }),
   )
   assert.equal(pair.detail, 'Dune et Wicked')
+  assert.equal(
+    presentNotification(
+      notification({
+        theater_count: 2,
+        theaters: [
+          { id: 'ugc-46', slug: 'ugc-46', name: 'Le Majestic', city: 'Lille' },
+        ],
+      }),
+    ).headline,
+    'Dune arrive au Majestic et 1 autre cinéma',
+  )
+})
+
+test('cinema names take the French contraction', () => {
+  assert.equal(atPlace('Le Majestic'), 'au Majestic')
+  assert.equal(atPlace('Les Arcades'), 'aux Arcades')
+  assert.equal(atPlace('LE MÉLIÈS'), 'au MÉLIÈS')
+  assert.equal(atPlace('La Clef'), 'à La Clef')
+  assert.equal(atPlace('L’Univers'), 'à L’Univers')
+  assert.equal(atPlace('Lemania'), 'à Lemania')
+  assert.equal(atPlace('UGC Les Halles'), 'à UGC Les Halles')
+})
+
+test('the inbox groups notifications by Paris day', () => {
+  const now = new Date('2026-12-04T16:00:00Z')
+  const items = [
+    '2026-12-04T08:00:00Z',
+    '2026-12-03T23:30:00Z',
+    '2026-12-03T10:00:00Z',
+    '2026-11-28T10:00:00Z',
+    '2026-11-27T10:00:00Z',
+  ].map((created_at) => ({ created_at }))
+  assert.deepEqual(
+    groupNotificationsByDate(items, now).map((group) => [
+      group.label,
+      group.items.length,
+    ]),
+    [
+      ['Aujourd’hui', 2],
+      ['Hier', 1],
+      ['Cette semaine', 1],
+      ['Plus ancien', 1],
+    ],
+  )
+  assert.equal(
+    notificationDateGroup('2026-12-03T23:30:00Z', now),
+    'today',
+    'Paris midnight, not UTC, starts the day',
+  )
+})
+
+test('reminders count down to their showtime', () => {
+  const now = new Date('2026-12-04T18:00:00Z')
+  assert.equal(startsInLabel('2026-12-04T18:45:00Z', now), 'Dans 45 min')
+  assert.equal(startsInLabel('2026-12-04T19:00:00Z', now), 'Dans 1 h')
+  assert.equal(startsInLabel('2026-12-04T19:30:00Z', now), 'Dans 1 h 30')
+  assert.equal(startsInLabel('2026-12-04T23:10:00Z', now), 'Dans 5 h')
+  assert.equal(startsInLabel('2026-12-04T17:00:00Z', now), '')
+  assert.equal(startsInLabel('2026-12-06T17:00:00Z', now), '')
+  assert.ok(isImportantNotification('watchlist_screening'))
+  assert.ok(!isImportantNotification('cinema_activity'))
 })
 
 test('relative times and badges stay compact', () => {
@@ -408,7 +474,7 @@ test('planning alerts present their showtimes and open the planning on their day
       now,
     ),
     {
-      context: 'Mon planning · Rappel',
+      context: 'Rappel',
       headline: 'Paper Tiger, aujourd’hui à 20h15',
       detail: 'UGC Lille',
       target: '/compte/planning?date=2026-12-04',
@@ -428,11 +494,12 @@ test('planning alerts present their showtimes and open the planning on their day
     }),
     now,
   )
-  assert.equal(
-    moved.headline,
-    'Paper Tiger : demain à 18h00 → aujourd’hui à 20h15',
-  )
-  assert.equal(moved.context, 'Mon planning · Horaire modifié')
+  assert.equal(moved.headline, 'Paper Tiger : séance déplacée')
+  assert.deepEqual(moved.change, {
+    from: 'demain à 18h00',
+    to: 'aujourd’hui à 20h15',
+  })
+  assert.equal(moved.context, 'Séance déplacée')
   const shifted = presentNotification(
     notification({
       ...base,
@@ -447,7 +514,10 @@ test('planning alerts present their showtimes and open the planning on their day
     }),
     now,
   )
-  assert.equal(shifted.headline, 'Paper Tiger : aujourd’hui, 19h00 → 20h15')
+  assert.deepEqual(shifted.change, {
+    from: '19h00',
+    to: 'aujourd’hui à 20h15',
+  })
   const dropped = presentNotification(
     notification({
       ...base,
@@ -456,10 +526,9 @@ test('planning alerts present their showtimes and open the planning on their day
     }),
     new Date('2026-12-01T10:00:00Z'),
   )
-  assert.equal(
-    dropped.headline,
-    'Paper Tiger : la séance prévue vendredi 4 décembre à 20h15 n’est plus programmée',
-  )
+  assert.equal(dropped.headline, 'Paper Tiger : séance retirée par le cinéma')
+  assert.equal(dropped.detail, 'Prévue vendredi 4 décembre à 20h15 · UGC Lille')
+  assert.equal(dropped.context, 'Séance retirée')
   const summary = presentNotification(
     notification({
       ...base,
@@ -480,7 +549,7 @@ test('planning alerts present their showtimes and open the planning on their day
     now,
   )
   assert.deepEqual(summary, {
-    context: 'Mon planning · Aujourd’hui',
+    context: 'Programme du jour',
     headline: 'Vos 3 séances aujourd’hui',
     detail: '20h15 Paper Tiger, 22h00 Gabin et 1 autre',
     target: '/compte/planning?date=2026-12-04',
