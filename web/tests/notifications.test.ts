@@ -6,10 +6,17 @@ import {
   isPlanningNotificationKind,
   notificationKindLabel,
   notificationRuleTitle,
+  nameList,
+  notificationRuleSentence,
+  notificationRuleSteps,
+  notificationRuleSuggestions,
   notificationRuleTheaterCount,
-  notificationScopeLabel,
+  notificationScopePhrase,
+  notificationScopeSummary,
   planningLeadLabel,
+  planningReminderExample,
   presentNotification,
+  unavailableNotificationKinds,
   unreadBadge,
 } from '../app/utils/notifications.ts'
 
@@ -150,13 +157,173 @@ test('rule scopes resolve their current cinema counts', () => {
     ),
     2,
   )
+  assert.equal(notificationScopeSummary('followed', 1), '1 cinéma suivi')
+  assert.equal(notificationScopeSummary('followed', 0), 'Aucun cinéma suivi')
   assert.equal(
-    notificationScopeLabel('followed', 1),
-    'Mes cinémas suivis (1 cinéma)',
+    notificationScopeSummary('preferred', 4),
+    '4 cinémas sélectionnés',
   )
+  assert.equal(notificationScopeSummary('custom', 2), '2 cinémas choisis')
   assert.equal(
-    notificationScopeLabel('custom', 2),
-    'Sélection personnalisée (2 cinémas)',
+    notificationScopeSummary('custom', 4, ['Le Méliès', 'Le Majestic']),
+    'Le Méliès, Le Majestic et 2 autres',
+  )
+  assert.equal(notificationScopePhrase('followed', 3), 'vos 3 cinémas suivis')
+  assert.equal(notificationScopePhrase('followed', 1), 'votre cinéma suivi')
+  assert.equal(
+    notificationScopePhrase('preferred', 0),
+    'vos cinémas sélectionnés',
+  )
+  assert.equal(notificationScopePhrase('custom', 1, ['Le Méliès']), 'Le Méliès')
+  assert.equal(notificationScopePhrase('custom', 5), '5 cinémas choisis')
+  assert.equal(nameList(['A', 'B']), 'A et B')
+  assert.equal(nameList(['A']), 'A')
+  assert.equal(nameList(['A', 'B', 'C'], 3, 3), 'A, B et C')
+})
+
+test('alert wizard steps depend on the alert type', () => {
+  assert.deepEqual(notificationRuleSteps('watchlist_screening'), [
+    'type',
+    'cinemas',
+    'channels',
+  ])
+  assert.deepEqual(notificationRuleSteps('director_screening'), [
+    'type',
+    'director',
+    'cinemas',
+    'channels',
+  ])
+  assert.deepEqual(notificationRuleSteps('planning_reminder'), [
+    'type',
+    'lead',
+    'channels',
+  ])
+  assert.deepEqual(notificationRuleSteps('planning_summary'), [
+    'type',
+    'channels',
+  ])
+})
+
+test('alert summaries read as a sentence with editable parts', () => {
+  const sentence = notificationRuleSentence({
+    kind: 'cinema_activity',
+    include_returns: true,
+    cinemas: 'vos 3 cinémas suivis',
+  })
+  assert.equal(
+    sentence.map((part) => part.text).join(''),
+    'On vous prévient de chaque nouveau film programmé dans vos 3 cinémas suivis, reprises incluses.',
+  )
+  assert.deepEqual(
+    sentence.flatMap((part) => (part.step ? [part.step] : [])),
+    ['type', 'cinemas'],
+  )
+  const director = notificationRuleSentence({
+    kind: 'director_screening',
+    director: { id: '1', name: 'Agnès Varda' },
+    cinemas: 'Le Méliès',
+  })
+  assert.equal(
+    director.map((part) => part.text).join(''),
+    'On vous prévient quand un film d’Agnès Varda est programmé dans Le Méliès.',
+  )
+  const reminder = notificationRuleSentence({
+    kind: 'planning_reminder',
+    lead_minutes: 120,
+    cinemas: '',
+  })
+  assert.equal(
+    reminder.map((part) => part.text).join(''),
+    'On vous rappelle chaque séance de votre planning 2 h avant.',
+  )
+  assert.equal(reminder.at(-2)?.step, 'lead')
+  assert.equal(planningReminderExample(60), 'à 19h15')
+  assert.equal(planningReminderExample(15), 'à 20h00')
+  assert.equal(planningReminderExample(1440), 'la veille à 20h15')
+})
+
+test('unavailable alert types explain why', () => {
+  const leads = [15, 60]
+  assert.deepEqual(
+    unavailableNotificationKinds([], {
+      atLimit: false,
+      directorAtLimit: false,
+      reminderLeads: leads,
+    }),
+    [],
+  )
+  assert.deepEqual(
+    unavailableNotificationKinds(
+      [
+        { kind: 'planning_change' },
+        { kind: 'planning_reminder', lead_minutes: 15 },
+        { kind: 'planning_reminder', lead_minutes: 60 },
+      ],
+      { atLimit: true, directorAtLimit: false, reminderLeads: leads },
+    ),
+    [
+      { kind: 'cinema_activity', reason: 'Nombre maximal d’alertes atteint' },
+      {
+        kind: 'watchlist_screening',
+        reason: 'Nombre maximal d’alertes atteint',
+      },
+      { kind: 'planning_reminder', reason: 'Tous les délais sont utilisés' },
+      { kind: 'planning_change', reason: 'Déjà active' },
+      {
+        kind: 'planning_summary',
+        reason: 'Nombre maximal d’alertes atteint',
+      },
+    ],
+  )
+  assert.deepEqual(
+    unavailableNotificationKinds([], {
+      atLimit: false,
+      directorAtLimit: true,
+      reminderLeads: leads,
+    }),
+    [
+      {
+        kind: 'director_screening',
+        reason: 'Nombre maximal d’alertes atteint',
+      },
+    ],
+  )
+})
+
+test('suggestions offer common alerts the account lacks', () => {
+  const context = {
+    followedCount: 3,
+    preferredCount: 4,
+    reminderLeads: [15, 60],
+    unavailable: [],
+  }
+  assert.deepEqual(
+    notificationRuleSuggestions(
+      [{ kind: 'cinema_activity' }, { kind: 'watchlist_screening' }],
+      context,
+    ).map((suggestion) => suggestion.label),
+    [
+      'Rappel 1 h avant mes séances',
+      'Séance modifiée ou retirée',
+      'Programme du jour à 7h30',
+    ],
+  )
+  const fresh = notificationRuleSuggestions([], {
+    ...context,
+    followedCount: 0,
+  })
+  assert.equal(fresh[0]?.label, 'Ma watchlist dans mes cinémas sélectionnés')
+  assert.equal(fresh[0]?.rule.theater_scope, 'preferred')
+  assert.deepEqual(
+    notificationRuleSuggestions([], {
+      ...context,
+      followedCount: 0,
+      preferredCount: 0,
+      unavailable: [
+        { kind: 'planning_change' as const, reason: 'Déjà active' },
+      ],
+    }).map((suggestion) => suggestion.key),
+    ['reminder', 'summary'],
   )
 })
 
@@ -202,6 +369,13 @@ test('presents director alerts with the director name', () => {
       director: { id: '137427', name: 'Denis Villeneuve' },
     }),
     'Films de Denis Villeneuve',
+  )
+  assert.equal(
+    notificationRuleTitle({
+      kind: 'director_screening',
+      director: { id: '1', name: 'Agnès Varda' },
+    }),
+    'Films d’Agnès Varda',
   )
 })
 
@@ -321,10 +495,7 @@ test('planning alert rules are named by their delay', () => {
     notificationRuleTitle({ kind: 'planning_reminder', lead_minutes: 60 }),
     'Rappel 1 h avant mes séances',
   )
-  assert.equal(
-    notificationKindLabel('planning_summary'),
-    'Résumé du jour de mon planning',
-  )
+  assert.equal(notificationKindLabel('planning_summary'), 'Programme du jour')
   assert.ok(isPlanningNotificationKind('planning_change'))
   assert.ok(!isPlanningNotificationKind('watchlist_screening'))
 })

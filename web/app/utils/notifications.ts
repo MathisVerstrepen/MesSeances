@@ -1,7 +1,10 @@
 import type {
   AccountNotification,
+  DigestFrequency,
+  NotificationDirector,
   NotificationKind,
   NotificationRule,
+  NotificationRuleDraft,
   NotificationScope,
   PlanningAlert,
   PlanningNotificationKind,
@@ -127,6 +130,11 @@ export interface NotificationPresentation {
   target: string
 }
 
+/** "de Jacques Demy", "d’Agnès Varda". */
+export function ofName(name: string): string {
+  return /^[aeiouyàâäéèêëîïôöùûü]/i.test(name) ? `d’${name}` : `de ${name}`
+}
+
 function plural(count: number, singular: string, pluralForm: string) {
   return count === 1 ? singular : pluralForm
 }
@@ -161,7 +169,7 @@ export function presentNotification(
     const director = item.director?.name ?? 'un réalisateur suivi'
     return {
       context: `Réalisateur · ${director}`,
-      headline: `${movie?.title ?? `Un film de ${director}`} est programmé à ${theaterLabel(item)}`,
+      headline: `${movie?.title ?? `Un film ${ofName(director)}`} est programmé à ${theaterLabel(item)}`,
       detail: '',
       target: movie
         ? theater
@@ -213,24 +221,50 @@ export function formatNotificationTime(createdAt: string, now: Date): string {
   }).format(created)
 }
 
+/** Wizard steps of an alert, from its type to its delivery channels. */
+export type NotificationRuleStep =
+  | 'type'
+  | 'director'
+  | 'lead'
+  | 'cinemas'
+  | 'channels'
+
+const RULE_STEPS = {
+  cinema_activity: ['type', 'cinemas', 'channels'],
+  watchlist_screening: ['type', 'cinemas', 'channels'],
+  director_screening: ['type', 'director', 'cinemas', 'channels'],
+  planning_reminder: ['type', 'lead', 'channels'],
+  planning_change: ['type', 'channels'],
+  planning_summary: ['type', 'channels'],
+} as const satisfies Record<NotificationKind, readonly NotificationRuleStep[]>
+
+export function notificationRuleSteps(
+  kind: NotificationKind,
+): readonly NotificationRuleStep[] {
+  return RULE_STEPS[kind]
+}
+
+const KIND_LABELS = {
+  cinema_activity: 'Nouveautés',
+  watchlist_screening: 'Ma watchlist',
+  director_screening: 'Un réalisateur',
+  planning_reminder: 'Rappel avant séance',
+  planning_change: 'Séance modifiée',
+  planning_summary: 'Programme du jour',
+} as const satisfies Record<NotificationKind, string>
+
 export function notificationKindLabel(kind: NotificationKind): string {
-  if (kind === 'planning_reminder') return 'Rappel avant mes séances'
-  if (kind === 'planning_change')
-    return 'Séance de mon planning déprogrammée ou déplacée'
-  if (kind === 'planning_summary') return 'Résumé du jour de mon planning'
-  if (kind === 'director_screening') return 'Film d’un réalisateur programmé'
-  return kind === 'watchlist_screening'
-    ? 'Film de ma watchlist programmé'
-    : 'Nouveautés dans des cinémas'
+  return KIND_LABELS[kind]
 }
 
 export function notificationRuleTitle(
   rule: Pick<NotificationRule, 'kind' | 'director' | 'lead_minutes'>,
 ): string {
   if (rule.kind === 'director_screening' && rule.director)
-    return `Films de ${rule.director.name}`
+    return `Films ${ofName(rule.director.name)}`
   if (rule.kind === 'planning_reminder' && rule.lead_minutes)
     return `Rappel ${planningLeadLabel(rule.lead_minutes)} avant mes séances`
+  if (rule.kind === 'planning_change') return 'Séance modifiée ou retirée'
   return notificationKindLabel(rule.kind)
 }
 
@@ -238,19 +272,59 @@ export function notificationRuleTitle(
 export function planningRuleDescription(
   kind: PlanningNotificationKind,
 ): string {
-  if (kind === 'planning_reminder') return 'Pour chaque séance de mon planning'
+  if (kind === 'planning_reminder') return 'Chaque séance de mon planning'
   if (kind === 'planning_change') return 'Séances à venir de mon planning'
-  return 'Chaque matin à 7h30, s’il y a des séances dans la journée'
+  return 'Chaque matin à 7h30, s’il y a des séances'
 }
 
-export function notificationScopeLabel(
-  scope: NotificationScope,
-  theaterCount: number,
+/** "Le Méliès, Le Majestic et 2 autres". */
+export function nameList(
+  names: readonly string[],
+  total = names.length,
+  shown = 2,
 ): string {
-  const count = `${theaterCount} ${plural(theaterCount, 'cinéma', 'cinémas')}`
-  if (scope === 'followed') return `Mes cinémas suivis (${count})`
-  if (scope === 'preferred') return `Mes cinémas sélectionnés (${count})`
-  return `Sélection personnalisée (${count})`
+  const listed = names.slice(0, shown)
+  const others = total - listed.length
+  if (others > 0)
+    return `${listed.join(', ')} et ${others} ${plural(others, 'autre', 'autres')}`
+  if (listed.length < 2) return listed[0] ?? ''
+  return `${listed.slice(0, -1).join(', ')} et ${listed.at(-1)}`
+}
+
+/** "3 cinémas suivis", or the names of a custom selection. */
+export function notificationScopeSummary(
+  scope: NotificationScope,
+  count: number,
+  names: readonly string[] = [],
+): string {
+  if (scope === 'followed')
+    return count
+      ? `${count} ${plural(count, 'cinéma suivi', 'cinémas suivis')}`
+      : 'Aucun cinéma suivi'
+  if (scope === 'preferred')
+    return count
+      ? `${count} ${plural(count, 'cinéma sélectionné', 'cinémas sélectionnés')}`
+      : 'Aucun cinéma sélectionné'
+  if (names.length) return nameList(names, count)
+  return `${count} ${plural(count, 'cinéma choisi', 'cinémas choisis')}`
+}
+
+/** The cinemas of an alert inside a sentence: "vos 3 cinémas suivis". */
+export function notificationScopePhrase(
+  scope: NotificationScope,
+  count: number,
+  names: readonly string[] = [],
+): string {
+  if (scope === 'followed')
+    return count === 1
+      ? 'votre cinéma suivi'
+      : `vos ${count ? `${count} ` : ''}cinémas suivis`
+  if (scope === 'preferred')
+    return count === 1
+      ? 'votre cinéma sélectionné'
+      : `vos ${count ? `${count} ` : ''}cinémas sélectionnés`
+  if (count === 1 && names[0]) return names[0]
+  return `${count} ${plural(count, 'cinéma choisi', 'cinémas choisis')}`
 }
 
 export function notificationRuleTheaterCount(
@@ -261,6 +335,242 @@ export function notificationRuleTheaterCount(
   if (rule.theater_scope === 'followed') return followedCount
   if (rule.theater_scope === 'preferred') return preferredCount
   return rule.theater_ids.length
+}
+
+export interface NotificationSentencePart {
+  text: string
+  /** Wizard step that edits this part of the alert. */
+  step?: NotificationRuleStep
+}
+
+/** Plain-language summary of an alert, as shown before saving it. */
+export function notificationRuleSentence(rule: {
+  kind: NotificationKind
+  director?: NotificationDirector | null
+  lead_minutes?: number | null
+  include_returns?: boolean
+  /** From notificationScopePhrase. */
+  cinemas: string
+}): NotificationSentencePart[] {
+  const cinemas: NotificationSentencePart = {
+    text: rule.cinemas,
+    step: 'cinemas',
+  }
+  switch (rule.kind) {
+    case 'cinema_activity':
+      return [
+        { text: 'On vous prévient de ' },
+        { text: 'chaque nouveau film', step: 'type' },
+        { text: ' programmé dans ' },
+        cinemas,
+        { text: rule.include_returns ? ', reprises incluses.' : '.' },
+      ]
+    case 'watchlist_screening':
+      return [
+        { text: 'On vous prévient quand ' },
+        { text: 'un film de votre watchlist', step: 'type' },
+        { text: ' est programmé dans ' },
+        cinemas,
+        { text: '.' },
+      ]
+    case 'director_screening':
+      return [
+        { text: 'On vous prévient quand ' },
+        {
+          text: `un film ${rule.director ? ofName(rule.director.name) : 'de ce réalisateur'}`,
+          step: 'director',
+        },
+        { text: ' est programmé dans ' },
+        cinemas,
+        { text: '.' },
+      ]
+    case 'planning_reminder':
+      return [
+        { text: 'On vous rappelle ' },
+        { text: 'chaque séance de votre planning', step: 'type' },
+        { text: ' ' },
+        {
+          text: `${planningLeadLabel(rule.lead_minutes ?? 60)} avant`,
+          step: 'lead',
+        },
+        { text: '.' },
+      ]
+    case 'planning_change':
+      return [
+        { text: 'On vous prévient si une séance de votre planning est ' },
+        { text: 'déplacée ou retirée', step: 'type' },
+        { text: '.' },
+      ]
+    case 'planning_summary':
+      return [
+        { text: 'Chaque matin à 7h30', step: 'type' },
+        { text: ', on vous envoie vos séances du jour.' },
+      ]
+  }
+}
+
+/** When a reminder fires for a showtime at 20h15: "à 19h15", "la veille à 20h15". */
+export function planningReminderExample(
+  leadMinutes: number,
+  showtimeMinutes = 20 * 60 + 15,
+): string {
+  let minutes = showtimeMinutes - leadMinutes
+  let days = 0
+  while (minutes < 0) {
+    minutes += 1440
+    days++
+  }
+  const clock = `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
+  if (days === 1) return `la veille à ${clock}`
+  if (days > 1) return `${days} jours avant à ${clock}`
+  return `à ${clock}`
+}
+
+export const NOTIFICATION_KINDS = [
+  'cinema_activity',
+  'watchlist_screening',
+  'director_screening',
+  ...PLANNING_NOTIFICATION_KINDS,
+] as const satisfies readonly NotificationKind[]
+
+export interface UnavailableNotificationKind {
+  kind: NotificationKind
+  /** Shown in place of the type's description. */
+  reason: string
+}
+
+/** Alert types that cannot be created now, and why. */
+export function unavailableNotificationKinds(
+  rules: readonly Pick<NotificationRule, 'kind' | 'lead_minutes'>[],
+  limits: {
+    atLimit: boolean
+    directorAtLimit: boolean
+    reminderLeads: readonly number[]
+  },
+): UnavailableNotificationKind[] {
+  // Each reminder delay is used once.
+  const usedLeads = new Set(
+    rules.flatMap((rule) =>
+      rule.kind === 'planning_reminder' && rule.lead_minutes
+        ? [rule.lead_minutes]
+        : [],
+    ),
+  )
+  function reason(kind: NotificationKind): string {
+    // One change alert and one morning summary per account.
+    if (
+      (kind === 'planning_change' || kind === 'planning_summary') &&
+      rules.some((rule) => rule.kind === kind)
+    )
+      return 'Déjà active'
+    if (
+      kind === 'planning_reminder' &&
+      limits.reminderLeads.every((lead) => usedLeads.has(lead))
+    )
+      return 'Tous les délais sont utilisés'
+    // Director alerts have their own budget.
+    if (kind === 'director_screening' ? limits.directorAtLimit : limits.atLimit)
+      return 'Nombre maximal d’alertes atteint'
+    return ''
+  }
+  return NOTIFICATION_KINDS.flatMap((kind) => {
+    const text = reason(kind)
+    return text ? [{ kind, reason: text }] : []
+  })
+}
+
+export interface NotificationRuleSuggestion {
+  key: string
+  label: string
+  rule: Pick<NotificationRuleDraft, 'kind' | 'theater_scope' | 'lead_minutes'>
+}
+
+/** Common alerts the account does not have yet, created in a few clicks. */
+export function notificationRuleSuggestions(
+  rules: readonly Pick<NotificationRule, 'kind'>[],
+  context: {
+    followedCount: number
+    preferredCount: number
+    reminderLeads: readonly number[]
+    unavailable: readonly UnavailableNotificationKind[]
+  },
+  limit = 3,
+): NotificationRuleSuggestion[] {
+  const has = (kind: NotificationKind) =>
+    rules.some((rule) => rule.kind === kind)
+  const scope = context.followedCount
+    ? 'followed'
+    : context.preferredCount
+      ? 'preferred'
+      : null
+  const cinemas =
+    scope === 'followed' ? 'mes cinémas suivis' : 'mes cinémas sélectionnés'
+  const candidates: NotificationRuleSuggestion[] = []
+  if (scope && !has('watchlist_screening'))
+    candidates.push({
+      key: 'watchlist',
+      label: `Ma watchlist dans ${cinemas}`,
+      rule: { kind: 'watchlist_screening', theater_scope: scope },
+    })
+  if (!has('planning_reminder') && context.reminderLeads.includes(60))
+    candidates.push({
+      key: 'reminder',
+      label: 'Rappel 1 h avant mes séances',
+      rule: {
+        kind: 'planning_reminder',
+        theater_scope: 'none',
+        lead_minutes: 60,
+      },
+    })
+  if (!has('planning_change'))
+    candidates.push({
+      key: 'change',
+      label: 'Séance modifiée ou retirée',
+      rule: { kind: 'planning_change', theater_scope: 'none' },
+    })
+  if (!has('planning_summary'))
+    candidates.push({
+      key: 'summary',
+      label: 'Programme du jour à 7h30',
+      rule: { kind: 'planning_summary', theater_scope: 'none' },
+    })
+  if (scope && !has('cinema_activity'))
+    candidates.push({
+      key: 'activity',
+      label: `Nouveautés de ${cinemas}`,
+      rule: { kind: 'cinema_activity', theater_scope: scope },
+    })
+  return candidates
+    .filter(
+      (candidate) =>
+        !context.unavailable.some((item) => item.kind === candidate.rule.kind),
+    )
+    .slice(0, limit)
+}
+
+export const DIGEST_FREQUENCIES = [
+  { value: 'off', label: 'Désactivé', hint: 'Aucun e-mail.' },
+  {
+    value: 'daily',
+    label: 'Chaque matin',
+    hint: 'Vers 8 h, seulement s’il y a du nouveau.',
+  },
+  {
+    value: 'weekly',
+    label: 'Le mercredi',
+    hint: 'Le jour des sorties, vers 8 h, seulement s’il y a du nouveau.',
+  },
+] as const satisfies readonly {
+  value: DigestFrequency
+  label: string
+  hint: string
+}[]
+
+/** "Chaque matin vers 8 h", for a digest frequency at a glance. */
+export function digestFrequencySummary(frequency: DigestFrequency): string {
+  if (frequency === 'daily') return 'Chaque matin vers 8 h'
+  if (frequency === 'weekly') return 'Le mercredi vers 8 h'
+  return 'Désactivé'
 }
 
 export function unreadBadge(count: number): string {

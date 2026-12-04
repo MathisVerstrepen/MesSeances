@@ -14,18 +14,14 @@ const disabled = computed(
 </script>
 
 <template>
-  <section
+  <div
     v-if="push.available.value"
-    aria-labelledby="push-devices-heading"
-    class="space-y-4 border-t-2 border-ink pt-6"
+    class="space-y-4"
     :aria-busy="push.loading.value || !!push.busy.value"
   >
-    <h2 id="push-devices-heading" class="account-heading">
-      Notifications push
-    </h2>
-    <p class="max-w-prose text-sm leading-relaxed">
-      Recevez les alertes marquées « Push » même quand MesSeances est fermé.
-      L’activation se fait séparément sur chaque appareil.
+    <p class="text-sm leading-relaxed">
+      Les alertes avec le push arrivent même quand MesSeances est fermé.
+      L’activation se fait sur chaque appareil.
     </p>
 
     <p v-if="push.support.value === 'install-required'" role="status">
@@ -128,5 +124,5 @@ const disabled = computed(
         </div>
       </li>
     </ul>
-  </section>
+  </div>
 </template>
