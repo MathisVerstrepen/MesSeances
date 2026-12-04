@@ -12,7 +12,7 @@ defineProps<{
   wide?: boolean
   /** Drops the rule under the title, for pages that open on their own tabs. */
   bareTitle?: boolean
-  /** Drops the title and sign-out rules on phones, where the account home's list already frames the page. */
+  /** Drops the title and sign-out rules on phones, where the content frames itself (account home list, planning date bar). */
   bareOnPhone?: boolean
   /** Drops the desktop sidebar on the account home, whose cards already navigate. */
   hideNavigation?: boolean
@@ -77,7 +77,7 @@ async function logout() {
           Mon compte
         </NuxtLink>
         <div
-          :class="$slots['title-actions'] ? ['mb-8 flex items-center justify-between gap-3 sm:mb-9', bareTitle ? '' : 'border-b-2 border-ink pb-6 sm:pb-8'] : ''"
+          :class="$slots['title-actions'] ? ['flex items-center justify-between gap-3 sm:mb-9', bareTitle ? 'mb-8' : bareOnPhone ? 'mb-6 sm:border-b-2 sm:border-ink sm:pb-8' : 'mb-8 border-b-2 border-ink pb-6 sm:pb-8'] : ''"
         >
           <h1
             class="min-w-0 [font-family:'Noto_Sans_Variable',sans-serif] text-[clamp(2rem,6vw,3.5rem)] font-black leading-[1.05] tracking-[-0.065em]"

@@ -17,6 +17,7 @@ import {
   blockLabel,
   blockRecurrenceLabel,
   formatClockLabel,
+  PLANNING_VIEW_LABELS,
   PLANNING_VIEWS,
   planningInspectorItem,
   planningPeriodLabel,
@@ -36,11 +37,6 @@ definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Mon planning - MesSeances' })
 
 const OWNED_QUERY_KEYS = ['vue', 'date'] as const
-const VIEW_LABELS = {
-  jour: 'Jour',
-  semaine: 'Semaine',
-  mois: 'Mois',
-} satisfies Record<PlanningView, string>
 
 const route = useRoute()
 const router = useRouter()
@@ -62,7 +58,6 @@ const date = computed(
 const dates = computed(() => viewDates(view.value, date.value))
 const segments = computed(() => segmentsByDate(planning.items.value))
 const periodLabel = computed(() => planningPeriodLabel(view.value, date.value))
-const showsToday = computed(() => dates.value.includes(today.value))
 const selectedKey = computed(() => inspector.selected.value?.key ?? '')
 const upcomingCount = computed(
   () =>
@@ -192,18 +187,27 @@ onBeforeUnmount(() => {
     hide-explore
     hide-logout
     wide
+    bare-on-phone
   >
+    <!-- Phones fit everything on the title row: view menu and icon-only button. -->
     <template #title-actions>
-      <button
-        type="button"
-        class="account-secondary shrink-0"
-        :disabled="!planning.ready.value || planning.atBlockLimit.value"
-        @click="newBlock()"
-      >
-        <Ban :size="16" aria-hidden="true" />
-        <span class="hidden sm:inline">Banaliser des heures</span>
-        <span class="sm:hidden">Banaliser</span>
-      </button>
+      <div class="flex shrink-0 items-center gap-2">
+        <PlanningViewMenu
+          class="sm:hidden"
+          :view="view"
+          :disabled="!planning.ready.value"
+          @select="navigate({ vue: $event })"
+        />
+        <button
+          type="button"
+          class="account-secondary shrink-0 max-sm:size-12 max-sm:px-0!"
+          :disabled="!planning.ready.value || planning.atBlockLimit.value"
+          @click="newBlock()"
+        >
+          <Ban :size="16" aria-hidden="true" />
+          <span class="max-sm:sr-only">Banaliser des heures</span>
+        </button>
+      </div>
     </template>
 
     <div
@@ -212,7 +216,11 @@ onBeforeUnmount(() => {
       role="toolbar"
       aria-label="Affichage du planning"
     >
-      <div class="flex border-2 border-ink" role="group" aria-label="Vue">
+      <div
+        class="flex border-2 border-ink max-sm:hidden"
+        role="group"
+        aria-label="Vue"
+      >
         <button
           v-for="option in PLANNING_VIEWS"
           :key="option"
@@ -222,41 +230,34 @@ onBeforeUnmount(() => {
           :aria-pressed="view === option"
           @click="navigate({ vue: option })"
         >
-          {{ VIEW_LABELS[option] }}
+          {{ PLANNING_VIEW_LABELS[option] }}
         </button>
       </div>
-      <div class="flex items-center gap-1">
+      <!-- Fixed width: the arrows stay in place whatever the period label. -->
+      <div class="flex w-full items-center gap-2 sm:w-[30rem] sm:gap-3">
         <button
           type="button"
-          class="inline-flex size-11 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
+          class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
           aria-label="Période précédente"
           @click="navigate({ date: shiftPlanningDate(view, date, -1) })"
         >
           <ChevronLeft :size="18" aria-hidden="true" />
         </button>
-        <button
-          type="button"
-          class="min-h-11 border-2 border-ink bg-surface px-3 font-mono text-xs font-black uppercase tracking-[0.06em] hover:bg-highlight disabled:cursor-default disabled:opacity-50"
-          :disabled="showsToday"
-          @click="navigate({ date: today })"
+        <h2
+          class="min-w-0 flex-1 text-center text-xl font-black capitalize leading-tight tracking-[-0.035em] text-balance sm:text-2xl"
+          aria-live="polite"
         >
-          Aujourd’hui
-        </button>
+          {{ periodLabel }}
+        </h2>
         <button
           type="button"
-          class="inline-flex size-11 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
+          class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight"
           aria-label="Période suivante"
           @click="navigate({ date: shiftPlanningDate(view, date, 1) })"
         >
           <ChevronRight :size="18" aria-hidden="true" />
         </button>
       </div>
-      <h2
-        class="min-w-0 text-xl font-black capitalize leading-tight tracking-[-0.035em] sm:text-2xl"
-        aria-live="polite"
-      >
-        {{ periodLabel }}
-      </h2>
     </div>
 
     <div
@@ -407,7 +408,7 @@ onBeforeUnmount(() => {
               <span
                 class="flex min-h-11 min-w-11 items-center justify-center px-4 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
                 >{{
-                  VIEW_LABELS[option]
+                  PLANNING_VIEW_LABELS[option]
                 }}</span
               >
             </label>
