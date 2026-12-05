@@ -22,7 +22,7 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 		t.Fatal("ticketingcine provider not registered", err)
 	}
 	var seeded, enabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='ticketingcine' AND source_key ~ '^EMS[0-9]{4}$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&seeded, &enabled); err != nil || seeded != 134 || enabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='ticketingcine' AND source_key ~ '^EMS[0-9]{4}$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&seeded, &enabled); err != nil || seeded != 134+481 || enabled != 0 {
 		t.Fatal("seeded TicketingCiné sources", seeded, enabled, err)
 	}
 	var scare, scareEnabled int
@@ -46,7 +46,7 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 		t.Fatal("a cinema is seeded for two providers", shared, err)
 	}
 	for _, statement := range []string{
-		`INSERT INTO sync_sources (provider,source_key,enabled,name,website,cnc_id) VALUES ('ticketingcine','EMS1234',true,'Cinéma A','https://cinema-a.example/','123456')`,
+		`INSERT INTO sync_sources (provider,source_key,enabled,name,website,cnc_id) VALUES ('ticketingcine','EMS1999',true,'Cinéma A','https://cinema-a.example/','123456')`,
 		`INSERT INTO sync_sources (provider,source_key,enabled,params) VALUES ('ticketingcine','EMS0042',true,'{"note":"x"}')`,
 		`INSERT INTO sync_sources (provider,source_key,enabled) VALUES ('ticketingcine','EMS9999',false)`,
 		`INSERT INTO sync_sources (provider,source_key,enabled) VALUES ('ugc','42',true)`,
@@ -59,13 +59,13 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(sources) != 2 || sources[0].Key != "EMS0042" || sources[1].Key != "EMS1234" || sources[1].Name != "Cinéma A" || sources[1].Website != "https://cinema-a.example/" || sources[1].CNCID != "123456" || string(sources[0].Params) != `{"note": "x"}` || sources[0].Provider != schedule.ProviderTicketingcine {
+	if len(sources) != 2 || sources[0].Key != "EMS0042" || sources[1].Key != "EMS1999" || sources[1].Name != "Cinéma A" || sources[1].Website != "https://cinema-a.example/" || sources[1].CNCID != "123456" || string(sources[0].Params) != `{"note": "x"}` || sources[0].Provider != schedule.ProviderTicketingcine {
 		t.Fatalf("sources=%+v", sources)
 	}
 	for _, statement := range []string{
 		`INSERT INTO sync_sources (provider,source_key) VALUES ('unregistered','EMS1')`,
 		`INSERT INTO sync_sources (provider,source_key) VALUES ('ticketingcine','bad key')`,
-		`INSERT INTO sync_sources (provider,source_key) VALUES ('ticketingcine','EMS1234')`,
+		`INSERT INTO sync_sources (provider,source_key) VALUES ('ticketingcine','EMS1999')`,
 		`INSERT INTO sync_sources (provider,source_key,website) VALUES ('ticketingcine','EMS1','http://cinema.example/')`,
 		`INSERT INTO sync_sources (provider,source_key,name) VALUES ('ticketingcine','EMS2',' padded ')`,
 		`INSERT INTO sync_sources (provider,source_key,params) VALUES ('ticketingcine','EMS3','[]')`,
@@ -86,7 +86,7 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	}
 	store := syncsource.NewPostgresStore(pool)
 	all, err := store.List(ctx)
-	if err != nil || len(all) != 134+94+67+24 || all[0].Provider != schedule.ProviderCotecine || all[0].Enabled {
+	if err != nil || len(all) != 134+481+94+67+24 || all[0].Provider != schedule.ProviderCotecine || all[0].Enabled {
 		t.Fatalf("list=%d first=%+v err=%v", len(all), all[0], err)
 	}
 	updated, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0963", true)
@@ -103,10 +103,10 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	if err != nil || len(enabled) != 94 {
 		t.Fatalf("enabled=%d err=%v", len(enabled), err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+67+24-1 {
+	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+67+24-1 {
 		t.Fatalf("all bulk=%d err=%v", n, err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+94+67+24 {
+	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+94+67+24 {
 		t.Fatalf("disable all=%d err=%v", n, err)
 	}
 }
