@@ -155,6 +155,7 @@ func TestEmbeddedMigrations(t *testing.T) {
 		{94, "094_account_planning.sql"},
 		{95, "095_account_planning_preferences.sql"},
 		{96, "096_account_planning_alerts.sql"},
+		{97, "097_ticketingcine_enumerated_sources.sql"},
 	}
 
 	items, err := embeddedMigrations()
