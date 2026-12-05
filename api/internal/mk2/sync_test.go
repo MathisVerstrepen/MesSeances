@@ -295,6 +295,71 @@ func TestSyncCatalogWinsOverConflictingEmbeddedEventDuplicates(t *testing.T) {
 	}
 }
 
+// Production 2026-12-05: the films catalog listed one film ID in an event
+// context with an event title, before its regular row with the film title.
+func TestSyncRegularCatalogRowWinsOverEventContextRow(t *testing.T) {
+	f, p, options := fixture(t)
+	g := &p.Types[0].Groups[0]
+	g.Film.Slug, g.Film.Title, g.Film.Genres = "do-the-right-thing-mk2-institut", "Do the Right Thing", []struct {
+		Name string `json:"name"`
+	}{{Name: "Drame"}}
+	g.Film.Context.EventFilterType = "DOES_NOT_BELONG_TO"
+	regular := g.Film
+	event := regular
+	runtime := 120
+	event.Slug, event.Title, event.Synopsis = "do-the-right-thing-lundis-du-centre-pompidou", "La Cinémathèque idéale des Banlieues du monde présente Do The Right Thing", "Event synopsis"
+	event.Poster, event.Runtime, event.OpeningDate = "https://images.prismic.io/mk2-paris-prod/poster.jpg", &runtime, "2026-12-12T23:00:00.000Z"
+	event.Genres = []struct {
+		Name string `json:"name"`
+	}{{Name: "Débat"}}
+	event.Context.EventFilterType = eventFilterBelongsTo
+	g.Film = event
+	f.films = encode(t, map[string]any{"data": []film{event, regular, event}})
+	f.pages[p.Slug] = encode(t, p)
+	d, summary, err := Sync(t.Context(), f, options)
+	if err != nil || summary.Movies != 1 || len(d.Showtimes) != 1 {
+		t.Fatalf("data=%+v summary=%+v err=%v", d, summary, err)
+	}
+	want, err := parseMovie(regular)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(d.Showtimes[0].Movie, want) {
+		t.Fatalf("movie=%+v want=%+v", d.Showtimes[0].Movie, want)
+	}
+
+	// Event rows still complement values the regular row leaves empty.
+	regular.Runtime, regular.OpeningDate, regular.Synopsis, regular.Slug = nil, "", "", ""
+	f.films = encode(t, map[string]any{"data": []film{event, regular}})
+	d, _, err = Sync(t.Context(), f, options)
+	if err != nil || len(d.Showtimes) != 1 {
+		t.Fatalf("data=%+v err=%v", d, err)
+	}
+	if m := d.Showtimes[0].Movie; m.Title != "Do the Right Thing" || m.RuntimeMinutes != 120 || m.ReleaseDate != "2026-12-12" || m.Overview != "Event synopsis" || m.SourcePageURL != "https://www.mk2.com/film/do-the-right-thing-lundis-du-centre-pompidou" || m.PosterURL != schedule.MK2PosterPrefix+m.ProviderID || !reflect.DeepEqual(m.Genres, []string{"Drame"}) {
+		t.Fatalf("movie=%+v", m)
+	}
+
+	// A film listed only in an event context keeps its event row.
+	f.films = encode(t, map[string]any{"data": []film{event}})
+	d, _, err = Sync(t.Context(), f, options)
+	if err != nil || len(d.Showtimes) != 1 || d.Showtimes[0].Movie.Title != event.Title {
+		t.Fatalf("data=%+v err=%v", d, err)
+	}
+}
+
+func TestSyncRejectsConflictingEventRowsWithoutRegularRow(t *testing.T) {
+	f, p, options := fixture(t)
+	first := p.Types[0].Groups[0].Film
+	first.Context.EventFilterType = eventFilterBelongsTo
+	second := first
+	second.Title = "Other event label"
+	f.films = encode(t, map[string]any{"data": []film{first, second}})
+	d, summary, err := Sync(t.Context(), f, options)
+	if !errors.Is(err, schedule.ErrDatasetValidation) || !reflect.DeepEqual(d, schedule.Dataset{}) || summary != (SyncSummary{}) || !reflect.DeepEqual(f.calls, map[string]int{"cinemas": 1, "films": 1}) {
+		t.Fatalf("data=%+v summary=%+v calls=%v err=%v", d, summary, f.calls, err)
+	}
+}
+
 func TestSyncCatalogRuntimePrecedenceAndUnknownEnd(t *testing.T) {
 	for _, tc := range []struct {
 		name, id            string
