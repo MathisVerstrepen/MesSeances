@@ -11,8 +11,11 @@ import (
 	"messeances/api/internal/syncproxy"
 )
 
-// seededSources is the migration that seeds the disabled TicketingCiné sources.
-const seededSources = "../database/migrations/085_ticketingcine_sources.sql"
+// seededSources are the migrations that seed the disabled TicketingCiné sources.
+var seededSources = []string{
+	"../database/migrations/085_ticketingcine_sources.sql",
+	"../database/migrations/097_ticketingcine_enumerated_sources.sql",
+}
 
 // This opt-in contract synchronizes every seeded site through proxies, one
 // snapshot per site, without publishing anything. It reports each site that
@@ -31,11 +34,14 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 	if parseErr != nil || closeErr != nil {
 		t.Fatal("invalid proxies")
 	}
-	migration, err := os.ReadFile(seededSources)
-	if err != nil {
-		t.Fatal("seeded sources migration unavailable")
+	var sites [][]string
+	for _, path := range seededSources {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal("seeded sources migration unavailable")
+		}
+		sites = append(sites, regexp.MustCompile(`'(EMS[0-9]{4})'`).FindAllStringSubmatch(string(migration), -1)...)
 	}
-	sites := regexp.MustCompile(`'(EMS[0-9]{4})'`).FindAllStringSubmatch(string(migration), -1)
 	if len(sites) == 0 {
 		t.Fatal("no seeded site")
 	}
