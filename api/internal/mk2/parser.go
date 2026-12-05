@@ -28,7 +28,15 @@ type film struct {
 	Genres      []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
+	Context struct {
+		EventFilterType string `json:"eventFilterType"`
+	} `json:"context"`
 }
+
+// eventFilterBelongsTo marks a catalog row listing a film inside an event
+// context; the same film ID can also have a regular row.
+const eventFilterBelongsTo = "BELONGS_TO"
+
 type attribute struct {
 	ShortName string `json:"shortName"`
 }

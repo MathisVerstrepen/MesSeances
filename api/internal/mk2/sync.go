@@ -64,17 +64,9 @@ func Sync(ctx context.Context, fetcher Fetcher, options SyncOptions) (schedule.D
 	if err != nil {
 		return fail(err)
 	}
-	movies := map[string]schedule.MovieRecord{}
-	for _, f := range films {
-		m, err := parseMovie(f)
-		if err != nil {
-			return fail(err)
-		}
-		m, err = mergeMovie(movies[m.ProviderID], m)
-		if err != nil {
-			return fail(err)
-		}
-		movies[m.ProviderID] = m
+	movies, err := catalogMovies(films)
+	if err != nil {
+		return fail(err)
 	}
 	slugs := make([]string, 0, len(slugSet))
 	for slug := range slugSet {
@@ -94,6 +86,43 @@ func Sync(ctx context.Context, fetcher Fetcher, options SyncOptions) (schedule.D
 		requests = counter.RequestCount()
 	}
 	return data, SyncSummary{Cinemas: len(data.Theaters), Movies: movieCount, Showtimes: len(data.Showtimes), Requests: requests, GeneratedAt: data.GeneratedAt}, nil
+}
+
+// catalogMovies merges catalog rows by film ID. The catalog repeats a film in
+// each event context (for example "X présente Film"), so regular rows win and
+// event rows must agree only on fields the regular rows leave empty.
+func catalogMovies(films []film) (map[string]schedule.MovieRecord, error) {
+	movies := map[string]schedule.MovieRecord{}
+	events := map[string]schedule.MovieRecord{}
+	var eventRows []schedule.MovieRecord
+	for _, f := range films {
+		m, err := parseMovie(f)
+		if err != nil {
+			return nil, err
+		}
+		if f.Context.EventFilterType == eventFilterBelongsTo {
+			eventRows = append(eventRows, m)
+			continue
+		}
+		if movies[m.ProviderID], err = mergeMovie(movies[m.ProviderID], m); err != nil {
+			return nil, err
+		}
+	}
+	for _, m := range eventRows {
+		merged, err := mergeMovie(events[m.ProviderID], preferCatalog(movies[m.ProviderID], m))
+		if err != nil {
+			return nil, err
+		}
+		events[m.ProviderID] = merged
+	}
+	for id, event := range events {
+		merged, err := mergeMovie(movies[id], event)
+		if err != nil {
+			return nil, err
+		}
+		movies[id] = merged
+	}
+	return movies, nil
 }
 
 func fetchComplexes(ctx context.Context, fetcher Fetcher, slugs []string) ([]complex, error) {
