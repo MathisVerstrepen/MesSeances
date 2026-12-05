@@ -30,13 +30,13 @@
     "ag-grid-vue3": "36.1.0",
     "date-fns": "4.4.0",
     "maplibre-gl": "^6.6.0",
-    "nuxt": "4.5.2",
-    "vue": "3.5.41",
-    "vue-router": "5.2.0"
+    "nuxt": "4.6.4",
+    "vue": "3.5.46",
+    "vue-router": "5.5.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
-    "@lhci/cli": "0.15.1",
+    "@lhci/cli": "0.16.1",
     "@oxlint/plugins": "1.78.0",
     "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "4.3.3",
@@ -46,5 +46,21 @@
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
     "vue-tsc": "3.3.9"
+  },
+  "overrides": {
+    "@vitejs/devtools": "^0.8.3",
+    "vite": "~8.3.8",
+    "tar": "^8.0.0",
+    "@vite-pwa/assets-generator": {
+      "sharp": "^0.35.5"
+    },
+    "readdir-glob": {
+      "minimatch": "^11.0.1"
+    },
+    "workbox-build": {
+      "glob": {
+        "minimatch": "^11.0.1"
+      }
+    }
   }
 }
