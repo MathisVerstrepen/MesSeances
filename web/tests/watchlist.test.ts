@@ -28,6 +28,7 @@ import type {
   SaveWatchlist,
   SaveWatchlistSort,
   SaveWatchlistPreferences,
+  SaveWatchlistOrder,
   WatchlistViewMode,
   WatchlistSortOrder,
   WatchlistSearch,
@@ -402,6 +403,7 @@ function value(
     sort_order: sortOrder,
     view_mode: 'list',
     filter_tag_id: null,
+    custom_order_shared: true,
     tags: [],
     items: slugs.map((slug) => ({
       slug,
@@ -439,6 +441,7 @@ async function fixture(client = true) {
   const posts: SaveWatchlist[] = []
   const sortPosts: SaveWatchlistSort[] = []
   const preferencePosts: SaveWatchlistPreferences[] = []
+  const orderPosts: SaveWatchlistOrder[] = []
   const tagPosts: {
     action: string
     input:
@@ -494,6 +497,22 @@ async function fixture(client = true) {
       revision: String(BigInt(input.expected_revision) + 1n),
       view_mode: input.view_mode,
       filter_tag_id: input.filter_tag_id,
+    }
+    return response
+  }
+  let order = async (input: SaveWatchlistOrder) => {
+    const key = input.view_mode === 'tags' && input.shared === 'false'
+    response = {
+      ...response,
+      revision: String(BigInt(input.expected_revision) + 1n),
+      sort_order: 'custom',
+      custom_order_shared: input.shared === 'true',
+      items: response.items.map((item) => ({
+        ...item,
+        [key ? 'tags_position' : 'list_position']: input.movie_slugs.indexOf(
+          item.slug,
+        ),
+      })),
     }
     return response
   }
@@ -565,6 +584,10 @@ async function fixture(client = true) {
         preferencePosts.push(input)
         return preferences(input)
       },
+      saveWatchlistOrder: (input: SaveWatchlistOrder) => {
+        orderPosts.push(input)
+        return order(input)
+      },
       searchWatchlist: () => search(),
       importWatchlist: () => imported(),
       createWatchlistTag: (input: CreateWatchlistTag) => tag('create', input),
@@ -614,6 +637,10 @@ async function fixture(client = true) {
     preferencePosts,
     setPreferences: (fn: typeof preferences) => {
       preferences = fn
+    },
+    orderPosts,
+    setOrder: (fn: typeof order) => {
+      order = fn
     },
     tagPosts,
     setTagWrite: (fn: typeof tagWrite) => {
@@ -1234,7 +1261,7 @@ test('committed filter combines all sorts, keeps renamed ID, follows deletion sn
           .map((item) => item.slug),
       )
     }
-    assert.equal(f.gets, gets + 6)
+    assert.equal(f.gets, gets + sorting.watchlistSortOptions.length)
     assert.equal(f.tagPosts.length, 0)
     f.setResponse({
       ...next,
@@ -1828,6 +1855,12 @@ interface PageInteractions {
   ) => Promise<void>
   closeRemoval: (restoreFocus?: boolean) => void
   confirmRemoval: () => Promise<void>
+  orderView: ReturnType<typeof computed<WatchlistViewMode>>
+  orderMode: ReturnType<typeof ref<boolean>>
+  orderInitial: ReturnType<typeof ref<string[]>>
+  startOrder: (event: { currentTarget: unknown }) => void
+  closeOrder: (restoreFocus?: boolean) => void
+  saveOrder: (slugs: string[], shared: boolean) => Promise<void>
 }
 
 interface PageDocument {
@@ -1879,7 +1912,7 @@ async function pageFixture() {
   scope.run(() =>
     runInNewContext(
       ts.transpileModule(
-        `${script}\nexport { selectedTag, displayMode, changeFilter, changeDisplay, clearFilter, interactWithTags, savedSections, openTagEditor, assignTag, sortedItems, changeSort, panelOpen, activeTab, panelHeight, panelTop, panelBottom, positionPanel, openSearch, openConfiguration, closeConfiguration, configurationOpen, isDesktop, breakpointChanged, submitSearch, selectTab, tabKeydown, addMovie, dismiss, clearPageSearch, removalTarget, removing, removalAttempted, openRemoval, closeRemoval, confirmRemoval }`,
+        `${script}\nexport { selectedTag, displayMode, changeFilter, changeDisplay, clearFilter, interactWithTags, savedSections, openTagEditor, assignTag, sortedItems, changeSort, panelOpen, activeTab, panelHeight, panelTop, panelBottom, positionPanel, openSearch, openConfiguration, closeConfiguration, configurationOpen, isDesktop, breakpointChanged, submitSearch, selectTab, tabKeydown, addMovie, dismiss, clearPageSearch, removalTarget, removing, removalAttempted, openRemoval, closeRemoval, confirmRemoval, orderView, orderMode, orderInitial, startOrder, closeOrder, saveOrder }`,
         {
           compilerOptions: {
             module: ts.ModuleKind.CommonJS,
@@ -2470,7 +2503,7 @@ test('owner mismatch fails closed and anonymous login never queues a save', asyn
   }
 })
 
-test('six committed sort choices share owner/revision CAS and preserve search results', async () => {
+test('seven committed sort choices share owner/revision CAS and preserve search results', async () => {
   const f = await fixture()
   try {
     f.admit()
@@ -2493,7 +2526,7 @@ test('six committed sort choices share owner/revision CAS and preserve search re
     assert.equal(JSON.stringify(f.list.searchResults.value), results)
     assert.equal(f.list.query.value, 'External')
     assert.equal(f.posts.length, 0)
-    assert.equal(f.messages.length, 6)
+    assert.equal(f.messages.length, sorting.watchlistSortOptions.length)
     assert.ok(f.messages.every((message) => message === 'watchlist-changed'))
     assert.doesNotMatch(
       JSON.stringify([...f.states].map(([key, state]) => [key, state.value])),
@@ -2743,3 +2776,300 @@ for (const transition of [
     }
   })
 }
+
+test('order transport joins canonical slugs and sends sharing as a strict string', async () => {
+  const source = await readFile(
+    new URL('../app/composables/useAccountApi.ts', import.meta.url),
+    'utf8',
+  )
+  const calls: { url: string; options: FetchOptions<'json'> }[] = []
+  const exports: AccountApiExports = {}
+  runInNewContext(
+    ts.transpileModule(source.replaceAll('import.meta.server', 'false'), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+    {
+      exports,
+      useRuntimeConfig: () => ({}),
+      useState: () => ref(false),
+      require: (id: string) =>
+        id === 'ofetch'
+          ? {
+              ofetch: async (url: string, options: FetchOptions<'json'>) => {
+                calls.push({ url, options })
+                return value()
+              },
+            }
+          : errors,
+    },
+  )
+  assert.ok(exports.useAccountApi)
+  const api = exports.useAccountApi()
+  for (const [slugs, shared] of [
+    [['film-2', 'film-1'], 'true'],
+    [[], 'false'],
+  ] as const) {
+    await api.saveWatchlistOrder({
+      expected_username: 'alice',
+      expected_revision: '7',
+      view_mode: 'tags',
+      movie_slugs: [...slugs],
+      shared,
+    })
+    const call = calls.at(-1)!
+    assert.equal(call.url, '/api/v1/account/watchlist/order')
+    assert.deepEqual(JSON.parse(JSON.stringify(call.options.body)), {
+      expected_username: 'alice',
+      expected_revision: '7',
+      view_mode: 'tags',
+      movie_slugs: slugs.join(','),
+      shared,
+    })
+    assert.equal(call.options.method, 'POST')
+    assert.equal(call.options.retry, false)
+  }
+})
+
+test('order writes carry the sharing choice, share CAS, apply committed snapshots and broadcast', async () => {
+  const f = await fixture()
+  try {
+    f.setResponse(value('1', ['film-1', 'film-2']))
+    f.admit()
+    await settle()
+    assert.equal(f.list.customOrderShared.value, true)
+    assert.equal(
+      await f.list.saveOrder('list', ['film-2', 'film-1'], true),
+      true,
+    )
+    assert.deepEqual(
+      { ...f.orderPosts[0] },
+      {
+        expected_username: 'alice',
+        expected_revision: '1',
+        view_mode: 'list',
+        movie_slugs: ['film-2', 'film-1'],
+        shared: 'true',
+      },
+    )
+    assert.equal(f.list.sortOrder.value, 'custom')
+    assert.deepEqual(
+      f.list.items.value.map((item) => [item.slug, item.list_position]),
+      [
+        ['film-1', 1],
+        ['film-2', 0],
+      ],
+    )
+    assert.equal(
+      await f.list.saveOrder('tags', ['film-1', 'film-2'], false),
+      true,
+    )
+    assert.deepEqual(
+      { ...f.orderPosts[1] },
+      {
+        expected_username: 'alice',
+        expected_revision: '2',
+        view_mode: 'tags',
+        movie_slugs: ['film-1', 'film-2'],
+        shared: 'false',
+      },
+    )
+    assert.equal(f.list.customOrderShared.value, false)
+    assert.deepEqual(f.messages, ['watchlist-changed', 'watchlist-changed'])
+    // A pending order write blocks every other watchlist write.
+    const held = deferred<AccountWatchlist>()
+    f.setOrder(() => held.promise)
+    const pending = f.list.saveOrder('tags', ['film-2', 'film-1'], false)
+    assert.equal(f.list.writesBlocked.value, true)
+    assert.equal(await f.list.saveSort('title_asc'), false)
+    assert.equal(
+      await f.list.saveOrder('list', ['film-1', 'film-2'], true),
+      false,
+    )
+    held.resolve({ ...value('4', ['film-1', 'film-2']), sort_order: 'custom' })
+    assert.equal(await pending, true)
+    assert.equal(f.orderPosts.length, 3)
+    assert.equal(f.sortPosts.length, 0)
+    // Snapshots without the flag keep one shared order.
+    const legacy: Partial<AccountWatchlist> = value('5', ['film-1'])
+    delete legacy.custom_order_shared
+    // SAFETY: Only custom_order_shared is missing, as in snapshots from older APIs.
+    f.setResponse(legacy as AccountWatchlist)
+    await f.account.revalidate()
+    assert.equal(f.list.customOrderShared.value, true)
+  } finally {
+    f.stop()
+  }
+})
+
+test('custom sort starts from the displayed order, then reuses saved positions', async () => {
+  const f = await pageFixture()
+  try {
+    f.setResponse(
+      value('2', ['film-b', 'film-a', 'film-c'], 'alice', 'title_asc'),
+    )
+    await f.account.revalidate()
+    await f.page.changeSort({ target: new TestSelect('custom') })
+    assert.equal(f.sortPosts.length, 0)
+    assert.deepEqual(
+      { ...f.orderPosts[0] },
+      {
+        expected_username: 'alice',
+        expected_revision: '2',
+        view_mode: 'list',
+        movie_slugs: ['film-a', 'film-b', 'film-c'],
+        shared: 'true',
+      },
+    )
+    assert.equal(f.list.sortOrder.value, 'custom')
+    const order = () => f.page.sortedItems.value.map((item) => item.slug)
+    assert.deepEqual(order(), ['film-a', 'film-b', 'film-c'])
+    await f.page.changeSort({ target: new TestSelect('title_desc') })
+    assert.deepEqual(order(), ['film-c', 'film-b', 'film-a'])
+    await f.page.changeSort({ target: new TestSelect('custom') })
+    assert.deepEqual(
+      f.sortPosts.map((post) => post.sort_order),
+      ['title_desc', 'custom'],
+    )
+    assert.equal(f.orderPosts.length, 1)
+    assert.deepEqual(order(), ['film-a', 'film-b', 'film-c'])
+  } finally {
+    f.stop()
+  }
+})
+
+test('order mode drafts every displayed film, saves the whole list and closes', async () => {
+  const f = await pageFixture()
+  try {
+    const next = value(
+      '2',
+      ['film-1', 'film-2', 'film-3'],
+      'alice',
+      'title_desc',
+    )
+    next.items[1]!.tag_ids = ['1']
+    next.tags = [{ id: '1', name: 'Amis', color: 'neutral' }]
+    next.filter_tag_id = '1'
+    f.setResponse(next)
+    await f.account.revalidate()
+    const opener = new TestSelect('')
+    f.page.startOrder({ currentTarget: opener })
+    assert.equal(f.page.orderMode.value, true)
+    // The draft holds every film, even those the tag filter hides.
+    assert.deepEqual(f.page.orderInitial.value, ['film-3', 'film-2', 'film-1'])
+    f.page.startOrder({ currentTarget: new TestSelect('') })
+    assert.deepEqual(f.page.orderInitial.value, ['film-3', 'film-2', 'film-1'])
+    f.setOrder(async () => {
+      throw new errors.AccountApiError(409, 'watchlist_changed')
+    })
+    await f.page.saveOrder(['film-1', 'film-3', 'film-2'], true)
+    assert.equal(f.page.orderMode.value, true)
+    assert.ok(f.list.error.value)
+    f.setResponse(next)
+    await f.account.revalidate()
+    f.setOrder(async (input) => ({
+      ...next,
+      revision: String(BigInt(input.expected_revision) + 1n),
+      sort_order: 'custom',
+      items: next.items.map((item) => ({
+        ...item,
+        list_position: input.movie_slugs.indexOf(item.slug),
+      })),
+    }))
+    await f.page.saveOrder(['film-1', 'film-3', 'film-2'], true)
+    await settle()
+    assert.equal(f.page.orderMode.value, false)
+    assert.equal(f.page.orderInitial.value.length, 0)
+    assert.deepEqual(
+      f.orderPosts.map((post) => [
+        post.view_mode,
+        post.movie_slugs.join(),
+        post.shared,
+      ]),
+      [
+        ['list', 'film-1,film-3,film-2', 'true'],
+        ['list', 'film-1,film-3,film-2', 'true'],
+      ],
+    )
+    assert.equal(opener.focusCalls, 1)
+    assert.deepEqual(
+      f.page.sortedItems.value.map((item) => item.slug),
+      ['film-2'],
+    )
+    f.page.startOrder({ currentTarget: opener })
+    assert.deepEqual(f.page.orderInitial.value, ['film-1', 'film-3', 'film-2'])
+    f.page.closeOrder()
+    assert.equal(f.page.orderMode.value, false)
+    f.page.startOrder({ currentTarget: opener })
+    f.page.clearPageSearch()
+    assert.equal(f.page.orderMode.value, false)
+    assert.equal(f.orderPosts.length, 2)
+    // Nothing to order with a single film.
+    f.setResponse(value('9', ['film-1']))
+    await f.account.revalidate()
+    f.page.startOrder({ currentTarget: opener })
+    assert.equal(f.page.orderMode.value, false)
+  } finally {
+    f.stop()
+  }
+})
+
+test('separate orders sort the tag view by its own positions; order mode saves the sharing choice', async () => {
+  const f = await pageFixture()
+  try {
+    const next = value('3', ['film-1', 'film-2', 'film-3'], 'alice', 'custom')
+    next.view_mode = 'tags'
+    next.custom_order_shared = false
+    for (const [index, item] of next.items.entries()) {
+      item.list_position = index
+      item.tags_position = 2 - index
+    }
+    f.setResponse(next)
+    await f.account.revalidate()
+    const order = () => f.page.sortedItems.value.map((item) => item.slug)
+    assert.equal(f.page.orderView.value, 'tags')
+    assert.deepEqual(order(), ['film-3', 'film-2', 'film-1'])
+    // Order mode in the tag view starts from the order that view displays.
+    f.page.startOrder({ currentTarget: new TestSelect('') })
+    assert.deepEqual(f.page.orderInitial.value, ['film-3', 'film-2', 'film-1'])
+    await f.page.saveOrder(['film-2', 'film-3', 'film-1'], false)
+    assert.deepEqual(
+      [f.orderPosts[0]?.view_mode, f.orderPosts[0]?.shared],
+      ['tags', 'false'],
+    )
+    assert.deepEqual(order(), ['film-2', 'film-3', 'film-1'])
+    // Choosing a shared order makes both views display the saved one.
+    f.page.startOrder({ currentTarget: new TestSelect('') })
+    await f.page.saveOrder(['film-1', 'film-3', 'film-2'], true)
+    assert.deepEqual(
+      [f.orderPosts[1]?.view_mode, f.orderPosts[1]?.shared],
+      ['tags', 'true'],
+    )
+    assert.equal(f.list.customOrderShared.value, true)
+    assert.equal(f.page.orderView.value, 'list')
+    assert.deepEqual(order(), ['film-1', 'film-3', 'film-2'])
+  } finally {
+    f.stop()
+  }
+})
+
+test('the sharing choice is only offered inside order mode', async () => {
+  const read = (path: string) =>
+    readFile(new URL(`../app/${path}`, import.meta.url), 'utf8')
+  const label = 'Même ordre pour les vues Liste et Par tag'
+  assert.match(
+    await read('components/WatchlistOrderEditor.vue'),
+    new RegExp(
+      `<input\\s[^>]*type="checkbox"[\\s\\S]*?>\\s*${label}\\s*</label>`,
+    ),
+  )
+  for (const path of [
+    'components/WatchlistPreferences.vue',
+    'pages/compte/watchlist.vue',
+  ]) {
+    const source = await read(path)
+    assert.doesNotMatch(source, /Même ordre|type="checkbox"|sharing/)
+  }
+})

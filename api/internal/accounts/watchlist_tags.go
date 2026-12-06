@@ -76,6 +76,14 @@ func readWatchlistTags(ctx context.Context, tx pgx.Tx, accountID int64) ([]Watch
 // All tag operations share the membership/sort/import CAS and account lock.
 // A changed callback is rolled back if the resource revision is exhausted.
 func (s *Service) mutateWatchlistTag(ctx context.Context, raw, username, expectedRevision string, change func(pgx.Tx, account) (bool, error)) (WatchlistView, error) {
+	return s.mutateWatchlist(ctx, raw, username, expectedRevision, func(tx pgx.Tx, a account, _ WatchlistView) (bool, error) {
+		return change(tx, a)
+	})
+}
+
+// mutateWatchlist compares the revision before calling change with the
+// committed view, then advances the revision once if change reports a write.
+func (s *Service) mutateWatchlist(ctx context.Context, raw, username, expectedRevision string, change func(pgx.Tx, account, WatchlistView) (bool, error)) (WatchlistView, error) {
 	revision, err := theaterRevision(expectedRevision)
 	if err != nil {
 		return WatchlistView{}, ErrInvalidInput
@@ -100,7 +108,7 @@ func (s *Service) mutateWatchlistTag(ctx context.Context, raw, username, expecte
 		if stored != revision {
 			return ErrWatchlistChanged
 		}
-		changed, err := change(tx, a)
+		changed, err := change(tx, a, view)
 		if err != nil {
 			return err
 		}

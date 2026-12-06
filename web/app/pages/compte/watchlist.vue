@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { Plus, Settings2, X } from '@lucide/vue'
+import { GripVertical, Plus, Settings2, X } from '@lucide/vue'
 import type { WatchlistViewMode } from '~/types/watchlist'
 import { accountDestination } from '~/utils/accountState'
 import { groupWatchlistItems } from '~/utils/watchlistGrouping'
-import { sortWatchlistItems, watchlistSortOptions } from '~/utils/watchlistSort'
+import {
+  sortWatchlistItems,
+  watchlistOrderView,
+  watchlistPosition,
+  watchlistSortOptions,
+} from '~/utils/watchlistSort'
 import { sortWatchlistTags, watchlistTagPalette } from '~/utils/watchlistTags'
 
 definePageMeta({ middleware: 'account-auth' })
@@ -46,6 +51,10 @@ function interactWithTags() {
   preferenceInteraction++
 }
 const sortedTags = computed(() => sortWatchlistTags(tags.value))
+// Saved custom order displayed by the current view (list order when shared).
+const orderView = computed(() =>
+  watchlistOrderView(displayMode.value, watchlist.customOrderShared.value),
+)
 const sortedItems = computed(() =>
   sortOrder.value
     ? sortWatchlistItems(
@@ -54,9 +63,21 @@ const sortedItems = computed(() =>
             !selectedTag.value || item.tag_ids.includes(selectedTag.value),
         ),
         sortOrder.value,
+        orderView.value,
       )
     : [],
 )
+// Order mode edits a local draft of every film; only saving writes it.
+const orderMode = ref(false)
+const orderInitial = ref<string[]>([])
+let orderOpener: HTMLButtonElement | null = null
+function displayedOrder() {
+  return sortOrder.value
+    ? sortWatchlistItems(items.value, sortOrder.value, orderView.value).map(
+        (item) => item.slug,
+      )
+    : []
+}
 const savedSections = computed(() =>
   displayMode.value === 'tags'
     ? groupWatchlistItems(
@@ -119,7 +140,21 @@ async function changeSort(event: Event) {
   if (!requested) return
   const scope = watchlist.scopeKey.value
   const focused = document.activeElement === select
-  await watchlist.saveSort(requested.value)
+  const mode = displayMode.value
+  // A first custom order starts from the films as currently displayed.
+  if (
+    requested.value === 'custom' &&
+    mode &&
+    !items.value.some(
+      (item) => watchlistPosition(item, orderView.value) !== undefined,
+    )
+  )
+    await watchlist.saveOrder(
+      mode,
+      displayedOrder(),
+      watchlist.customOrderShared.value,
+    )
+  else await watchlist.saveSort(requested.value)
   await nextTick()
   // Disabling a native select drops keyboard focus. Restore only its own scope,
   // never steal focus after navigation, an owner change, or another interaction.
@@ -132,6 +167,46 @@ async function changeSort(event: Event) {
     document.activeElement === document.body
   )
     select.focus({ preventScroll: true })
+}
+
+function startOrder(event: Event) {
+  const button = event.currentTarget
+  if (
+    !active ||
+    orderMode.value ||
+    writesBlocked.value ||
+    !(button instanceof HTMLButtonElement) ||
+    items.value.length < 2
+  )
+    return
+  closeRemoval(false)
+  dismiss()
+  closeConfiguration(false)
+  openTagEditor.value = ''
+  tagScope.value++
+  orderOpener = button
+  orderInitial.value = displayedOrder()
+  orderMode.value = true
+}
+
+function closeOrder(restoreFocus = true) {
+  if (!orderMode.value) return
+  const opener = orderOpener
+  orderOpener = null
+  orderMode.value = false
+  orderInitial.value = []
+  if (restoreFocus) restoreTrigger(opener, ++interaction)
+}
+
+async function saveOrder(slugs: string[], shared: boolean) {
+  const mode = displayMode.value
+  if (!active || !orderMode.value || !mode || writesBlocked.value) return
+  const scope = watchlist.scopeKey.value
+  if (
+    (await watchlist.saveOrder(mode, slugs, shared)) &&
+    scope === watchlist.scopeKey.value
+  )
+    closeOrder()
 }
 
 async function changePreferences(
@@ -486,6 +561,7 @@ async function addMovie(movie: { slug: string } | { tmdb_id: string }) {
 
 function clearPageSearch() {
   closeRemoval(false)
+  closeOrder(false)
   interaction++
   panelOpen.value = false
   configurationOpen.value = false
@@ -880,6 +956,15 @@ onBeforeRouteLeave(clearPageSearch)
           </h2>
           <div class="flex shrink-0 items-center gap-2">
             <button
+              type="button"
+              class="account-secondary size-12 p-0!"
+              aria-label="Modifier l’ordre"
+              :disabled="writesBlocked || orderMode || items.length < 2"
+              @click="startOrder"
+            >
+              <GripVertical :size="18" aria-hidden="true" />
+            </button>
+            <button
               ref="configurationTrigger"
               type="button"
               class="account-secondary size-12 p-0!"
@@ -896,7 +981,7 @@ onBeforeRouteLeave(clearPageSearch)
               compact-trigger
               :key="`mobile-${tagScope}`"
               :tags="tags"
-              :ready="ready"
+              :ready="ready && !orderMode"
               :blocked="writesBlocked"
             />
           </div>
@@ -909,11 +994,13 @@ onBeforeRouteLeave(clearPageSearch)
           :sort="sortOrder"
           :tags="sortedTags"
           :ready="ready"
-          :blocked="writesBlocked"
+          :blocked="writesBlocked || orderMode"
           :error="error"
+          :order-disabled="items.length < 2"
           @display="changeDisplay"
           @filter="changeFilter"
           @sort="changeSort"
+          @order="startOrder"
         >
           <template #heading
             ><h2 id="saved-desktop-heading" class="text-xl font-bold">
@@ -924,7 +1011,7 @@ onBeforeRouteLeave(clearPageSearch)
             v-if="isDesktop"
             :key="tagScope"
             :tags="tags"
-            :ready="ready"
+            :ready="ready && !orderMode"
             :blocked="writesBlocked"
           />
         </WatchlistPreferences>
@@ -959,7 +1046,7 @@ onBeforeRouteLeave(clearPageSearch)
             :sort="sortOrder"
             :tags="sortedTags"
             :ready="ready"
-            :blocked="writesBlocked"
+            :blocked="writesBlocked || orderMode"
             :error="error"
             @display="changeDisplay"
             @filter="changeFilter"
@@ -990,8 +1077,23 @@ onBeforeRouteLeave(clearPageSearch)
             Réessayer les séances
           </button>
         </div>
+        <WatchlistOrderEditor
+          v-if="orderMode"
+          :items="items"
+          :tags="sortedTags"
+          :mode="displayMode ?? 'list'"
+          :filter="selectedTag"
+          :initial-order="orderInitial"
+          :shared="watchlist.customOrderShared.value"
+          :custom-sort="sortOrder === 'custom'"
+          :saving="watchlist.saving.value"
+          :blocked="writesBlocked"
+          :error="error"
+          @save="saveOrder"
+          @cancel="closeOrder()"
+        />
         <SkeletonStatus
-          v-if="!ready && !error && !openTagEditor"
+          v-else-if="!ready && !error && !openTagEditor"
           label="Chargement de la watchlist…"
           class="mt-3"
         >

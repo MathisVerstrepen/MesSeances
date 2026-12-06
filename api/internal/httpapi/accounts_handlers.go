@@ -106,6 +106,7 @@ func registerAccountLifecycle(router chi.Router, options AccountOptions, unavail
 	post("/account/watched/preferences", h.saveWatchedPreferences, h.watchlistWrites)
 	post("/account/watchlist", h.saveWatchlist, h.watchlistWrites)
 	post("/account/watchlist/sort", h.saveWatchlistSort, h.watchlistWrites)
+	post("/account/watchlist/order", h.saveWatchlistOrder, h.watchlistWrites)
 	post("/account/watchlist/preferences", h.saveWatchlistPreferences, h.watchlistWrites)
 	post("/account/watchlist/tags", h.createWatchlistTag, h.watchlistWrites)
 	post("/account/watchlist/tags/update", h.updateWatchlistTag, h.watchlistWrites)

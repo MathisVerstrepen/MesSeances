@@ -68,6 +68,10 @@ function createWatchlist() {
   const sortOrder = computed(() => snapshot.value?.sort_order)
   const viewMode = computed(() => snapshot.value?.view_mode)
   const filterTagId = computed(() => snapshot.value?.filter_tag_id)
+  // Older snapshots without the flag keep one order for both views.
+  const customOrderShared = computed(
+    () => snapshot.value?.custom_order_shared ?? true,
+  )
   const slugs = computed(() => new Set(items.value.map((item) => item.slug)))
   const externalAvailable = computed(
     () => snapshot.value?.external_search_available ?? false,
@@ -170,6 +174,7 @@ function createWatchlist() {
       | { tmdbId: string }
       | { sortOrder: WatchlistSortOrder }
       | { viewMode: WatchlistViewMode; filterTagId: string | null }
+      | { order: WatchlistViewMode; slugs: string[]; shared: boolean }
       | { tag: 'create'; name: string; color: WatchlistTagColor }
       | { tag: 'update'; tagId: string; name: string; color: WatchlistTagColor }
       | { tag: 'delete'; tagId: string }
@@ -225,28 +230,38 @@ function createWatchlist() {
                   { ...expected, tmdb_id: movie.tmdbId },
                   controller?.signal,
                 )
-              : 'sortOrder' in movie
-                ? await api.saveWatchlistSort(
-                    { ...expected, sort_order: movie.sortOrder },
+              : 'order' in movie
+                ? await api.saveWatchlistOrder(
+                    {
+                      ...expected,
+                      view_mode: movie.order,
+                      movie_slugs: movie.slugs,
+                      shared: movie.shared ? 'true' : 'false',
+                    },
                     controller?.signal,
                   )
-                : 'viewMode' in movie
-                  ? await api.saveWatchlistPreferences(
-                      {
-                        ...expected,
-                        view_mode: movie.viewMode,
-                        filter_tag_id: movie.filterTagId,
-                      },
+                : 'sortOrder' in movie
+                  ? await api.saveWatchlistSort(
+                      { ...expected, sort_order: movie.sortOrder },
                       controller?.signal,
                     )
-                  : await api.saveWatchlist(
-                      {
-                        ...expected,
-                        movie_slug: movie.slug,
-                        saved: movie.saved ? 'true' : 'false',
-                      },
-                      controller?.signal,
-                    )
+                  : 'viewMode' in movie
+                    ? await api.saveWatchlistPreferences(
+                        {
+                          ...expected,
+                          view_mode: movie.viewMode,
+                          filter_tag_id: movie.filterTagId,
+                        },
+                        controller?.signal,
+                      )
+                    : await api.saveWatchlist(
+                        {
+                          ...expected,
+                          movie_slug: movie.slug,
+                          saved: movie.saved ? 'true' : 'false',
+                        },
+                        controller?.signal,
+                      )
         if (!token.valid()) return false
         const imported = 'watchlist' in value ? value : null
         const next = 'watchlist' in value ? value.watchlist : value
@@ -446,6 +461,7 @@ function createWatchlist() {
     sortOrder,
     viewMode,
     filterTagId,
+    customOrderShared,
     slugs,
     externalAvailable,
     error: readonly(error),
@@ -471,6 +487,11 @@ function createWatchlist() {
       viewMode: WatchlistViewMode,
       filterTagId: string | null,
     ) => mutate({ viewMode, filterTagId }),
+    saveOrder: (
+      viewMode: WatchlistViewMode,
+      slugs: string[],
+      shared: boolean,
+    ) => mutate({ order: viewMode, slugs, shared }),
     createTag: (name: string, color: WatchlistTagColor) =>
       mutate({ tag: 'create', name, color }),
     updateTag: (tagId: string, name: string, color: WatchlistTagColor) =>

@@ -45,6 +45,7 @@ import type {
   SaveWatchlist,
   SaveWatchlistSort,
   SaveWatchlistPreferences,
+  SaveWatchlistOrder,
   WatchlistSearch,
   ImportWatchlist,
   ImportedWatchlist,
@@ -560,6 +561,13 @@ export function useAccountApi() {
       request<AccountWatchlist>(
         '/account/watchlist/sort',
         { ...input },
+        'POST',
+        signal,
+      ),
+    saveWatchlistOrder: (input: SaveWatchlistOrder, signal?: AbortSignal) =>
+      request<AccountWatchlist>(
+        '/account/watchlist/order',
+        { ...input, movie_slugs: input.movie_slugs.join(',') },
         'POST',
         signal,
       ),

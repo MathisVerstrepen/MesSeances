@@ -112,6 +112,7 @@ for (const { value: order } of watchlistSortOptions) {
       title_desc: ['c', 'b', 'a'],
       release_desc: ['b', 'a', 'c'],
       release_asc: ['a', 'b', 'c'],
+      custom: ['c', 'b', 'a'],
     }
     const source = [
       ...items,

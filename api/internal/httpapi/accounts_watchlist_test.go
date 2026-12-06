@@ -22,6 +22,89 @@ const validWatchlistSearch = `{"expected_username":"owner","query":"Film"}`
 const validWatchlistImport = `{"expected_username":"owner","expected_revision":"0","tmdb_id":"42"}`
 const validWatchlistSort = `{"expected_username":"owner","expected_revision":"0","sort_order":"title_asc"}`
 const validWatchlistPreferences = `{"expected_username":"owner","expected_revision":"0","view_mode":"tags","filter_tag_id":""}`
+const validWatchlistOrder = `{"expected_username":"owner","expected_revision":"0","view_mode":"list","movie_slugs":"film-2,film-1","shared":"false"}`
+
+func TestWatchlistOrderStrictTransport(t *testing.T) {
+	check := func(path, body string, status int) {
+		t.Helper()
+		h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: lifecycleHTTPOptions(t)})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, theaterPreferenceRequest(t, "POST", watchlistRoute+path, body))
+		if w.Code != status || (status == 400 && !strings.Contains(w.Body.String(), `"code":"invalid_request"`)) {
+			t.Fatalf("%s transport status=%d want=%d", path, w.Code, status)
+		}
+		assertAccountHeaders(t, w)
+	}
+	order := func(view, slugs string) string {
+		return `{"expected_username":"owner","expected_revision":"0","view_mode":"` + view + `","movie_slugs":"` + slugs + `","shared":"true"}`
+	}
+	// A full 1,000-film order fits the route's own body bound.
+	full := make([]string, 1000)
+	for i := range full {
+		full[i] = "film-" + strconv.FormatInt(9223372036854774807+int64(i), 10)
+	}
+	for _, view := range []string{"list", "tags"} {
+		for _, slugs := range []string{"", "film-1", "film-2,film-1", strings.Join(full, ",")} {
+			check("/order", order(view, slugs), 503)
+			check("/order", strings.Replace(order(view, slugs), `"true"`, `"false"`, 1), 503)
+		}
+	}
+	for _, body := range []string{
+		order("grouped", "film-1"), order("List", "film-1"), order("tags ", "film-1"), order("", "film-1"),
+		order("list", "film-1,film-1"), order("list", "film-1,,film-2"), order("list", "film-1,"), order("list", ",film-1"),
+		order("list", " film-1"), order("list", "film-01"), order("list", "film-0"), order("list", "1"), order("list", "film-1;film-2"),
+		order("list", "https://evil.example"), order("list", strings.Join(append(full, "film-1"), ",")),
+		order("list", strings.Join(full, ",")) + strings.Repeat(" ", 32<<10),
+		strings.TrimSuffix(validWatchlistOrder, "}") + `,"sort_order":"custom"}`,
+		strings.TrimSuffix(validWatchlistOrder, "}") + `,"\u006dovie_slugs":"film-1"}`,
+		strings.Replace(validWatchlistOrder, `"0"`, `"01"`, 1),
+		strings.Replace(validWatchlistOrder, `"film-2,film-1"`, `["film-2","film-1"]`, 1),
+		validWatchlistOrder + `{}`, `[]`, `null`,
+	} {
+		check("/order", body, 400)
+	}
+	for _, body := range []string{
+		strings.Replace(validWatchlistOrder, `"false"`, `false`, 1),
+		strings.Replace(validWatchlistOrder, `"false"`, `"FALSE"`, 1),
+		strings.Replace(validWatchlistOrder, `"false"`, `"no"`, 1),
+		strings.Replace(validWatchlistOrder, `"false"`, `""`, 1),
+		strings.TrimSuffix(validWatchlistOrder, "}") + `,"shared":"true"}`,
+	} {
+		check("/order", body, 400)
+	}
+	for _, path := range []string{"/order"} {
+		valid := validWatchlistOrder
+		var input map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(valid), &input); err != nil {
+			t.Fatal(err)
+		}
+		for field := range input {
+			for _, value := range []string{"null", "0", "true", "{}"} {
+				changed := map[string]json.RawMessage{}
+				for key, raw := range input {
+					changed[key] = raw
+				}
+				changed[field] = json.RawMessage(value)
+				body, err := json.Marshal(changed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				check(path, string(body), 400)
+			}
+			missing := map[string]json.RawMessage{}
+			for key, raw := range input {
+				if key != field {
+					missing[key] = raw
+				}
+			}
+			body, err := json.Marshal(missing)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(path, string(body), 400)
+		}
+	}
+}
 
 func TestWatchlistPreferencesStrictTransport(t *testing.T) {
 	check := func(body string, status int) {
@@ -153,7 +236,7 @@ func TestWatchlistStrictTransport(t *testing.T) {
 
 func TestWatchlistSecurityBoundaryAndDisabledRoutes(t *testing.T) {
 	for _, route := range []struct{ method, path, body string }{{"GET", watchlistRoute, ""}, {"POST", watchlistRoute, validWatchlistMutation}, {"POST", watchlistRoute + "/sort", validWatchlistSort}, {"POST", watchlistRoute + "/search", validWatchlistSearch}, {"POST", watchlistRoute + "/import", validWatchlistImport},
-		{"POST", watchlistRoute + "/preferences", validWatchlistPreferences}, {"POST", watchlistRoute + "/tags", validWatchlistTagCreate}, {"POST", watchlistRoute + "/tags/update", validWatchlistTagUpdate}, {"POST", watchlistRoute + "/tags/delete", validWatchlistTagDelete}, {"POST", watchlistRoute + "/tags/assign", validWatchlistTagAssign}} {
+		{"POST", watchlistRoute + "/preferences", validWatchlistPreferences}, {"POST", watchlistRoute + "/order", validWatchlistOrder}, {"POST", watchlistRoute + "/tags", validWatchlistTagCreate}, {"POST", watchlistRoute + "/tags/update", validWatchlistTagUpdate}, {"POST", watchlistRoute + "/tags/delete", validWatchlistTagDelete}, {"POST", watchlistRoute + "/tags/assign", validWatchlistTagAssign}} {
 		for _, suffix := range []string{"?", "?username=other"} {
 			h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: lifecycleHTTPOptions(t)})
 			w := httptest.NewRecorder()
@@ -341,16 +424,19 @@ func TestWatchlistRegisteredRoutesIntegration(t *testing.T) {
 	input := map[string]string{"expected_username": "watchlist_http", "expected_revision": "0", "movie_slug": movie.Slug, "saved": "true"}
 	sortInput := map[string]string{"expected_username": "watchlist_http", "expected_revision": "0", "sort_order": "added_desc"}
 	prefsInput := map[string]string{"expected_username": "watchlist_http", "expected_revision": "0", "view_mode": "list", "filter_tag_id": ""}
+	orderInput := map[string]string{"expected_username": "watchlist_http", "expected_revision": "0", "view_mode": "list", "movie_slugs": "", "shared": "true"}
 	p.request("GET", watchlistRoute, nil, 401, nil)
 	p.request("POST", watchlistRoute, input, 401, nil)
 	p.request("POST", watchlistRoute+"/sort", sortInput, 401, nil)
 	p.request("POST", watchlistRoute+"/preferences", prefsInput, 401, nil)
+	p.request("POST", watchlistRoute+"/order", orderInput, 401, nil)
 	watchlistTagRouteDenied(t, p, 401)
 	p.google(map[string]string{"mode": "login"}, "verified", "/finaliser")
 	p.request("GET", watchlistRoute, nil, 403, nil)
 	p.request("POST", watchlistRoute, input, 403, nil)
 	p.request("POST", watchlistRoute+"/sort", sortInput, 403, nil)
 	p.request("POST", watchlistRoute+"/preferences", prefsInput, 403, nil)
+	p.request("POST", watchlistRoute+"/order", orderInput, 403, nil)
 	watchlistTagRouteDenied(t, p, 403)
 	p.request("POST", "/api/v1/account/username", accountUsername{Username: "watchlist_http"}, 200, nil)
 	var view accounts.WatchlistView
@@ -410,12 +496,69 @@ func TestWatchlistRegisteredRoutesIntegration(t *testing.T) {
 	sortInput["expected_username"] = "different_owner"
 	p.request("POST", watchlistRoute+"/sort", sortInput, 401, nil)
 	watchlistTagRegisteredCRUD(t, p, view, movie.Slug)
+	watchlistOrderRegistered(t, p)
 	watchlistPreferencesRegisteredBounds(t, p)
 	p.request("POST", "/api/v1/auth/logout", struct{}{}, 204, nil)
 	p.request("GET", watchlistRoute, nil, 401, nil)
 	p.request("POST", watchlistRoute+"/sort", sortInput, 401, nil)
 	p.request("POST", watchlistRoute+"/preferences", prefsInput, 401, nil)
+	p.request("POST", watchlistRoute+"/order", orderInput, 401, nil)
 	watchlistTagRouteDenied(t, p, 401)
+}
+
+func watchlistOrderRegistered(t *testing.T, p *browserProbe) {
+	t.Helper()
+	var view accounts.WatchlistView
+	p.request("GET", watchlistRoute, nil, 200, &view)
+	if !view.CustomOrderShared {
+		t.Fatal("registered snapshot must default to a shared custom order")
+	}
+	slugs := make([]string, len(view.Items))
+	for i, item := range view.Items {
+		slugs[len(slugs)-1-i] = item.Slug
+	}
+	sort := view.SortOrder
+	input := map[string]string{"expected_username": "watchlist_http", "expected_revision": view.Revision, "view_mode": "tags", "movie_slugs": strings.Join(slugs, ","), "shared": "true"}
+	var wire map[string]json.RawMessage
+	p.request("POST", watchlistRoute+"/order", input, 200, &wire)
+	if string(wire["sort_order"]) != `"custom"` || string(wire["custom_order_shared"]) != `true` {
+		t.Fatal("registered order did not select the shared custom sort")
+	}
+	p.request("POST", watchlistRoute+"/order", input, 409, nil)
+	p.request("GET", watchlistRoute, nil, 200, &view)
+	for i, slug := range slugs {
+		if view.Items[len(slugs)-1-i].Slug != slug || view.Items[len(slugs)-1-i].ListPosition == nil || *view.Items[len(slugs)-1-i].ListPosition != i || view.Items[len(slugs)-1-i].TagsPosition != nil {
+			t.Fatal("registered order positions mismatch")
+		}
+	}
+	input["expected_revision"] = view.Revision
+	var unchanged accounts.WatchlistView
+	p.request("POST", watchlistRoute+"/order", input, 200, &unchanged)
+	if !reflect.DeepEqual(unchanged, view) {
+		t.Fatal("registered order no-op changed snapshot")
+	}
+	input["movie_slugs"] = strings.Join(append(slugs, "film-9223372036854775807"), ",")
+	p.request("POST", watchlistRoute+"/order", input, 409, nil)
+	// Separating from the tag view writes that view's own order only.
+	input["movie_slugs"], input["shared"] = strings.Join(slugs, ","), "false"
+	p.request("POST", watchlistRoute+"/order", input, 200, &wire)
+	if string(wire["custom_order_shared"]) != `false` {
+		t.Fatal("registered order lost the sharing choice")
+	}
+	p.request("POST", watchlistRoute+"/order", input, 409, nil)
+	p.request("GET", watchlistRoute, nil, 200, &view)
+	for i, slug := range slugs {
+		item := view.Items[len(slugs)-1-i]
+		if item.Slug != slug || item.TagsPosition == nil || *item.TagsPosition != i || item.ListPosition == nil || *item.ListPosition != i {
+			t.Fatal("registered separate order positions mismatch")
+		}
+	}
+	input["expected_revision"], input["shared"] = view.Revision, "true"
+	p.request("POST", watchlistRoute+"/order", input, 200, &view)
+	p.request("POST", watchlistRoute+"/sort", map[string]string{"expected_username": "watchlist_http", "expected_revision": view.Revision, "sort_order": sort}, 200, &view)
+	if !view.CustomOrderShared || view.SortOrder != sort {
+		t.Fatal("registered order fixture not restored")
+	}
 }
 
 func watchlistPreferencesRegisteredBounds(t *testing.T, p *browserProbe) {

@@ -31,6 +31,9 @@ type WatchlistItem struct {
 	AddedAt           time.Time `json:"added_at"`
 	FrenchReleaseDate string    `json:"french_release_date,omitempty"`
 	TagIDs            []string  `json:"tag_ids"`
+	// Custom-order positions; absent for films added after the last saved order.
+	ListPosition *int `json:"list_position,omitempty"`
+	TagsPosition *int `json:"tags_position,omitempty"`
 }
 
 type WatchlistView struct {
@@ -39,6 +42,7 @@ type WatchlistView struct {
 	SortOrder               string          `json:"sort_order"`
 	ViewMode                string          `json:"view_mode"`
 	FilterTagID             *string         `json:"filter_tag_id"`
+	CustomOrderShared       bool            `json:"custom_order_shared"`
 	Items                   []WatchlistItem `json:"items"`
 	Tags                    []WatchlistTag  `json:"tags"`
 	ExternalSearchAvailable bool            `json:"external_search_available"`
@@ -59,9 +63,9 @@ const watchlistSummary = ` 'film-' || p.id::text,
  COALESCE((CASE WHEN o.release_date_overridden THEN o.release_date ELSE p.release_date END)::text,'') `
 
 func (s *Service) readWatchlist(ctx context.Context, tx pgx.Tx, a account) (WatchlistView, int64, error) {
-	view := WatchlistView{Username: *a.username, Revision: "0", SortOrder: "added_desc", ViewMode: "list", Items: []WatchlistItem{}, Tags: []WatchlistTag{}, ExternalSearchAvailable: s.watchlistProvider != nil}
+	view := WatchlistView{Username: *a.username, Revision: "0", SortOrder: "added_desc", ViewMode: "list", CustomOrderShared: true, Items: []WatchlistItem{}, Tags: []WatchlistTag{}, ExternalSearchAvailable: s.watchlistProvider != nil}
 	var revision int64
-	err := tx.QueryRow(ctx, `SELECT revision,sort_order,view_mode,filter_tag_id::text FROM account_watchlist_state WHERE account_id=$1`, a.id).Scan(&revision, &view.SortOrder, &view.ViewMode, &view.FilterTagID)
+	err := tx.QueryRow(ctx, `SELECT revision,sort_order,view_mode,filter_tag_id::text,custom_order_shared FROM account_watchlist_state WHERE account_id=$1`, a.id).Scan(&revision, &view.SortOrder, &view.ViewMode, &view.FilterTagID, &view.CustomOrderShared)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return view, 0, ErrWatchlistUnavailable
 	}
@@ -70,10 +74,13 @@ func (s *Service) readWatchlist(ctx context.Context, tx pgx.Tx, a account) (Watc
 	if err != nil {
 		return view, 0, err
 	}
-	rows, err := tx.Query(ctx, watchlistResolution+`SELECT `+watchlistSummary+`, saved.added_at, COALESCE(fr.french_release_date::text,''), saved.tag_ids
+	rows, err := tx.Query(ctx, watchlistResolution+`SELECT `+watchlistSummary+`, saved.added_at, COALESCE(fr.french_release_date::text,''), saved.tag_ids, saved.list_position, saved.tags_position
  FROM (SELECT r.id,min(r.added_at) added_at,
- COALESCE(array_agg(DISTINCT t.tag_id ORDER BY t.tag_id) FILTER (WHERE t.tag_id IS NOT NULL),'{}'::bigint[]) tag_ids
+ COALESCE(array_agg(DISTINCT t.tag_id ORDER BY t.tag_id) FILTER (WHERE t.tag_id IS NOT NULL),'{}'::bigint[]) tag_ids,
+ min(pl.position) list_position, min(pt.position) tags_position
  FROM resolved r LEFT JOIN account_watchlist_item_tags t ON t.account_id=$1 AND t.public_movie_id=r.saved_id
+ LEFT JOIN account_watchlist_item_positions pl ON pl.account_id=$1 AND pl.public_movie_id=r.saved_id AND pl.view_mode='list'
+ LEFT JOIN account_watchlist_item_positions pt ON pt.account_id=$1 AND pt.public_movie_id=r.saved_id AND pt.view_mode='tags'
  WHERE r.redirect_to_id IS NULL GROUP BY r.id) saved
  JOIN public_movies p ON p.id=saved.id LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=p.id
  `+watchlistReleaseObservation+` ORDER BY saved.added_at DESC, 'film-' || p.id::text`, a.id)
@@ -84,7 +91,7 @@ func (s *Service) readWatchlist(ctx context.Context, tx pgx.Tx, a account) (Watc
 	for rows.Next() {
 		var item WatchlistItem
 		var tagIDs []int64
-		if err := rows.Scan(&item.Slug, &item.Title, &item.PosterURL, &item.ReleaseDate, &item.AddedAt, &item.FrenchReleaseDate, &tagIDs); err != nil {
+		if err := rows.Scan(&item.Slug, &item.Title, &item.PosterURL, &item.ReleaseDate, &item.AddedAt, &item.FrenchReleaseDate, &tagIDs, &item.ListPosition, &item.TagsPosition); err != nil {
 			return view, 0, ErrWatchlistUnavailable
 		}
 		item.TagIDs = make([]string, len(tagIDs))
@@ -258,7 +265,7 @@ func (s *Service) SaveWatchlistSort(ctx context.Context, raw, username, expected
 		return WatchlistView{}, ErrInvalidInput
 	}
 	switch sortOrder {
-	case "added_desc", "added_asc", "title_asc", "title_desc", "release_desc", "release_asc":
+	case "added_desc", "added_asc", "title_asc", "title_desc", "release_desc", "release_asc", "custom":
 	default:
 		return WatchlistView{}, ErrInvalidInput
 	}
