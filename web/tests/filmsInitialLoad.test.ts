@@ -285,6 +285,7 @@ test('films client navigation preserves explicit all-theater search and route fi
       sort: 'title_asc',
       page: 2,
       page_size: 24,
+      facets: 'genres',
     },
   ])
   assert.equal(client.page.pending.value, false)
@@ -301,6 +302,8 @@ test('films director filter includes films without showtimes', async (t) => {
   assert.equal(client.requests[0]?.include_ended, true)
   assert.equal(client.requests[0]?.currently_screened, undefined)
   assert.equal(client.requests[0]?.directors, '137427')
+  // Applied directors are named from the catalog's own facet.
+  assert.equal(client.requests[0]?.facets, 'genres,directors')
 })
 
 test('films client navigation with an empty selection browses nationwide movies', async (t) => {
@@ -363,6 +366,7 @@ test('films SSR and client searches include zero-count movies with effective cin
           sort: 'title_asc',
           page: 2,
           page_size: 24,
+          facets: 'genres',
         },
       ])
       assert.deepEqual(page.page.catalog.value?.items, [

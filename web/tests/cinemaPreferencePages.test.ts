@@ -168,6 +168,7 @@ test('movie catalog invalidates personalized requests but still permits explicit
     pending: ref(false),
     errorMessage: ref(''),
     catalog: ref<{ total: number } | null>(null),
+    catalogQuery: null,
     preferences: {
       theaters: ref([{ id: 'ugc-1' }, { id: 'other' }]),
       error: ref<string | null>(null),

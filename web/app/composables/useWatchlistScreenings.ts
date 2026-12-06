@@ -171,6 +171,7 @@ export function useWatchlistScreenings() {
             page_size: pageSize,
             page,
             theaters,
+            facets: 'none',
           },
           signal,
         )
