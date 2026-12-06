@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import type { H3Event } from 'h3'
 import {
+  isBuildVersionedPayload,
   PAGE_CACHE_MAX_CHARS,
   PUBLIC_PAGE_CACHE_SECONDS,
   publicPageCacheRoutes,
@@ -141,9 +142,31 @@ test('production caches only public pages that render without visitor data', asy
     'utf8',
   )
   // Browsers keep revalidating HTML: no 304 with max-age, no-cache sent.
-  assert.match(plugin, /delete event\.node\.req\.headers\['if-none-match'\]/)
+  // Build-versioned payloads keep their validators, checked first.
+  assert.match(
+    plugin,
+    /if \(isBuildVersionedPayload\(getRequestURL\(event\)\)\) return\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*delete event\.node\.req\.headers\['if-none-match'\]/,
+  )
   assert.match(
     plugin,
     /getResponseStatus\(event\) >= 500 \? 'no-store' : 'no-cache'/,
   )
+})
+
+test('only build-versioned route payloads may answer 304', () => {
+  const site = 'https://messeances.fr'
+  for (const path of [
+    '/_payload.json?_b=be880617',
+    '/films/_payload.json?_b=be880617&page=2',
+    '/film/film-1442/_payload.json?date=2026-12-06&_b=be880617',
+  ])
+    assert.equal(isBuildVersionedPayload(new URL(path, site)), true, path)
+  for (const path of [
+    '/',
+    '/films?_b=be880617',
+    '/_payload.json',
+    '/film/film-1442/_payload.json?date=2026-12-06',
+    '/_payload.json.bak?_b=be880617',
+  ])
+    assert.equal(isBuildVersionedPayload(new URL(path, site)), false, path)
 })
