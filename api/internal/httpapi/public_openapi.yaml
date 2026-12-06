@@ -235,6 +235,11 @@ paths:
           description: Inclure les films dont les séances sont terminées.
           schema:
             type: boolean
+        - name: facets
+          in: query
+          description: Facettes à calculer, séparées par des virgules parmi `genres` et `directors`, ou `none`. Par défaut, les deux. Une facette non demandée est renvoyée vide (`available_genres` ou `available_directors`), ce qui allège nettement la réponse.
+          schema:
+            type: string
         - $ref: "#/components/parameters/Page"
         - name: page_size
           in: query

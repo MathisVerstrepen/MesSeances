@@ -73,6 +73,45 @@ func TestMoviesCatalogDirectorFilter(t *testing.T) {
 	}
 }
 
+func TestMoviesCatalogOmittedFacetsStayEmptyWithoutChangingResults(t *testing.T) {
+	service := directorCatalogService(t)
+	for _, query := range []MovieCatalogQuery{
+		{Sort: MovieCatalogSortTitleAsc, PageSize: 100},
+		{Directors: []string{"137427"}, Sort: MovieCatalogSortTitleAsc, PageSize: 100},
+		{IncludeEnded: true, Sort: MovieCatalogSortTitleAsc, PageSize: 100},
+	} {
+		full, err := service.Movies(query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, omit := range []struct{ genres, directors bool }{{true, true}, {true, false}, {false, true}} {
+			query.OmitGenreFacet, query.OmitDirectorFacet = omit.genres, omit.directors
+			got, err := service.Movies(query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantGenres, wantDirectors := full.AvailableGenres, full.AvailableDirectors
+			if omit.genres {
+				wantGenres = []string{}
+			}
+			if omit.directors {
+				wantDirectors = []MovieCatalogDirector{}
+			}
+			if !reflect.DeepEqual(got.AvailableGenres, wantGenres) || !reflect.DeepEqual(got.AvailableDirectors, wantDirectors) {
+				t.Fatalf("omit=%+v genres=%v directors=%+v", omit, got.AvailableGenres, got.AvailableDirectors)
+			}
+			got.AvailableGenres, got.AvailableDirectors = full.AvailableGenres, full.AvailableDirectors
+			if !reflect.DeepEqual(got, full) {
+				t.Fatalf("omitting facets changed the catalog: omit=%+v got=%+v want=%+v", omit, got, full)
+			}
+		}
+	}
+	empty, err := service.Movies(MovieCatalogQuery{CurrentlyScreened: new(bool), OmitDirectorFacet: true})
+	if err != nil || empty.AvailableDirectors == nil || len(empty.AvailableDirectors) != 0 {
+		t.Fatalf("empty=%+v err=%v", empty, err)
+	}
+}
+
 func TestMoviesCatalogDirectorFilterValidation(t *testing.T) {
 	service := directorCatalogService(t)
 	for _, values := range [][]string{{""}, {"0"}, {"-1"}, {"01"}, {"abc"}, {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}} {

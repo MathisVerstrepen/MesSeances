@@ -612,6 +612,8 @@ async function fixture() {
     'account-session-error': ref(''),
     'account-session-request': ref(0),
     'account-revalidating': ref(false),
+    'account-requests-in-flight': ref(0),
+    'account-request-activity': ref(0),
   }
   const scopes: ReturnType<typeof effectScope>[] = []
   let watched: WatchedSnapshot = {

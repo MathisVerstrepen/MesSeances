@@ -56,6 +56,13 @@ const date = computed(
   () => calendarDate(singularQueryValue(route.query.date)) ?? today.value,
 )
 const dates = computed(() => viewDates(view.value, date.value))
+// Shown while swiping the time grid to them.
+const previousDates = computed(() =>
+  viewDates(view.value, shiftPlanningDate(view.value, date.value, -1)),
+)
+const nextDates = computed(() =>
+  viewDates(view.value, shiftPlanningDate(view.value, date.value, 1)),
+)
 const segments = computed(() => segmentsByDate(planning.items.value))
 const periodLabel = computed(() => planningPeriodLabel(view.value, date.value))
 const selectedKey = computed(() => inspector.selected.value?.key ?? '')
@@ -320,6 +327,8 @@ onBeforeUnmount(() => {
         v-else
         class="max-sm:-mx-4 max-sm:border-x-0 max-sm:shadow-none"
         :dates="dates"
+        :previous-dates="previousDates"
+        :next-dates="nextDates"
         :segments="segments"
         :blocks="planning.blocks.value"
         :today="today"
@@ -327,6 +336,7 @@ onBeforeUnmount(() => {
         :selected-key="selectedKey"
         @open-item="openItem"
         @edit-block="editBlock"
+        @page="navigate({ date: shiftPlanningDate(view, date, $event) })"
       />
 
       <section
@@ -390,7 +400,7 @@ onBeforeUnmount(() => {
           :aria-busy="planning.saving.value"
         >
           <div
-            class="grid w-fit grid-cols-3 divide-x divide-ink border-2 border-ink bg-surface"
+            class="grid w-fit grid-cols-4 divide-x divide-ink border-2 border-ink bg-surface"
           >
             <label
               v-for="option in PLANNING_VIEWS"
@@ -406,7 +416,7 @@ onBeforeUnmount(() => {
                 @change="saveDefaultView"
               >
               <span
-                class="flex min-h-11 min-w-11 items-center justify-center px-4 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
+                class="flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold whitespace-nowrap sm:px-4 peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
                 >{{
                   PLANNING_VIEW_LABELS[option]
                 }}</span

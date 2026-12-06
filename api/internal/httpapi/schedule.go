@@ -207,6 +207,11 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 		value := query.Get("date_to")
 		dateTo = &value
 	}
+	omitGenres, omitDirectors, ok := parseMovieCatalogFacets(query)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre facets doit valoir none ou une liste parmi genres et directors.")
+		return
+	}
 
 	result, err := api.schedule.Movies(schedule.MovieCatalogQuery{
 		CurrentlyScreened: currentlyScreened,
@@ -222,6 +227,8 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 		DateTo:            dateTo,
 		Page:              page,
 		PageSize:          pageSize,
+		OmitGenreFacet:    omitGenres,
+		OmitDirectorFacet: omitDirectors,
 	})
 	if errors.Is(err, schedule.ErrNoCompleteSnapshot) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -309,6 +316,30 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+// parseMovieCatalogFacets reads which catalog facets to compute: absent means
+// all of them, "none" none, otherwise a comma-separated list of facet names.
+func parseMovieCatalogFacets(query mapQuery) (omitGenres, omitDirectors, ok bool) {
+	values := parseCSVQuery(query, "facets")
+	if values == nil {
+		return false, false, true
+	}
+	if len(values) == 1 && values[0] == "none" {
+		return true, true, true
+	}
+	omitGenres, omitDirectors = true, true
+	for _, value := range values {
+		switch value {
+		case "genres":
+			omitGenres = false
+		case "directors":
+			omitDirectors = false
+		default:
+			return false, false, false
+		}
+	}
+	return omitGenres, omitDirectors, true
 }
 
 func parseCSVQuery(query mapQuery, key string) []string {

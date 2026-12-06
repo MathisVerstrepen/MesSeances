@@ -18,6 +18,7 @@ import {
   planningPeriodLabel,
   segmentsByDate,
   shiftPlanningDate,
+  swipeDirection,
   upcomingPlanningItems,
   viewDates,
   weekDates,
@@ -86,6 +87,11 @@ test('calendar periods start on Monday and cover whole weeks', () => {
   assert.equal(month.length % 7, 0)
   assert.equal(monthGridDates('2027-02-10').length, 28)
   assert.deepEqual(viewDates('jour', '2026-12-04'), ['2026-12-04'])
+  assert.deepEqual(viewDates('3-jours', '2026-12-31'), [
+    '2026-12-31',
+    '2027-01-01',
+    '2027-01-02',
+  ])
 })
 
 test('period navigation shifts by day, week or month and clamps month ends', () => {
@@ -99,6 +105,34 @@ test('period navigation shifts by day, week or month and clamps month ends', () 
     /^30 nov\. – 6 déc\. 2026$/,
   )
   assert.match(planningPeriodLabel('semaine', '2026-12-31'), /2026 – .*2027$/)
+})
+
+test('the 3-day view starts on its date and pages by three days', () => {
+  assert.equal(shiftPlanningDate('3-jours', '2026-12-06', 1), '2026-12-09')
+  assert.equal(shiftPlanningDate('3-jours', '2026-12-06', -1), '2026-12-03')
+  assert.deepEqual(
+    viewDates('3-jours', shiftPlanningDate('3-jours', '2026-12-06', 1)),
+    ['2026-12-09', '2026-12-10', '2026-12-11'],
+  )
+  assert.match(
+    planningPeriodLabel('3-jours', '2026-12-06'),
+    /^6 déc\. – 8 déc\. 2026$/,
+  )
+  assert.match(planningPeriodLabel('3-jours', '2026-12-30'), /2026 – .*2027$/)
+})
+
+test('a released swipe turns the page past a quarter or when flung', () => {
+  // Slow drags: a quarter of the width decides.
+  assert.equal(swipeDirection(-99, 0, 400), 0)
+  assert.equal(swipeDirection(-100, 0, 400), 1)
+  assert.equal(swipeDirection(120, 0, 400), -1)
+  // Flings turn the page early, only the way they were thrown.
+  assert.equal(swipeDirection(-30, -0.5, 400), 1)
+  assert.equal(swipeDirection(30, 0.5, 400), -1)
+  assert.equal(swipeDirection(-30, 0.5, 400), 0)
+  assert.equal(swipeDirection(-10, -2, 400), 0)
+  assert.equal(swipeDirection(-30, -0.2, 400), 0)
+  assert.equal(swipeDirection(-300, 0, 0), 0)
 })
 
 test('clock helpers round-trip and accept the end of day', () => {

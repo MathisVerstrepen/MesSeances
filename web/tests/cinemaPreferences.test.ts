@@ -56,7 +56,7 @@ const settle = async () => {
 
 interface TestApp {
   _accountChannel: { postMessage: (value: string) => void }
-  _accountRevalidation?: { details: Set<unknown> }
+  _accountRevalidation?: { details: Set<unknown>; detailsCheckedAt?: number }
 }
 
 async function fixture(
@@ -197,6 +197,11 @@ async function fixture(
     get subscriptions() {
       return app._accountRevalidation?.details.size
     },
+    // Ends the window in which focus reuses details from the last revalidation.
+    expireDetails: () => {
+      if (app._accountRevalidation)
+        app._accountRevalidation.detailsCheckedAt = undefined
+    },
     setRead: (fn: typeof read) => {
       read = fn
     },
@@ -247,11 +252,14 @@ async function focusPlugin(f: Awaited<ReturnType<typeof fixture>>) {
     document: { ...target, visibilityState: 'visible' },
   })
   return () => {
+    // A return after the detail freshness window, so account theaters are
+    // read again. Quick returns are covered by accountRevalidation.test.ts.
+    f.expireDetails()
     listeners.get('focus')!()
     // Browser return can emit all three events; the session read stays single-flight.
     listeners.get('visibilitychange')!()
     listeners.get('online')!()
-    return f.account.revalidate()
+    return f.account.revalidate({ reuseRecentDetails: true })
   }
 }
 

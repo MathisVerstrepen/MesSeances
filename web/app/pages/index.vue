@@ -92,6 +92,7 @@ const initialResult = await useAsyncData('home-current-movies', async () => {
       sort: 'showtimes_desc',
       page: 1,
       page_size: 6,
+      facets: 'none',
     })
     return { movies: response.items.slice(0, 6), errorMessage: '' }
   } catch (error) {

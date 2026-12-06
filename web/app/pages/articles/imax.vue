@@ -45,6 +45,7 @@ const { data: movieTargets } = await useAsyncData(
             search: reference.search,
             include_ended: true,
             page_size: 100,
+            facets: 'none',
           })
           return [
             reference.id,

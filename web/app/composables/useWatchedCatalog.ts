@@ -93,12 +93,18 @@ export function useWatchedCatalog(section: WatchedSection) {
     const result = discovery.hide.value
       ? await collectMoviePreview(
           (page, signal) =>
-            api.movies({ ...query, page, page_size: 12 }, signal),
+            api.movies(
+              { ...query, page, page_size: 12, facets: 'none' },
+              signal,
+            ),
           discovery.watched.slugs.value,
           size,
           signal,
         )
-      : await api.movies({ ...query, page: 1, page_size: size }, signal)
+      : await api.movies(
+          { ...query, page: 1, page_size: size, facets: 'none' },
+          signal,
+        )
     await observeCatalog(result.catalog_revision)
     if (current !== generation) throw new Error('Catalog cancelled')
     return {

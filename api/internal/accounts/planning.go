@@ -100,14 +100,15 @@ type PlanningView struct {
 
 // Planning views, named like the planning page query values.
 const (
-	PlanningViewDay   = "jour"
-	PlanningViewWeek  = "semaine"
-	PlanningViewMonth = "mois"
+	PlanningViewDay       = "jour"
+	PlanningViewThreeDays = "3-jours"
+	PlanningViewWeek      = "semaine"
+	PlanningViewMonth     = "mois"
 )
 
 // ValidPlanningView reports whether a view can be the default view.
 func ValidPlanningView(view string) bool {
-	return view == PlanningViewDay || view == PlanningViewWeek || view == PlanningViewMonth
+	return view == PlanningViewDay || view == PlanningViewThreeDays || view == PlanningViewWeek || view == PlanningViewMonth
 }
 
 // PlanningBlockInput is the raw form of a block, validated by the service.

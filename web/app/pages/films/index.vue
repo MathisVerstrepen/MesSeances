@@ -10,7 +10,12 @@ import {
   X,
 } from '@lucide/vue'
 import { fr } from 'date-fns/locale/fr'
-import type { MoviesQuery, MoviesResponse, MovieSort } from '~/types/api'
+import type {
+  CatalogDirector,
+  MoviesQuery,
+  MoviesResponse,
+  MovieSort,
+} from '~/types/api'
 import {
   addCalendarDays,
   calendarDateFromDate,
@@ -110,6 +115,18 @@ const catalogDatePicker = ref<{ closeMenu: () => void } | null>(null)
 let previousScrollStyles: { overflow: string; scrollbarGutter: string } | null =
   null
 const catalog = ref<MoviesResponse | null>(null)
+// Query of the displayed catalog, reused to load its director facet.
+let catalogQuery: MoviesQuery | null = null
+// Directors are most of a catalog response. They come with the catalog only
+// when an applied director filter needs their names, otherwise they load when
+// the filters open, for the catalog on display.
+const directorFacet = ref<{
+  catalog: MoviesResponse
+  directors: CatalogDirector[]
+} | null>(null)
+const directorFacetLoading = ref(false)
+const directorFacetError = ref(false)
+let directorFacetRequest = 0
 const pending = ref(true)
 const errorMessage = ref('')
 let requestId = 0
@@ -146,10 +163,47 @@ const filteredGenres = computed(() => {
   )
 })
 const isGenreSearchActive = computed(() => Boolean(genreSearch.value.trim()))
+const availableDirectors = computed(() =>
+  catalog.value && directorFacet.value?.catalog === catalog.value
+    ? directorFacet.value.directors
+    : (catalog.value?.available_directors ?? []),
+)
+async function loadDirectorFacet() {
+  const current = catalog.value
+  const query = catalogQuery
+  if (
+    !current ||
+    !query ||
+    query.facets?.includes('directors') ||
+    directorFacet.value?.catalog === current
+  )
+    return
+  const request = ++directorFacetRequest
+  directorFacetLoading.value = true
+  directorFacetError.value = false
+  try {
+    const response = await api.movies({
+      ...query,
+      page: 1,
+      page_size: 1,
+      facets: 'directors',
+    })
+    if (request === directorFacetRequest && catalog.value === current)
+      directorFacet.value = {
+        catalog: current,
+        directors: response.available_directors,
+      }
+  } catch {
+    // The catalog stays usable; only the director search is unavailable.
+    if (request === directorFacetRequest) directorFacetError.value = true
+  } finally {
+    if (request === directorFacetRequest) directorFacetLoading.value = false
+  }
+}
 const directorNames = computed(
   () =>
     new Map(
-      (catalog.value?.available_directors ?? []).map((director) => [
+      availableDirectors.value.map((director) => [
         String(director.id),
         director.name,
       ]),
@@ -171,7 +225,7 @@ const directorMatches = computed(() => {
   const terms = normalize(directorSearch.value).split(/\s+/u).filter(Boolean)
   if (!terms.length) return []
   const selected = new Set(draftFilters.value.directors)
-  return (catalog.value?.available_directors ?? [])
+  return availableDirectors.value
     .filter((director) => {
       if (director.movie_count === 0 || selected.has(String(director.id)))
         return false
@@ -447,6 +501,8 @@ function buildMoviesQuery(theaters?: string): MoviesQuery {
     sort: sort.value,
     page: page.value,
     page_size: PAGE_SIZE,
+    // Applied director filters are named from the catalog's own facet.
+    facets: filterQuery.directors ? 'genres,directors' : 'genres',
   }
   if (filterQuery.directors) query.directors = filterQuery.directors
   return query
@@ -481,7 +537,8 @@ async function loadMovies() {
       : preferences.favoriteTheaterIds.value.join(',')
 
   try {
-    const response = await discovery.movies(buildMoviesQuery(theaterIds))
+    const query = buildMoviesQuery(theaterIds)
+    const response = await discovery.movies(query)
     if (currentRequest === requestId) {
       const lastPage = Math.max(1, Math.ceil(response.total / PAGE_SIZE))
       if (page.value > lastPage) {
@@ -495,6 +552,7 @@ async function loadMovies() {
         return
       }
       catalog.value = response
+      catalogQuery = query
       if (scrollAfterLoad) {
         scrollAfterLoad = false
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -779,6 +837,7 @@ const initialResult = await useAsyncData(
 
 const initialState = initialResult.data.value
 catalog.value = initialState?.catalog ?? null
+catalogQuery = initialState?.catalog ? buildMoviesQuery() : null
 errorMessage.value = initialState?.errorMessage ?? ''
 pending.value = !initialState
 if (import.meta.server && initialState?.kind !== 'success') {
@@ -808,6 +867,9 @@ watch(
   },
   { flush: 'sync' },
 )
+watch([catalog, isAdvancedFiltersOpen], () => {
+  if (isAdvancedFiltersOpen.value) void loadDirectorFacet()
+})
 watch(discovery.key, () => {
   if (isMounted && !isInitializing) {
     lastLoadKey = ''
@@ -1240,7 +1302,13 @@ useHead(() => ({
                           class="px-3 py-3 text-sm text-muted"
                           role="presentation"
                         >
-                          Aucun réalisateur ne correspond à votre recherche.
+                          {{
+                            directorFacetLoading
+                              ? 'Chargement des réalisateurs…'
+                              : directorFacetError
+                                ? 'Liste des réalisateurs indisponible. Fermez puis rouvrez les filtres pour réessayer.'
+                                : 'Aucun réalisateur ne correspond à votre recherche.'
+                          }}
                         </li>
                       </ul>
                     </div>

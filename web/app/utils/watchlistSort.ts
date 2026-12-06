@@ -1,4 +1,8 @@
-import type { WatchlistItem, WatchlistSortOrder } from '../types/watchlist.ts'
+import type {
+  WatchlistItem,
+  WatchlistSortOrder,
+  WatchlistViewMode,
+} from '../types/watchlist.ts'
 import { isCalendarDate } from './date.ts'
 
 export const watchlistSortOptions = [
@@ -24,6 +28,11 @@ export const watchlistSortOptions = [
     label: 'Sorties françaises les plus anciennes',
     shortLabel: 'Sortie FR ancienne',
   },
+  {
+    value: 'custom',
+    label: 'Ordre personnalisé',
+    shortLabel: 'Ordre personnalisé',
+  },
 ] satisfies { value: WatchlistSortOrder; label: string; shortLabel: string }[]
 
 const titles = new Intl.Collator('fr-FR', {
@@ -46,10 +55,41 @@ function releaseKey(item: WatchlistItem) {
   return date && isCalendarDate(date) ? date : ''
 }
 
+/** The saved order a view displays: the tag view's own one only when separate. */
+export function watchlistOrderView(
+  mode: WatchlistViewMode | undefined,
+  shared: boolean,
+): WatchlistViewMode {
+  return mode === 'tags' && !shared ? 'tags' : 'list'
+}
+
+export function watchlistPosition(
+  item: WatchlistItem,
+  view: WatchlistViewMode,
+): number | undefined {
+  return view === 'tags' ? item.tags_position : item.list_position
+}
+
+// Films added after the last saved order lead, newest first, then saved positions.
+function customOrder(view: WatchlistViewMode) {
+  return (left: WatchlistItem, right: WatchlistItem) => {
+    const a = watchlistPosition(left, view)
+    const b = watchlistPosition(right, view)
+    if ((a === undefined) !== (b === undefined)) return a === undefined ? -1 : 1
+    const primary =
+      a === undefined || b === undefined
+        ? lexical(additionKey(right.added_at), additionKey(left.added_at))
+        : a - b
+    return primary || lexical(left.slug, right.slug)
+  }
+}
+
 export function sortWatchlistItems(
   items: readonly WatchlistItem[],
   order: WatchlistSortOrder,
+  view: WatchlistViewMode = 'list',
 ): WatchlistItem[] {
+  if (order === 'custom') return [...items].sort(customOrder(view))
   const direction = order.endsWith('_asc') ? 1 : -1
   return [...items].sort((left, right) => {
     let primary: number

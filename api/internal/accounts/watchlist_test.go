@@ -54,7 +54,7 @@ func TestWatchlistExternalAdmissionHasNoQueue(t *testing.T) {
 
 func TestWatchlistJSONHasOnlyPublicMovieFields(t *testing.T) {
 	encoded, err := json.Marshal(WatchlistView{Username: "owner", Revision: "0", SortOrder: "added_desc", ViewMode: "list", Items: []WatchlistItem{}, Tags: []WatchlistTag{}})
-	if err != nil || string(encoded) != `{"username":"owner","revision":"0","sort_order":"added_desc","view_mode":"list","filter_tag_id":null,"items":[],"tags":[],"external_search_available":false}` {
+	if err != nil || string(encoded) != `{"username":"owner","revision":"0","sort_order":"added_desc","view_mode":"list","filter_tag_id":null,"custom_order_shared":false,"items":[],"tags":[],"external_search_available":false}` {
 		t.Fatalf("wire=%s error=%v", encoded, err)
 	}
 	encoded, err = json.Marshal(WatchlistItem{WatchlistMovie: WatchlistMovie{Slug: "film-1", Title: "Film"}, TagIDs: []string{}})

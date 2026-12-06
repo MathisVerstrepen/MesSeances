@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownUp, List, ListFilter, Tags } from '@lucide/vue'
+import { ArrowDownUp, GripVertical, List, ListFilter, Tags } from '@lucide/vue'
 import type {
   WatchlistSortOrder,
   WatchlistTag,
@@ -16,11 +16,13 @@ defineProps<{
   ready: boolean
   blocked: boolean
   error: string
+  orderDisabled?: boolean
 }>()
 defineEmits<{
   display: [mode: WatchlistViewMode, event: Event]
   filter: [event: Event]
   sort: [event: Event]
+  order: [event: Event]
 }>()
 const tagFilter = useTemplateRef('tagFilter')
 defineExpose({
@@ -30,10 +32,10 @@ defineExpose({
 
 <template>
   <div
-    :class="mobile ? 'space-y-5' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3'"
+    :class="mobile ? 'space-y-5' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-end gap-3'"
   >
     <div
-      :class="mobile ? '' : 'col-span-3 flex items-center justify-between gap-3'"
+      :class="mobile ? '' : 'col-span-4 flex items-center justify-between gap-3'"
     >
       <slot name="heading" />
       <div
@@ -121,6 +123,21 @@ defineExpose({
         </option>
       </select>
     </div>
+    <button
+      v-if="!mobile"
+      type="button"
+      class="account-secondary inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap"
+      :disabled="!ready || blocked || orderDisabled"
+      @click="$emit('order', $event)"
+    >
+      <!-- The grip glyph only fills the middle third of its box. -->
+      <GripVertical
+        :size="18"
+        class="-mr-1 -ml-1.5 shrink-0"
+        aria-hidden="true"
+      />
+      Ordonner
+    </button>
     <slot />
   </div>
 </template>

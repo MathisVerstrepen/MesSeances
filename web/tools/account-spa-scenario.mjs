@@ -113,6 +113,7 @@ export async function spaScenario({
             external_search_available: false,
             tags: [],
             sort_order: 'added_desc',
+            custom_order_shared: true,
             view_mode: 'list',
             filter_tag_id: null,
           }
