@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import ts from 'typescript'
 import { computed, effectScope, ref, watch } from 'vue'
+import type { Ref } from 'vue'
 import type { useAccountSession } from '../app/composables/useAccountSession.ts'
 import type { useAccountDetails } from '../app/composables/useAccountDetails.ts'
 import type { useAccountPasswordAction } from '../app/composables/useAccountPasswordAction.ts'
@@ -40,9 +41,13 @@ const initial: AccountDetails = {
   allowed_methods: ['password'],
 }
 
+interface TestApp {
+  _accountRevalidation?: { detailsCheckedAt?: number }
+}
+
 async function fixture(logoutResponse = Promise.resolve()) {
   const scope = effectScope()
-  const app = {}
+  const app: TestApp = {}
   const states = new Map()
   const mounted: (() => void)[] = []
   const unmounted: (() => void)[] = []
@@ -112,6 +117,9 @@ async function fixture(logoutResponse = Promise.resolve()) {
     details,
     compile,
     scope,
+    // The per-application runtime that useAccountSession created.
+    runtime: app._accountRevalidation!,
+    state: (key: string): Ref<number> => states.get(key),
     another: () => module.useAccountSession(),
     get sessions() {
       return sessions
@@ -495,6 +503,136 @@ for (const session of flowSessions) {
     })
   }
 }
+
+async function fullRevalidation(f: Awaited<ReturnType<typeof fixture>>) {
+  f.next()
+  const pending = f.account.revalidate()
+  f.sessionResponse.resolve(structuredClone(owner))
+  f.detailsResponse.resolve(initial)
+  await pending
+  f.next()
+}
+
+test('focus and admission still check the session but reuse quiet details refreshed moments ago', async () => {
+  const f = await fixture()
+  try {
+    // Nothing has been refreshed through revalidation yet.
+    let pending = f.account.revalidate({ reuseRecentDetails: true })
+    f.sessionResponse.resolve(structuredClone(owner))
+    f.detailsResponse.resolve(initial)
+    await pending
+    assert.equal(f.sessions, 1)
+    assert.equal(f.detailsCalls, 2)
+    f.next()
+    const revision = f.account.revision.value
+    const details = f.details.details.value
+    pending = f.account.revalidate({ reuseRecentDetails: true })
+    // Proofs and writes are fenced exactly as by a complete revalidation.
+    assert.equal(f.account.revision.value, revision + 1)
+    assert.equal(f.account.writesBlocked.value, true)
+    assert.equal(f.account.revalidate({ reuseRecentDetails: true }), pending)
+    f.sessionResponse.resolve(structuredClone(owner))
+    await pending
+    assert.equal(f.sessions, 2)
+    assert.equal(f.detailsCalls, 2)
+    assert.equal(f.details.details.value, details)
+    assert.equal(f.account.revalidating.value, false)
+    assert.equal(f.account.writesBlocked.value, false)
+  } finally {
+    f.stop()
+  }
+})
+
+test('writes, failures, running requests, expiry and change notices refresh details', async () => {
+  const f = await fixture()
+  try {
+    await fullRevalidation(f)
+    const cases: [string, () => Promise<void>][] = [
+      [
+        'write or failure',
+        () => {
+          f.state('account-request-activity').value++
+          return f.account.revalidate({ reuseRecentDetails: true })
+        },
+      ],
+      [
+        'request in flight',
+        () => {
+          f.state('account-requests-in-flight').value++
+          const pending = f.account.revalidate({ reuseRecentDetails: true })
+          f.state('account-requests-in-flight').value--
+          return pending
+        },
+      ],
+      [
+        'expired',
+        () => {
+          f.runtime.detailsCheckedAt! -= 30_000
+          return f.account.revalidate({ reuseRecentDetails: true })
+        },
+      ],
+      ['change notice or retry', () => f.account.revalidate()],
+    ]
+    for (const [name, run] of cases) {
+      const calls = f.detailsCalls
+      const pending = run()
+      f.sessionResponse.resolve(structuredClone(owner))
+      f.detailsResponse.resolve({
+        ...initial,
+        pending_email: `${calls}@x.test`,
+      })
+      await pending
+      assert.equal(f.detailsCalls, calls + 1, name)
+      assert.equal(f.details.details.value?.pending_email, `${calls}@x.test`)
+      f.next()
+    }
+  } finally {
+    f.stop()
+  }
+})
+
+test('a detail refresh requested during a session-only flight runs after it', async () => {
+  const f = await fixture()
+  try {
+    await fullRevalidation(f)
+    const calls = f.detailsCalls
+    const sessionOnly = f.account.revalidate({ reuseRecentDetails: true })
+    const complete = f.account.revalidate()
+    assert.notEqual(complete, sessionOnly)
+    assert.equal(f.sessions, 2)
+    f.sessionResponse.resolve(structuredClone(owner))
+    await sessionOnly
+    assert.equal(f.detailsCalls, calls)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(f.sessions, 3)
+    assert.equal(f.detailsCalls, calls + 1)
+    f.detailsResponse.resolve({ ...initial, pending_email: 'late@x.test' })
+    await complete
+    assert.equal(f.details.details.value?.pending_email, 'late@x.test')
+  } finally {
+    f.stop()
+  }
+})
+
+test('a session-only check still fails closed on a changed session', async () => {
+  const f = await fixture()
+  try {
+    await fullRevalidation(f)
+    const pending = f.account.revalidate({ reuseRecentDetails: true })
+    f.sessionResponse.resolve({
+      enabled: true,
+      state: 'anonymous',
+      account: null,
+    })
+    await pending
+    assert.equal(f.details.details.value, null)
+    assert.equal(f.account.status.value, 'error')
+    // A cleared session never reuses details from the previous owner.
+    assert.equal(f.runtime.detailsCheckedAt, undefined)
+  } finally {
+    f.stop()
+  }
+})
 
 test('initial/recovery focus uses a deduplicated skeleton path and permits retry after failure', async () => {
   const f = await fixture()

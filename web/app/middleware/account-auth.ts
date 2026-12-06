@@ -7,9 +7,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const { session, status, revalidate } = useAccountSession()
   const app = useNuxtApp()
   // Request-scoped SSR result already admitted the initial page. Every later
-  // client admission performs a fresh check, sharing concurrent focus work.
+  // client admission performs a fresh session check, sharing concurrent focus
+  // work and reusing account details loaded moments ago.
   if (!(import.meta.client && app.isHydrating && status.value === 'ready'))
-    await revalidate()
+    await revalidate({ reuseRecentDetails: true })
   // An unavailable service is not an anonymous session.
   if (!session.value?.enabled) return
   if (to.path === '/connexion' && accountGoogleCallbackMessage(to.query.error))
