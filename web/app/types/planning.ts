@@ -65,4 +65,4 @@ export interface PlanningBlockDraft {
   weekdays: number[]
 }
 
-export type PlanningView = 'jour' | 'semaine' | 'mois'
+export type PlanningView = 'jour' | '3-jours' | 'semaine' | 'mois'

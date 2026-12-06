@@ -5,6 +5,7 @@ import {
   CalendarRange,
   Check,
   ChevronDown,
+  Columns3,
 } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { PlanningView } from '~/types/planning'
@@ -23,6 +24,7 @@ const emit = defineEmits<{
 
 const ICONS = {
   jour: Calendar1,
+  '3-jours': Columns3,
   semaine: CalendarRange,
   mois: CalendarDays,
 } satisfies Record<PlanningView, Component>

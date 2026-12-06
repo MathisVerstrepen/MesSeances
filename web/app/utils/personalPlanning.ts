@@ -14,14 +14,18 @@ export const MINUTES_PER_DAY = 24 * 60
 export const UNKNOWN_PLANNING_DURATION_MINUTES = 120
 export const PLANNING_VIEWS: readonly PlanningView[] = [
   'jour',
+  '3-jours',
   'semaine',
   'mois',
 ]
 export const PLANNING_VIEW_LABELS = {
   jour: 'Jour',
+  '3-jours': '3 jours',
   semaine: 'Semaine',
   mois: 'Mois',
 } as const satisfies Record<PlanningView, string>
+/** Days shown by the 3-day view, starting with its date. */
+export const THREE_DAY_COUNT = 3
 export const WEEKDAY_LABELS = [
   { value: 1, short: 'Lun', long: 'lundi' },
   { value: 2, short: 'Mar', long: 'mardi' },
@@ -111,6 +115,10 @@ function shiftMonth(date: string, months: number): string {
 
 export function viewDates(view: PlanningView, date: string): string[] {
   if (view === 'jour') return [date]
+  if (view === '3-jours')
+    return Array.from({ length: THREE_DAY_COUNT }, (_, index) =>
+      addCalendarDays(date, index),
+    )
   if (view === 'semaine') return weekDates(date)
   return monthGridDates(date)
 }
@@ -122,6 +130,8 @@ export function shiftPlanningDate(
   direction: -1 | 1,
 ): string {
   if (view === 'jour') return addCalendarDays(date, direction)
+  if (view === '3-jours')
+    return addCalendarDays(date, THREE_DAY_COUNT * direction)
   if (view === 'semaine') return addCalendarDays(date, 7 * direction)
   return shiftMonth(date, direction)
 }
@@ -130,12 +140,31 @@ export function planningPeriodLabel(view: PlanningView, date: string): string {
   if (!isCalendarDate(date)) return ''
   if (view === 'jour') return longDay.format(utcNoon(date))
   if (view === 'mois') return monthYear.format(utcNoon(date))
-  const days = weekDates(date)
+  const days = viewDates(view, date)
   const first = days[0]!
-  const last = days[6]!
+  const last = days.at(-1)!
   return first.slice(0, 4) === last.slice(0, 4)
     ? `${dayMonth.format(utcNoon(first))} – ${dayMonthYear.format(utcNoon(last))}`
     : `${dayMonthYear.format(utcNoon(first))} – ${dayMonthYear.format(utcNoon(last))}`
+}
+
+/**
+ * Period a released horizontal swipe of the time grid moves to: 1 for the
+ * next one (swiped left), -1 for the previous one, 0 to stay. A swipe turns
+ * the page past a quarter of the width, or past 24 px when flung that way
+ * (velocity in px/ms, positive to the right).
+ */
+export function swipeDirection(
+  distance: number,
+  velocity: number,
+  width: number,
+): -1 | 0 | 1 {
+  const flung =
+    Math.abs(velocity) >= 0.35 &&
+    Math.sign(velocity) === Math.sign(distance) &&
+    Math.abs(distance) >= 24
+  if (width <= 0 || (!flung && Math.abs(distance) < width / 4)) return 0
+  return distance < 0 ? 1 : -1
 }
 
 /** "HH:MM" (end of day "24:00") to minutes since midnight, or NaN. */
