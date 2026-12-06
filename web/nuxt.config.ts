@@ -79,6 +79,9 @@ export default defineNuxtConfig({
     devProxy: {
       '/api': { target: 'http://localhost:8080/api', changeOrigin: false },
     },
+    // Build brotli and gzip copies of public assets; Nitro serves the one the
+    // browser accepts. The reverse proxy only compresses dynamic responses.
+    compressPublicAssets: { gzip: true, brotli: true },
   },
   build: {
     transpile: ['@vuepic/vue-datepicker'],

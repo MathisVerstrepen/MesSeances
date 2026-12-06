@@ -137,6 +137,8 @@ test('production caches only public pages that render without visitor data', asy
     config,
     /\$production: \{\s*routeRules: Object\.fromEntries\(\s*publicPageCacheRoutes\.map/,
   )
+  // JavaScript and CSS ship precompressed: the proxy left text/javascript raw.
+  assert.match(config, /compressPublicAssets: \{ gzip: true, brotli: true \}/)
   const plugin = await readFile(
     new URL('../server/plugins/public-page-cache.ts', import.meta.url),
     'utf8',
