@@ -109,6 +109,7 @@ async function fetchCatalog(currentDetail: CityDetailResponse) {
         sort: sort.value,
         page: page.value,
         page_size: PAGE_SIZE,
+        facets: 'none',
       }),
       errorMessage: '',
     }

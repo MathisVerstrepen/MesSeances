@@ -1,19 +1,8 @@
 <script setup lang="ts">
 import { ArrowRight, MapPin } from '@lucide/vue'
-import type { CitiesResponse } from '~/types/api'
+import { type HomeCityLink, homeCityLinks } from '~/utils/homeCityLinks'
 
 const CITY_LIMIT = 12
-
-const api = useMesSeancesApi()
-const { data: cities } = await useAsyncData('home-city-links', async () => {
-  try {
-    return await api.cities()
-  } catch {
-    // The homepage stays useful without this block.
-    const empty: CitiesResponse = { generated_at: '', items: [] }
-    return empty
-  }
-})
 
 // Largest French cities by population, the likeliest searches.
 const MAJOR_CITY_SLUGS = [
@@ -37,28 +26,26 @@ const MAJOR_CITY_SLUGS = [
   'angers',
 ]
 
-// Major cities we cover, then the cities with the most cinemas.
-const topCities = computed(() => {
-  const items = cities.value?.items ?? []
-  const bySlug = new Map(items.map((city) => [city.slug, city]))
-  const major = MAJOR_CITY_SLUGS.flatMap((slug) => {
-    const city = bySlug.get(slug)
-    return city ? [city] : []
-  })
-  const others = items
-    .filter((city) => !MAJOR_CITY_SLUGS.includes(city.slug))
-    .sort(
-      (left, right) =>
-        right.theaters.length - left.theaters.length ||
-        left.name.localeCompare(right.name, 'fr'),
-    )
-  return [...major, ...others].slice(0, CITY_LIMIT)
-})
+const api = useMesSeancesApi()
+// Major cities we cover, then the cities with the most cinemas. Only these
+// links enter the page payload, not every city with its cinemas.
+const { data: topCities } = await useAsyncData(
+  'home-city-links',
+  async (): Promise<HomeCityLink[]> => {
+    try {
+      const response = await api.cities()
+      return homeCityLinks(response.items, MAJOR_CITY_SLUGS, CITY_LIMIT)
+    } catch {
+      // The homepage stays useful without this block.
+      return []
+    }
+  },
+)
 </script>
 
 <template>
   <section
-    v-if="topCities.length"
+    v-if="topCities?.length"
     class="border-b-2 border-ink bg-surface"
     aria-labelledby="home-cities-title"
   >
@@ -96,8 +83,8 @@ const topCities = computed(() => {
               <span class="block truncate font-black">{{ city.name }}</span>
               <span
                 class="block font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-muted"
-                >{{ city.theaters.length }}
-                cinéma{{ city.theaters.length === 1 ? '' : 's' }}</span
+                >{{ city.theaterCount }}
+                cinéma{{ city.theaterCount === 1 ? '' : 's' }}</span
               >
             </span>
           </NuxtLink>

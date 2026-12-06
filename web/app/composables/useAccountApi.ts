@@ -62,6 +62,10 @@ import type {
 export function useAccountApi() {
   const config = useRuntimeConfig()
   const revalidating = useState('account-revalidating', () => false)
+  // Session revalidation reuses recent account details only while no request
+  // is running and no write or failure happened since (see useAccountSession).
+  const requestsInFlight = useState('account-requests-in-flight', () => 0)
+  const requestActivity = useState('account-request-activity', () => 0)
   const incomingCookie = import.meta.server
     ? (useRequestHeaders(['cookie']).cookie ?? '')
     : ''
@@ -89,6 +93,8 @@ export function useAccountApi() {
         accountRequestHeaders(incomingCookie, config.public.siteUrl),
       )
     }
+    if (body && !readOnly) requestActivity.value++
+    requestsInFlight.value++
     try {
       return await ofetch<T>(
         `${import.meta.server ? config.apiBase.replace(/\/$/, '') : ''}/api/v1${path}`,
@@ -105,6 +111,7 @@ export function useAccountApi() {
         },
       )
     } catch (error: unknown) {
+      requestActivity.value++
       // Do not keep ofetch request/options/cause: these can contain credentials.
       if (!(error instanceof FetchError)) throw new AccountApiError()
       const retryAfter = Number(error.response?.headers.get('Retry-After'))
@@ -166,6 +173,8 @@ export function useAccountApi() {
           ? Math.min(86400, Math.max(0, retryAfter))
           : 0,
       )
+    } finally {
+      requestsInFlight.value--
     }
   }
 
@@ -633,7 +642,11 @@ export function useAccountApi() {
     ) => {
       if (import.meta.server || revalidating.value)
         return Promise.reject(new AccountApiError(403, 'recent_auth_required'))
-      return uploadAccountAvatar(file, signal, progress)
+      requestActivity.value++
+      requestsInFlight.value++
+      return uploadAccountAvatar(file, signal, progress).finally(() => {
+        requestsInFlight.value--
+      })
     },
     removeAvatar: (signal: AbortSignal) =>
       request<AccountAvatarResult>('/account/avatar', {}, 'DELETE', signal),

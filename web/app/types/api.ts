@@ -1123,6 +1123,14 @@ export interface TheaterQuery {
   chain?: string
 }
 
+// Catalog facets to compute; omitted facets come back empty. Directors are by
+// far the largest part of a catalog page.
+export type MovieCatalogFacets =
+  | 'none'
+  | 'genres'
+  | 'directors'
+  | 'genres,directors'
+
 export interface MoviesQuery {
   currently_screened?: boolean
   screening_summary?: boolean
@@ -1137,6 +1145,7 @@ export interface MoviesQuery {
   sort?: MovieSort
   page?: number
   page_size?: number
+  facets?: MovieCatalogFacets
 }
 
 export interface MoviesResponse {

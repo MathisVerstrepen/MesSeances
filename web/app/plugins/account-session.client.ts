@@ -10,7 +10,12 @@ export default defineNuxtPlugin((nuxtApp) => {
   const refresh = () => {
     if (active) void account.refresh()
   }
+  // Returning to the tab checks the session, reusing recently loaded details.
   const focus = () => {
+    if (active) void account.revalidate({ reuseRecentDetails: true })
+  }
+  // Another tab changed account data: always reload details.
+  const changed = () => {
     if (active) void account.revalidate()
   }
   const offline = () => {
@@ -41,13 +46,13 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (channel)
       channel.onmessage = (event) => {
         if (event.data === 'changed') refresh()
-        if (event.data === 'theaters-changed') focus()
-        if (event.data === 'watchlist-changed') focus()
-        if (event.data === 'watched-changed') focus()
-        if (event.data === 'theater-follows-changed') focus()
-        if (event.data === 'activity-visited') focus()
-        if (event.data === 'notifications-changed') focus()
-        if (event.data === 'planning-changed') focus()
+        if (event.data === 'theaters-changed') changed()
+        if (event.data === 'watchlist-changed') changed()
+        if (event.data === 'watched-changed') changed()
+        if (event.data === 'theater-follows-changed') changed()
+        if (event.data === 'activity-visited') changed()
+        if (event.data === 'notifications-changed') changed()
+        if (event.data === 'planning-changed') changed()
       }
     if (account.status.value === 'idle') refresh()
     window.addEventListener('focus', focus)

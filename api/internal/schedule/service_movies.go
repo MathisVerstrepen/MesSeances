@@ -87,14 +87,20 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		}
 	}
 	if query.CurrentlyScreened != nil && !*query.CurrentlyScreened && !query.IncludeEnded {
-		result.AvailableDirectors = availableMovieCatalogDirectors(view, nil, selectedDirectors)
+		if !query.OmitDirectorFacet {
+			result.AvailableDirectors = availableMovieCatalogDirectors(view, nil, selectedDirectors)
+		}
 		return result, nil
 	}
 	search := moviesearch.Compile(query.Search)
 	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded, dateWindow, screeningEnd)
-	result.AvailableGenres = availableMovieCatalogGenres(grouped)
+	if !query.OmitGenreFacet {
+		result.AvailableGenres = availableMovieCatalogGenres(grouped)
+	}
 	grouped = filterCatalogMovies(grouped, selectedGenres, query.Duration)
-	result.AvailableDirectors = availableMovieCatalogDirectors(view, grouped, selectedDirectors)
+	if !query.OmitDirectorFacet {
+		result.AvailableDirectors = availableMovieCatalogDirectors(view, grouped, selectedDirectors)
+	}
 	grouped = filterCatalogMoviesByDirector(grouped, selectedDirectors)
 	sortMode := normalizeMovieCatalogSort(query.Sort)
 	sort.Slice(grouped, func(i, j int) bool {

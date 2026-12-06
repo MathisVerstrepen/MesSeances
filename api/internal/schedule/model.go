@@ -331,6 +331,10 @@ type MovieCatalogQuery struct {
 	DateTo            *string
 	Page              int
 	PageSize          int
+	// Facets the caller does not display, returned empty. Directors are by far
+	// the largest part of a catalog page.
+	OmitGenreFacet    bool
+	OmitDirectorFacet bool
 }
 
 type MovieShowtimesQuery struct {

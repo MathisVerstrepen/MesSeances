@@ -265,6 +265,7 @@ async function fetchMovies(theaterId: string): Promise<CatalogMovie[]> {
     theaters: theaterId,
     sort: 'showtimes_desc' as const,
     page_size: CATALOG_PAGE_SIZE,
+    facets: 'none' as const,
   }
   moviesController?.abort()
   moviesController = new AbortController()

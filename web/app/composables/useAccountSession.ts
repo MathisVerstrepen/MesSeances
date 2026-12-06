@@ -7,9 +7,23 @@ declare module '#app' {
     _accountChannel?: BroadcastChannel
     _accountRevalidation?: {
       pending?: Promise<void>
+      // The pending flight checks the session without refreshing details.
+      pendingReusesDetails?: boolean
       details: Set<DetailRevalidation>
+      // Start time and request activity of the last complete detail refresh.
+      detailsCheckedAt?: number
+      detailsActivity?: number
     }
   }
+}
+
+// Focus and account page admission check the session every time, but may
+// reuse details refreshed this recently. Cross-tab change notices and retries
+// do not opt in, so they always refresh details.
+const ACCOUNT_DETAILS_MAX_AGE_MS = 30_000
+
+export type AccountRevalidationOptions = {
+  reuseRecentDetails?: boolean
 }
 
 export function useAccountSession() {
@@ -22,6 +36,9 @@ export function useAccountSession() {
   const errorMessage = useState('account-session-error', () => '')
   const revision = useState('account-session-request', () => 0)
   const revalidating = useState('account-revalidating', () => false)
+  // Maintained by useAccountApi for every account request.
+  const requestsInFlight = useState('account-requests-in-flight', () => 0)
+  const requestActivity = useState('account-request-activity', () => 0)
   // Promises/callbacks belong to this Nuxt app, never serialized or shared by SSR requests.
   const app = useNuxtApp()
   const runtime = (app._accountRevalidation ??= { details: new Set() })
@@ -33,6 +50,19 @@ export function useAccountSession() {
     revision.value++
     revalidating.value = false
     runtime.pending = undefined
+    runtime.pendingReusesDetails = false
+    runtime.detailsCheckedAt = undefined
+  }
+
+  // In-flight work is fenced by the revision bump and a write or failure can
+  // leave a detail store stale or uncertain: only a quiet store is reused.
+  function canReuseDetails() {
+    return (
+      runtime.detailsCheckedAt !== undefined &&
+      Date.now() - runtime.detailsCheckedAt < ACCOUNT_DETAILS_MAX_AGE_MS &&
+      runtime.detailsActivity === requestActivity.value &&
+      requestsInFlight.value === 0
+    )
   }
 
   function clear() {
@@ -73,10 +103,22 @@ export function useAccountSession() {
     return pending
   }
 
-  function revalidate(): Promise<void> {
-    if (runtime.pending) return runtime.pending
+  function revalidate(options: AccountRevalidationOptions = {}): Promise<void> {
+    if (runtime.pending) {
+      if (!runtime.pendingReusesDetails || options.reuseRecentDetails)
+        return runtime.pending
+      // A session-only flight must not absorb a requested detail refresh.
+      return runtime.pending.then(() =>
+        status.value === 'ready' && session.value?.enabled
+          ? revalidate(options)
+          : undefined,
+      )
+    }
     const previous = session.value
     if (status.value !== 'ready' || !previous?.enabled) return refresh()
+    const reuseDetails = !!options.reuseRecentDetails && canReuseDetails()
+    const startedAt = Date.now()
+    const activity = requestActivity.value
     const current = ++revision.value
     revalidating.value = true
     const pending = (async () => {
@@ -96,14 +138,19 @@ export function useAccountSession() {
           status.value = 'error'
           return
         }
+        const withDetails = value.state === 'complete' && !reuseDetails
         const commits = await Promise.all(
-          value.state === 'complete'
+          withDetails
             ? [...runtime.details].map((refreshDetails) => refreshDetails())
             : [],
         )
         if (current !== revision.value) return
         for (const commit of commits) commit()
         session.value = value
+        if (withDetails) {
+          runtime.detailsCheckedAt = startedAt
+          runtime.detailsActivity = activity
+        }
       } catch (error) {
         if (current !== revision.value) return
         clear()
@@ -113,10 +160,12 @@ export function useAccountSession() {
         if (current === revision.value) {
           revalidating.value = false
           runtime.pending = undefined
+          runtime.pendingReusesDetails = false
         }
       }
     })()
     runtime.pending = pending
+    runtime.pendingReusesDetails = reuseDetails
     return pending
   }
 

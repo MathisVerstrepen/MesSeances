@@ -1089,6 +1089,27 @@ func TestMoviesTransport(t *testing.T) {
 	}
 }
 
+func TestMoviesTransportFacetsSelection(t *testing.T) {
+	handler := testHandler(t)
+	for _, test := range []struct {
+		target, want string
+	}{
+		{target: "/api/v1/movies?page_size=2", want: `"available_genres":["Drame"]`},
+		{target: "/api/v1/movies?page_size=2&facets=genres,directors", want: `"available_genres":["Drame"]`},
+		{target: "/api/v1/movies?page_size=2&facets=genres", want: `"available_genres":["Drame"],"available_directors":[]`},
+		{target: "/api/v1/movies?page_size=2&facets=directors", want: `"available_genres":[]`},
+		{target: "/api/v1/movies?page_size=2&facets=none", want: `"available_genres":[],"available_directors":[]`},
+	} {
+		response := performRequest(t, handler, test.target)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), test.want) || !strings.Contains(response.Body.String(), `"total":2`) {
+			t.Fatalf("%s status=%d body=%s", test.target, response.Code, response.Body.String())
+		}
+	}
+	for _, value := range []string{"", "none,genres", "actors", "genres,"} {
+		assertAPIError(t, performRequest(t, handler, "/api/v1/movies?facets="+value), http.StatusBadRequest, "invalid_query", "Le paramètre facets doit valoir none ou une liste parmi genres et directors.")
+	}
+}
+
 func TestCanonicalMoviesTransportEndedAliasesAndValidation(t *testing.T) {
 	location, _ := time.LoadLocation(schedule.Timezone)
 	start := time.Date(2026, 8, 15, 12, 0, 0, 0, location)

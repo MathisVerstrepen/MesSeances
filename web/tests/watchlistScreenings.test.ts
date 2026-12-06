@@ -189,7 +189,9 @@ test('1000 saved slugs join one 205-item catalog with exactly three serialized b
       assert.equal(query.page_size, 100)
       assert.equal(query.sort, 'title_asc')
       assert.equal(query.theaters, 'cinema-a')
-      assert.equal(Object.keys(query).length, 6)
+      // Screening counts never display catalog facets.
+      assert.equal(query.facets, 'none')
+      assert.equal(Object.keys(query).length, 7)
       assert.ok(signal)
     }
     assert.equal(f.page.forMovie('film-0')?.average.text, '1,3 séances/j')
