@@ -76,7 +76,7 @@ func TestFullTheaterCatalogEncodingsAndRevalidation(t *testing.T) {
 		t.Fatal("catalog body", reference.Body.String())
 	}
 	tag := strings.Trim(reference.Header().Get("ETag"), `"`)
-	if tag == "" || reference.Header().Get("Cache-Control") != "no-cache" || reference.Header().Get("Content-Encoding") != "" || reference.Header().Get("Content-Length") != strconv.Itoa(len(identity)) {
+	if tag == "" || reference.Header().Get("Cache-Control") != "max-age=300" || reference.Header().Get("Content-Encoding") != "" || reference.Header().Get("Content-Length") != strconv.Itoa(len(identity)) {
 		t.Fatal("identity headers", reference.Header())
 	}
 	if !strings.Contains(strings.Join(reference.Header().Values("Vary"), ","), "Accept-Encoding") {
@@ -107,7 +107,7 @@ func TestFullTheaterCatalogEncodingsAndRevalidation(t *testing.T) {
 
 	for _, match := range []string{`"` + tag + `"`, `W/"` + tag + `-br"`, `"other", "` + tag + `-gzip"`, "*"} {
 		response := catalogRequest(t, handler, "/api/v1/theaters", map[string]string{"Accept-Encoding": "br", "If-None-Match": match})
-		if response.Code != http.StatusNotModified || response.Body.Len() != 0 || response.Header().Get("ETag") != `"`+tag+`-br"` || response.Header().Get("Cache-Control") != "no-cache" {
+		if response.Code != http.StatusNotModified || response.Body.Len() != 0 || response.Header().Get("ETag") != `"`+tag+`-br"` || response.Header().Get("Cache-Control") != "max-age=300" {
 			t.Fatal(match, response.Code, response.Header())
 		}
 	}

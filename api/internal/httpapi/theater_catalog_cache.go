@@ -93,8 +93,13 @@ func buildTheaterCatalogEntry(view *schedule.SnapshotView, images map[string]cin
 	return entry, nil
 }
 
+// theaterCatalogCacheControl lets browsers reuse the catalog for five minutes
+// without revalidating. Every page load reads it before the first
+// personalized request; theaters and their dates change only with a sync.
+const theaterCatalogCacheControl = "max-age=300"
+
 // write serves the representation the client accepts, or 304 when its cached
-// copy is still current. no-cache keeps every use revalidated.
+// copy is still current.
 func (e *theaterCatalogEntry) write(w http.ResponseWriter, r *http.Request) {
 	encoding := negotiateCatalogEncoding(r.Header.Values("Accept-Encoding"))
 	body, etag := e.identity, `"`+e.tag+`"`
@@ -105,7 +110,7 @@ func (e *theaterCatalogEntry) write(w http.ResponseWriter, r *http.Request) {
 		body, etag = e.gzip, `"`+e.tag+`-gzip"`
 	}
 	header := w.Header()
-	header.Set("Cache-Control", "no-cache")
+	header.Set("Cache-Control", theaterCatalogCacheControl)
 	header.Add("Vary", "Accept-Encoding")
 	header.Set("ETag", etag)
 	if catalogTagMatches(r.Header.Values("If-None-Match"), e.tag) {

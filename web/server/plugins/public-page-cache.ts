@@ -1,4 +1,7 @@
-import { PAGE_CACHE_MAX_CHARS } from '../../shared/publicPageCache'
+import {
+  isBuildVersionedPayload,
+  PAGE_CACHE_MAX_CHARS,
+} from '../../shared/publicPageCache'
 import { createBoundedMemoryDriver } from '../utils/boundedMemoryDriver'
 
 const HTML_CONTENT_TYPE = /^text\/html(?:;|$)/i
@@ -13,6 +16,8 @@ export default defineNitroPlugin((nitroApp) => {
 
   nitroApp.hooks.hook('request', (event) => {
     if (!getRouteRules(event).cache) return
+    // Build-versioned payloads keep their validators and get 304 answers.
+    if (isBuildVersionedPayload(getRequestURL(event))) return
     // A matching validator would make Nitro answer 304 with max-age, letting
     // browsers keep the page past a deploy. Browsers always get fresh HTML.
     delete event.node.req.headers['if-none-match']
