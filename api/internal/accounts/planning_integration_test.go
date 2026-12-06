@@ -44,7 +44,7 @@ func TestPlanningPersistenceIntegration(t *testing.T) {
 	if _, err := f.service.SavePlanningPreferences(ctx, two.Cookie.Token, "planning_one", PlanningViewMonth); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("client chose owner", err)
 	}
-	for _, defaultView := range []string{PlanningViewMonth, PlanningViewDay} {
+	for _, defaultView := range []string{PlanningViewMonth, PlanningViewDay, PlanningViewThreeDays} {
 		if view, err = f.service.SavePlanningPreferences(ctx, one.Cookie.Token, "planning_one", defaultView); err != nil || view.DefaultView != defaultView {
 			t.Fatalf("save %s: %+v %v", defaultView, view.DefaultView, err)
 		}
