@@ -234,6 +234,7 @@ export async function watchlistScenario({
     username: session.account.username,
     revision: String(revision),
     sort_order: sorts.get(session.account.username) ?? 'added_desc',
+    custom_order_shared: true,
     ...preference(),
     tags: tags(),
     items: saved.map((slug) => ({
@@ -1568,7 +1569,7 @@ export async function watchlistScenario({
   check(
     await evaluate(
       page,
-      `(() => { const select = document.querySelector('#watchlist-sort'); const label = select.labels[0]; const icon = select.parentElement.querySelector('svg[aria-hidden="true"]'); const bounds = icon?.getBoundingClientRect(); return select.value === 'added_desc' && select.options.length === 6 && label.textContent.trim() === 'Trier par' && label.classList.contains('sr-only') && getComputedStyle(label).position === 'absolute' && bounds?.width === 20 && getComputedStyle(icon).pointerEvents === 'none' && getComputedStyle(select).appearance === 'auto' && document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === select; })()`,
+      `(() => { const select = document.querySelector('#watchlist-sort'); const label = select.labels[0]; const icon = select.parentElement.querySelector('svg[aria-hidden="true"]'); const bounds = icon?.getBoundingClientRect(); return select.value === 'added_desc' && select.options.length === 7 && label.textContent.trim() === 'Trier par' && label.classList.contains('sr-only') && getComputedStyle(label).position === 'absolute' && bounds?.width === 20 && getComputedStyle(icon).pointerEvents === 'none' && getComputedStyle(select).appearance === 'auto' && document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2) === select; })()`,
     ),
     'empty watchlist has screen-reader labeled six-option native selector and click-through decorative sort icon',
   )

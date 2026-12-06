@@ -11,6 +11,9 @@ export interface WatchlistItem extends WatchlistMovie {
   tag_ids: string[]
   french_release_date?: string | null
   added_at: string
+  /** Custom-order positions, absent for films added after the last saved order. */
+  list_position?: number
+  tags_position?: number
 }
 
 export type WatchlistSortOrder =
@@ -20,6 +23,7 @@ export type WatchlistSortOrder =
   | 'title_desc'
   | 'release_desc'
   | 'release_asc'
+  | 'custom'
 
 export type WatchlistViewMode = 'list' | 'tags'
 
@@ -29,6 +33,8 @@ export interface AccountWatchlist {
   sort_order: WatchlistSortOrder
   view_mode: WatchlistViewMode
   filter_tag_id: string | null
+  /** The tag view reuses the list's custom order instead of keeping its own. */
+  custom_order_shared: boolean
   items: WatchlistItem[]
   tags: WatchlistTag[]
   external_search_available: boolean
@@ -125,6 +131,16 @@ export interface SaveWatchlistPreferences {
   expected_revision: string
   view_mode: WatchlistViewMode
   filter_tag_id: string | null
+}
+
+export interface SaveWatchlistOrder {
+  expected_username: string
+  expected_revision: string
+  view_mode: WatchlistViewMode
+  /** Every saved canonical slug, in the new order. */
+  movie_slugs: string[]
+  /** The list and tag views share this order. */
+  shared: 'true' | 'false'
 }
 
 export interface ImportedWatchlist {

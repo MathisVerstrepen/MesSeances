@@ -975,6 +975,7 @@ export function syntheticWatchlist(username, populated = false) {
     username,
     revision: populated ? '1' : '0',
     sort_order: 'added_desc',
+    custom_order_shared: true,
     view_mode: 'list',
     filter_tag_id: null,
     tags: populated

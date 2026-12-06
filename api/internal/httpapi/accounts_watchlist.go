@@ -38,6 +38,17 @@ type watchlistPreferences struct {
 	FilterTagID      *string `json:"filter_tag_id"`
 }
 
+type watchlistOrder struct {
+	ExpectedUsername *string `json:"expected_username"`
+	ExpectedRevision *string `json:"expected_revision"`
+	ViewMode         *string `json:"view_mode"`
+	MovieSlugs       *string `json:"movie_slugs"`
+	Shared           *string `json:"shared"`
+}
+
+// A full order lists up to 1,000 comma-separated canonical slugs.
+const watchlistOrderBodyLimit = 32 << 10
+
 func watchlistPath(path string) bool {
 	return path == "/api/v1/account/watchlist" || strings.HasPrefix(path, "/api/v1/account/watchlist/")
 }
@@ -206,6 +217,32 @@ func (h *accountHTTP) saveWatchlistPreferences(w http.ResponseWriter, r *http.Re
 		return
 	}
 	view, err := h.service.SaveWatchlistPreferences(r.Context(), raw, *input.ExpectedUsername, *input.ExpectedRevision, *input.ViewMode, *input.FilterTagID)
+	if err != nil {
+		watchlistHTTPError(w, err)
+		return
+	}
+	writeJSON(w, 200, view)
+}
+
+func (h *accountHTTP) saveWatchlistOrder(w http.ResponseWriter, r *http.Request) {
+	var input watchlistOrder
+	if !accountJSONLimit(w, r, &input, watchlistOrderBodyLimit) {
+		return
+	}
+	if input.ExpectedUsername == nil || input.ExpectedRevision == nil || input.ViewMode == nil || input.MovieSlugs == nil || input.Shared == nil || (*input.Shared != "true" && *input.Shared != "false") {
+		watchlistHTTPError(w, accounts.ErrInvalidInput)
+		return
+	}
+	slugs := []string{}
+	if *input.MovieSlugs != "" {
+		slugs = strings.Split(*input.MovieSlugs, ",")
+	}
+	raw, err := h.cookie(r)
+	if err != nil {
+		watchlistHTTPError(w, err)
+		return
+	}
+	view, err := h.service.SaveWatchlistOrder(r.Context(), raw, *input.ExpectedUsername, *input.ExpectedRevision, *input.ViewMode, slugs, *input.Shared == "true")
 	if err != nil {
 		watchlistHTTPError(w, err)
 		return
