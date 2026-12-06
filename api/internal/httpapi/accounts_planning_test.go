@@ -45,6 +45,8 @@ func TestPlanningStrictInput(t *testing.T) {
 		{"block delete bad id", planningPath + "/blocks/delete", `{"expected_username":"owner","id":"x"}`, 400},
 		{"preferences", planningPath + "/preferences", `{"expected_username":"owner","default_view":"mois"}`, 503},
 		{"preferences day", planningPath + "/preferences", `{"expected_username":"owner","default_view":"jour"}`, 503},
+		{"preferences three days", planningPath + "/preferences", `{"expected_username":"owner","default_view":"3-jours"}`, 503},
+		{"preferences three days spelling", planningPath + "/preferences", `{"expected_username":"owner","default_view":"3jours"}`, 400},
 		{"preferences unknown view", planningPath + "/preferences", `{"expected_username":"owner","default_view":"month"}`, 400},
 		{"preferences casing", planningPath + "/preferences", `{"expected_username":"owner","default_view":"Mois"}`, 400},
 		{"preferences missing view", planningPath + "/preferences", `{"expected_username":"owner"}`, 400},
