@@ -17,6 +17,7 @@ type catalogGroupedMovie struct {
 	showtimeCount          int
 	remainingShowtimeCount int
 	next7DaysShowtimeCount int
+	weekShowtimeCount      int
 }
 
 type catalogShowtimeCounts struct {
@@ -67,10 +68,14 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return MovieCatalog{}, invalid("Le paramètre screening_summary est incompatible avec date ou date_to.")
 	}
 	var screeningEnd *time.Time
+	var week *catalogWeek
 	if query.ScreeningSummary {
 		window, end := s.movieScreeningWindow(now)
 		result.ScreeningWindow = &window
 		screeningEnd = &end
+		today, _ := time.ParseInLocation(dateLayout, window.From, s.location)
+		value := newCatalogWeek(view, today, window.Through)
+		week = &value
 	}
 	dateWindow, err := s.resolveMovieCatalogDateWindow(query.Date, query.DateTo, now)
 	if err != nil {
@@ -93,7 +98,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return result, nil
 	}
 	search := moviesearch.Compile(query.Search)
-	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded, dateWindow, screeningEnd)
+	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded, dateWindow, screeningEnd, week)
 	if !query.OmitGenreFacet {
 		result.AvailableGenres = availableMovieCatalogGenres(grouped)
 	}
@@ -150,6 +155,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		if query.ScreeningSummary {
 			item.RemainingShowtimeCount = &movie.remainingShowtimeCount
 			item.Next7DaysShowtimeCount = &movie.next7DaysShowtimeCount
+			item.WeekShowtimeCount = &movie.weekShowtimeCount
 		}
 		result.Items = append(result.Items, item)
 	}
@@ -161,18 +167,29 @@ func (s *Service) movieScreeningWindow(now time.Time) (MovieScreeningWindow, tim
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, s.location)
 	daysUntilTuesday := (int(time.Tuesday) - int(today.Weekday()) + 7) % 7
 	through := today.AddDate(0, 0, daysUntilTuesday)
-	return MovieScreeningWindow{AsOf: now, Timezone: Timezone, From: today.Format(dateLayout), Through: through.Format(dateLayout), DayCount: daysUntilTuesday + 1}, through.AddDate(0, 0, 1)
+	return MovieScreeningWindow{AsOf: now, Timezone: Timezone, From: today.Format(dateLayout), Through: through.Format(dateLayout), DayCount: daysUntilTuesday + 1, WeekFrom: CinemaWeekStart(today).Format(dateLayout)}, through.AddDate(0, 0, 1)
 }
 
-func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilterProvided bool, search moviesearch.Query, now time.Time, includeEnded bool, dateWindow *catalogDateWindow, screeningEnd *time.Time) []catalogGroupedMovie {
+func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilterProvided bool, search moviesearch.Query, now time.Time, includeEnded bool, dateWindow *catalogDateWindow, screeningEnd *time.Time, week *catalogWeek) []catalogGroupedMovie {
 	counts := make(map[string]catalogShowtimeCounts)
 	variantCounts := make(map[string]catalogShowtimeCounts)
+	// Week counts include already-started sessions, so they are kept apart from
+	// the current-session counters (and their search variants).
+	weekCounts := make(map[string]int)
 	next7DaysEnd := now.Add(7 * 24 * time.Hour)
 	add := func(record ShowtimeRecord) {
-		if dateWindow != nil && (record.ServiceDate < dateWindow.from || record.ServiceDate > dateWindow.through) {
+		inWeek := week != nil && week.snapshotIncludes(record.ServiceDate)
+		current := isCurrentMovieShowtime(record, now)
+		if !inWeek && !current {
 			return
 		}
 		slug := view.publicMovieSlug(record.Movie)
+		if inWeek {
+			weekCounts[slug]++
+		}
+		if !current || dateWindow != nil && (record.ServiceDate < dateWindow.from || record.ServiceDate > dateWindow.through) {
+			return
+		}
 		count := counts[slug]
 		variantKey := slug + "\x00" + normalized(record.Movie.Title)
 		variantCount := variantCounts[variantKey]
@@ -191,19 +208,24 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 		counts[slug] = count
 		variantCounts[variantKey] = variantCount
 	}
+	var selectedTheaterIDs map[string]bool
 	if theaterFilterProvided {
+		selectedTheaterIDs = make(map[string]bool, len(selectedTheaters))
 		for _, theaterPosition := range selectedTheaters {
+			selectedTheaterIDs[view.data.Theaters[theaterPosition].ID] = true
 			for _, position := range view.theaterShowtimes[theaterPosition] {
-				record := view.data.Showtimes[position]
-				if isCurrentMovieShowtime(record, now) {
-					add(record)
-				}
+				add(view.data.Showtimes[position])
 			}
 		}
 	} else {
 		for _, record := range view.data.Showtimes {
-			if isCurrentMovieShowtime(record, now) {
-				add(record)
+			add(record)
+		}
+	}
+	if week != nil {
+		for _, row := range view.weekHistory {
+			if week.historyIncludes(row.serviceDate) && (!theaterFilterProvided || selectedTheaterIDs[row.theaterID]) {
+				weekCounts[row.slug] += row.count
 			}
 		}
 	}
@@ -251,7 +273,7 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 			}
 			item = materializeCatalogMovie(view, view.data.Showtimes[position].Movie)
 		}
-		grouped = append(grouped, catalogGroupedMovie{item: item, showtimeCount: count.current, remainingShowtimeCount: count.remaining, next7DaysShowtimeCount: count.next7Days})
+		grouped = append(grouped, catalogGroupedMovie{item: item, showtimeCount: count.current, remainingShowtimeCount: count.remaining, next7DaysShowtimeCount: count.next7Days, weekShowtimeCount: weekCounts[slug]})
 	}
 	return grouped
 }

@@ -29,6 +29,64 @@ func (s *Store) Load(ctx context.Context) (schedule.Dataset, schedule.SnapshotRe
 	return data, revision, nil
 }
 
+// The API's schedule source reads week history through this optional interface.
+var _ schedule.WeekHistoryReader = (*Store)(nil)
+
+// LoadWeekHistory reads retained showtime counts of the current Paris cinema
+// week, from its Wednesday through today. Provider publications only carry
+// their sync date onward, so retained history is the only record of the
+// week's elapsed days. The schedule source reads it apart from Load, under its
+// own budget, so it never delays snapshot freshness.
+//
+// History keeps every showing ever published, including sessions a provider
+// later cancelled or re-issued under a new ID (UGC re-issues presales, often
+// in another room: up to ~10% of a day). A retained session is dropped when a
+// later publication covered its theater and date before it started without
+// listing it. Sighting times prove such a publication: any session of that
+// theater and date first or last seen after the session's last sighting and
+// before its start. Sessions that only disappeared once started stay counted.
+func (s *Store) LoadWeekHistory(ctx context.Context) (schedule.WeekHistory, error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return schedule.WeekHistory{}, fmt.Errorf("begin week history read failed")
+	}
+	defer rollbackScheduleTx(tx)
+	var today time.Time
+	if err := tx.QueryRow(ctx, `SELECT (clock_timestamp() AT TIME ZONE 'Europe/Paris')::date`).Scan(&today); err != nil {
+		return schedule.WeekHistory{}, fmt.Errorf("read week history date failed")
+	}
+	from := schedule.CinemaWeekStart(today)
+	rows, err := tx.Query(ctx, `WITH week AS MATERIALIZED (
+ SELECT provider, theater_id, service_date, movie_provider_id, start_time, first_seen_at, last_seen_at
+ FROM screening_history_showtimes WHERE service_date BETWEEN $1 AND $2
+), sightings AS MATERIALIZED (
+ SELECT DISTINCT theater_id, service_date, seen_at FROM week CROSS JOIN LATERAL (VALUES (first_seen_at), (last_seen_at)) v(seen_at)
+)
+SELECT s.public_movie_id, w.theater_id, w.service_date, count(*)
+FROM week w
+JOIN public_movie_sources s ON (s.source_provider, s.source_movie_id) = (w.provider, w.movie_provider_id)
+WHERE NOT EXISTS (SELECT 1 FROM sightings x WHERE x.theater_id = w.theater_id AND x.service_date = w.service_date AND x.seen_at > w.last_seen_at AND x.seen_at < w.start_time)
+GROUP BY 1, 2, 3
+ORDER BY 1, 2, 3`, from, today)
+	if err != nil {
+		return schedule.WeekHistory{}, fmt.Errorf("read week history failed")
+	}
+	counts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (schedule.WeekHistoryCount, error) {
+		var count schedule.WeekHistoryCount
+		var date time.Time
+		err := row.Scan(&count.PublicMovieID, &count.TheaterID, &date, &count.Count)
+		count.ServiceDate = schedule.FormatServiceDate(date)
+		return count, err
+	})
+	if err != nil {
+		return schedule.WeekHistory{}, fmt.Errorf("read week history failed")
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return schedule.WeekHistory{}, fmt.Errorf("commit week history read failed")
+	}
+	return schedule.WeekHistory{From: schedule.FormatServiceDate(from), Through: schedule.FormatServiceDate(today), Counts: counts}, nil
+}
+
 // loadDataset reuses the caller's transaction snapshot, including catalog and locations.
 func loadDataset(ctx context.Context, tx pgx.Tx) (schedule.Dataset, schedule.SnapshotRevision, error) {
 	data, revision, err := loadMetadata(ctx, tx)

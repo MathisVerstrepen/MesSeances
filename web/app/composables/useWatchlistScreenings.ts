@@ -1,8 +1,15 @@
 import type { MoviesResponse, ScreeningWindow } from '~/types/api'
 
 const pageSize = 100
+// A cinema week runs from Wednesday through Tuesday.
+const cinemaWeekDays = 7
 const frenchNumber = new Intl.NumberFormat('fr-FR', {
   maximumFractionDigits: 1,
+})
+const frenchDay = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'UTC',
+  day: 'numeric',
+  month: 'long',
 })
 const frenchDate = new Intl.DateTimeFormat('fr-FR', {
   timeZone: 'UTC',
@@ -11,10 +18,11 @@ const frenchDate = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 })
 
+/** Daily average over the whole current cinema week, elapsed days included. */
 export function screeningAverage(count: number, window: ScreeningWindow) {
   return {
-    text: `${frenchNumber.format(count / window.day_count)} séances/j`,
-    label: `Moyenne quotidienne des séances restantes jusqu’au mardi ${frenchDate.format(new Date(`${window.through}T00:00:00Z`))} inclus`,
+    text: `${frenchNumber.format(count / cinemaWeekDays)} séances/j`,
+    label: `Moyenne quotidienne des séances de la semaine du mercredi ${frenchDay.format(new Date(`${window.week_from}T00:00:00Z`))} au mardi ${frenchDate.format(new Date(`${window.through}T00:00:00Z`))}`,
   }
 }
 
@@ -66,9 +74,12 @@ function checkPage(
     throw new Error('Incomplete screening catalog')
   const from = calendarDate(window.from)
   const through = calendarDate(window.through)
+  const weekFrom = calendarDate(window.week_from)
   if (
     through.getUTCDay() !== 2 ||
     (through.getTime() - from.getTime()) / 86400000 + 1 !== window.day_count ||
+    (through.getTime() - weekFrom.getTime()) / 86400000 + 1 !==
+      cinemaWeekDays ||
     value.items.length !==
       Math.min(pageSize, Math.max(0, value.total - (page - 1) * pageSize)) ||
     (page > 1 && (page - 1) * pageSize >= value.total)
@@ -82,6 +93,7 @@ function checkPage(
       window.from !== first.screening_window?.from ||
       window.through !== first.screening_window?.through ||
       window.day_count !== first.screening_window?.day_count ||
+      window.week_from !== first.screening_window?.week_from ||
       window.timezone !== first.screening_window?.timezone)
   )
     throw new Error('Screening catalog changed')
@@ -95,7 +107,7 @@ export function useWatchlistScreenings() {
   const api = useMesSeancesApi()
   const result = ref<{
     window: ScreeningWindow
-    counts: Map<string, { next7Days: number; remaining: number }>
+    counts: Map<string, { next7Days: number; week: number }>
   } | null>(null)
   const loading = ref(false)
   const failure = ref(false)
@@ -159,7 +171,7 @@ export function useWatchlistScreenings() {
     const signal = controller.signal
     loading.value = true
     try {
-      const counts = new Map<string, { next7Days: number; remaining: number }>()
+      const counts = new Map<string, { next7Days: number; week: number }>()
       let first: MoviesResponse | undefined
       let window: ScreeningWindow | undefined
       for (let page = 1; ; page++) {
@@ -180,7 +192,7 @@ export function useWatchlistScreenings() {
         first ??= value
         for (const item of value.items) {
           const currentCount = item.showtime_count
-          const remaining = item.remaining_showtime_count
+          const week = item.week_showtime_count
           const next7Days = item.next_7_days_showtime_count
           if (
             // oxlint-disable-next-line anti-slop/no-runtime-typeof -- Public response boundary: only genuine canonical slug strings can establish catalog absence.
@@ -190,9 +202,9 @@ export function useWatchlistScreenings() {
             currentCount === undefined ||
             !Number.isSafeInteger(currentCount) ||
             currentCount < 0 ||
-            remaining === undefined ||
-            !Number.isSafeInteger(remaining) ||
-            remaining < 0 ||
+            week === undefined ||
+            !Number.isSafeInteger(week) ||
+            week < 0 ||
             next7Days === undefined ||
             !Number.isSafeInteger(next7Days) ||
             next7Days < 0
@@ -200,7 +212,7 @@ export function useWatchlistScreenings() {
             throw new Error('Incomplete screening counts')
           counts.set(item.slug, {
             next7Days,
-            remaining,
+            week,
           })
         }
         if (counts.size === value.total) break
@@ -301,7 +313,7 @@ export function useWatchlistScreenings() {
       const counts = result.value.counts.get(slug)
       return {
         inTheaters: (counts?.next7Days ?? 0) > 0,
-        average: screeningAverage(counts?.remaining ?? 0, result.value.window),
+        average: screeningAverage(counts?.week ?? 0, result.value.window),
       }
     },
   }

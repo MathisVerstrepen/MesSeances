@@ -10,6 +10,7 @@ import {
   watchlistSortOptions,
 } from '~/utils/watchlistSort'
 import { sortWatchlistTags, watchlistTagPalette } from '~/utils/watchlistTags'
+import type { WatchlistShowtimeHistoryMovie } from '~/components/WatchlistShowtimeHistoryDialog.vue'
 
 definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Watchlist - MesSeances' })
@@ -276,6 +277,8 @@ const removalTarget = ref<{
 const removing = ref(false)
 const removalAttempted = ref(false)
 let removalOpener: HTMLButtonElement | null = null
+const historyTarget = ref<WatchlistShowtimeHistoryMovie | null>(null)
+let historyOpener: HTMLButtonElement | null = null
 let removalVersion = 0
 const catalogTab = useTemplateRef('catalogTab')
 const externalTab = useTemplateRef('externalTab')
@@ -349,6 +352,43 @@ function closeRemoval(restoreFocus = true) {
       restoreTrigger(control, current)
     })
   }
+}
+
+function openShowtimeHistory(
+  movie: {
+    slug: string
+    title: string
+    french_release_date?: string | null
+  },
+  event: Event,
+) {
+  const button = event.currentTarget
+  const average = screenings.forMovie(movie.slug)?.average
+  if (!active || !(button instanceof HTMLButtonElement) || !average) return
+  closeRemoval(false)
+  dismiss()
+  closeConfiguration(false)
+  openTagEditor.value = ''
+  interaction++
+  historyOpener = button
+  positionPanel()
+  historyTarget.value = {
+    slug: movie.slug,
+    title: movie.title,
+    frenchReleaseDate: movie.french_release_date,
+    average,
+  }
+  lockScroll()
+}
+
+function closeShowtimeHistory(restoreFocus = true) {
+  if (!historyTarget.value) return
+  const opener = historyOpener
+  const current = ++interaction
+  historyOpener = null
+  historyTarget.value = null
+  unlockScroll()
+  if (restoreFocus) restoreTrigger(opener, current)
 }
 
 async function openRemoval(
@@ -561,6 +601,7 @@ async function addMovie(movie: { slug: string } | { tmdb_id: string }) {
 
 function clearPageSearch() {
   closeRemoval(false)
+  closeShowtimeHistory(false)
   closeOrder(false)
   interaction++
   panelOpen.value = false
@@ -949,6 +990,12 @@ onBeforeRouteLeave(clearPageSearch)
           </div>
         </div>
       </dialog>
+      <WatchlistShowtimeHistoryDialog
+        :movie="historyTarget"
+        :panel-top="panelTop"
+        :panel-height="panelHeight"
+        @close="closeShowtimeHistory()"
+      />
       <section aria-labelledby="saved-heading">
         <div class="flex items-center justify-between gap-2 lg:hidden">
           <h2 id="saved-heading" class="shrink-0 text-xl font-bold">
@@ -1166,13 +1213,17 @@ onBeforeRouteLeave(clearPageSearch)
                       class="watchlist-tag-chip border-accent bg-accent-soft text-accent"
                       >En salle</span
                     >
-                    <span
-                      class="watchlist-tag-chip border-ink/20 bg-subtle text-ink"
-                      :aria-label="screenings.forMovie(movie.slug)?.average.label"
-                      >{{
-                        screenings.forMovie(movie.slug)?.average.text
-                      }}</span
+                    <button
+                      type="button"
+                      data-watchlist-showtime-history
+                      class="watchlist-tag-chip border-ink/20 bg-subtle text-ink underline-offset-2 hover:border-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      :aria-label="`${screenings.forMovie(movie.slug)?.average.label} : ${screenings.forMovie(movie.slug)?.average.text}. Afficher l’évolution des séances par jour`"
+                      aria-haspopup="dialog"
+                      aria-controls="watchlist-showtime-history"
+                      @click="openShowtimeHistory(movie, $event)"
                     >
+                      {{ screenings.forMovie(movie.slug)?.average.text }}
+                    </button>
                   </div>
                   <WatchlistItemTags
                     :title="movie.title"

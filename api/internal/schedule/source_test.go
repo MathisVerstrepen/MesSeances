@@ -493,3 +493,73 @@ func TestPostgresSourceInitialLoadRejectsNonPendingFailures(t *testing.T) {
 		})
 	}
 }
+
+type fakeWeekHistoryReader struct {
+	*fakeSnapshotReader
+	history WeekHistory
+	err     error
+	reads   int
+}
+
+func (f *fakeWeekHistoryReader) LoadWeekHistory(ctx context.Context) (WeekHistory, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads++
+	if _, ok := ctx.Deadline(); !ok {
+		return WeekHistory{}, errors.New("week history read without its own budget")
+	}
+	return f.history, f.err
+}
+
+func TestPostgresSourceAttachesWeekHistoryAndKeepsPreviousOnFailure(t *testing.T) {
+	first := WeekHistory{From: "2026-08-12", Through: "2026-08-15", Counts: []WeekHistoryCount{{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: "2026-08-12", Count: 3}}}
+	reader := &fakeWeekHistoryReader{fakeSnapshotReader: &fakeSnapshotReader{version: 1, data: testDataset()}, history: first}
+	var logs bytes.Buffer
+	source, err := NewPostgresSource(t.Context(), reader, SourceOptions{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertHistory := func(want WeekHistory) {
+		t.Helper()
+		data := source.Snapshot().data
+		if data.WeekHistoryFrom != want.From || data.WeekHistoryThrough != want.Through || len(data.WeekHistory) != len(want.Counts) || len(data.WeekHistory) > 0 && data.WeekHistory[0] != want.Counts[0] {
+			t.Fatalf("history=%+v %s..%s want=%+v", data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough, want)
+		}
+	}
+	assertHistory(first)
+	// A failed or invalid read never blocks the newer snapshot; previous counts stay.
+	for i, failure := range []func(){
+		func() { reader.err = errors.New("history unavailable") },
+		func() { reader.err, reader.history = nil, WeekHistory{From: "2026-08-11", Through: "2026-08-15"} },
+	} {
+		reader.mu.Lock()
+		failure()
+		reader.version = int64(i + 2)
+		reader.mu.Unlock()
+		if err := source.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if source.revision.ScheduleVersion != int64(i+2) {
+			t.Fatalf("snapshot not refreshed: %+v", source.revision)
+		}
+		assertHistory(first)
+	}
+	if strings.Count(logs.String(), "schedule_week_history_unavailable") != 2 {
+		t.Fatalf("logs=%s", logs.String())
+	}
+	second := WeekHistory{From: "2026-08-12", Through: "2026-08-16", Counts: []WeekHistoryCount{{PublicMovieID: 1, TheaterID: "ugc-26", ServiceDate: "2026-08-16", Count: 4}}}
+	reader.mu.Lock()
+	reader.err, reader.history, reader.version = nil, second, 4
+	reader.mu.Unlock()
+	if err := source.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	assertHistory(second)
+	if reader.reads != 4 {
+		t.Fatalf("history reads=%d", reader.reads)
+	}
+	// Unchanged revisions do not re-read history.
+	if err := source.Refresh(t.Context()); err != nil || reader.reads != 4 {
+		t.Fatalf("reads=%d err=%v", reader.reads, err)
+	}
+}

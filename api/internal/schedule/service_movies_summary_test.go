@@ -61,6 +61,7 @@ func TestMoviesScreeningSummarySelectedScopeAndPaging(t *testing.T) {
 			}
 			result.Items[0].RemainingShowtimeCount = nil
 			result.Items[0].Next7DaysShowtimeCount = nil
+			result.Items[0].WeekShowtimeCount = nil
 			if !reflect.DeepEqual(result.Items, ordinary.Items) {
 				t.Fatalf("ordinary items changed: %+v != %+v", result.Items, ordinary.Items)
 			}
@@ -142,21 +143,22 @@ func TestMoviesScreeningSummaryStrictInstantBoundaries(t *testing.T) {
 
 func TestMoviesScreeningSummaryParisCalendarAndSingleClockRead(t *testing.T) {
 	for _, tc := range []struct {
-		name, now, from, through, end string
-		days                          int
+		name, now, from, through, end, weekFrom string
+		days                                    int
 	}{
-		{"Wednesday", "2026-10-07T10:00:00Z", "2026-10-07", "2026-10-13", "2026-10-14T00:00:00+02:00", 7},
-		{"Thursday", "2026-10-08T10:00:00Z", "2026-10-08", "2026-10-13", "2026-10-14T00:00:00+02:00", 6},
-		{"Friday", "2026-10-09T10:00:00Z", "2026-10-09", "2026-10-13", "2026-10-14T00:00:00+02:00", 5},
-		{"Saturday", "2026-10-10T10:00:00Z", "2026-10-10", "2026-10-13", "2026-10-14T00:00:00+02:00", 4},
-		{"Sunday", "2026-10-11T10:00:00Z", "2026-10-11", "2026-10-13", "2026-10-14T00:00:00+02:00", 3},
-		{"Monday", "2026-10-12T10:00:00Z", "2026-10-12", "2026-10-13", "2026-10-14T00:00:00+02:00", 2},
-		{"Tuesday last instant", "2026-10-13T23:59:59+02:00", "2026-10-13", "2026-10-13", "2026-10-14T00:00:00+02:00", 1},
-		{"Paris Wednesday UTC Tuesday", "2026-10-13T22:00:00Z", "2026-10-14", "2026-10-20", "2026-10-21T00:00:00+02:00", 7},
-		{"spring DST", "2026-03-28T12:00:00+01:00", "2026-03-28", "2026-03-31", "2026-04-01T00:00:00+02:00", 4},
-		{"fall DST", "2026-10-24T12:00:00+02:00", "2026-10-24", "2026-10-27", "2026-10-28T00:00:00+01:00", 4},
-		{"year rollover", "2026-12-30T23:00:00+01:00", "2026-12-30", "2027-01-05", "2027-01-06T00:00:00+01:00", 7},
-		{"leap month", "2028-02-28T12:00:00+01:00", "2028-02-28", "2028-02-29", "2028-03-01T00:00:00+01:00", 2},
+		{"Wednesday", "2026-10-07T10:00:00Z", "2026-10-07", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 7},
+		{"Thursday", "2026-10-08T10:00:00Z", "2026-10-08", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 6},
+		{"Friday", "2026-10-09T10:00:00Z", "2026-10-09", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 5},
+		{"Saturday", "2026-10-10T10:00:00Z", "2026-10-10", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 4},
+		{"Sunday", "2026-10-11T10:00:00Z", "2026-10-11", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 3},
+		{"Monday", "2026-10-12T10:00:00Z", "2026-10-12", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 2},
+		{"Tuesday last instant", "2026-10-13T23:59:59+02:00", "2026-10-13", "2026-10-13", "2026-10-14T00:00:00+02:00", "2026-10-07", 1},
+		{"Paris Wednesday UTC Tuesday", "2026-10-13T22:00:00Z", "2026-10-14", "2026-10-20", "2026-10-21T00:00:00+02:00", "2026-10-14", 7},
+		{"spring DST", "2026-03-28T12:00:00+01:00", "2026-03-28", "2026-03-31", "2026-04-01T00:00:00+02:00", "2026-03-25", 4},
+		{"fall DST", "2026-10-24T12:00:00+02:00", "2026-10-24", "2026-10-27", "2026-10-28T00:00:00+01:00", "2026-10-21", 4},
+		{"year rollover", "2026-12-30T23:00:00+01:00", "2026-12-30", "2027-01-05", "2027-01-06T00:00:00+01:00", "2026-12-30", 7},
+		{"year rollover week start", "2027-01-02T12:00:00+01:00", "2027-01-02", "2027-01-05", "2027-01-06T00:00:00+01:00", "2026-12-30", 4},
+		{"leap month", "2028-02-28T12:00:00+01:00", "2028-02-28", "2028-02-29", "2028-03-01T00:00:00+01:00", "2028-02-23", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			now := summaryTime(t, tc.now)
@@ -170,7 +172,7 @@ func TestMoviesScreeningSummaryParisCalendarAndSingleClockRead(t *testing.T) {
 			}
 			result, err := service.Movies(MovieCatalogQuery{ScreeningSummary: true, Search: "absent"})
 			window := result.ScreeningWindow
-			if err != nil || calls != 1 || window == nil || window.From != tc.from || window.Through != tc.through || window.DayCount != tc.days || window.Timezone != Timezone || !window.AsOf.Equal(now) || window.AsOf.Equal(result.GeneratedAt) || result.Total != 0 {
+			if err != nil || calls != 1 || window == nil || window.From != tc.from || window.Through != tc.through || window.DayCount != tc.days || window.WeekFrom != tc.weekFrom || window.Timezone != Timezone || !window.AsOf.Equal(now) || window.AsOf.Equal(result.GeneratedAt) || result.Total != 0 {
 				t.Fatalf("result=%+v window=%+v calls=%d err=%v", result, window, calls, err)
 			}
 			_, end := service.movieScreeningWindow(now)
@@ -230,7 +232,7 @@ func TestMoviesScreeningSummaryCanonicalInventoryAndOmission(t *testing.T) {
 		}
 		for _, value := range []any{ordinary, city, detail} {
 			encoded, err := json.Marshal(value)
-			if err != nil || strings.Contains(string(encoded), "remaining_showtime_count") || strings.Contains(string(encoded), "next_7_days_showtime_count") || strings.Contains(string(encoded), "screening_window") {
+			if err != nil || strings.Contains(string(encoded), "remaining_showtime_count") || strings.Contains(string(encoded), "next_7_days_showtime_count") || strings.Contains(string(encoded), "week_showtime_count") || strings.Contains(string(encoded), "screening_window") {
 				t.Fatalf("summary leaked: %s err=%v", encoded, err)
 			}
 		}
@@ -264,7 +266,7 @@ func TestMoviesScreeningSummaryValidationAndAvailability(t *testing.T) {
 		}
 		if view != nil {
 			ordinary, err := unavailable.Movies(MovieCatalogQuery{IncludeEnded: true})
-			if err != nil || ordinary.Total != 1 || ordinary.ScreeningWindow != nil || ordinary.Items[0].RemainingShowtimeCount != nil || ordinary.Items[0].Next7DaysShowtimeCount != nil {
+			if err != nil || ordinary.Total != 1 || ordinary.ScreeningWindow != nil || ordinary.Items[0].RemainingShowtimeCount != nil || ordinary.Items[0].Next7DaysShowtimeCount != nil || ordinary.Items[0].WeekShowtimeCount != nil {
 				t.Fatalf("ordinary import=%+v err=%v", ordinary, err)
 			}
 		}
@@ -374,8 +376,179 @@ func TestMoviesScreeningSummarySelectedSevenDayHorizon(t *testing.T) {
 			ordinary, err := service.Movies(query)
 			result.Items[0].RemainingShowtimeCount = nil
 			result.Items[0].Next7DaysShowtimeCount = nil
+			result.Items[0].WeekShowtimeCount = nil
 			if err != nil || ordinary.Total != result.Total || !reflect.DeepEqual(ordinary.Items, result.Items) {
 				t.Fatalf("ordinary=%+v err=%v", ordinary, err)
+			}
+		})
+	}
+}
+
+func weekSummaryDataset(t *testing.T) Dataset {
+	t.Helper()
+	data := testDataset()
+	extra := func(id, date, clock string) ShowtimeRecord {
+		showing := data.Showtimes[0]
+		showing.ID, showing.ProviderShowingID, showing.ServiceDate = "ugc-showing-"+id, id, date
+		showing.BookingURL = "https://www.ugc.fr/reservationSeances.html?id=" + id
+		showing.StartTime = summaryTime(t, date+"T"+clock+":00+02:00")
+		showing.EndTime = showing.StartTime.Add(100 * time.Minute)
+		return showing
+	}
+	data.Showtimes = []ShowtimeRecord{data.Showtimes[0], data.Showtimes[1], extra("105", "2026-08-16", "20:00"), extra("106", "2026-08-17", "20:00")}
+	for i := range data.Showtimes {
+		data.Showtimes[i].Movie.PublicMovieID = 1
+	}
+	data.Window = Window{From: "2026-08-15", Through: "2026-08-17"}
+	for i := range data.Theaters {
+		data.Theaters[i].AvailableDates = []string{"2026-08-15", "2026-08-16", "2026-08-17"}
+	}
+	data.PublicMovies = []PublicMovieRecord{
+		{ID: 1, IdentityAnchorTMDBID: 42, TMDBID: 42, Title: "Film A", RuntimeMinutes: 100, UpdatedAt: data.GeneratedAt},
+		{ID: 2, IdentityAnchorTMDBID: 43, TMDBID: 43, Title: "Film parti", RuntimeMinutes: 90, UpdatedAt: data.GeneratedAt},
+	}
+	data.MovieSources = []PublicMovieSourceRecord{{Provider: ProviderUGC, SourceMovieID: "200", SourceSlug: "ugc-film-200", PublicMovieID: 1, Title: "Film A", RuntimeMinutes: 100}}
+	data.WeekHistoryFrom, data.WeekHistoryThrough = "2026-08-12", "2026-08-15"
+	data.WeekHistory = []WeekHistoryCount{
+		{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: "2026-08-12", Count: 3},
+		{PublicMovieID: 1, TheaterID: "ugc-26", ServiceDate: "2026-08-13", Count: 2},
+		{PublicMovieID: 1, TheaterID: "ugc-99", ServiceDate: "2026-08-14", Count: 4},
+		// History serves the load day too, instead of the snapshot's sessions.
+		{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: "2026-08-15", Count: 9},
+		{PublicMovieID: 1, TheaterID: "ugc-26", ServiceDate: "2026-08-15", Count: 1},
+		{PublicMovieID: 2, TheaterID: "ugc-25", ServiceDate: "2026-08-13", Count: 5},
+	}
+	if err := ValidateSnapshotDataset(data, SnapshotRevision{ScheduleVersion: 1, EnrichmentVersion: 1}); err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestMoviesScreeningSummaryCinemaWeekCombinesHistoryAndSnapshot(t *testing.T) {
+	data := weekSummaryDataset(t)
+	noHistory := data
+	noHistory.WeekHistory, noHistory.WeekHistoryFrom, noHistory.WeekHistoryThrough = nil, "", ""
+	for _, tc := range []struct {
+		name, now string
+		data      Dataset
+		ids       []string
+		want      int
+	}{
+		// History serves Wednesday through the load day (Saturday); the
+		// snapshot serves later days.
+		{"load day all theaters", "2026-08-15T19:00:00+02:00", data, nil, 3 + 2 + 4 + 9 + 1 + 2},
+		{"load day selected", "2026-08-15T10:00:00+02:00", data, []string{"ugc-25"}, 3 + 9 + 2},
+		{"load day other selected", "2026-08-15T10:00:00+02:00", data, []string{"ugc-26"}, 2 + 1},
+		{"history-only theater adds elapsed days", "2026-08-15T10:00:00+02:00", data, []string{"ugc-25", "ugc-99"}, 3 + 4 + 9 + 2},
+		// Without a new snapshot, days elapsed after the load keep their
+		// snapshot sessions.
+		{"next day", "2026-08-16T12:00:00+02:00", data, []string{"ugc-25", "ugc-26"}, 3 + 2 + 9 + 1 + 2},
+		{"two days later", "2026-08-17T12:00:00+02:00", data, []string{"ugc-25"}, 3 + 9 + 2},
+		// Without retained history, the snapshot alone serves the week.
+		{"no history", "2026-08-15T10:00:00+02:00", noHistory, nil, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := summaryService(t, newTestSource(tc.data), summaryTime(t, tc.now))
+			result, err := service.Movies(MovieCatalogQuery{ScreeningSummary: true, TheaterIDs: tc.ids})
+			if err != nil || result.Total != 1 || result.Items[0].Slug != "film-1" || result.ScreeningWindow.WeekFrom != "2026-08-12" || result.ScreeningWindow.Through != "2026-08-18" {
+				t.Fatalf("result=%+v err=%v", result, err)
+			}
+			if got := result.Items[0].WeekShowtimeCount; got == nil || *got != tc.want {
+				t.Fatalf("week count=%v want=%d", got, tc.want)
+			}
+		})
+	}
+	service := summaryService(t, newTestSource(data), summaryTime(t, "2026-08-15T10:00:00+02:00"))
+	ended, err := service.Movies(MovieCatalogQuery{ScreeningSummary: true, IncludeEnded: true, Sort: MovieCatalogSortTitleAsc})
+	if err != nil || ended.Total != 2 || ended.Items[1].Slug != "film-2" || ended.Items[1].WeekShowtimeCount == nil || *ended.Items[1].WeekShowtimeCount != 5 || ended.Items[1].ShowtimeCount != 0 {
+		t.Fatalf("history-only film=%+v err=%v", ended, err)
+	}
+}
+
+func TestCinemaWeekSplitsHistoryAndSnapshot(t *testing.T) {
+	location, err := time.LoadLocation(Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := func(value string) time.Time {
+		parsed, err := time.ParseInLocation(dateLayout, value, location)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parsed
+	}
+	for _, tc := range []struct {
+		name, loaded, today, from, snapshotFrom string
+	}{
+		{"no history uses snapshot for the whole week", "", "2026-08-15", "2026-08-12", "2026-08-12"},
+		{"loaded today", "2026-08-15", "2026-08-15", "2026-08-12", "2026-08-16"},
+		{"loaded yesterday", "2026-08-15", "2026-08-16", "2026-08-12", "2026-08-16"},
+		{"loaded days ago", "2026-08-13", "2026-08-17", "2026-08-12", "2026-08-14"},
+		{"loaded last week", "2026-08-11", "2026-08-15", "2026-08-12", "2026-08-12"},
+		{"loaded Tuesday", "2026-08-18", "2026-08-18", "2026-08-12", "2026-08-19"},
+		{"clock ahead of service", "2026-08-16", "2026-08-15", "2026-08-12", "2026-08-17"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			view := NewSnapshotView(Dataset{WeekHistoryThrough: tc.loaded})
+			week := newCatalogWeek(view, day(tc.today), "2026-08-18")
+			if week.from != tc.from || week.snapshotFrom != tc.snapshotFrom || week.through != "2026-08-18" {
+				t.Fatalf("week=%+v", week)
+			}
+			// Each week day has exactly one source; nothing outside the week counts.
+			for offset := -1; offset <= 7; offset++ {
+				date := FormatServiceDate(day("2026-08-12").AddDate(0, 0, offset))
+				inWeek := date >= week.from && date <= week.through
+				if history, snapshot := week.historyIncludes(date), week.snapshotIncludes(date); inWeek != (history != snapshot) || !inWeek && (history || snapshot) {
+					t.Fatalf("date=%s history=%v snapshot=%v", date, history, snapshot)
+				}
+			}
+		})
+	}
+	for value, want := range map[string]string{"2026-08-12": "2026-08-12", "2026-08-18": "2026-08-12", "2026-08-19": "2026-08-19", "2027-01-02": "2026-12-30", "2026-03-31": "2026-03-25"} {
+		if got := FormatServiceDate(CinemaWeekStart(day(value))); got != want {
+			t.Fatalf("week start %s=%s want %s", value, got, want)
+		}
+	}
+}
+
+func TestValidateWeekHistory(t *testing.T) {
+	valid := func() Dataset {
+		return Dataset{WeekHistoryFrom: "2026-08-12", WeekHistoryThrough: "2026-08-15", WeekHistory: []WeekHistoryCount{{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: "2026-08-12", Count: 1}, {PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: "2026-08-15", Count: 2}}}
+	}
+	if err := ValidateWeekHistory(valid()); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateWeekHistory(Dataset{}); err != nil {
+		t.Fatal(err)
+	}
+	for name, mutate := range map[string]func(*Dataset){
+		"rows without window":   func(d *Dataset) { d.WeekHistoryFrom, d.WeekHistoryThrough = "", "" },
+		"from not Wednesday":    func(d *Dataset) { d.WeekHistoryFrom = "2026-08-11" },
+		"through next week":     func(d *Dataset) { d.WeekHistoryThrough = "2026-08-19" },
+		"through before from":   func(d *Dataset) { d.WeekHistoryThrough = "2026-08-11" },
+		"missing through":       func(d *Dataset) { d.WeekHistoryThrough = "" },
+		"non-canonical date":    func(d *Dataset) { d.WeekHistory[0].ServiceDate = "2026-8-12" },
+		"row before window":     func(d *Dataset) { d.WeekHistory[0].ServiceDate = "2026-08-11" },
+		"row after window":      func(d *Dataset) { d.WeekHistory[0].ServiceDate = "2026-08-16" },
+		"zero count":            func(d *Dataset) { d.WeekHistory[0].Count = 0 },
+		"missing movie":         func(d *Dataset) { d.WeekHistory[0].PublicMovieID = 0 },
+		"missing theater":       func(d *Dataset) { d.WeekHistory[0].TheaterID = "" },
+		"duplicate identity":    func(d *Dataset) { d.WeekHistory[1].ServiceDate = d.WeekHistory[0].ServiceDate },
+		"catalog-only snapshot": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if mutate == nil {
+				data := importedCatalogFixture()
+				data.WeekHistoryFrom, data.WeekHistoryThrough = "2026-08-12", "2026-08-15"
+				if err := ValidateSnapshotDataset(data, SnapshotRevision{EnrichmentVersion: 1}); err == nil {
+					t.Fatal("catalog-only week history accepted")
+				}
+				return
+			}
+			data := valid()
+			mutate(&data)
+			if err := ValidateWeekHistory(data); err == nil {
+				t.Fatalf("accepted %+v", data)
 			}
 		})
 	}
