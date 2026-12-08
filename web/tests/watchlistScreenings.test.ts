@@ -25,6 +25,7 @@ const window = {
   from: '2026-10-08',
   through: '2026-10-13',
   day_count: 6,
+  week_from: '2026-10-07',
 }
 function catalog(page = 1, total = 1): MoviesResponse {
   return {
@@ -44,6 +45,7 @@ function catalog(page = 1, total = 1): MoviesResponse {
         showtime_count: 10,
         remaining_showtime_count: 8,
         next_7_days_showtime_count: 9,
+        week_showtime_count: 9,
       }),
     ),
   }
@@ -236,10 +238,12 @@ test('complete empty catalog establishes zero; French integers have no trailing 
     f.setRead(async () => catalog(1, 0))
     await f.mount()
     assert.equal(f.page.forMovie('imported')?.average.text, '0 séances/j')
-    assert.equal(f.average(12, window).text, '2 séances/j')
-    assert.match(
+    // The whole cinema week divides by seven, whatever day it is.
+    assert.equal(f.average(14, window).text, '2 séances/j')
+    assert.equal(f.average(12, window).text, '1,7 séances/j')
+    assert.equal(
       f.average(8, window).label,
-      /restantes.*mardi 13 octobre 2026 inclus/,
+      'Moyenne quotidienne des séances de la semaine du mercredi 7 octobre au mardi 13 octobre 2026',
     )
     assert.doesNotMatch(
       source,
@@ -257,6 +261,8 @@ for (const defect of [
   'missing-count',
   'negative',
   'fraction',
+  'week-from',
+  'week-from-missing',
   'next7-missing',
   'next7-negative',
   'next7-fraction',
@@ -286,6 +292,7 @@ for (const defect of [
           'day-count',
           'dates',
           'timezone',
+          'week-from',
         ].includes(defect) || defect.startsWith('next7-')
           ? 101
           : 1
@@ -295,10 +302,11 @@ for (const defect of [
         if (defect === 'truncated') value.items = []
         if (defect === 'missing-window') delete value.screening_window
         if (defect === 'missing-count')
-          delete value.items[0]!.remaining_showtime_count
-        if (defect === 'negative') value.items[0]!.remaining_showtime_count = -1
-        if (defect === 'fraction')
-          value.items[0]!.remaining_showtime_count = 0.5
+          delete value.items[0]!.week_showtime_count
+        if (defect === 'negative') value.items[0]!.week_showtime_count = -1
+        if (defect === 'fraction') value.items[0]!.week_showtime_count = 0.5
+        if (defect === 'week-from-missing')
+          Object.assign(value.screening_window!, { week_from: undefined })
         if (defect === 'page') value.page = 2
         if (defect === 'page-size') value.page_size = 20
         if (query.page === 2) {
@@ -325,6 +333,8 @@ for (const defect of [
           if (defect === 'total') value.total = 102
           if (defect === 'day-count') value.screening_window!.day_count = 7
           if (defect === 'dates') value.screening_window!.from = '2026-10-09'
+          if (defect === 'week-from')
+            value.screening_window!.week_from = '2026-10-08'
           if (defect === 'timezone')
             Object.assign(value.screening_window!, { timezone: 'UTC' })
         }
@@ -348,7 +358,7 @@ for (const defect of [
   })
 }
 
-test('only server next-seven-days count controls En salle; Tuesday average is independent', async () => {
+test('only server next-seven-days count controls En salle; cinema-week average is independent', async () => {
   const f = await fixture()
   try {
     const cases = [
@@ -356,18 +366,21 @@ test('only server next-seven-days count controls En salle; Tuesday average is in
         slug: 'distant-two-months',
         showtime_count: 4,
         remaining_showtime_count: 0,
+        week_showtime_count: 0,
         next_7_days_showtime_count: 0,
       },
       {
         slug: 'past-grace-only',
         showtime_count: 1,
         remaining_showtime_count: 0,
+        week_showtime_count: 0,
         next_7_days_showtime_count: 0,
       },
       {
         slug: 'within-seven-after-tuesday',
         showtime_count: 1,
         remaining_showtime_count: 0,
+        week_showtime_count: 0,
         next_7_days_showtime_count: 1,
       },
       {
@@ -375,6 +388,15 @@ test('only server next-seven-days count controls En salle; Tuesday average is in
         showtime_count: 12,
         remaining_showtime_count: 12,
         next_7_days_showtime_count: 12,
+        week_showtime_count: 14,
+      },
+      {
+        // Sessions already played earlier this week still count.
+        slug: 'elapsed-week-only',
+        showtime_count: 1,
+        remaining_showtime_count: 0,
+        next_7_days_showtime_count: 0,
+        week_showtime_count: 10,
       },
     ]
     f.list.items.value = cases.map(({ slug }) => ({ slug }))
@@ -404,6 +426,11 @@ test('only server next-seven-days count controls En salle; Tuesday average is in
       f.page.forMovie('within-seven-before-tuesday')?.average.text,
       '2 séances/j',
     )
+    assert.equal(f.page.forMovie('elapsed-week-only')?.inTheaters, false)
+    assert.equal(
+      f.page.forMovie('elapsed-week-only')?.average.text,
+      '1,4 séances/j',
+    )
   } finally {
     f.stop()
   }
@@ -417,7 +444,7 @@ test('selected cinema excludes qualifying screenings elsewhere; empty initialize
       items: [
         {
           ...catalog().items[0]!,
-          remaining_showtime_count: 0,
+          week_showtime_count: 0,
           next_7_days_showtime_count: query.theaters === 'cinema-a' ? 0 : 1,
         },
       ],
@@ -471,7 +498,7 @@ for (const outcome of ['success', 'error']) {
       f.preferences.favoriteTheaterIds.value = ['cinema-a']
       f.setRead(async () => ({
         ...catalog(),
-        items: [{ ...catalog().items[0]!, remaining_showtime_count: 12 }],
+        items: [{ ...catalog().items[0]!, week_showtime_count: 14 }],
       }))
       await settle()
       if (outcome === 'success') held.resolve(catalog())
@@ -532,7 +559,7 @@ test('deferred A and B responses cannot replace committed cinema C or replacemen
       if (query.theaters === 'cinema-b') return b.promise
       return Promise.resolve({
         ...catalog(),
-        items: [{ ...catalog().items[0]!, remaining_showtime_count: 18 }],
+        items: [{ ...catalog().items[0]!, week_showtime_count: 21 }],
       })
     })
     await f.mount()
@@ -605,7 +632,7 @@ test('same-scope badges survive delayed focus refresh and transient failure; rep
     assert.equal(f.page.error.value, true)
     assert.deepEqual(f.page.forMovie('film-0'), original)
     const replacement = catalog()
-    replacement.items[0]!.remaining_showtime_count = 18
+    replacement.items[0]!.week_showtime_count = 21
     f.setRead(async () => replacement)
     await f.page.retry()
     assert.equal(f.page.forMovie('film-0')?.average.text, '3 séances/j')

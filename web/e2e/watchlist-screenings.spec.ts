@@ -19,8 +19,8 @@ const chip = '[data-watchlist-screenings]'
 const average = new Intl.NumberFormat('fr-FR', {
   maximumFractionDigits: 1,
 }).format(
-  (screeningCatalog(new URLSearchParams()).items[0]?.remaining_showtime_count ??
-    0) / screeningCatalog(new URLSearchParams()).screening_window.day_count,
+  (screeningCatalog(new URLSearchParams()).items[0]?.week_showtime_count ?? 0) /
+    7,
 )
 function row(page: Page, slug: string) {
   return page
@@ -59,7 +59,7 @@ test('selected-cinema chips preserve date/tag order, list/grouped rows, search d
   ).toBeVisible()
   await expect(positive.locator(`${chip} span`).last()).toHaveAttribute(
     'aria-label',
-    /Moyenne quotidienne.*restantes.*mardi.*inclus/,
+    /^Moyenne quotidienne des séances de la semaine du mercredi .+ au mardi .+$/,
   )
   const zero = row(page, 'film-imported')
   await expect(zero.getByText('En salle', { exact: true })).toHaveCount(0)

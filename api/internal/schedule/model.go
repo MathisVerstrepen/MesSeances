@@ -196,6 +196,7 @@ type MovieCatalogItem struct {
 	ShowtimeCount          int            `json:"showtime_count,omitempty"`
 	RemainingShowtimeCount *int           `json:"remaining_showtime_count,omitempty"`
 	Next7DaysShowtimeCount *int           `json:"next_7_days_showtime_count,omitempty"`
+	WeekShowtimeCount      *int           `json:"week_showtime_count,omitempty"`
 	PosterURL              *string        `json:"poster_url"`
 	TMDBID                 *int64         `json:"tmdb_id"`
 	IMDBID                 *string        `json:"imdb_id"`
@@ -242,6 +243,8 @@ type MovieScreeningWindow struct {
 	From     string    `json:"from"`
 	Through  string    `json:"through"`
 	DayCount int       `json:"day_count"`
+	// WeekFrom opens the cinema week (Wednesday) that ends on Through.
+	WeekFrom string `json:"week_from"`
 }
 
 type MovieTheaterShowtimes struct {

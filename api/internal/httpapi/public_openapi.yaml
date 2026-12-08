@@ -227,7 +227,7 @@ paths:
         - $ref: "#/components/parameters/Theaters"
         - name: screening_summary
           in: query
-          description: Ajoute les compteurs de séances restantes et des 7 prochains jours.
+          description: Ajoute les compteurs de séances restantes, des 7 prochains jours et de la semaine cinéma en cours (mercredi au mardi).
           schema:
             type: boolean
         - name: include_ended
@@ -774,6 +774,9 @@ components:
         next_7_days_showtime_count:
           type: integer
           description: Présent avec `screening_summary=true`.
+        week_showtime_count:
+          type: integer
+          description: Présent avec `screening_summary=true`. Séances de la semaine cinéma en cours, de `week_from` à `through`, y compris celles déjà passées.
         poster_url:
           type: [string, "null"]
           format: uri
@@ -829,7 +832,7 @@ components:
           description: Nombre de films avec séances du résultat filtré (hors filtre réalisateur ; les films sans séance inclus par `include_ended` ne comptent pas) ; 0 pour un réalisateur sélectionné sans film correspondant.
     MovieScreeningWindow:
       type: object
-      required: [as_of, timezone, from, through, day_count]
+      required: [as_of, timezone, from, through, day_count, week_from]
       properties:
         as_of:
           type: string
@@ -844,6 +847,10 @@ components:
           format: date
         day_count:
           type: integer
+        week_from:
+          type: string
+          format: date
+          description: Mercredi qui ouvre la semaine cinéma se terminant le mardi `through`.
     MovieCatalog:
       type: object
       required: [generated_at, catalog_revision, items, available_genres, available_directors, page, page_size, total]
