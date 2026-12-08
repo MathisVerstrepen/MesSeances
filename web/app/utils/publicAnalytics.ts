@@ -55,7 +55,7 @@ const locationEventValues = {
   etape: ['approx', 'precise'],
   duree: ['<2s', '2-6s', '6-15s', '15-30s', '>30s'],
   precision: ['<100m', '100m-1km', '1-10km', '>10km'],
-  source: ['page', 'selecteur'],
+  source: ['page', 'selecteur', 'film'],
 } as const
 type LocationEventValues = typeof locationEventValues
 

@@ -152,6 +152,10 @@ test('location outcomes map to fixed categories without coordinates', () => {
 
 test('location event data admits only exact allowlisted categories', () => {
   assert.deepEqual(sanitizeLocationEventData({ ...OK_EVENT }), OK_EVENT)
+  assert.deepEqual(sanitizeLocationEventData({ ...OK_EVENT, source: 'film' }), {
+    ...OK_EVENT,
+    source: 'film',
+  })
   const { precision: _precision, ...withoutPrecision } = OK_EVENT
   assert.deepEqual(
     sanitizeLocationEventData(withoutPrecision),

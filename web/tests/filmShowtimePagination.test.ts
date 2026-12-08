@@ -198,6 +198,8 @@ function harness(
         route.query = query
       },
     }),
+    // Nearby substitution is covered by nearbyTheaterSelection.test.ts.
+    useNearbyTheaterSelection: <T>(selection: T) => ({ selection }),
     usePageCinemaSelection: () => preferences,
     useMesSeancesApi: () => ({
       movieShowtimes: (slug: string, query: MovieShowtimesQuery) => {
@@ -506,7 +508,11 @@ test('fallback CTA is limited to loaded configured no-dates state', async (t) =>
   assert.ok(panel)
   assert.match(panel, /<template v-if="canBroadenSearch" #actions/)
   assert.match(panel, /type="button"/)
-  assert.match(panel, /@click="broadenSearch"/)
+  // Nearby mode turns itself off instead of overriding to nationwide.
+  assert.match(
+    panel,
+    /@click="nearby\.active\.value \? nearby\.stop\(\) : broadenSearch\(\)"/,
+  )
   assert.match(panel, /Rechercher dans toute la France/)
   assert.match(panel, /min-h-11/)
   assert.match(panel, /focus-visible:ring-2/)
