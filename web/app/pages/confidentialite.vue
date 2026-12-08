@@ -146,13 +146,14 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         catégories fixes et sans coordonnées (voir « Mesure d’audience Umami »).
       </p>
       <p>
-        Sur la page d’un film, lorsqu’aucun cinéma n’est choisi,
+        Sur les pages des films, le Planning et Trouver une séance, lorsqu’aucun
+        cinéma n’est choisi,
         <strong>Autour de moi</strong>
         sélectionne localement les cinémas situés à moins de 50 km, 100 au plus,
         du plus proche au plus loin. Seuls leurs identifiants sont envoyés à
         l’API pour obtenir leurs séances, comme pour une sélection de cinémas,
-        sans être enregistrés. La position reste en mémoire dans l’onglet pour
-        conserver ce mode sur les autres pages de films, jusqu’au clic sur
+        sans être enregistrés ni ajoutés à l’URL. La position reste en mémoire
+        dans l’onglet pour conserver ce mode sur ces pages, jusqu’au clic sur
         <strong>Toute la France</strong>
         ou au rechargement de l’onglet.
       </p>
@@ -260,19 +261,21 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         à déterminer la localisation, mais n’est pas enregistrée.
       </p>
       <p>
-        Sur la page Cinémas et sur les pages des films, chaque recherche de
-        votre position transmet un événement « localisation », afin de détecter
-        les difficultés de localisation selon les appareils. Il contient
-        uniquement des catégories fixes : le résultat (position obtenue, refus,
-        délai dépassé, position indisponible, navigateur incompatible ou
-        recherche abandonnée), l’étape de la demande (sans ou avec haute
-        précision), une tranche de durée, une tranche de précision lorsque la
-        position est obtenue, et l’emplacement du bouton utilisé (page Cinémas,
-        fenêtre de choix des cinémas ou page d’un film). La latitude, la
-        longitude et la précision exacte ne sont jamais transmises. Cet
-        événement porte les mêmes données techniques qu’une visite, avec le
-        chemin fixe <code>/cinemas</code> quel que soit le bouton utilisé et
-        sans référent, et suit la même durée de conservation.
+        Sur la page Cinémas, les pages des films, le Planning et Trouver une
+        séance, chaque recherche de votre position transmet un événement «
+        localisation », afin de détecter les difficultés de localisation selon
+        les appareils. Il contient uniquement des catégories fixes : le résultat
+        (position obtenue, refus, délai dépassé, position indisponible,
+        navigateur incompatible ou recherche abandonnée), l’étape de la demande
+        (sans ou avec haute précision), une tranche de durée, une tranche de
+        précision lorsque la position est obtenue, et l’emplacement du bouton
+        utilisé (page Cinémas, fenêtre de choix des cinémas, page d’un film,
+        Planning ou Trouver une séance). La latitude, la longitude et la
+        précision exacte ne sont jamais transmises. Cet événement porte les
+        mêmes données techniques qu’une visite, avec le chemin fixe
+        <code>/cinemas</code>
+        quel que soit le bouton utilisé et sans référent, et suit la même durée
+        de conservation.
       </p>
 
       <h3>Journaux techniques</h3>

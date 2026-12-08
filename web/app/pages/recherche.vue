@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   LoaderCircle,
+  LocateFixed,
   Search,
   SlidersHorizontal,
   X,
@@ -32,6 +33,7 @@ import { partitionWatchlistResults } from '~/utils/watchlistResults'
 import { buildCompleteSearchShareTarget } from '~/utils/searchShareTarget'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
+import { formatPositionAccuracy } from '~/utils/theaterDistance'
 import {
   languageLabel,
   queryFormatOptions,
@@ -96,6 +98,7 @@ watch(
   },
   { flush: 'sync' },
 )
+const cinemaSelection = usePageCinemaSelection()
 const {
   activeTheaterIds,
   activeTheaters,
@@ -107,7 +110,18 @@ const {
   retrySynchronization,
   isSharedSelectionDifferent,
   selectionScopeKey,
-} = usePageCinemaSelection()
+} = cinemaSelection
+// Without any cinema selection, "Autour de moi" narrows broad searches to the
+// nearby cinemas. Their IDs never enter the URL: a shared link stays broad.
+const nearby = useNearbyTheaterSelection(cinemaSelection, 'recherche')
+const nearbyTheaterIds = computed(() =>
+  nearby.active.value ? nearby.selection.activeTheaterIds.value : [],
+)
+const broadScopeLabel = computed(() =>
+  nearby.active.value
+    ? `Cinémas à moins de ${nearby.radiusKm} km`
+    : 'Tous les cinémas',
+)
 
 interface SearchForm {
   date: string
@@ -270,7 +284,7 @@ const activeFilterSummary = computed(() => {
     `${search.startAfter.replace(':', 'h')}–${search.finishBefore.replace(':', 'h')}`,
     search.theaterIds.length
       ? `${search.theaterIds.length} cinéma${search.theaterIds.length > 1 ? 's' : ''}`
-      : 'Tous les cinémas',
+      : broadScopeLabel.value,
   ]
   if (!search.includeAds) items.push('Publicités non incluses')
   if (search.language !== 'ALL') items.push(languageLabel(search.language))
@@ -281,7 +295,7 @@ const activeFilterSummary = computed(() => {
 const compactFilterSummary = computed(() => {
   const search = appliedSearch.value
   if (!search) return ''
-  return `${formatCompactDate(search.date)} · ${formatCompactTime(search.startAfter)}–${formatCompactTime(search.finishBefore)} · ${search.theaterIds.length ? `${search.theaterIds.length} cinémas` : 'Tous les cinémas'}`
+  return `${formatCompactDate(search.date)} · ${formatCompactTime(search.startAfter)}–${formatCompactTime(search.finishBefore)} · ${search.theaterIds.length ? `${search.theaterIds.length} cinémas` : broadScopeLabel.value}`
 })
 const draftTheaterIdSet = computed(() => new Set(draftTheaterIds.value))
 const draftTheaters = computed(() =>
@@ -305,7 +319,7 @@ const quickDateOptions = computed(() => [
 const hasValidSelectedDate = computed(() => Boolean(calendarDate(form.date)))
 const favoriteSummary = computed(() => {
   const count = draftTheaterIds.value.length
-  if (draftBroadScope.value) return 'Tous les cinémas'
+  if (draftBroadScope.value) return broadScopeLabel.value
   return `${count} cinéma${count === 1 ? '' : 's'} inclus`
 })
 let isReady = false
@@ -452,10 +466,19 @@ function submittedQuery(search: AppliedSearch, preserveSelection = true) {
   return withCanonicalDisplayQuery(query)
 }
 
+// Broad searches resolve their cinemas at request time (nearby or catalog).
+function broadSearchTheaterIds(search: AppliedSearch) {
+  if (!isBroadTheaterSelection(search.theaterIds, theaters.value)) return null
+  return nearbyTheaterIds.value.length
+    ? [...nearbyTheaterIds.value]
+    : theaters.value.slice(0, THEATER_BATCH_SIZE).map((theater) => theater.id)
+}
+
 function searchKey(search: AppliedSearch) {
   // Overlap only changes the local projection; retain loaded results and selection.
   return [
     search.theaterIds.join(','),
+    broadSearchTheaterIds(search)?.join(',') ?? '',
     search.date,
     search.startAfter,
     search.finishBefore,
@@ -819,12 +842,7 @@ async function runSearch(search: AppliedSearch) {
   theaterValidationMessage.value = ''
   results.value = null
   try {
-    const theaterIds = isBroadTheaterSelection(
-      search.theaterIds,
-      theaters.value,
-    )
-      ? theaters.value.slice(0, THEATER_BATCH_SIZE).map((theater) => theater.id)
-      : search.theaterIds
+    const theaterIds = broadSearchTheaterIds(search) ?? search.theaterIds
     if (theaterIds.length === 0) {
       errorMessage.value =
         'Aucun cinéma disponible pour la recherche. Rechargez la page pour réessayer.'
@@ -900,6 +918,20 @@ watch(
     }
   },
   { immediate: true, flush: 'sync' },
+)
+
+// Turning nearby mode on or off reruns a broad search over its new cinemas.
+watch(
+  () => nearbyTheaterIds.value.join(','),
+  () => {
+    const search = appliedSearch.value
+    if (
+      isReady &&
+      search &&
+      isBroadTheaterSelection(search.theaterIds, theaters.value)
+    )
+      void applyRoute()
+  },
 )
 
 watch(isCenteredCalendar, () => {
@@ -1206,12 +1238,72 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                   </label>
                 </div>
               </div>
-              <p
+              <div
                 v-else
-                class="clear-both border-2 border-ink bg-surface px-3 py-3 text-sm text-ink"
+                class="clear-both border-2 border-ink bg-surface px-3 py-2 text-sm text-ink"
               >
-                Tous les cinémas
-              </p>
+                <div class="flex min-h-9 items-center justify-between gap-3">
+                  <p class="min-w-0" role="status">
+                    <template v-if="nearby.status.value === 'requesting'">
+                      Recherche de votre position…
+                      <span
+                        v-if="nearby.slow.value"
+                        class="block text-xs font-semibold text-muted"
+                        >L’appareil met du temps à répondre…</span
+                      >
+                    </template>
+                    <template v-else>
+                      {{ broadScopeLabel }}
+                      <span
+                        v-if="nearby.active.value"
+                        class="block font-mono text-[0.62rem] font-bold tracking-[0.06em] text-muted uppercase"
+                        >{{
+                          formatPositionAccuracy(nearby.accuracyMeters.value)
+                        }}</span
+                      >
+                    </template>
+                  </p>
+                  <button
+                    v-if="nearby.active.value || nearby.noneNearby.value"
+                    type="button"
+                    class="inline-flex min-h-9 shrink-0 items-center justify-center border-2 border-ink bg-surface px-2.5 font-mono text-[10px] font-black uppercase tracking-[0.06em] hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                    @click="nearby.stop()"
+                  >
+                    Toute la France
+                  </button>
+                  <button
+                    v-else-if="nearby.available.value"
+                    type="button"
+                    class="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 border-2 border-ink bg-ink px-2.5 font-mono text-[10px] font-black uppercase tracking-[0.06em] text-surface hover:bg-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60"
+                    :disabled="nearby.status.value === 'requesting'"
+                    :aria-busy="nearby.status.value === 'requesting'"
+                    @click="nearby.start()"
+                  >
+                    <LoaderCircle
+                      v-if="nearby.status.value === 'requesting'"
+                      :size="14"
+                      class="animate-spin motion-reduce:animate-none"
+                      aria-hidden="true"
+                    />
+                    <LocateFixed v-else :size="14" aria-hidden="true" />
+                    Autour de moi
+                  </button>
+                </div>
+                <p
+                  v-if="nearby.noneNearby.value"
+                  class="mt-1.5 text-xs font-semibold text-muted"
+                >
+                  Aucun cinéma à moins de {{ nearby.radiusKm }} km de votre
+                  position.
+                </p>
+                <p
+                  v-if="nearby.error.value"
+                  class="mt-1.5 text-sm text-red-700"
+                  role="alert"
+                >
+                  {{ nearby.error.value }}
+                </p>
+              </div>
               <p
                 v-if="theaterValidationMessage"
                 id="theater-selection-message"

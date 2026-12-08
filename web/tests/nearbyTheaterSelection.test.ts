@@ -80,11 +80,17 @@ function tab() {
   const states = new Map<string, Ref<unknown>>()
   const requests: Request[] = []
   const outcomes: { source: string; outcome: LocationOutcome }[] = []
-  function page(saved: { ids?: string[]; initialized?: boolean } = {}) {
+  function page(
+    saved: { ids?: string[]; initialized?: boolean; source?: string } = {},
+  ) {
     const unmount: (() => void)[] = []
+    const ids = saved.ids ?? []
     const selection = {
       theaters: ref(THEATERS),
-      activeTheaterIds: ref(saved.ids ?? []),
+      activeTheaterIds: ref(ids),
+      activeTheaters: ref(
+        THEATERS.filter((theater) => ids.includes(theater.id)),
+      ),
       isInitialized: ref(saved.initialized ?? true),
       selectionScopeKey: ref(0),
     }
@@ -119,7 +125,11 @@ function tab() {
       },
     )
     // SAFETY: the fixture provides every selection field the composable reads.
-    const nearby = module.useNearbyTheaterSelection(selection as never)
+    const nearby = module.useNearbyTheaterSelection(
+      selection as never,
+      // SAFETY: the tests pass allowlisted telemetry sources only.
+      (saved.source ?? 'film') as never,
+    )
     return {
       nearby,
       saved: selection,
@@ -182,6 +192,10 @@ test('nearby mode is offered only without a selection and substitutes nearby cin
     'roubaix',
     'arras',
   ])
+  assert.deepEqual(
+    nearby.selection.activeTheaters.value.map((theater) => theater.id),
+    ['lille', 'roubaix', 'arras'],
+  )
   assert.equal(Math.round(nearby.distances.value.get('roubaix') ?? 0), 11)
   assert.equal(nearby.accuracyMeters.value, 30)
   assert.deepEqual(
@@ -197,13 +211,18 @@ test('nearby mode is offered only without a selection and substitutes nearby cin
   assert.equal(nearby.active.value, true)
 })
 
-test('the position stays in tab memory for later film pages until turned off', async () => {
-  const { page, requests } = tab()
+test('the position stays in tab memory for later pages until turned off', async () => {
+  const { page, requests, outcomes } = tab()
   const first = page()
   first.nearby.start()
   requests[0]!.success(position())
   await nextTick()
   first.unmount()
+
+  // Another page kind (planning, search) reuses the same tab position.
+  const planning = page({ source: 'planning' })
+  assert.equal(planning.nearby.active.value, true)
+  planning.unmount()
 
   const second = page()
   assert.equal(second.nearby.active.value, true)
@@ -213,10 +232,16 @@ test('the position stays in tab memory for later film pages until turned off', a
   assert.equal(second.nearby.active.value, false)
   assert.deepEqual(second.nearby.selection.activeTheaterIds.value, [])
 
-  const third = page()
+  const third = page({ source: 'recherche' })
   assert.equal(third.nearby.active.value, false)
   third.nearby.start()
   assert.equal(requests.length, 2)
+  requests[1]!.success(position())
+  await nextTick()
+  assert.deepEqual(
+    outcomes.map(({ source }) => source),
+    ['film', 'recherche'],
+  )
 })
 
 test('no cinema nearby keeps the nationwide schedule and failures permit retry', async () => {

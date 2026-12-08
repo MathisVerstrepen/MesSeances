@@ -77,7 +77,7 @@ const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const api = useMesSeancesApi()
 // Without any cinema selection, "Autour de moi" substitutes nearby cinemas.
-const nearby = useNearbyTheaterSelection(usePageCinemaSelection())
+const nearby = useNearbyTheaterSelection(usePageCinemaSelection(), 'film')
 const preferences = nearby.selection
 const today = ref(todayInParis())
 const schedule = ref<MovieShowtimesResponse | null>(null)
@@ -1496,7 +1496,7 @@ if (
           </div>
           <ShareButton class="col-start-2 row-start-1 row-span-2 shrink-0" />
         </div>
-        <FilmNearbyBar :nearby="nearby" />
+        <NearbyTheaterBar :nearby="nearby" />
 
         <div
           class="filter-dock sticky top-0 z-20 -mx-4 mt-3 border-y-2 border-ink bg-[#f1efe8]/95 shadow-[0_6px_0_#27272a] backdrop-blur sm:-mx-6 sm:mt-5 lg:hidden"

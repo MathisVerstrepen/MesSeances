@@ -11,6 +11,7 @@ import { formatParisTime, todayInParis } from '~/utils/date'
 import { formatLabel } from '~/utils/formats'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
+import { formatTheaterDistance } from '~/utils/theaterDistance'
 import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
 import {
   showtimeInspectorKey,
@@ -40,6 +41,8 @@ const props = defineProps<{
   mode: TimelineMode
   formatFilter: QueryFormat
   zoom: TimelineZoom
+  // Nearby mode: each theater row adds its distance after the city.
+  distances?: ReadonlyMap<string, number | null>
 }>()
 
 const showtimeInspector = provideShowtimeInspector(
@@ -126,6 +129,11 @@ function createRow(
   }
 }
 
+function theaterLocation(id: string, city: string) {
+  const distance = formatTheaterDistance(props.distances?.get(id) ?? null)
+  return distance ? `${city} · à ${distance}` : city
+}
+
 const rows = computed<TimelineRow[]>(() => {
   const placed = props.timeline.theaters.flatMap((theater) =>
     theater.showtimes
@@ -138,7 +146,7 @@ const rows = computed<TimelineRow[]>(() => {
         createRow(
           theater.id,
           theater.name,
-          theater.city,
+          theaterLocation(theater.id, theater.city),
           placed.filter((item) => item.theater.id === theater.id),
           theater.provider,
         ),

@@ -120,6 +120,8 @@ function harness(
   query: LocationQuery,
   searchSlot: (query: SlotQuery) => Promise<SlotResult[]> = async () =>
     response,
+  // Nearby IDs nearest first, as "Autour de moi" provides them.
+  nearbyIds = ref<string[]>([]),
 ) {
   const route = reactive({ query })
   const navigate = async ({ query: nextQuery }: { query: LocationQuery }) => {
@@ -178,6 +180,11 @@ function harness(
         searchCalls++
         return searchSlot(query)
       },
+    }),
+    useNearbyTheaterSelection: () => ({
+      active: computed(() => nearbyIds.value.length > 0),
+      selection: { activeTheaterIds: nearbyIds },
+      radiusKm: 50,
     }),
     usePageCinemaSelection: () => ({
       theaters,
@@ -425,6 +432,65 @@ test('broad fresh and restored searches compute first ten in catalog order witho
       mode,
     )
   }
+})
+
+test('nearby mode narrows broad searches to nearby IDs without putting them in the URL', async (context) => {
+  const requests: SlotQuery[] = []
+  const nearbyIds = ref<string[]>([])
+  const h = harness(
+    { ...searchQuery, theaters: '' },
+    async (query) => {
+      requests.push(query)
+      return response
+    },
+    nearbyIds,
+  )
+  context.after(h.stop)
+  h.activeTheaterIds.value = []
+  await h.page.initializePreferences()
+  await settle()
+  assert.equal(requests.at(-1)?.theaters, 'ugc-25,ugc-46,ugc-45,other')
+
+  nearbyIds.value = ['ugc-45', 'other']
+  await settle()
+  assert.equal(requests.at(-1)?.theaters, 'ugc-45,other')
+  assert.equal(h.route.query.theaters, '')
+  assert.equal(
+    new URL(
+      h.page.shareTarget.value!,
+      'https://messeances.fr',
+    ).searchParams.get('theaters'),
+    '',
+  )
+  const nearbyRequests = requests.length
+  await h.page.submitSearch()
+  await settle()
+  assert.equal(requests.length, nearbyRequests)
+
+  nearbyIds.value = []
+  await settle()
+  assert.equal(requests.at(-1)?.theaters, 'ugc-25,ugc-46,ugc-45,other')
+})
+
+test('nearby mode leaves searches over chosen cinemas untouched', async (context) => {
+  const requests: SlotQuery[] = []
+  const nearbyIds = ref<string[]>([])
+  const h = harness(
+    searchQuery,
+    async (query) => {
+      requests.push(query)
+      return response
+    },
+    nearbyIds,
+  )
+  context.after(h.stop)
+  await h.page.initializePreferences()
+  await settle()
+  assert.equal(requests.length, 1)
+  nearbyIds.value = ['other']
+  await settle()
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0]?.theaters, 'ugc-25')
 })
 
 test('empty catalog blocks broad restored request instead of sending nationwide', async (context) => {

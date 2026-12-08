@@ -1,4 +1,5 @@
 import { createCinemaDirectoryLocation } from '~/utils/cinemaDirectoryLocation'
+import type { LocationEventSource } from '~/utils/publicAnalytics'
 import {
   NEARBY_THEATER_RADIUS_KM,
   nearbyTheaterRows,
@@ -13,17 +14,20 @@ interface NearbyOrigin {
 }
 
 // "Autour de moi" for pages without any cinema selection. The position stays in
-// tab memory only (never storage, URL, cookie or API), so later film pages keep
-// the mode until it is turned off or the tab reloads. Only the IDs of nearby
+// tab memory only (never storage, URL, cookie or API), so later pages keep the
+// mode until it is turned off or the tab reloads. Only the IDs of nearby
 // cinemas reach the API, exactly like a saved cinema selection.
-export function useNearbyTheaterSelection(saved: PageCinemaSelection) {
+export function useNearbyTheaterSelection(
+  saved: PageCinemaSelection,
+  source: LocationEventSource,
+) {
   const origin = useState<NearbyOrigin | null>(
     'nearby-theaters:origin',
     () => null,
   )
   const location = createCinemaDirectoryLocation(
     () => (import.meta.client ? navigator.geolocation : undefined),
-    { onOutcome: useLocationAnalytics('film') },
+    { onOutcome: useLocationAnalytics(source) },
   )
   const available = computed(
     () =>
@@ -40,6 +44,11 @@ export function useNearbyTheaterSelection(saved: PageCinemaSelection) {
       ? rows.value.map((row) => row.theater.id)
       : saved.activeTheaterIds.value,
   )
+  const activeTheaters = computed(() =>
+    rows.value?.length
+      ? rows.value.map((row) => row.theater)
+      : saved.activeTheaters.value,
+  )
   const distances = computed(
     () =>
       new Map(rows.value?.map((row) => [row.theater.id, row.distanceKm]) ?? []),
@@ -55,7 +64,7 @@ export function useNearbyTheaterSelection(saved: PageCinemaSelection) {
   onBeforeUnmount(() => location.dispose())
 
   return {
-    selection: { ...saved, activeTheaterIds },
+    selection: { ...saved, activeTheaterIds, activeTheaters },
     available,
     active,
     noneNearby: computed(() => rows.value?.length === 0),
