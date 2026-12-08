@@ -33,7 +33,10 @@ import { partitionWatchlistResults } from '~/utils/watchlistResults'
 import { buildCompleteSearchShareTarget } from '~/utils/searchShareTarget'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
-import { formatPositionAccuracy } from '~/utils/theaterDistance'
+import {
+  formatPositionAccuracy,
+  formatTheaterDistance,
+} from '~/utils/theaterDistance'
 import {
   languageLabel,
   queryFormatOptions,
@@ -83,6 +86,9 @@ const ADS_BUFFER_MINUTES = 15
 const THEATER_BATCH_SIZE = 10
 // The API accepts at most this many theaters in one slot search.
 const SLOT_THEATER_LIMIT = 100
+// "Autour de moi" radii; nearby cinemas stop at 50 km (at most 100).
+const NEARBY_RADIUS_OPTIONS = [5, 10, 25, 50] as const
+const DEFAULT_NEARBY_RADIUS = 10
 
 const api = useMesSeancesApi()
 const route = useRoute()
@@ -111,17 +117,11 @@ const {
   isSharedSelectionDifferent,
   selectionScopeKey,
 } = cinemaSelection
-// Without any cinema selection, "Autour de moi" narrows broad searches to the
-// nearby cinemas. Their IDs never enter the URL: a shared link stays broad.
+// Without any cinema selection, "Autour de moi" fills the cinema list with the
+// located cinemas within a radius, nearest first and all checked. They then
+// behave like any cinema selection, in the request and in the search URL.
 const nearby = useNearbyTheaterSelection(cinemaSelection, 'recherche')
-const nearbyTheaterIds = computed(() =>
-  nearby.active.value ? nearby.selection.activeTheaterIds.value : [],
-)
-const broadScopeLabel = computed(() =>
-  nearby.active.value
-    ? `Cinémas à moins de ${nearby.radiusKm} km`
-    : 'Tous les cinémas',
-)
+const nearbyRadius = ref<number>(DEFAULT_NEARBY_RADIUS)
 
 interface SearchForm {
   date: string
@@ -158,9 +158,38 @@ const draftBroadScope = ref(false)
 const broadPreferenceScope = computed(() =>
   isBroadTheaterSelection(activeTheaterIds.value, theaters.value),
 )
-const searchScopeTheaters = computed(() =>
+// Cinemas a route or a draft may reference.
+const preferenceScopeTheaters = computed(() =>
   broadPreferenceScope.value ? theaters.value : activeTheaters.value,
 )
+const nearbyScope = computed(
+  () => nearby.active.value && broadPreferenceScope.value,
+)
+function nearbyTheatersWithin(radius: number) {
+  const distances = nearby.distances.value
+  return nearby.selection.activeTheaters.value.filter(
+    (theater) =>
+      (distances.get(theater.id) ?? Number.POSITIVE_INFINITY) <= radius,
+  )
+}
+const nearbyRadiusOptions = computed(() =>
+  nearbyScope.value
+    ? NEARBY_RADIUS_OPTIONS.map((radius) => ({
+        radius,
+        count: nearbyTheatersWithin(radius).length,
+      }))
+    : [],
+)
+// The listed cinemas: nearby ones within the radius, else the preference scope.
+const searchScopeTheaters = computed(() =>
+  nearbyScope.value
+    ? nearbyTheatersWithin(nearbyRadius.value)
+    : preferenceScopeTheaters.value,
+)
+const nearbyRadiusModel = computed({
+  get: () => nearbyRadius.value,
+  set: (radius: number) => selectNearbyTheaters(radius),
+})
 const filterForm = ref<HTMLFormElement | null>(null)
 const timeRange = ref<InstanceType<typeof TimeRangeSlider> | null>(null)
 const sheetCloseButton = ref<HTMLButtonElement | null>(null)
@@ -284,7 +313,7 @@ const activeFilterSummary = computed(() => {
     `${search.startAfter.replace(':', 'h')}–${search.finishBefore.replace(':', 'h')}`,
     search.theaterIds.length
       ? `${search.theaterIds.length} cinéma${search.theaterIds.length > 1 ? 's' : ''}`
-      : broadScopeLabel.value,
+      : 'Tous les cinémas',
   ]
   if (!search.includeAds) items.push('Publicités non incluses')
   if (search.language !== 'ALL') items.push(languageLabel(search.language))
@@ -295,11 +324,11 @@ const activeFilterSummary = computed(() => {
 const compactFilterSummary = computed(() => {
   const search = appliedSearch.value
   if (!search) return ''
-  return `${formatCompactDate(search.date)} · ${formatCompactTime(search.startAfter)}–${formatCompactTime(search.finishBefore)} · ${search.theaterIds.length ? `${search.theaterIds.length} cinémas` : broadScopeLabel.value}`
+  return `${formatCompactDate(search.date)} · ${formatCompactTime(search.startAfter)}–${formatCompactTime(search.finishBefore)} · ${search.theaterIds.length ? `${search.theaterIds.length} cinémas` : 'Tous les cinémas'}`
 })
 const draftTheaterIdSet = computed(() => new Set(draftTheaterIds.value))
 const draftTheaters = computed(() =>
-  searchScopeTheaters.value.filter((theater) =>
+  preferenceScopeTheaters.value.filter((theater) =>
     draftTheaterIdSet.value.has(theater.id),
   ),
 )
@@ -319,7 +348,7 @@ const quickDateOptions = computed(() => [
 const hasValidSelectedDate = computed(() => Boolean(calendarDate(form.date)))
 const favoriteSummary = computed(() => {
   const count = draftTheaterIds.value.length
-  if (draftBroadScope.value) return broadScopeLabel.value
+  if (draftBroadScope.value) return 'Tous les cinémas'
   return `${count} cinéma${count === 1 ? '' : 's'} inclus`
 })
 let isReady = false
@@ -411,6 +440,57 @@ function toggleSearchTheater(theaterId: string) {
   if (draftTheaterIds.value.length > 0) theaterValidationMessage.value = ''
 }
 
+function defaultNearbyRadius(): number {
+  const options = nearbyRadiusOptions.value
+  return (
+    (
+      options.find(
+        (option) => option.radius >= DEFAULT_NEARBY_RADIUS && option.count > 0,
+      ) ?? options.find((option) => option.count > 0)
+    )?.radius ?? DEFAULT_NEARBY_RADIUS
+  )
+}
+
+// Checks every nearby cinema within the radius, replacing the draft scope.
+function selectNearbyTheaters(radius: number = defaultNearbyRadius()) {
+  nearbyRadius.value = radius
+  draftBroadScope.value = false
+  draftTheaterIds.value = searchScopeTheaters.value.map((theater) => theater.id)
+  if (draftTheaterIds.value.length > 0) theaterValidationMessage.value = ''
+}
+
+// The smallest radius listing every drafted cinema, so none is hidden.
+function fitNearbyRadius(ids: readonly string[]) {
+  const distances = nearby.distances.value
+  const farthest = Math.max(
+    0,
+    ...ids.map((id) => distances.get(id) ?? Number.POSITIVE_INFINITY),
+  )
+  nearbyRadius.value =
+    NEARBY_RADIUS_OPTIONS.find((radius) => radius >= farthest) ??
+    defaultNearbyRadius()
+}
+
+function applyDefaultDraftScope() {
+  if (nearbyScope.value) {
+    selectNearbyTheaters()
+    return
+  }
+  draftBroadScope.value = broadPreferenceScope.value
+  draftTheaterIds.value = draftBroadScope.value
+    ? []
+    : [...activeTheaterIds.value]
+}
+
+function startNearby() {
+  if (!nearbyScope.value) {
+    nearby.start()
+    return
+  }
+  selectNearbyTheaters()
+  isTheaterListOpen.value = true
+}
+
 function adsBufferFromQuery(value: string | null | undefined): number {
   if (!value || !/^\d+$/.test(value)) return ADS_BUFFER_MINUTES
   const buffer = Number(value)
@@ -466,19 +546,10 @@ function submittedQuery(search: AppliedSearch, preserveSelection = true) {
   return withCanonicalDisplayQuery(query)
 }
 
-// Broad searches resolve their cinemas at request time (nearby or catalog).
-function broadSearchTheaterIds(search: AppliedSearch) {
-  if (!isBroadTheaterSelection(search.theaterIds, theaters.value)) return null
-  return nearbyTheaterIds.value.length
-    ? [...nearbyTheaterIds.value]
-    : theaters.value.slice(0, THEATER_BATCH_SIZE).map((theater) => theater.id)
-}
-
 function searchKey(search: AppliedSearch) {
   // Overlap only changes the local projection; retain loaded results and selection.
   return [
     search.theaterIds.join(','),
-    broadSearchTheaterIds(search)?.join(',') ?? '',
     search.date,
     search.startAfter,
     search.finishBefore,
@@ -740,10 +811,7 @@ function resetBareState() {
   resultScrollIntent = false
   requestId++
   todayDate.value = todayInParis()
-  draftBroadScope.value = broadPreferenceScope.value
-  draftTheaterIds.value = draftBroadScope.value
-    ? []
-    : [...activeTheaterIds.value]
+  applyDefaultDraftScope()
   form.date = availableDateOptions.value.includes(todayDate.value)
     ? todayDate.value
     : (availableDateOptions.value[0] ?? '')
@@ -795,7 +863,7 @@ function parseAppliedSearch(): AppliedSearch | null | 'bare' {
     return null
 
   const routeAvailableDates = new Set(
-    (theaterIds.length === 0 ? theaters.value : searchScopeTheaters.value)
+    (theaterIds.length === 0 ? theaters.value : preferenceScopeTheaters.value)
       .filter(
         (theater) => theaterIds.length === 0 || theaterIds.includes(theater.id),
       )
@@ -826,6 +894,8 @@ function parseAppliedSearch(): AppliedSearch | null | 'bare' {
 function hydrateAppliedSearch(search: AppliedSearch) {
   draftBroadScope.value = search.theaterIds.length === 0
   draftTheaterIds.value = [...search.theaterIds]
+  if (nearbyScope.value && !draftBroadScope.value)
+    fitNearbyRadius(search.theaterIds)
   form.date = search.date
   form.startAfter = search.startAfter
   form.finishBefore = search.finishBefore
@@ -842,7 +912,12 @@ async function runSearch(search: AppliedSearch) {
   theaterValidationMessage.value = ''
   results.value = null
   try {
-    const theaterIds = broadSearchTheaterIds(search) ?? search.theaterIds
+    const theaterIds = isBroadTheaterSelection(
+      search.theaterIds,
+      theaters.value,
+    )
+      ? theaters.value.slice(0, THEATER_BATCH_SIZE).map((theater) => theater.id)
+      : search.theaterIds
     if (theaterIds.length === 0) {
       errorMessage.value =
         'Aucun cinéma disponible pour la recherche. Rechargez la page pour réessayer.'
@@ -906,10 +981,8 @@ watch(
     results.value = null
     pending.value = false
     lastSearchKey = ''
-    if (!isReady || !OWNED_QUERY_KEYS.some((key) => key in route.query)) {
-      draftBroadScope.value = broadPreferenceScope.value
-      draftTheaterIds.value = draftBroadScope.value ? [] : [...favoriteIds]
-    }
+    if (!isReady || !OWNED_QUERY_KEYS.some((key) => key in route.query))
+      applyDefaultDraftScope()
     if (favoriteIds.length > 0) theaterValidationMessage.value = ''
     if (isReady && isInitialized.value) void applyRoute()
     else if (!isResolvingInitialSearch.value && isInitialized.value) {
@@ -920,19 +993,21 @@ watch(
   { immediate: true, flush: 'sync' },
 )
 
-// Turning nearby mode on or off reruns a broad search over its new cinemas.
-watch(
-  () => nearbyTheaterIds.value.join(','),
-  () => {
-    const search = appliedSearch.value
-    if (
-      isReady &&
-      search &&
-      isBroadTheaterSelection(search.theaterIds, theaters.value)
-    )
-      void applyRoute()
-  },
-)
+// A position located on this page checks the nearby cinemas and opens the list;
+// one remembered from another page only fills a fresh form. Turning the mode
+// off returns to every cinema.
+watch(nearbyScope, (active) => {
+  const locatedHere = nearby.status.value === 'active'
+  if (active) {
+    if (!locatedHere && OWNED_QUERY_KEYS.some((key) => key in route.query))
+      return
+    selectNearbyTheaters()
+    if (locatedHere) isTheaterListOpen.value = true
+  } else if (broadPreferenceScope.value) {
+    draftBroadScope.value = true
+    draftTheaterIds.value = []
+  }
+})
 
 watch(isCenteredCalendar, () => {
   calendarMenu.value = null
@@ -1188,6 +1263,50 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                 v-else-if="!draftBroadScope && searchScopeTheaters.length"
                 class="clear-both"
               >
+                <div
+                  v-if="nearbyScope"
+                  class="mb-2 border-2 border-ink bg-surface px-3 py-2"
+                >
+                  <div class="flex min-h-9 items-center justify-between gap-3">
+                    <p class="min-w-0 text-sm font-bold" role="status">
+                      Autour de vous
+                      <span
+                        class="block font-mono text-[0.62rem] font-bold tracking-[0.06em] text-muted uppercase"
+                        >{{
+                          formatPositionAccuracy(nearby.accuracyMeters.value)
+                        }}</span
+                      >
+                    </p>
+                    <button
+                      type="button"
+                      class="inline-flex min-h-9 shrink-0 items-center justify-center border-2 border-ink bg-surface px-2.5 font-mono text-[10px] font-black uppercase tracking-[0.06em] hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                      @click="nearby.stop()"
+                    >
+                      Toute la France
+                    </button>
+                  </div>
+                  <label class="mt-2 flex items-center gap-3">
+                    <span
+                      class="font-mono text-[0.62rem] font-black uppercase tracking-[0.14em]"
+                      >Rayon</span
+                    >
+                    <select
+                      v-model.number="nearbyRadiusModel"
+                      class="h-10 min-w-0 flex-1 rounded-none border-2 border-ink bg-surface px-2 text-[0.85rem] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink"
+                    >
+                      <option
+                        v-for="option in nearbyRadiusOptions"
+                        :key="option.radius"
+                        :value="option.radius"
+                        :disabled="option.count === 0"
+                      >
+                        {{ option.radius }} km ·
+                        {{ option.count }}
+                        cinéma{{ option.count > 1 ? 's' : '' }}
+                      </option>
+                    </select>
+                  </label>
+                </div>
                 <button
                   type="button"
                   class="flex min-h-12 w-full items-center justify-between gap-3 border-2 border-ink bg-surface px-3 py-2.5 text-left text-sm font-bold text-ink hover:bg-[#e8e6de] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink"
@@ -1235,6 +1354,15 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                       :provider="theater.provider"
                       class="min-w-0 font-bold leading-tight"
                     />
+                    <span
+                      v-if="nearbyScope"
+                      class="ml-auto shrink-0 font-mono text-[0.68rem] font-bold text-muted"
+                      >{{
+                        formatTheaterDistance(
+                          nearby.distances.value.get(theater.id) ?? null,
+                        )
+                      }}</span
+                    >
                   </label>
                 </div>
               </div>
@@ -1252,19 +1380,10 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                         >L’appareil met du temps à répondre…</span
                       >
                     </template>
-                    <template v-else>
-                      {{ broadScopeLabel }}
-                      <span
-                        v-if="nearby.active.value"
-                        class="block font-mono text-[0.62rem] font-bold tracking-[0.06em] text-muted uppercase"
-                        >{{
-                          formatPositionAccuracy(nearby.accuracyMeters.value)
-                        }}</span
-                      >
-                    </template>
+                    <template v-else>Tous les cinémas</template>
                   </p>
                   <button
-                    v-if="nearby.active.value || nearby.noneNearby.value"
+                    v-if="nearby.noneNearby.value"
                     type="button"
                     class="inline-flex min-h-9 shrink-0 items-center justify-center border-2 border-ink bg-surface px-2.5 font-mono text-[10px] font-black uppercase tracking-[0.06em] hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink"
                     @click="nearby.stop()"
@@ -1277,7 +1396,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                     class="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 border-2 border-ink bg-ink px-2.5 font-mono text-[10px] font-black uppercase tracking-[0.06em] text-surface hover:bg-primary focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-wait disabled:opacity-60"
                     :disabled="nearby.status.value === 'requesting'"
                     :aria-busy="nearby.status.value === 'requesting'"
-                    @click="nearby.start()"
+                    @click="startNearby"
                   >
                     <LoaderCircle
                       v-if="nearby.status.value === 'requesting'"

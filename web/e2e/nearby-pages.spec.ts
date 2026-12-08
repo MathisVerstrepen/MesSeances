@@ -102,7 +102,7 @@ test('planning nearby mode lists cinemas nearest first with their distance', asy
   await expect(rowLocations.first()).toHaveText(/^\s*Lille\s*$/)
 })
 
-test('search nearby mode searches nearby cinemas and keeps them out of the URL', async ({
+test('search nearby mode checks the nearby cinemas in the list and searches them', async ({
   page,
 }, info) => {
   const requested = await recordSlotSearches(page)
@@ -113,22 +113,34 @@ test('search nearby mode searches nearby cinemas and keeps them out of the URL',
   await scope
     .getByRole('button', { name: 'Autour de moi', exact: true })
     .click()
-  await expect(scope.getByRole('status')).toContainText(
-    'Cinémas à moins de 50 km',
-  )
+  await expect(scope.getByRole('status')).toContainText('Autour de vous')
+  const list = scope.locator('#search-theater-list')
+  await expect(list).toBeVisible()
+  await expect(list.getByRole('checkbox')).toHaveCount(2)
+  for (const box of await list.getByRole('checkbox').all())
+    await expect(box).toBeChecked()
+  await expect(list.locator('label').first()).toContainText('Cinéma Playwright')
+  await expect(list.locator('label').first()).toContainText('< 0,1 km')
+  await expect(scope.getByRole('combobox')).toHaveValue('10')
   await page.screenshot({ path: info.outputPath('search-nearby.png') })
+
+  await scope.getByRole('combobox').selectOption('5')
+  await expect(list.getByRole('checkbox')).toHaveCount(1)
+  await scope.getByRole('combobox').selectOption('10')
   await page
     .locator('#search-filters')
     .getByRole('button', { name: 'Trouver une séance', exact: true })
     .click()
   await expect.poll(() => requested.at(-1)).toEqual(nearbyIds)
-  await expect(page).toHaveURL(/[?&]theaters=(&|$)/)
+  await expect(page).toHaveURL(
+    new RegExp(`[?&]theaters=${nearbyIds.join('(?:,|%2C)')}(&|$)`),
+  )
 
   if (!(await scope.isVisible()))
     await page.getByRole('button', { name: /^Modifier les filtres/ }).click()
   await scope
     .getByRole('button', { name: 'Toute la France', exact: true })
     .click()
-  await expect.poll(() => requested.at(-1)).toEqual(catalogIds)
-  await expect(page).toHaveURL(/[?&]theaters=(&|$)/)
+  await expect(scope).toContainText('Tous les cinémas')
+  await expect(list).toHaveCount(0)
 })

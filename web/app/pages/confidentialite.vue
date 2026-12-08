@@ -152,8 +152,12 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         sélectionne localement les cinémas situés à moins de 50 km, 100 au plus,
         du plus proche au plus loin. Seuls leurs identifiants sont envoyés à
         l’API pour obtenir leurs séances, comme pour une sélection de cinémas,
-        sans être enregistrés ni ajoutés à l’URL. La position reste en mémoire
-        dans l’onglet pour conserver ce mode sur ces pages, jusqu’au clic sur
+        sans être enregistrés. Sur les pages des films et le Planning, ils ne
+        figurent pas dans l’URL ; sur Trouver une séance, ils sont cochés dans
+        la liste des cinémas, selon le rayon choisi, et figurent comme toute
+        sélection de cinémas dans l’URL de la recherche lancée. La position
+        reste en mémoire dans l’onglet pour conserver ce mode sur ces pages,
+        jusqu’au clic sur
         <strong>Toute la France</strong>
         ou au rechargement de l’onglet.
       </p>
