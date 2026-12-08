@@ -308,6 +308,29 @@ test('external title opens validated TMDB detail in a protected new tab; slug li
   assert.doesNotMatch(local, /themoviedb|target="_blank"|rel="noopener/)
 })
 
+test('poster opens the title destination without adding a keyboard stop', async () => {
+  const posterLink = (html: string) =>
+    html.match(/<a\b[^>]*data-watchlist-poster-link[^>]*>/)?.[0]
+  const local = posterLink(await renderRow({ tmdbId: '999' }))
+  assert.ok(local)
+  assert.match(local, /href="\/film\/film-1"/)
+  assert.match(local, /tabindex="-1"/)
+  assert.match(local, /aria-hidden="true"/)
+  assert.doesNotMatch(local, /target="_blank"/)
+  const external = posterLink(
+    await renderRow({ slug: undefined, tmdbId: '999' }),
+  )
+  assert.ok(external)
+  assert.match(external, /href="https:\/\/www.themoviedb.org\/movie\/999"/)
+  assert.match(external, /target="_blank"/)
+  assert.match(external, /rel="noopener noreferrer"/)
+  assert.match(external, /tabindex="-1"/)
+  assert.equal(
+    posterLink(await renderRow({ slug: undefined, tmdbId: '01' })),
+    undefined,
+  )
+})
+
 test('invalid or absent external identity renders plain title without a link', async () => {
   for (const tmdbId of [
     undefined,

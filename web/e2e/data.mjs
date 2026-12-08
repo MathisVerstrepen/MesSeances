@@ -999,6 +999,8 @@ export function screeningCatalog(query) {
   const dayCount = ((2 - from.getUTCDay() + 7) % 7) + 1
   const through = new Date(from)
   through.setUTCDate(through.getUTCDate() + dayCount - 1)
+  const weekFrom = new Date(through)
+  weekFrom.setUTCDate(weekFrom.getUTCDate() - 6)
   const secondOnly = query.get('theaters') === secondTheater.id
   const items = secondOnly
     ? []
@@ -1008,24 +1010,28 @@ export function screeningCatalog(query) {
           showtime_count: 30,
           remaining_showtime_count: dayCount * 2 + 1,
           next_7_days_showtime_count: dayCount * 2 + 2,
+          week_showtime_count: 15,
         },
         {
           ...watchlistMovies[2],
           showtime_count: 1,
           remaining_showtime_count: 0,
           next_7_days_showtime_count: 0,
+          week_showtime_count: 1,
         },
         {
           ...watchlistMovies[3],
           showtime_count: 4,
           remaining_showtime_count: 0,
           next_7_days_showtime_count: 0,
+          week_showtime_count: 0,
         },
         {
           ...watchlistMovies[4],
           showtime_count: 1,
           remaining_showtime_count: 0,
           next_7_days_showtime_count: 1,
+          week_showtime_count: 0,
         },
       ]
   const page = Number(query.get('page') || 1)
@@ -1043,6 +1049,7 @@ export function screeningCatalog(query) {
       from: date,
       through: through.toISOString().slice(0, 10),
       day_count: dayCount,
+      week_from: weekFrom.toISOString().slice(0, 10),
     },
   }
 }

@@ -236,6 +236,7 @@ export interface CatalogMovie extends Movie {
   trailer?: ResolvedTrailer | null
   remaining_showtime_count?: number
   next_7_days_showtime_count?: number
+  week_showtime_count?: number
   poster_url: string | null
   tmdb_id: number | null
   imdb_id: string | null
@@ -1166,6 +1167,7 @@ export interface ScreeningWindow {
   from: string
   through: string
   day_count: number
+  week_from: string
 }
 
 export interface MovieShowtimesQuery {

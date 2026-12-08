@@ -19,8 +19,8 @@ const chip = '[data-watchlist-screenings]'
 const average = new Intl.NumberFormat('fr-FR', {
   maximumFractionDigits: 1,
 }).format(
-  (screeningCatalog(new URLSearchParams()).items[0]?.remaining_showtime_count ??
-    0) / screeningCatalog(new URLSearchParams()).screening_window.day_count,
+  (screeningCatalog(new URLSearchParams()).items[0]?.week_showtime_count ?? 0) /
+    7,
 )
 function row(page: Page, slug: string) {
   return page
@@ -57,9 +57,9 @@ test('selected-cinema chips preserve date/tag order, list/grouped rows, search d
   await expect(
     positive.getByText(`${average} séances/j`, { exact: true }),
   ).toBeVisible()
-  await expect(positive.locator(`${chip} span`).last()).toHaveAttribute(
+  await expect(positive.locator(`${chip} button`)).toHaveAttribute(
     'aria-label',
-    /Moyenne quotidienne.*restantes.*mardi.*inclus/,
+    /^Moyenne quotidienne des séances de la semaine du mercredi .+ au mardi .+ : .+ séances\/j\. Afficher l’évolution des séances par jour$/,
   )
   const zero = row(page, 'film-imported')
   await expect(zero.getByText('En salle', { exact: true })).toHaveCount(0)
@@ -387,4 +387,56 @@ test('pending summaries omit factual chips and expose one screen-reader loading 
   const release = await request.post('/__playwright/release')
   expect((await release.json()).released).toBeGreaterThan(0)
   await expect(page.locator(chip)).toHaveCount(2)
+})
+
+test('average chip opens the daily showtime chart for the selected cinemas and restores focus', async ({
+  page,
+  request,
+}, info) => {
+  await request.post('/__playwright/scenario', { data: complete })
+  await openPage(page, '/compte/watchlist')
+  const trigger = row(page, movie.slug).locator(`${chip} button`)
+  await expect(trigger).toHaveText(`${average} séances/j`)
+  const history = page.waitForRequest(
+    (candidate) =>
+      new URL(candidate.url()).pathname === '/api/v1/statistics/history',
+  )
+  await trigger.click()
+  const query = new URL((await history).url()).searchParams
+  expect(query.get('period')).toBe('all')
+  expect(query.get('film')).toBe(movie.slug)
+  expect(query.getAll('theater')).toEqual([theater.id])
+  const dialog = page.getByRole('dialog', { name: 'Séances par jour' })
+  await expect(dialog).toBeVisible()
+  await expect(
+    dialog.getByRole('button', { name: 'Fermer l’évolution des séances' }),
+  ).toBeFocused()
+  await expect(dialog.getByText(watchlistMovies[0]!.title)).toBeVisible()
+  await expect(
+    dialog.getByText(
+      'Évolution depuis le début de la collecte, dans votre cinéma favori.',
+    ),
+  ).toBeVisible()
+  await expect(
+    dialog.getByRole('group', {
+      name: 'Évolution du nombre de séances par jour',
+    }),
+  ).toBeVisible()
+  await expect(
+    dialog.getByRole('link', { name: 'Voir toutes les statistiques du film' }),
+  ).toHaveAttribute(
+    'href',
+    `/statistiques?period=all&film=${movie.slug}&theater=${theater.id}`,
+  )
+  await noOverflow(page)
+  await page.screenshot({
+    path: info.outputPath('watchlist-showtime-history.png'),
+  })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(dialog).toBeVisible()
+  await page.mouse.click(4, 4)
+  await expect(dialog).toBeHidden()
 })

@@ -28,10 +28,10 @@ func TestMoviesScreeningSummaryTransportAndOrdinaryOmission(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if response.Code != http.StatusOK || result.Total != 1 || len(result.Items) != 1 || result.Items[0].Slug != "tmdb-film-42" || result.Items[0].ShowtimeCount != 1 || result.Items[0].RemainingShowtimeCount == nil || *result.Items[0].RemainingShowtimeCount != 0 || result.Items[0].Next7DaysShowtimeCount == nil || *result.Items[0].Next7DaysShowtimeCount != 0 || !strings.Contains(response.Body.String(), `"remaining_showtime_count":0`) || !strings.Contains(response.Body.String(), `"next_7_days_showtime_count":0`) {
+	if response.Code != http.StatusOK || result.Total != 1 || len(result.Items) != 1 || result.Items[0].Slug != "tmdb-film-42" || result.Items[0].ShowtimeCount != 1 || result.Items[0].RemainingShowtimeCount == nil || *result.Items[0].RemainingShowtimeCount != 0 || result.Items[0].Next7DaysShowtimeCount == nil || *result.Items[0].Next7DaysShowtimeCount != 0 || result.Items[0].WeekShowtimeCount == nil || *result.Items[0].WeekShowtimeCount != 1 || !strings.Contains(response.Body.String(), `"week_showtime_count":1`) || !strings.Contains(response.Body.String(), `"remaining_showtime_count":0`) || !strings.Contains(response.Body.String(), `"next_7_days_showtime_count":0`) {
 		t.Fatalf("status=%d result=%+v", response.Code, result)
 	}
-	wantWindow := &schedule.MovieScreeningWindow{AsOf: now, Timezone: schedule.Timezone, From: "2026-08-15", Through: "2026-08-18", DayCount: 4}
+	wantWindow := &schedule.MovieScreeningWindow{AsOf: now, Timezone: schedule.Timezone, From: "2026-08-15", Through: "2026-08-18", DayCount: 4, WeekFrom: "2026-08-12"}
 	if !reflect.DeepEqual(result.ScreeningWindow, wantWindow) || result.ScreeningWindow.AsOf.Equal(result.GeneratedAt) {
 		t.Fatalf("window=%+v want=%+v", result.ScreeningWindow, wantWindow)
 	}
@@ -46,7 +46,7 @@ func TestMoviesScreeningSummaryTransportAndOrdinaryOmission(t *testing.T) {
 		"/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15",
 	} {
 		response := performRequest(t, handler, target)
-		if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "remaining_showtime_count") || strings.Contains(response.Body.String(), "next_7_days_showtime_count") || strings.Contains(response.Body.String(), "screening_window") {
+		if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "remaining_showtime_count") || strings.Contains(response.Body.String(), "next_7_days_showtime_count") || strings.Contains(response.Body.String(), "week_showtime_count") || strings.Contains(response.Body.String(), "screening_window") {
 			t.Fatalf("summary leaked into %s: status=%d body=%s", target, response.Code, response.Body)
 		}
 	}

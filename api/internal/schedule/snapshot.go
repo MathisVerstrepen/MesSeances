@@ -64,6 +64,7 @@ type SnapshotView struct {
 	allMovieOrder       []string
 	movieDate           map[movieDateKey][]int
 	movieDates          map[string][]string
+	weekHistory         []weekHistoryCount
 	theaterPositions    []int
 	theaterCatalog      []int
 	theaterRank         []int
@@ -106,6 +107,7 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		theaterCity:         make([]int, len(data.Theaters)),
 	}
 	view.readiness = newSnapshotReadiness(view.data)
+	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {
 		view.catalogRevision = fmt.Sprintf("schedule:%d;enrichment:%d", revisions[0].ScheduleVersion, revisions[0].EnrichmentVersion)
 		view.catalogOnly = revisions[0].ScheduleVersion == 0

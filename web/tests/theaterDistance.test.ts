@@ -234,14 +234,23 @@ test('cinemas page uses deferred browser geolocation with bounded options', asyn
   assert.match(search, /'Autour de moi'/)
   assert.match(page, /@nearby="useCurrentPosition"/)
   assert.match(page, /@click="useCurrentPosition"/)
-  for (const source of [page, picker])
+  for (const [source, origin] of [
+    [page, 'page'],
+    [picker, 'selecteur'],
+  ] as const)
     assert.match(
       source,
-      /createCinemaDirectoryLocation\(\s*\(\) =>\s*import.meta.client \? navigator.geolocation : undefined,?\s*\)/,
+      new RegExp(
+        String.raw`createCinemaDirectoryLocation\(\s*\(\) => \(import\.meta\.client \? navigator\.geolocation : undefined\),\s*\{ onOutcome: useLocationAnalytics\('${origin}'\) \},?\s*\)`,
+      ),
     )
   assert.match(
     location,
-    /enableHighAccuracy: false,\s*timeout: 8000,\s*maximumAge: 600000/,
+    /enableHighAccuracy: false,\s*timeout: 6000,\s*maximumAge: 600000/,
+  )
+  assert.match(
+    location,
+    /enableHighAccuracy: true,\s*timeout: 20000,\s*maximumAge: 600000/,
   )
   assert.equal(location.match(/\.getCurrentPosition\(/g)?.length, 1)
   assert.doesNotMatch(page + picker + location, /watchPosition/)
@@ -259,6 +268,7 @@ test('cinemas page exposes accessible pending, failure, and nearest states', asy
   ])
 
   assert.match(page, /role="status"\s*>\s*Recherche de votre position…/)
+  assert.match(page, /v-if="locationSlow"[\s\S]*?nouvelle tentative/)
   assert.match(page, /v-if="locationError"[\s\S]*role="alert"/)
   assert.match(row, />Le plus proche</)
   assert.match(page, /isNearest: position === 0/)
@@ -271,7 +281,10 @@ test('cinemas page exposes accessible pending, failure, and nearest states', asy
     location,
     /Position indisponible\. Vérifiez que la localisation est activée, puis réessayez\./,
   )
-  assert.match(location, /La localisation a pris trop de temps\. Réessayez\./)
+  assert.match(
+    location,
+    /La localisation a pris trop de temps\. Vérifiez que la localisation de l’appareil est activée, puis réessayez\./,
+  )
   assert.match(
     page,
     />Position utilisée : latitude\s*\{\{\s*formatPositionCoordinate\(userPosition\.latitude\)\s*\}\}\s*·\s*longitude/,

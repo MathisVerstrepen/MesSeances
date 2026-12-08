@@ -51,6 +51,7 @@ func NewPostgresSource(ctx context.Context, reader SnapshotReader, option ...Sou
 	if revision.ScheduleVersion < 0 || revision.EnrichmentVersion < 0 || revision.TheaterLocationVersion < 0 || revision.TheaterTechnologyVersion < 0 {
 		return nil, fmt.Errorf("invalid initial schedule snapshot revision")
 	}
+	source.attachWeekHistory(ctx, &data, revision)
 	if err := ValidateSnapshotDataset(data, revision); err != nil {
 		return nil, fmt.Errorf("invalid initial schedule snapshot: %w", err)
 	}
@@ -158,6 +159,7 @@ func (s *PostgresSource) Refresh(ctx context.Context) error {
 		stage, reason = "snapshot_load", "invalid_revision"
 		return fmt.Errorf("invalid snapshot revision")
 	}
+	s.attachWeekHistory(ctx, &data, loadedRevision)
 	if ValidateSnapshotDataset(data, loadedRevision) != nil {
 		result = "invalid_dataset"
 		stage, reason = "dataset_validation", "invalid_dataset"
@@ -170,6 +172,37 @@ func (s *PostgresSource) Refresh(ctx context.Context) error {
 	s.setFreshnessMetrics(data)
 	result = "reloaded"
 	return nil
+}
+
+// weekHistoryTimeout bounds the week history read separately from the
+// snapshot load budget.
+const weekHistoryTimeout = 3 * time.Second
+
+// attachWeekHistory adds retained cinema-week counts to a loaded schedule. A
+// failed or invalid read keeps the previous counts and never blocks the
+// snapshot: stale counts only move the history/snapshot day boundary (see
+// catalogWeek).
+func (s *PostgresSource) attachWeekHistory(ctx context.Context, data *Dataset, revision SnapshotRevision) {
+	reader, ok := s.reader.(WeekHistoryReader)
+	if !ok || revision.ScheduleVersion == 0 {
+		return
+	}
+	historyCtx, cancel := context.WithTimeout(ctx, weekHistoryTimeout)
+	history, err := reader.LoadWeekHistory(historyCtx)
+	cancel()
+	if err == nil {
+		err = ValidateWeekHistory(Dataset{WeekHistory: history.Counts, WeekHistoryFrom: history.From, WeekHistoryThrough: history.Through})
+	}
+	if err == nil {
+		data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough = history.Counts, history.From, history.Through
+		return
+	}
+	if previous := s.view.Load(); previous != nil {
+		data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough = previous.data.WeekHistory, previous.data.WeekHistoryFrom, previous.data.WeekHistoryThrough
+	}
+	if ctx.Err() == nil {
+		s.logger.Warn("schedule_week_history_unavailable", "component", "schedule")
+	}
 }
 
 func (s *PostgresSource) setFreshnessMetrics(data Dataset) {

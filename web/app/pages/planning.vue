@@ -26,7 +26,11 @@ const TIMELINE_THEATER_LIMIT = 100
 const api = useMesSeancesApi()
 const route = useRoute()
 const router = useRouter()
-const preferences = usePageCinemaSelection()
+const savedSelection = usePageCinemaSelection()
+// Without any cinema selection, "Autour de moi" substitutes nearby cinemas,
+// loaded nearest first in batches like the nationwide fallback.
+const nearby = useNearbyTheaterSelection(savedSelection, 'planning')
+const preferences = nearby.selection
 const discovery = useWatchedDiscovery('planning')
 const today = ref(todayInParis())
 const date = ref(today.value)
@@ -39,12 +43,25 @@ const timelineMatrix = ref<{
   scrollToNow: () => void
   canScrollToNow: boolean
 } | null>(null)
+// The API returns theaters in catalog order; nearby rows read nearest first.
+const orderedTimeline = computed(() => {
+  const value = timeline.value
+  if (!value || !nearby.active.value) return value
+  const distances = nearby.distances.value
+  const distance = (id: string) => distances.get(id) ?? Number.POSITIVE_INFINITY
+  return {
+    ...value,
+    theaters: [...value.theaters].sort(
+      (a, b) => distance(a.id) - distance(b.id),
+    ),
+  }
+})
 const displayedTimeline = computed(() =>
-  !timeline.value || discovery.blocked.value
+  !orderedTimeline.value || discovery.blocked.value
     ? null
     : discovery.hide.value
-      ? projectTimeline(timeline.value, discovery.watched.slugs.value)
-      : timeline.value,
+      ? projectTimeline(orderedTimeline.value, discovery.watched.slugs.value)
+      : orderedTimeline.value,
 )
 const pending = ref(true)
 const errorMessage = ref('')
@@ -55,11 +72,12 @@ const queriedTheaterCount = ref(0)
 const fallbackScope = computed(
   () => preferences.activeTheaterIds.value.length === 0,
 )
-// Without a selection, or with more theaters than one request accepts, the
-// timeline loads in batches on demand.
+// Without a selection, around the visitor, or with more theaters than one
+// request accepts, the timeline loads in batches on demand.
 const batchedScope = computed(
   () =>
     fallbackScope.value ||
+    nearby.active.value ||
     preferences.activeTheaterIds.value.length > TIMELINE_THEATER_LIMIT,
 )
 const hasMoreTheaters = computed(
@@ -436,7 +454,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           :format="formatFilter"
           :language="language"
           :zoom="zoom"
-          :theater-ids="preferences.activeTheaterIds.value"
+          :theater-ids="savedSelection.activeTheaterIds.value"
           :favorite-theater-ids="preferences.favoriteTheaterIds.value"
           :theaters="preferences.theaters.value"
           :ready="preferences.isInitialized.value"
@@ -453,6 +471,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       v-if="preferences.isInitialized.value && preferences.isSharedSelectionDifferent.value"
       class="mt-4"
     />
+    <NearbyTheaterBar :nearby="nearby" />
 
     <section class="mt-4 min-w-0" aria-labelledby="planning-date-title">
       <div
@@ -531,6 +550,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         v-else
         ref="timelineMatrix"
         :timeline="displayedTimeline!"
+        :distances="nearby.active.value ? nearby.distances.value : undefined"
         :mode="mode"
         :format-filter="formatFilter"
         :zoom="zoom"
@@ -559,7 +579,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           }}
         </button>
         <NuxtLink
-          v-if="fallbackScope"
+          v-if="fallbackScope || nearby.active.value"
           to="/cinemas"
           class="inline-flex min-h-11 items-center justify-center border-2 border-ink px-4 py-2 text-sm font-bold hover:bg-highlight focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
           >Configurer mes cinémas</NuxtLink

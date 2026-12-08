@@ -49,6 +49,7 @@ import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { formatFrenchReleaseDate } from '~/utils/upcomingMovies'
 import { showtimeInspectorItem } from '~/utils/showtimeInspector'
+import { formatTheaterDistance } from '~/utils/theaterDistance'
 import type { ShowtimeInspectorItem } from '~/types/showtimeInspector'
 import {
   availableFormatOptions,
@@ -75,7 +76,9 @@ const route = useRoute()
 const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const api = useMesSeancesApi()
-const preferences = usePageCinemaSelection()
+// Without any cinema selection, "Autour de moi" substitutes nearby cinemas.
+const nearby = useNearbyTheaterSelection(usePageCinemaSelection(), 'film')
+const preferences = nearby.selection
 const today = ref(todayInParis())
 const schedule = ref<MovieShowtimesResponse | null>(null)
 const movieDirectors = computed(() => schedule.value?.movie.directors ?? [])
@@ -1426,7 +1429,6 @@ if (
           >Voir les prochaines sorties</NuxtLink
         >
       </section>
-      <FilmCityDiscovery v-if="broadScope" :discovery="schedule.discovery" />
       <section
         v-if="!hasNoSessions"
         class="schedule-section mt-6 pt-4 sm:mt-10 sm:pt-0"
@@ -1494,6 +1496,7 @@ if (
           </div>
           <ShareButton class="col-start-2 row-start-1 row-span-2 shrink-0" />
         </div>
+        <NearbyTheaterBar :nearby="nearby" />
 
         <div
           class="filter-dock sticky top-0 z-20 -mx-4 mt-3 border-y-2 border-ink bg-[#f1efe8]/95 shadow-[0_6px_0_#27272a] backdrop-blur sm:-mx-6 sm:mt-5 lg:hidden"
@@ -1803,13 +1806,17 @@ if (
               ><CalendarDays :size="36" aria-hidden="true" /></template
             >
             <p>
-              Aucune date de séance disponible pour ce film dans ces cinémas.
+              {{
+                nearby.active.value
+                  ? `Aucune séance de ce film dans les cinémas à moins de ${nearby.radiusKm} km.`
+                  : 'Aucune date de séance disponible pour ce film dans ces cinémas.'
+              }}
             </p>
             <template v-if="canBroadenSearch" #actions
               ><button
                 type="button"
                 class="inline-flex min-h-11 items-center justify-center gap-2 border-2 border-ink bg-ink px-4 py-[0.65rem] font-mono text-[0.68rem] font-extrabold tracking-[0.08em] text-surface uppercase hover:bg-primary focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
-                @click="broadenSearch"
+                @click="nearby.active.value ? nearby.stop() : broadenSearch()"
               >
                 Rechercher dans toute la France
               </button></template
@@ -1827,7 +1834,11 @@ if (
             >
             <p>
               {{
-                isPersonalizedSchedule ? 'Aucune séance dans ces cinémas à cette date.' : 'Aucune séance à cette date.'
+                nearby.active.value
+                  ? `Aucune séance à moins de ${nearby.radiusKm} km à cette date.`
+                  : isPersonalizedSchedule
+                    ? 'Aucune séance dans ces cinémas à cette date.'
+                    : 'Aucune séance à cette date.'
               }}
             </p>
           </EditorialStatePanel>
@@ -1875,12 +1886,22 @@ if (
                     :movie-title="schedule.movie.title"
                   />
                 </h3>
-                <NuxtLink
-                  :to="`/ville/${encodeURIComponent(theater.city_slug)}/cinemas`"
-                  class="flex min-h-11 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-ink underline decoration-2 underline-offset-4 hover:text-primary"
-                  ><MapPin :size="15" aria-hidden="true" />
-                  {{ theater.city }}</NuxtLink
-                >
+                <div class="flex flex-wrap items-center gap-x-3">
+                  <NuxtLink
+                    :to="`/ville/${encodeURIComponent(theater.city_slug)}/cinemas`"
+                    class="flex min-h-11 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-ink underline decoration-2 underline-offset-4 hover:text-primary"
+                    ><MapPin :size="15" aria-hidden="true" />
+                    {{ theater.city }}</NuxtLink
+                  >
+                  <span
+                    v-if="nearby.active.value && formatTheaterDistance(nearby.distances.value.get(theater.id) ?? null)"
+                    class="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted"
+                    >à
+                    {{
+                      formatTheaterDistance(nearby.distances.value.get(theater.id) ?? null)
+                    }}</span
+                  >
+                </div>
               </div>
 
               <ul
@@ -2006,11 +2027,11 @@ if (
           </div>
         </div>
       </section>
+      <!-- Always last: expanded for nationwide results, a disclosure otherwise. -->
       <FilmCityDiscovery
-        v-if="!broadScope"
         :key="`${slug}|${preferences.selectionScopeKey.value}|${preferences.hasSharedSelection.value}|${preferences.activeTheaterIds.value.join(',')}`"
         :discovery="schedule.discovery"
-        collapsible
+        :collapsible="!broadScope"
       />
     </template>
     <ShowtimeInspector :controller="showtimeInspector" />

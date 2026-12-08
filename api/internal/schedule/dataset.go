@@ -29,6 +29,22 @@ type Dataset struct {
 	PublicMovies        []PublicMovieRecord       `json:"-"`
 	MovieSources        []PublicMovieSourceRecord `json:"-"`
 	MovieAliases        []MovieSlugAliasRecord    `json:"-"`
+	// WeekHistory carries retained showtime counts of the current cinema week,
+	// including elapsed days that provider publications no longer contain.
+	// It covers WeekHistoryFrom (a Wednesday) through WeekHistoryThrough (the
+	// Paris service date when it was read); both are empty when absent.
+	WeekHistory        []WeekHistoryCount `json:"-"`
+	WeekHistoryFrom    string             `json:"-"`
+	WeekHistoryThrough string             `json:"-"`
+}
+
+// WeekHistoryCount is the number of retained showtimes of one public movie in
+// one theater on one service date.
+type WeekHistoryCount struct {
+	PublicMovieID int64
+	TheaterID     string
+	ServiceDate   string
+	Count         int
 }
 
 type PublicMovieRecord struct {
@@ -182,6 +198,7 @@ func cloneDataset(in Dataset) Dataset {
 		out.MovieSources[i].Genres = append([]string(nil), in.MovieSources[i].Genres...)
 	}
 	out.MovieAliases = append([]MovieSlugAliasRecord(nil), in.MovieAliases...)
+	out.WeekHistory = append([]WeekHistoryCount(nil), in.WeekHistory...)
 	return out
 }
 

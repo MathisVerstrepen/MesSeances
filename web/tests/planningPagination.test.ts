@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
 import { computed, effectScope, nextTick, reactive, ref, watch } from 'vue'
+import type { Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import type { TimelineQuery, TimelineResponse } from '../app/types/api.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
@@ -101,6 +102,8 @@ function harness(
   fetch: (query: TimelineQuery) => Promise<TimelineResponse> = async (query) =>
     response(query),
   catalogSize = 23,
+  // Nearby IDs nearest first; null keeps the saved selection.
+  nearbyIds?: Ref<string[] | null>,
 ) {
   const scope = effectScope()
   const route = reactive<{ query: LocationQuery }>({ query: {} })
@@ -141,6 +144,27 @@ function harness(
       },
     }),
     usePageCinemaSelection: () => preferences,
+    useNearbyTheaterSelection: (saved: typeof preferences) => {
+      if (!nearbyIds)
+        return {
+          selection: saved,
+          active: ref(false),
+          distances: ref(new Map<string, number>()),
+        }
+      return {
+        selection: {
+          ...saved,
+          activeTheaterIds: computed(
+            () => nearbyIds.value ?? saved.activeTheaterIds.value,
+          ),
+        },
+        active: computed(() => !!nearbyIds.value?.length),
+        distances: computed(
+          () =>
+            new Map(nearbyIds.value?.map((id, index) => [id, index + 1]) ?? []),
+        ),
+      }
+    },
     useMesSeancesApi: () => ({
       timeline: (query: TimelineQuery) => {
         calls.push(query)
@@ -165,9 +189,10 @@ function harness(
   // SAFETY: Execute actual page setup with explicit Vue/API/lifecycle bindings only.
   const page = new Function(
     ...Object.keys(bindings),
-    `${compiled}\nreturn { timeline, pending, errorMessage, appendPending, appendError, fallbackScope, hasMoreTheaters, queriedTheaterCount, rawShowtimeCount, showtimeCount, loadTimeline, loadMore, retryTimeline, applyRoute, refreshPlanningDay, start: () => { isMounted = true } }`,
+    `${compiled}\nreturn { timeline, displayedTimeline, pending, errorMessage, appendPending, appendError, fallbackScope, hasMoreTheaters, queriedTheaterCount, rawShowtimeCount, showtimeCount, loadTimeline, loadMore, retryTimeline, applyRoute, refreshPlanningDay, start: () => { isMounted = true } }`,
   )(...Object.values(bindings)) as {
     timeline: { value: TimelineResponse | null }
+    displayedTimeline: { value: TimelineResponse | null }
     pending: { value: boolean }
     errorMessage: { value: string }
     appendPending: { value: boolean }
@@ -267,6 +292,60 @@ test('more than 100 selected IDs load in ordered batches of 10 without the setup
     h.calls.every((query) => (query.theaters?.split(',').length ?? 0) <= 100),
   )
   assert.deepEqual(h.preferences.activeTheaterIds.value, ids)
+})
+
+test('nearby cinemas load nearest first in batches of 10 and turning them off restores the fallback', async (t) => {
+  const nearbyIds = ref<string[] | null>(null)
+  const catalogIndex = (id: string) => Number(id.replace('cinema-', ''))
+  // The API answers in catalog order whatever the requested order.
+  const h = harness(
+    [],
+    async (query) =>
+      response(
+        query,
+        (query.theaters?.split(',') ?? []).sort(
+          (a, b) => catalogIndex(a) - catalogIndex(b),
+        ),
+      ),
+    23,
+    nearbyIds,
+  )
+  t.after(h.close)
+  await h.page.applyRoute()
+  await settle()
+  assert.equal(h.page.fallbackScope.value, true)
+
+  const nearest = [15, 3, 22, 8, 1, 19, 5, 11, 2, 7, 20, 9].map(
+    (index) => `cinema-${index}`,
+  )
+  nearbyIds.value = nearest
+  await settle()
+  assert.equal(h.page.fallbackScope.value, false)
+  assert.equal(h.calls[1]?.theaters, nearest.slice(0, 10).join(','))
+  assert.deepEqual(
+    h.page.displayedTimeline.value?.theaters.map((theater) => theater.id),
+    nearest.slice(0, 10),
+  )
+  assert.equal(h.page.hasMoreTheaters.value, true)
+  await h.page.loadMore()
+  assert.equal(h.calls[2]?.theaters, nearest.slice(10).join(','))
+  assert.deepEqual(
+    h.page.displayedTimeline.value?.theaters.map((theater) => theater.id),
+    nearest,
+  )
+  assert.equal(h.page.hasMoreTheaters.value, false)
+
+  nearbyIds.value = null
+  await settle()
+  assert.equal(h.page.fallbackScope.value, true)
+  assert.equal(
+    h.calls.at(-1)?.theaters,
+    h.catalog
+      .slice(0, 10)
+      .map((theater) => theater.id)
+      .join(','),
+  )
+  assert.deepEqual(h.preferences.activeTheaterIds.value, [])
 })
 
 test('empty catalog never sends an unfiltered request and remains empty without loading', async (t) => {
@@ -529,7 +608,7 @@ test('footer is independent of timeline/empty rows, only for batched scopes, wit
   assert.match(footer, /Réessayer/)
   assert.match(
     footer,
-    /v-if="fallbackScope"\s+to="\/cinemas"[\s\S]*Configurer mes cinémas/,
+    /v-if="fallbackScope \|\| nearby\.active\.value"\s+to="\/cinemas"[\s\S]*Configurer mes cinémas/,
   )
   assert.doesNotMatch(source, /prefetch|fetchAll|setFavoriteTheaterIds/)
 })
