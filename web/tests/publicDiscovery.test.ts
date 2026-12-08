@@ -111,21 +111,22 @@ test('optional sections guard both window and nonempty arrays; same-entity error
   assert.match(city, /watch\(slug, \(\) => \{\s*detail\.value = null/u)
 })
 
-test('film discovery reuses one native disclosure list below scoped sessions and expanded above broad sessions', () => {
+test('film discovery is one list after the sessions, expanded for broad scope and a disclosure otherwise', () => {
   const film = source('film/[slug].vue')
   const scheduleStart = film.indexOf('class="schedule-section')
-  const broadDiscovery = film.indexOf('<FilmCityDiscovery')
-  const scopedDiscovery = film.lastIndexOf('<FilmCityDiscovery')
-  assert(broadDiscovery < scheduleStart && scopedDiscovery > scheduleStart)
-  assert.match(film.slice(broadDiscovery, scheduleStart), /v-if="broadScope"/u)
-  assert.match(film.slice(scopedDiscovery), /v-if="!broadScope"/u)
+  const discovery = film.indexOf('<FilmCityDiscovery')
+  assert.equal(film.lastIndexOf('<FilmCityDiscovery'), discovery)
+  assert(discovery > scheduleStart)
+  const usage = film.slice(discovery, film.indexOf('/>', discovery))
+  assert.match(usage, /:collapsible="!broadScope"/u)
+  assert.doesNotMatch(usage, /v-if=/u)
   for (const key of [
     'slug',
     'selectionScopeKey',
     'hasSharedSelection',
     'activeTheaterIds',
   ])
-    assert(film.slice(scopedDiscovery).includes(key))
+    assert(usage.includes(key))
   assert.match(filmDiscovery, /collapsible \? 'details' : 'div'/u)
   assert.match(filmDiscovery, /collapsible \? 'summary' : 'div'/u)
   assert.equal(

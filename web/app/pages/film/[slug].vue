@@ -1429,7 +1429,6 @@ if (
           >Voir les prochaines sorties</NuxtLink
         >
       </section>
-      <FilmCityDiscovery v-if="broadScope" :discovery="schedule.discovery" />
       <section
         v-if="!hasNoSessions"
         class="schedule-section mt-6 pt-4 sm:mt-10 sm:pt-0"
@@ -2028,11 +2027,11 @@ if (
           </div>
         </div>
       </section>
+      <!-- Always last: expanded for nationwide results, a disclosure otherwise. -->
       <FilmCityDiscovery
-        v-if="!broadScope"
         :key="`${slug}|${preferences.selectionScopeKey.value}|${preferences.hasSharedSelection.value}|${preferences.activeTheaterIds.value.join(',')}`"
         :discovery="schedule.discovery"
-        collapsible
+        :collapsible="!broadScope"
       />
     </template>
     <ShowtimeInspector :controller="showtimeInspector" />

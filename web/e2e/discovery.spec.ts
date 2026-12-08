@@ -89,7 +89,7 @@ async function expandedFilmDiscovery(page: import('@playwright/test').Page) {
   await expect(page.locator('#film-discovery-heading')).toHaveCount(1)
   expect(
     await section.evaluate((element) =>
-      element.nextElementSibling?.matches('.schedule-section'),
+      element.previousElementSibling?.matches('.schedule-section'),
     ),
   ).toBeTruthy()
   return section
@@ -256,7 +256,7 @@ test('shared film cinemas restore saved scope with disclosure closed again', asy
   await noOverflow(page)
 })
 
-test('shared film scope switches to all cinemas with expanded discovery above sessions', async ({
+test('shared film scope switches to all cinemas with expanded discovery below sessions', async ({
   page,
 }) => {
   await localFilmScope(page, [])
