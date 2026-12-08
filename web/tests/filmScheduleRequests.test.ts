@@ -130,6 +130,7 @@ interface Options {
     slug: string,
     query: MovieShowtimesQuery,
   ) => Promise<MovieShowtimesResponse>
+  nearbyIds?: Ref<string[] | null>
 }
 
 async function settle() {
@@ -198,6 +199,20 @@ async function harness(options: Options = {}) {
       },
     }),
     usePageCinemaSelection: () => preferences,
+    // The real substitution is covered by nearbyTheaterSelection.test.ts.
+    // Without nearby IDs the fixture object itself is used, so later fixture
+    // reassignments (such as retrySynchronization) stay live.
+    useNearbyTheaterSelection: (saved: typeof preferences) => {
+      const nearbyIds = options.nearbyIds
+      if (!nearbyIds) return { selection: saved }
+      const savedIds = saved.activeTheaterIds
+      return {
+        selection: {
+          ...saved,
+          activeTheaterIds: computed(() => nearbyIds.value ?? savedIds.value),
+        },
+      }
+    },
     useMesSeancesApi: () => ({
       hasInternalApiIdentity: options.bundle ?? false,
       movieShowtimes: async (slug: string, query: MovieShowtimesQuery) => {
@@ -450,6 +465,34 @@ test('empty selection shows nationwide theaters and shared query is preserved', 
   })
   assert.equal(h.route.query.shared_theaters, 'ugc-shared')
   assert.equal(h.route.query.language, 'ORIGINAL')
+})
+
+test('nearby cinemas substitute for an empty selection and turning them off restores nationwide', async (t) => {
+  const nearbyIds = ref<string[] | null>(null)
+  const h = await harness({ ids: [], nearbyIds })
+  t.after(h.close)
+  await h.mount()
+  assert.deepEqual(
+    h.calls.map(({ query }) => query.theaters),
+    [undefined],
+  )
+  h.calls.length = 0
+  nearbyIds.value = ['ugc-26', 'ugc-25']
+  await settle()
+  assert.deepEqual(
+    h.calls.map(({ query }) => query.theaters),
+    ['ugc-26,ugc-25'],
+  )
+  assert.equal(h.page.isPersonalizedSchedule.value, true)
+  assert.deepEqual(
+    h.page.schedule.value?.theaters.map((theater) => theater.id),
+    ['ugc-26', 'ugc-25'],
+  )
+  h.calls.length = 0
+  nearbyIds.value = null
+  await settle()
+  assert.equal(h.page.isPersonalizedSchedule.value, false)
+  assert.ok(h.calls.every(({ query }) => query.theaters === undefined))
 })
 
 test('scope transitions clear private theaters synchronously and reject late old-account results', async (t) => {

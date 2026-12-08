@@ -124,8 +124,10 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
 
       <h3>Géolocalisation et carte interactive</h3>
       <p>
-        La géolocalisation ne démarre qu’après un clic sur le bouton
+        La géolocalisation ne démarre qu’après un clic sur un bouton
         <strong>Utiliser ma position</strong>
+        ou
+        <strong>Autour de moi</strong>
         et l’autorisation explicite accordée dans le navigateur. L’API de
         géolocalisation du navigateur fournit alors la latitude, la longitude et
         une estimation de la précision. La première demande n’exige pas de haute
@@ -142,6 +144,22 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         session, ni dans l’URL. Lorsque la mesure d’audience est configurée,
         seule l’issue de chaque recherche de position est mesurée, sous forme de
         catégories fixes et sans coordonnées (voir « Mesure d’audience Umami »).
+      </p>
+      <p>
+        Sur les pages des films, le Planning et Trouver une séance, lorsqu’aucun
+        cinéma n’est choisi,
+        <strong>Autour de moi</strong>
+        sélectionne localement les cinémas situés à moins de 50 km, 100 au plus,
+        du plus proche au plus loin. Seuls leurs identifiants sont envoyés à
+        l’API pour obtenir leurs séances, comme pour une sélection de cinémas,
+        sans être enregistrés. Sur les pages des films et le Planning, ils ne
+        figurent pas dans l’URL ; sur Trouver une séance, ils sont cochés dans
+        la liste des cinémas, selon le rayon choisi, et figurent comme toute
+        sélection de cinémas dans l’URL de la recherche lancée. La position
+        reste en mémoire dans l’onglet pour conserver ce mode sur ces pages,
+        jusqu’au clic sur
+        <strong>Toute la France</strong>
+        ou au rechargement de l’onglet.
       </p>
       <p>
         Lorsque la carte est affichée, le navigateur demande automatiquement à
@@ -247,18 +265,21 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         à déterminer la localisation, mais n’est pas enregistrée.
       </p>
       <p>
-        Sur la page Cinémas, chaque recherche de votre position transmet un
-        événement « localisation », afin de détecter les difficultés de
-        localisation selon les appareils. Il contient uniquement des catégories
-        fixes : le résultat (position obtenue, refus, délai dépassé, position
-        indisponible, navigateur incompatible ou recherche abandonnée), l’étape
-        de la demande (sans ou avec haute précision), une tranche de durée, une
-        tranche de précision lorsque la position est obtenue, et l’emplacement
-        du bouton utilisé (page ou fenêtre de choix des cinémas). La latitude,
-        la longitude et la précision exacte ne sont jamais transmises. Cet
-        événement porte les mêmes données techniques qu’une visite, avec le
-        chemin <code>/cinemas</code> et sans référent, et suit la même durée de
-        conservation.
+        Sur la page Cinémas, les pages des films, le Planning et Trouver une
+        séance, chaque recherche de votre position transmet un événement «
+        localisation », afin de détecter les difficultés de localisation selon
+        les appareils. Il contient uniquement des catégories fixes : le résultat
+        (position obtenue, refus, délai dépassé, position indisponible,
+        navigateur incompatible ou recherche abandonnée), l’étape de la demande
+        (sans ou avec haute précision), une tranche de durée, une tranche de
+        précision lorsque la position est obtenue, et l’emplacement du bouton
+        utilisé (page Cinémas, fenêtre de choix des cinémas, page d’un film,
+        Planning ou Trouver une séance). La latitude, la longitude et la
+        précision exacte ne sont jamais transmises. Cet événement porte les
+        mêmes données techniques qu’une visite, avec le chemin fixe
+        <code>/cinemas</code>
+        quel que soit le bouton utilisé et sans référent, et suit la même durée
+        de conservation.
       </p>
 
       <h3>Journaux techniques</h3>

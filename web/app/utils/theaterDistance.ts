@@ -111,6 +111,24 @@ export function sortTheatersByDistance<T extends TheaterCoordinates>(
   return rows
 }
 
+// "Autour de moi" outside the cinema directory: located cinemas within a radius,
+// nearest first, capped so the selection stays a reasonable API request. Dense
+// cities reach the cap within about 10 km; rural areas use the full radius.
+export const NEARBY_THEATER_RADIUS_KM = 50
+export const NEARBY_THEATER_LIMIT = 100
+
+export function nearbyTheaterRows<T extends TheaterCoordinates>(
+  theaters: readonly T[],
+  origin: GeographicPoint,
+): TheaterDistanceRow<T>[] {
+  return sortTheatersByDistance(theaters, origin)
+    .filter(
+      (row) =>
+        row.distanceKm !== null && row.distanceKm <= NEARBY_THEATER_RADIUS_KM,
+    )
+    .slice(0, NEARBY_THEATER_LIMIT)
+}
+
 export function formatTheaterDistance(
   distanceKm: number | null,
 ): string | null {

@@ -78,6 +78,33 @@ interface PageState {
   setResultLayout: (layout: string) => Promise<void>
   submitSearch: () => Promise<void>
   toggleSearchTheater: (theaterId: string) => void
+  nearbyRadiusModel: Ref<number>
+  startNearby: () => void
+}
+
+type NearbyFixture = ReturnType<typeof nearbyFixture>
+
+// "Autour de moi" as the page sees it: nearby cinemas nearest first.
+function nearbyFixture() {
+  return {
+    theaters: ref<{ id: string; available_dates: string[] }[]>([]),
+    distances: ref(new Map<string, number>()),
+    status: ref<'idle' | 'active'>('idle'),
+    starts: 0,
+  }
+}
+
+function locate(
+  nearby: NearbyFixture,
+  rows: [string, number][],
+  status: 'idle' | 'active' = 'active',
+) {
+  nearby.status.value = status
+  nearby.distances.value = new Map(rows)
+  nearby.theaters.value = rows.map(([id]) => ({
+    id,
+    available_dates: [id === 'other' ? '2026-09-14' : '2026-09-13'],
+  }))
 }
 
 const searchQuery = {
@@ -120,6 +147,7 @@ function harness(
   query: LocationQuery,
   searchSlot: (query: SlotQuery) => Promise<SlotResult[]> = async () =>
     response,
+  nearby = nearbyFixture(),
 ) {
   const route = reactive({ query })
   const navigate = async ({ query: nextQuery }: { query: LocationQuery }) => {
@@ -179,6 +207,15 @@ function harness(
         return searchSlot(query)
       },
     }),
+    useNearbyTheaterSelection: () => ({
+      active: computed(() => nearby.theaters.value.length > 0),
+      status: nearby.status,
+      distances: nearby.distances,
+      selection: { activeTheaters: nearby.theaters },
+      start: () => {
+        nearby.starts++
+      },
+    }),
     usePageCinemaSelection: () => ({
       theaters,
       activeTheaterIds,
@@ -209,7 +246,7 @@ function harness(
   const page = scope.run(() =>
     new Function(
       ...Object.keys(bindings),
-      `${compiled}\nreturn { form, draftTheaterIds, draftBroadScope, hasValidSelectedDate, isLoading, isTheaterListOpen, pending, selectedOnly, watchlistOnly, selectedCount, visibleResults, shareTarget, isFilterSheetOpen, timeRange, openTimeSlotEditor, isResolvingInitialSearch, initializePreferences, canonicalizeShowtimeSelection, setSelectedOnly, setAllowOverlap, toggleShowtimeSelection, clearShowtimeSelection, setResultGrouping, setResultLayout, submitSearch, toggleSearchTheater, errorMessage }`,
+      `${compiled}\nreturn { form, draftTheaterIds, draftBroadScope, hasValidSelectedDate, isLoading, isTheaterListOpen, pending, selectedOnly, watchlistOnly, selectedCount, visibleResults, shareTarget, isFilterSheetOpen, timeRange, openTimeSlotEditor, isResolvingInitialSearch, initializePreferences, canonicalizeShowtimeSelection, setSelectedOnly, setAllowOverlap, toggleShowtimeSelection, clearShowtimeSelection, setResultGrouping, setResultLayout, submitSearch, toggleSearchTheater, errorMessage, nearbyRadiusModel, startNearby }`,
     )(...Object.values(bindings)),
   ) as PageState
   return {
@@ -425,6 +462,93 @@ test('broad fresh and restored searches compute first ten in catalog order witho
       mode,
     )
   }
+})
+
+test('a position located here checks the nearby cinemas within the radius and searches them as a selection', async (context) => {
+  const requests: SlotQuery[] = []
+  const nearby = nearbyFixture()
+  const h = harness(
+    {},
+    async (query) => {
+      requests.push(query)
+      return response
+    },
+    nearby,
+  )
+  context.after(h.stop)
+  h.activeTheaterIds.value = []
+  await h.page.initializePreferences()
+  assert.equal(h.page.draftBroadScope.value, true)
+
+  locate(nearby, [
+    ['ugc-46', 1.2],
+    ['ugc-25', 8],
+    ['other', 18],
+  ])
+  await nextTick()
+  assert.equal(h.page.draftBroadScope.value, false)
+  assert.deepEqual(h.page.draftTheaterIds.value, ['ugc-46', 'ugc-25'])
+  assert.equal(h.page.nearbyRadiusModel.value, 10)
+  assert.equal(h.page.isTheaterListOpen.value, true)
+
+  h.page.nearbyRadiusModel.value = 25
+  assert.deepEqual(h.page.draftTheaterIds.value, ['ugc-46', 'ugc-25', 'other'])
+  h.page.toggleSearchTheater('other')
+  await h.page.submitSearch()
+  await settle()
+  assert.equal(h.route.query.theaters, 'ugc-46,ugc-25')
+  assert.equal(requests.at(-1)?.theaters, 'ugc-46,ugc-25')
+
+  // "Toute la France" turns the mode off and returns to every cinema.
+  nearby.theaters.value = []
+  await nextTick()
+  assert.equal(h.page.draftBroadScope.value, true)
+  assert.deepEqual(h.page.draftTheaterIds.value, [])
+})
+
+test('a remembered position fills a fresh form, keeps a restored search and widens the radius to show it', async (context) => {
+  const nearby = nearbyFixture()
+  locate(
+    nearby,
+    [
+      ['ugc-46', 3],
+      ['ugc-25', 12],
+    ],
+    'idle',
+  )
+  const h = harness(searchQuery, undefined, nearby)
+  context.after(h.stop)
+  h.activeTheaterIds.value = []
+  await h.page.initializePreferences()
+  await settle()
+  assert.deepEqual(h.page.draftTheaterIds.value, ['ugc-25'])
+  assert.equal(h.page.nearbyRadiusModel.value, 25)
+  assert.equal(h.page.isTheaterListOpen.value, false)
+
+  h.route.query = {}
+  await settle()
+  assert.deepEqual(h.page.draftTheaterIds.value, ['ugc-46'])
+  assert.equal(h.page.nearbyRadiusModel.value, 10)
+
+  // A broad restored search keeps "Tous les cinémas" until asked.
+  h.route.query = { ...searchQuery, theaters: '' }
+  await settle()
+  assert.equal(h.page.draftBroadScope.value, true)
+  h.page.startNearby()
+  assert.equal(nearby.starts, 0)
+  assert.deepEqual(h.page.draftTheaterIds.value, ['ugc-46'])
+  assert.equal(h.page.isTheaterListOpen.value, true)
+})
+
+test('saved cinemas keep their list whatever the nearby state', async (context) => {
+  const nearby = nearbyFixture()
+  const h = harness({}, undefined, nearby)
+  context.after(h.stop)
+  await h.page.initializePreferences()
+  locate(nearby, [['other', 2]])
+  await nextTick()
+  assert.equal(h.page.draftBroadScope.value, false)
+  assert.deepEqual(h.page.draftTheaterIds.value, ['ugc-25', 'ugc-46', 'ugc-45'])
 })
 
 test('empty catalog blocks broad restored request instead of sending nationwide', async (context) => {

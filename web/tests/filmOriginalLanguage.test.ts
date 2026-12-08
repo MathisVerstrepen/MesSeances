@@ -146,6 +146,8 @@ function harness(
       },
     }),
     useMesSeancesApi: () => ({ movieShowtimes: async () => currentResponse }),
+    // Nearby substitution is covered by nearbyTheaterSelection.test.ts.
+    useNearbyTheaterSelection: <T>(selection: T) => ({ selection }),
     usePageCinemaSelection: () => ({
       theaters: ref([{ id: 'ugc-25' }, { id: 'other' }]),
       activeTheaterIds,

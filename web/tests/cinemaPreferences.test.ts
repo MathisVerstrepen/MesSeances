@@ -368,6 +368,10 @@ async function selectionWatcher(
     OWNED_QUERY_KEYS: ['q'],
     draftTheaterIds: draft,
     draftFavoriteTheaterIds: draft,
+    // Search drafts default to the selection (nearby mode is tested elsewhere).
+    applyDefaultDraftScope: () => {
+      draft.value = [...preferences.activeTheaterIds.value]
+    },
     statusMessage: status,
     theaterValidationMessage: ref(''),
     loadMovies: reload,
