@@ -276,7 +276,7 @@ test('location is inert before mount activation, requests once, and retains acti
   assert.equal(requests.length, 1)
   assert.deepEqual(requests[0]!.options, {
     enableHighAccuracy: false,
-    timeout: 8000,
+    timeout: 6000,
     maximumAge: 600000,
   })
   requests[0]!.success(position())
@@ -290,7 +290,41 @@ test('location is inert before mount activation, requests once, and retains acti
   assert.equal(location.locationAccuracyMeters.value, null)
 })
 
-test('denial, timeout and unavailable failures retain intent without retry loops and permit explicit retry', () => {
+test('denial fails at once while coarse timeout and unavailable fall back once to precise positioning', () => {
+  const { location, requests } = locationHarness()
+  location.setNearbyMode(true)
+  requests[0]!.failure?.(locationError(1))
+  assert.equal(requests.length, 1)
+  assert.equal(location.locationStatus.value, 'failed')
+  assert.equal(location.locationSlow.value, false)
+  assert.ok(location.locationError.value.includes('Localisation refusée'))
+
+  for (const code of [2, 3]) {
+    const { location, requests } = locationHarness()
+    location.setNearbyMode(true)
+    requests[0]!.failure?.(locationError(code))
+    assert.equal(requests.length, 2)
+    assert.deepEqual(requests[1]!.options, {
+      enableHighAccuracy: true,
+      timeout: 20000,
+      maximumAge: 600000,
+    })
+    assert.equal(location.locationStatus.value, 'requesting')
+    assert.equal(location.locationError.value, '')
+    assert.equal(location.locationSlow.value, true)
+    location.retry()
+    assert.equal(requests.length, 2)
+    requests[1]!.success(position())
+    assert.equal(location.locationStatus.value, 'active')
+    assert.equal(location.locationSlow.value, false)
+    assert.deepEqual(location.userPosition.value, {
+      latitude: 50,
+      longitude: 3,
+    })
+  }
+})
+
+test('precise fallback failures retain intent without retry loops and permit explicit retry', () => {
   for (const [code, message] of [
     [1, 'Localisation refusée'],
     [2, 'Position indisponible'],
@@ -298,19 +332,68 @@ test('denial, timeout and unavailable failures retain intent without retry loops
   ] as const) {
     const { location, requests } = locationHarness()
     location.setNearbyMode(true)
-    requests[0]!.failure?.(locationError(code))
+    requests[0]!.failure?.(locationError(3))
+    requests[1]!.failure?.(locationError(code))
     assert.equal(location.locationStatus.value, 'failed')
+    assert.equal(location.locationSlow.value, false)
     assert.ok(location.locationError.value.includes(message))
     location.setNearbyMode(true)
-    assert.equal(requests.length, 1)
-    location.retry()
     assert.equal(requests.length, 2)
+    location.retry()
+    assert.equal(requests.length, 3)
+    assert.equal(requests[2]!.options?.enableHighAccuracy, false)
     assert.equal(location.locationError.value, '')
     requests[0]!.success(position(20))
+    requests[1]!.success(position(20))
     assert.equal(location.userPosition.value, null)
-    requests[1]!.success(position())
+    requests[2]!.success(position())
     assert.equal(location.locationStatus.value, 'active')
   }
+})
+
+test('stale coarse failures cannot start a fallback and stale fallbacks cannot restore position', () => {
+  const { location, requests } = locationHarness()
+  location.setNearbyMode(true)
+  location.setNearbyMode(false)
+  requests[0]!.failure?.(locationError(3))
+  assert.equal(requests.length, 1)
+  assert.equal(location.locationSlow.value, false)
+
+  location.setNearbyMode(true)
+  requests[1]!.failure?.(locationError(3))
+  assert.equal(requests.length, 3)
+  location.setNearbyMode(false)
+  assert.equal(location.locationSlow.value, false)
+  requests[2]!.success(position())
+  assert.equal(location.locationStatus.value, 'idle')
+  assert.equal(location.userPosition.value, null)
+
+  location.setNearbyMode(true)
+  requests[3]!.failure?.(locationError(2))
+  location.dispose()
+  requests[4]!.success(position())
+  requests[4]!.failure?.(locationError(3))
+  assert.equal(requests.length, 5)
+  assert.equal(location.locationStatus.value, 'idle')
+  assert.equal(location.locationError.value, '')
+})
+
+test('a throwing precise fallback fails safely', () => {
+  let calls = 0
+  let failure: PositionErrorCallback | null | undefined
+  const location = createCinemaDirectoryLocation(() => ({
+    getCurrentPosition(_success, error) {
+      calls++
+      if (calls > 1) throw new Error('browser unavailable')
+      failure = error
+    },
+  }))
+  location.setNearbyMode(true)
+  failure?.(locationError(3))
+  assert.equal(calls, 2)
+  assert.equal(location.locationStatus.value, 'failed')
+  assert.equal(location.locationSlow.value, false)
+  assert.ok(location.locationError.value.includes('Position indisponible'))
 })
 
 test('missing and throwing browser geolocation fail safely without automatic retries', () => {

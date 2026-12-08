@@ -128,8 +128,11 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <strong>Utiliser ma position</strong>
         et l’autorisation explicite accordée dans le navigateur. L’API de
         géolocalisation du navigateur fournit alors la latitude, la longitude et
-        une estimation de la précision, sans demande de haute précision. Elle
-        peut réutiliser une position mise en cache datant d’au plus 10 minutes.
+        une estimation de la précision. La première demande n’exige pas de haute
+        précision ; si l’appareil ne répond pas à temps ou ne trouve pas de
+        position, une seule nouvelle demande de haute précision (par exemple
+        GPS) est faite. Chaque demande peut réutiliser une position mise en
+        cache datant d’au plus 10 minutes.
       </p>
       <p>
         La position et sa précision restent uniquement en mémoire dans la page,
@@ -716,9 +719,8 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 24 septembre 2026. Cette politique sera mise à
-        jour si les traitements, prestataires ou obligations applicables
-        évoluent.
+        Dernière mise à jour : 8 décembre 2026. Cette politique sera mise à jour
+        si les traitements, prestataires ou obligations applicables évoluent.
       </p>
     </section>
   </LegalPageLayout>

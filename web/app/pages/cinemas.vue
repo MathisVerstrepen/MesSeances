@@ -112,8 +112,13 @@ const place = computed(() =>
 const location = createCinemaDirectoryLocation(() =>
   import.meta.client ? navigator.geolocation : undefined,
 )
-const { locationStatus, locationError, userPosition, locationAccuracyMeters } =
-  location
+const {
+  locationStatus,
+  locationError,
+  locationSlow,
+  userPosition,
+  locationAccuracyMeters,
+} = location
 const usedPositionMapUrl = computed(() =>
   userPosition.value ? buildOpenStreetMapPositionUrl(userPosition.value) : null,
 )
@@ -1077,6 +1082,12 @@ useHead(() => ({
               role="status"
             >
               Recherche de votre position…
+              <span
+                v-if="locationSlow"
+                class="block text-sm font-semibold text-muted"
+                >Votre appareil met du temps à répondre, nouvelle tentative en
+                cours…</span
+              >
             </p>
             <p
               v-if="userPosition"

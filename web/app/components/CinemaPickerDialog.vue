@@ -42,7 +42,7 @@ const picked = ref<string[]>([])
 const location = createCinemaDirectoryLocation(() =>
   import.meta.client ? navigator.geolocation : undefined,
 )
-const { locationStatus, locationError, userPosition } = location
+const { locationStatus, locationError, locationSlow, userPosition } = location
 let previousOverflow: string | null = null
 
 const selected = computed(() => new Set(props.selectedIds))
@@ -283,6 +283,13 @@ onBeforeUnmount(() => {
             locationStatus === 'requesting' ? 'Localisation…' : 'Utiliser ma position'
           }}
         </button>
+        <p
+          v-if="locationSlow"
+          class="mt-2 text-sm font-semibold text-muted"
+          role="status"
+        >
+          Votre appareil met du temps à répondre, nouvelle tentative en cours…
+        </p>
         <p
           v-if="locationError"
           class="editorial-alert mt-3 p-3 font-bold"
