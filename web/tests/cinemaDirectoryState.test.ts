@@ -7,7 +7,10 @@ import {
   cinemaDirectoryQuery,
   parseCinemaDirectoryQuery,
 } from '../app/utils/cinemaDirectoryQuery.ts'
-import { createCinemaDirectoryLocation } from '../app/utils/cinemaDirectoryLocation.ts'
+import {
+  createCinemaDirectoryLocation,
+  type LocationOutcome,
+} from '../app/utils/cinemaDirectoryLocation.ts'
 
 const PLACE_DEFAULTS = {
   region: '',
@@ -17,17 +20,22 @@ const PLACE_DEFAULTS = {
   radius: 10,
 } as const
 
-function locationHarness() {
+function locationHarness(
+  options?: Parameters<typeof createCinemaDirectoryLocation>[1],
+) {
   const requests: {
     success: PositionCallback
     failure: PositionErrorCallback | null | undefined
     options: PositionOptions | undefined
   }[] = []
-  const location = createCinemaDirectoryLocation(() => ({
-    getCurrentPosition(success, failure, options) {
-      requests.push({ success, failure, options })
-    },
-  }))
+  const location = createCinemaDirectoryLocation(
+    () => ({
+      getCurrentPosition(success, failure, options) {
+        requests.push({ success, failure, options })
+      },
+    }),
+    options,
+  )
   return { location, requests }
 }
 
@@ -450,6 +458,96 @@ test('invalid browser coordinates fail and invalid accuracy is not retained', ()
   requests[1]!.success(position(50, Number.NaN))
   assert.equal(location.locationStatus.value, 'active')
   assert.equal(location.locationAccuracyMeters.value, null)
+})
+
+test('each attempt reports one outcome with stage, duration and accuracy, never stale ones', () => {
+  let clock = 1000
+  const outcomes: LocationOutcome[] = []
+  const { location, requests } = locationHarness({
+    onOutcome: (outcome) => outcomes.push(outcome),
+    now: () => clock,
+  })
+  const outcome = (
+    result: LocationOutcome['result'],
+    stage: LocationOutcome['stage'],
+    durationMs = 0,
+    accuracyMeters: number | null = null,
+  ): LocationOutcome => ({ result, stage, durationMs, accuracyMeters })
+
+  location.setNearbyMode(true)
+  clock += 1500
+  requests[0]!.success(position(50, 35))
+  assert.deepEqual(outcomes, [outcome('ok', 'coarse', 1500, 35)])
+  location.setNearbyMode(false)
+  assert.equal(outcomes.length, 1)
+
+  location.setNearbyMode(true)
+  clock += 6000
+  requests[1]!.failure?.(locationError(3))
+  assert.equal(outcomes.length, 1)
+  clock += 20000
+  requests[2]!.failure?.(locationError(3))
+  assert.deepEqual(outcomes[1], outcome('timeout', 'precise', 26000))
+
+  location.retry()
+  requests[3]!.failure?.(locationError(2))
+  clock += 3000
+  requests[4]!.success(position(50, Number.NaN))
+  assert.deepEqual(outcomes[2], outcome('ok', 'precise', 3000))
+
+  location.setNearbyMode(false)
+  location.setNearbyMode(true)
+  requests[5]!.failure?.(locationError(3))
+  clock += 4000
+  location.setNearbyMode(false)
+  assert.deepEqual(outcomes[3], outcome('abandoned', 'precise', 4000))
+  requests[6]!.success(position())
+  requests[5]!.failure?.(locationError(1))
+  assert.equal(outcomes.length, 4)
+
+  location.setNearbyMode(true)
+  requests[7]!.failure?.(locationError(1))
+  assert.deepEqual(outcomes[4], outcome('denied', 'coarse'))
+  location.retry()
+  location.dispose()
+  assert.deepEqual(outcomes[5], outcome('abandoned', 'coarse'))
+  requests[8]!.success(position())
+  assert.equal(requests.length, 9)
+  assert.equal(outcomes.length, 6)
+})
+
+test('unsupported, throwing and invalid positions report their result and reporter errors stay contained', () => {
+  const results: LocationOutcome['result'][] = []
+  const onOutcome = (outcome: LocationOutcome) => results.push(outcome.result)
+  createCinemaDirectoryLocation(() => undefined, { onOutcome }).setNearbyMode(
+    true,
+  )
+  createCinemaDirectoryLocation(
+    () => {
+      throw new Error('browser unavailable')
+    },
+    { onOutcome },
+  ).setNearbyMode(true)
+  const { location, requests } = locationHarness({ onOutcome })
+  location.setNearbyMode(true)
+  requests[0]!.success(position(91))
+  assert.deepEqual(results, ['unsupported', 'unavailable', 'unavailable'])
+
+  const broken = locationHarness({
+    onOutcome: () => {
+      throw new Error('tracker unavailable')
+    },
+  })
+  broken.location.setNearbyMode(true)
+  broken.requests[0]!.success(position())
+  assert.equal(broken.location.locationStatus.value, 'active')
+  broken.location.setNearbyMode(false)
+  broken.location.setNearbyMode(true)
+  broken.requests[1]!.failure?.(locationError(1))
+  assert.equal(broken.location.locationStatus.value, 'failed')
+  broken.location.retry()
+  broken.location.dispose()
+  assert.equal(broken.location.locationStatus.value, 'idle')
 })
 
 test('page wires route-derived display, push navigation, mounted activation and disposal', async () => {

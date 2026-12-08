@@ -234,10 +234,15 @@ test('cinemas page uses deferred browser geolocation with bounded options', asyn
   assert.match(search, /'Autour de moi'/)
   assert.match(page, /@nearby="useCurrentPosition"/)
   assert.match(page, /@click="useCurrentPosition"/)
-  for (const source of [page, picker])
+  for (const [source, origin] of [
+    [page, 'page'],
+    [picker, 'selecteur'],
+  ] as const)
     assert.match(
       source,
-      /createCinemaDirectoryLocation\(\s*\(\) =>\s*import.meta.client \? navigator.geolocation : undefined,?\s*\)/,
+      new RegExp(
+        String.raw`createCinemaDirectoryLocation\(\s*\(\) => \(import\.meta\.client \? navigator\.geolocation : undefined\),\s*\{ onOutcome: useLocationAnalytics\('${origin}'\) \},?\s*\)`,
+      ),
     )
   assert.match(
     location,

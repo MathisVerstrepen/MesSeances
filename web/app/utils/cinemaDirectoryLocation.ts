@@ -24,10 +24,32 @@ const PRECISE_POSITION_OPTIONS: PositionOptions = {
   maximumAge: 600000,
 }
 
+// Reported once per attempt when it settles or is abandoned while pending;
+// superseded callbacks never report. Coordinates are deliberately absent.
+export type LocationOutcome = {
+  result:
+    | 'ok'
+    | 'denied'
+    | 'timeout'
+    | 'unavailable'
+    | 'unsupported'
+    | 'abandoned'
+  stage: 'coarse' | 'precise'
+  durationMs: number
+  accuracyMeters: number | null
+}
+
+type LocationResult = LocationOutcome['result']
+
 // Browser access is injected and deferred until the mounted page activates nearby mode.
 export function createCinemaDirectoryLocation(
   getGeolocation: () => Pick<Geolocation, 'getCurrentPosition'> | undefined,
+  options: {
+    onOutcome?: (outcome: LocationOutcome) => void
+    now?: () => number
+  } = {},
 ) {
+  const now = options.now ?? (() => Date.now())
   const locationStatus = ref<'idle' | 'requesting' | 'active' | 'failed'>(
     'idle',
   )
@@ -39,8 +61,28 @@ export function createCinemaDirectoryLocation(
   let nearby = false
   let disposed = false
   let requestId = 0
+  let startedAt = 0
+  let stage: LocationOutcome['stage'] = 'coarse'
+
+  // Telemetry must never break location, so reporter failures are swallowed.
+  function report(
+    result: LocationResult,
+    accuracyMeters: number | null = null,
+  ) {
+    try {
+      options.onOutcome?.({
+        result,
+        stage,
+        durationMs: Math.max(0, now() - startedAt),
+        accuracyMeters,
+      })
+    } catch {
+      // Ignored: the outcome is informational only.
+    }
+  }
 
   function clear() {
+    if (locationStatus.value === 'requesting') report('abandoned')
     requestId++
     userPosition.value = null
     locationAccuracyMeters.value = null
@@ -58,11 +100,12 @@ export function createCinemaDirectoryLocation(
       nearby &&
       id === requestId &&
       locationStatus.value === 'requesting'
-    function fail(message: string) {
+    function fail(result: LocationResult, message: string) {
       if (!isCurrent()) return
       locationStatus.value = 'failed'
       locationError.value = message
       locationSlow.value = false
+      report(result)
     }
 
     function request(
@@ -77,7 +120,7 @@ export function createCinemaDirectoryLocation(
             longitude: position.coords.longitude,
           }
           if (!isValidGeographicPoint(point)) {
-            fail(UNAVAILABLE)
+            fail('unavailable', UNAVAILABLE)
             return
           }
           userPosition.value = point
@@ -88,42 +131,51 @@ export function createCinemaDirectoryLocation(
               : null
           locationStatus.value = 'active'
           locationSlow.value = false
+          report('ok', locationAccuracyMeters.value)
         },
         (error) => {
           if (!isCurrent()) return
           if (!precise && error.code !== 1) {
+            stage = 'precise'
             locationSlow.value = true
             try {
               request(geolocation, true)
             } catch {
-              fail(UNAVAILABLE)
+              fail('unavailable', UNAVAILABLE)
             }
             return
           }
-          fail(
-            error.code === 1
-              ? 'Localisation refusée. Autorisez l’accès à votre position dans les réglages du navigateur, puis réessayez.'
-              : error.code === 3
-                ? 'La localisation a pris trop de temps. Vérifiez que la localisation de l’appareil est activée, puis réessayez.'
-                : UNAVAILABLE,
-          )
+          if (error.code === 1)
+            fail(
+              'denied',
+              'Localisation refusée. Autorisez l’accès à votre position dans les réglages du navigateur, puis réessayez.',
+            )
+          else if (error.code === 3)
+            fail(
+              'timeout',
+              'La localisation a pris trop de temps. Vérifiez que la localisation de l’appareil est activée, puis réessayez.',
+            )
+          else fail('unavailable', UNAVAILABLE)
         },
         precise ? PRECISE_POSITION_OPTIONS : COARSE_POSITION_OPTIONS,
       )
     }
 
+    startedAt = now()
+    stage = 'coarse'
     locationStatus.value = 'requesting'
     try {
       const geolocation = getGeolocation()
       if (!geolocation) {
         fail(
+          'unsupported',
           'La localisation n’est pas disponible dans ce navigateur. Continuez avec la liste par ville.',
         )
         return
       }
       request(geolocation, false)
     } catch {
-      fail(UNAVAILABLE)
+      fail('unavailable', UNAVAILABLE)
     }
   }
 

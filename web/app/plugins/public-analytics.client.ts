@@ -1,6 +1,8 @@
 import {
   createPublicAnalytics,
   publicAnalyticsReferrer,
+  type LocationEventData,
+  type PublicEvent,
   type PublicPageview,
   type TrackerPayload,
 } from '~/utils/publicAnalytics'
@@ -9,6 +11,7 @@ import { isNavigationFailure, NavigationFailureType } from 'vue-router'
 declare module '#app' {
   interface NuxtApp {
     _pausePublicAnalytics?: () => void
+    _trackLocationEvent?: (data: LocationEventData) => void
   }
 }
 
@@ -17,8 +20,10 @@ declare global {
     __publicPageview?: (
       type: string,
       payload: TrackerPayload | null,
-    ) => PublicPageview | null
-    umami?: { track: (payload: PublicPageview) => Promise<void> }
+    ) => PublicPageview | PublicEvent | null
+    umami?: {
+      track: (payload: PublicPageview | PublicEvent) => Promise<void>
+    }
   }
 }
 
@@ -47,7 +52,15 @@ export default defineNuxtPlugin((app) => {
   }
 
   function send() {
-    if (window.umami) void owner.send((payload) => window.umami!.track(payload))
+    if (!window.umami) return
+    void owner.send((payload) => window.umami!.track(payload))
+    owner.flushEvents((payload) => window.umami!.track(payload))
+  }
+
+  app._trackLocationEvent = (data) => {
+    owner.queueLocationEvent(data)
+    if (window.umami)
+      owner.flushEvents((payload) => window.umami!.track(payload))
   }
 
   async function settle() {

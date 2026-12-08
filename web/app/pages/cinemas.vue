@@ -109,8 +109,9 @@ const place = computed(() =>
   isNearby.value ? null : activeDirectoryPlace(routeState.value),
 )
 
-const location = createCinemaDirectoryLocation(() =>
-  import.meta.client ? navigator.geolocation : undefined,
+const location = createCinemaDirectoryLocation(
+  () => (import.meta.client ? navigator.geolocation : undefined),
+  { onOutcome: useLocationAnalytics('page') },
 )
 const {
   locationStatus,

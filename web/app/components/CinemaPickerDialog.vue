@@ -39,8 +39,9 @@ const center = ref<(GeographicPoint & { label: string }) | null>(null)
 const chosenCity = ref<DirectoryCity | null>(null)
 const radius = ref<(typeof PICKER_RADII)[number]>(10)
 const picked = ref<string[]>([])
-const location = createCinemaDirectoryLocation(() =>
-  import.meta.client ? navigator.geolocation : undefined,
+const location = createCinemaDirectoryLocation(
+  () => (import.meta.client ? navigator.geolocation : undefined),
+  { onOutcome: useLocationAnalytics('selecteur') },
 )
 const { locationStatus, locationError, locationSlow, userPosition } = location
 let previousOverflow: string | null = null
