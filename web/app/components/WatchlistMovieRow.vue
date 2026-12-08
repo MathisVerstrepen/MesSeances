@@ -48,6 +48,28 @@ const frenchReleaseLabel = computed(() =>
       >
         <Film :size="24" />
       </div>
+      <!-- Pointer shortcut to the title's destination; the title stays the
+           single keyboard and screen-reader link. -->
+      <NuxtLink
+        v-if="slug"
+        :to="`/film/${slug}`"
+        :prefetch="false"
+        tabindex="-1"
+        aria-hidden="true"
+        data-watchlist-poster-link
+        class="absolute inset-0"
+      />
+      <a
+        v-else-if="tmdbLink"
+        :href="tmdbLink"
+        target="_blank"
+        rel="noopener noreferrer"
+        referrerpolicy="no-referrer"
+        tabindex="-1"
+        aria-hidden="true"
+        data-watchlist-poster-link
+        class="absolute inset-0"
+      />
       <WatchedBadge :slug="slug" />
     </div>
     <div class="min-w-0 flex-1">
