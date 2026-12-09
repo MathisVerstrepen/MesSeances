@@ -191,6 +191,63 @@ const catalogEventValues = {
 } as const
 type CatalogEventValues = typeof catalogEventValues
 
+// One saved change of the cinema selection on /cinemas: how it was made and
+// the selection size bucket; never the cinemas themselves.
+const selectionEventValues = {
+  action: ['ajout', 'retrait'],
+  moyen: ['liste', 'carte', 'fenetre'],
+  contexte: [
+    'tous',
+    'recherche',
+    'filtres',
+    'lieu',
+    'autour',
+    'ville',
+    'gestion',
+  ],
+  nombre: ['1', '2-5', '>5'],
+  total: ['0', '1', '2-3', '4-6', '7-10', '>10'],
+} as const
+type SelectionEventValues = typeof selectionEventValues
+
+// The "Choisissez vos cinémas" prompt: shown (once per load of the site),
+// followed or dismissed.
+const promptEventValues = {
+  action: ['affiche', 'choisir', 'ferme'],
+  page: pageCategories,
+} as const
+type PromptEventValues = typeof promptEventValues
+
+// A public API read that failed or took at least LOAD_SLOW_MS, by resource
+// category; never its URL, parameters or response.
+const loadResources = [
+  'films',
+  'prochainement',
+  'seances_film',
+  'cinemas',
+  'seances_cinema',
+  'activite_cinema',
+  'villes',
+  'planning',
+  'recherche',
+  'statistiques',
+] as const
+const loadEventValues = {
+  ressource: loadResources,
+  resultat: [
+    'lent',
+    'introuvable',
+    'limite',
+    'erreur_client',
+    'erreur_serveur',
+    'reseau',
+    'hors_ligne',
+  ],
+  duree: ['<1s', '1-3s', '3-5s', '5-10s', '>10s'],
+  page: pageCategories,
+} as const
+type LoadEventValues = typeof loadEventValues
+
 export type LocationEventSource = LocationEventValues['source'][number]
 export type LocationEventData = {
   resultat: LocationEventValues['resultat'][number]
@@ -214,12 +271,24 @@ export type SearchEventData = {
 export type CatalogEventData = {
   [Key in keyof CatalogEventValues]: CatalogEventValues[Key][number]
 }
+export type SelectionEventData = {
+  [Key in keyof SelectionEventValues]: SelectionEventValues[Key][number]
+}
+export type PromptEventData = {
+  [Key in keyof PromptEventValues]: PromptEventValues[Key][number]
+}
+export type LoadEventData = {
+  [Key in keyof LoadEventValues]: LoadEventValues[Key][number]
+}
 type PublicEventDataMap = {
   localisation: LocationEventData
   reservation: ReservationEventData
   date_seances: DateEventData
   recherche: SearchEventData
   filtres_films: CatalogEventData
+  selection_cinemas: SelectionEventData
+  bandeau_cinemas: PromptEventData
+  chargement: LoadEventData
 }
 export type PublicEventName = keyof PublicEventDataMap
 export type PublicEvent = {
@@ -236,6 +305,8 @@ type PageEventInputMap = {
   date_seances: Omit<DateEventData, 'page'>
   recherche: SearchEventData
   filtres_films: CatalogEventData
+  selection_cinemas: SelectionEventData
+  bandeau_cinemas: Omit<PromptEventData, 'page'>
 }
 export type PageEvent = {
   [Name in keyof PageEventInputMap]: {
@@ -261,6 +332,9 @@ const eventSchemas = {
   date_seances: { fields: dateEventValues, optional: [] },
   recherche: { fields: searchEventValues, optional: [] },
   filtres_films: { fields: catalogEventValues, optional: [] },
+  selection_cinemas: { fields: selectionEventValues, optional: [] },
+  bandeau_cinemas: { fields: promptEventValues, optional: [] },
+  chargement: { fields: loadEventValues, optional: [] },
 } satisfies Record<PublicEventName, EventSchema>
 
 const locationEventPage = {
@@ -517,6 +591,126 @@ export function catalogEventData(change: CatalogChange): CatalogEventData {
   }
 }
 
+/** A saved change of the cinema selection, as /cinemas knows it. */
+export type SelectionChange = {
+  action: SelectionEventData['action']
+  moyen: SelectionEventData['moyen']
+  contexte: SelectionEventData['contexte']
+  /** Cinemas added or removed by this change. */
+  changed: number
+  /** Cinemas selected after the change. */
+  total: number
+}
+
+/** Null for a change of no cinema. */
+export function selectionEventData(
+  change: SelectionChange,
+): SelectionEventData | null {
+  const { changed, total } = change
+  if (changed < 1 || total < 0) return null
+  return {
+    action: change.action,
+    moyen: change.moyen,
+    contexte: change.contexte,
+    nombre: changed === 1 ? '1' : changed <= 5 ? '2-5' : '>5',
+    total:
+      total === 0
+        ? '0'
+        : total === 1
+          ? '1'
+          : total <= 3
+            ? '2-3'
+            : total <= 6
+              ? '4-6'
+              : total <= 10
+                ? '7-10'
+                : '>10',
+  }
+}
+
+// Public read endpoints only; any other request (account, admin, internal,
+// writes) has no category and is never measured.
+const loadRoutes: readonly [RegExp, LoadEventData['ressource']][] = [
+  [/^movies$/, 'films'],
+  [/^movies\/upcoming$/, 'prochainement'],
+  [/^movies\/[^/]+\/showtimes$/, 'seances_film'],
+  [/^theaters$/, 'cinemas'],
+  [/^theaters\/activity-preview$/, 'activite_cinema'],
+  [/^theaters\/[^/]+\/showtimes$/, 'seances_cinema'],
+  [/^theaters\/[^/]+\/activity$/, 'activite_cinema'],
+  [/^cities(?:\/[^/]+)?$/, 'villes'],
+  [/^timeline$/, 'planning'],
+  [/^search\/slot$/, 'recherche'],
+  [/^statistics(?:\/history(?:\/options)?)?$/, 'statistiques'],
+]
+
+/** Category of a public API read URL (absolute or root-relative), or null. */
+export function apiLoadResource(
+  url: string,
+  method = 'GET',
+): LoadEventData['ressource'] | null {
+  if (method.toUpperCase() !== 'GET') return null
+  let path: string
+  try {
+    path = new URL(url, 'http://local.invalid').pathname
+  } catch {
+    return null
+  }
+  const route = /^\/api\/v1\/(.+?)\/?$/.exec(path)?.[1]
+  if (!route) return null
+  return loadRoutes.find(([pattern]) => pattern.test(route))?.[1] ?? null
+}
+
+/** Reads at least this long are reported as slow. */
+export const LOAD_SLOW_MS = 3000
+
+/** How one public read settled; aborted requests are never reported. */
+export type ApiLoadOutcome = {
+  ressource: LoadEventData['ressource']
+  durationMs: number
+  /** HTTP status of a failed response, absent without a response. */
+  status?: number
+  failed: boolean
+  offline: boolean
+}
+
+/** Null for a read that succeeded faster than LOAD_SLOW_MS. */
+export function loadEventData(
+  outcome: ApiLoadOutcome,
+): Omit<LoadEventData, 'page'> | null {
+  const ms = outcome.durationMs
+  if (!Number.isFinite(ms) || ms < 0) return null
+  if (!outcome.failed && ms < LOAD_SLOW_MS) return null
+  const status = outcome.status
+  const resultat: LoadEventData['resultat'] = !outcome.failed
+    ? 'lent'
+    : status === undefined
+      ? outcome.offline
+        ? 'hors_ligne'
+        : 'reseau'
+      : status === 404
+        ? 'introuvable'
+        : status === 429
+          ? 'limite'
+          : status >= 500
+            ? 'erreur_serveur'
+            : 'erreur_client'
+  return {
+    ressource: outcome.ressource,
+    resultat,
+    duree:
+      ms < 1000
+        ? '<1s'
+        : ms < 3000
+          ? '1-3s'
+          : ms < 5000
+            ? '3-5s'
+            : ms < 10000
+              ? '5-10s'
+              : '>10s',
+  }
+}
+
 // Keyed by this module's fixed page titles, never by document titles.
 const pageCategoryByTitle = {
   Accueil: 'accueil',
@@ -526,6 +720,14 @@ const pageCategoryByTitle = {
   Recherche: 'recherche',
   Planning: 'planning',
 } as const satisfies Record<string, (typeof pageCategories)[number]>
+
+function pageCategory(title: string): (typeof pageCategories)[number] {
+  return (
+    Object.entries(pageCategoryByTitle).find(
+      ([candidate]) => candidate === title,
+    )?.[1] ?? 'autre'
+  )
+}
 
 // Umami's copy of the event data. Every field is rechecked, never trusted.
 type TrackerEventData = Readonly<Partial<Record<string, string>>>
@@ -664,10 +866,7 @@ export function createPublicAnalytics(
     queuePageEvent(event: PageEvent) {
       const current = eligible ? page : null
       if (!current) return
-      const category =
-        Object.entries(pageCategoryByTitle).find(
-          ([title]) => title === current.title,
-        )?.[1] ?? 'autre'
+      const category = pageCategory(current.title)
       const data: TrackerEventData = Object.hasOwn(
         eventSchemas[event.name].fields,
         'page',
@@ -684,6 +883,24 @@ export function createPublicAnalytics(
         title: current.title,
       } as QueuedEvent
       enqueue(queued)
+    },
+    // Bound to the public page where the request started, given by its path;
+    // a request started on any other page is dropped. It may settle during a
+    // navigation and waits, like any event, for an eligible page to be sent.
+    queueLoadEvent(data: Omit<LoadEventData, 'page'>, startPath: string) {
+      const start = publicAnalyticsPage(startPath)
+      if (!start) return
+      const copy = sanitizeEventData('chargement', {
+        ...data,
+        page: pageCategory(start.title),
+      })
+      if (copy)
+        enqueue({
+          name: 'chargement',
+          data: copy,
+          url: start.path,
+          title: start.title,
+        })
     },
     flushEvents(track: (payload: PublicEvent) => void | Promise<void>) {
       while (eligible && queue.length) {

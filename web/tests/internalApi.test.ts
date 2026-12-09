@@ -187,11 +187,14 @@ test('actual middleware replaces visitor IDs and SSR API propagates identity wit
             public: { ...config.public, apiBase: 'https://public.test' },
           }),
           useRequestEvent: () => event,
+          // No public analytics: client reads are not measured.
+          tryUseNuxtApp: () => null,
           $fetch: fetch,
         },
         {
           '~~/server/utils/internalApi': internalApi,
           '../utils/adminCinemaImages.ts': {},
+          '../utils/publicAnalytics.ts': {},
         },
       ).useMesSeancesApi()
       assert.equal(api.hasInternalApiIdentity, server && secret !== '')

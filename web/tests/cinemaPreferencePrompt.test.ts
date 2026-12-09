@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import ts from 'typescript'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { isAccountPage } from '../shared/accountPrivacy.ts'
 
 const source = await readFile(
@@ -30,7 +30,7 @@ type PointerFixture = Pick<
 type ClickFixture = Pick<
   MouseEvent,
   'detail' | 'preventDefault' | 'stopPropagation'
->
+> & { target?: ElementFixture | null }
 
 class ElementFixture extends EventTarget {
   readonly tag: string
@@ -75,6 +75,7 @@ function harness(
   }
   const update = reactive({ available: false })
   const searchActionBarVisible = ref(false)
+  const tracked: { name: string; data: { action: string } }[] = []
   let mount = () => {}
   const bindings = {
     ref,
@@ -84,7 +85,10 @@ function harness(
     Element: ElementFixture,
     useRoute: () => route,
     useState: () => searchActionBarVisible,
-    useNuxtApp: () => ({ $appUpdate: { state: update } }),
+    useNuxtApp: () => ({
+      $appUpdate: { state: update },
+      _trackPageEvent: (event: (typeof tracked)[number]) => tracked.push(event),
+    }),
     useCinemaPreferences: () => preferences,
     onMounted: (callback: () => void) => {
       mount = callback
@@ -127,6 +131,7 @@ function harness(
     preferences,
     update,
     searchActionBarVisible,
+    tracked,
     mount: () => mount(),
   }
 }
@@ -426,4 +431,36 @@ test('transferring implicit CTA capture does not cancel swipe; losing popup capt
   lost.page.onPointerUp(pointer(80, 0))
   assert.equal(lost.page.dragX.value, 0)
   assert.equal(lost.page.visible.value, true)
+})
+
+test('prompt analytics: first display once per site load, then CTA clicks and one dismissal', async () => {
+  const h = harness()
+  h.preferences.hasSavedTheaterSelection.value = false
+  h.mount()
+  await nextTick()
+  // Hidden on /cinemas then shown again: still one display.
+  h.route.path = '/cinemas'
+  await nextTick()
+  h.route.path = '/film/film-1'
+  await nextTick()
+  const link = new ElementFixture('a', h.page.popup.value)
+  const click = {
+    detail: 1,
+    target: link,
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  }
+  h.page.onClick(click)
+  // A click outside the link is not a choice.
+  h.page.onClick({ ...click, target: h.page.popup.value })
+  h.page.dismiss()
+  h.page.dismiss()
+  assert.deepEqual(
+    h.tracked.map(({ name, data }) => [name, data.action]),
+    [
+      ['bandeau_cinemas', 'affiche'],
+      ['bandeau_cinemas', 'choisir'],
+      ['bandeau_cinemas', 'ferme'],
+    ],
+  )
 })

@@ -79,6 +79,10 @@ import {
   adminCinemaImagePath,
   uploadAdminCinemaImage,
 } from '../utils/adminCinemaImages.ts'
+import {
+  apiLoadResource,
+  type ApiLoadOutcome,
+} from '../utils/publicAnalytics.ts'
 
 function queryValues<T extends object>(query: T) {
   return Object.fromEntries(
@@ -89,12 +93,55 @@ function queryValues<T extends object>(query: T) {
   )
 }
 
+type LoadReporter = (outcome: ApiLoadOutcome) => void
+
+// Public reads that fail or are slow are reported to public analytics once per
+// logical request, retries included; requests the caller aborts never are.
+// Only categorized public read URLs are measured, never their parameters.
+function measuredFetch(
+  fetcher: typeof $fetch,
+  startLoad: () => LoadReporter | null | undefined,
+): typeof $fetch {
+  // Every call in this client passes a string URL.
+  const measured = async (
+    request: string,
+    options?: Parameters<typeof $fetch>[1],
+  ) => {
+    const report = startLoad()
+    const ressource = report ? apiLoadResource(request, options?.method) : null
+    if (!report || !ressource) return fetcher(request, options)
+    const began = performance.now()
+    try {
+      const value = await fetcher(request, options)
+      report({
+        ressource,
+        durationMs: performance.now() - began,
+        failed: false,
+        offline: false,
+      })
+      return value
+    } catch (error) {
+      if (!options?.signal?.aborted)
+        report({
+          ressource,
+          durationMs: performance.now() - began,
+          status: getApiErrorStatus(error),
+          failed: true,
+          offline: navigator.onLine === false,
+        })
+      throw error
+    }
+  }
+  return Object.assign(measured, fetcher)
+}
+
 export function useMesSeancesApi() {
   const config = useRuntimeConfig()
   const apiBase = (
     import.meta.server ? config.apiBase : config.public.apiBase
   ).replace(/\/$/, '')
   const requestEvent = import.meta.server ? useRequestEvent() : undefined
+  const nuxtApp = import.meta.client ? tryUseNuxtApp() : undefined
   const hasInternalApiIdentity =
     import.meta.server && config.internalApiSharedSecret !== ''
   const apiFetch = import.meta.server
@@ -132,7 +179,9 @@ export function useMesSeancesApi() {
           recordUpstreamFailure(requestEvent, undefined, null)
         },
       })
-    : $fetch
+    : import.meta.client
+      ? measuredFetch($fetch, () => nuxtApp?._startApiLoad?.())
+      : $fetch
 
   async function withAdminRedirect<T>(request: Promise<T>): Promise<T> {
     try {
