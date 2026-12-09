@@ -53,8 +53,11 @@ func allowedURL(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Opaque != "" || u.Fragment != "" || !schedule.ValidWebediaOrigin(u.Scheme+"://"+u.Host+"/") {
 		return false
 	}
+	if boxoffice.IsStaticQueryPath(u.Path) {
+		return u.RawQuery == ""
+	}
 	switch u.Path {
-	case boxoffice.CatalogPath:
+	case boxoffice.PageDataIndexPath:
 		return u.RawQuery == ""
 	case programPath, moviesPath, schedulePath:
 		return u.RawQuery != ""

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"sort"
@@ -199,28 +200,13 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 func fetchSite(ctx context.Context, g Getter, s Source, from, through string, location *time.Location) (site, error) {
 	origin := strings.TrimSuffix(s.Origin, "/")
 	result := site{source: s}
-	body, err := g.Get(ctx, OperationCinemas, origin+boxoffice.CatalogPath)
+	t, err := fetchTheater(ctx, g, origin, s.TheaterID)
 	if err != nil {
 		return result, err
 	}
-	var catalog struct {
-		Data struct{ AllTheater struct{ Nodes []theater } }
-	}
-	if boxoffice.DecodeJSON(body, &catalog) != nil {
-		return result, fmt.Errorf("%w: catalog", ErrShape)
-	}
-	found := false
-	for _, t := range catalog.Data.AllTheater.Nodes {
-		if t.ID == s.TheaterID {
-			result.theater, found = t, true
-		}
-	}
-	l := result.theater.PracticalInfo.Location
-	if !found || result.theater.TimeZone != schedule.Timezone || clean(result.theater.Name) == "" || clean(l.Address) == "" || clean(l.City) == "" || clean(l.Zip) == "" {
-		return result, fmt.Errorf("%w: theater missing from catalog", ErrShape)
-	}
+	result.theater = t
 
-	body, err = g.Get(ctx, OperationProgram, boxoffice.ProgramURL(origin, s.TheaterID))
+	body, err := g.Get(ctx, OperationProgram, boxoffice.ProgramURL(origin, s.TheaterID))
 	if err != nil {
 		return result, err
 	}
@@ -270,6 +256,75 @@ func fetchSite(ctx context.Context, g Getter, s Source, from, through string, lo
 	}
 	result.sessions = container.Schedule
 	return result, nil
+}
+
+// fetchTheater reads the theater from the site's Gatsby catalog. The catalog
+// static query hash changes when a site is rebuilt on a new theme version, so
+// the known hashes are tried first and the home page data then tells which
+// static queries the site currently publishes.
+func fetchTheater(ctx context.Context, g Getter, origin, theaterID string) (theater, error) {
+	tried := map[string]bool{}
+	try := func(path string) (theater, bool, error) {
+		tried[path] = true
+		body, err := g.Get(ctx, OperationCinemas, origin+path)
+		if err != nil {
+			if notFound(err) {
+				return theater{}, false, nil
+			}
+			return theater{}, false, err
+		}
+		t, ok := catalogTheater(body, theaterID)
+		return t, ok, nil
+	}
+	for _, path := range knownCatalogPaths {
+		if t, ok, err := try(path); err != nil || ok {
+			return t, err
+		}
+	}
+	body, err := g.Get(ctx, OperationCinemas, origin+boxoffice.PageDataIndexPath)
+	if err != nil {
+		return theater{}, err
+	}
+	paths, err := boxoffice.ParseStaticQueryPaths(body)
+	if err != nil {
+		return theater{}, fmt.Errorf("%w: page data", ErrShape)
+	}
+	for _, path := range paths {
+		if tried[path] {
+			continue
+		}
+		if t, ok, err := try(path); err != nil || ok {
+			return t, err
+		}
+	}
+	return theater{}, fmt.Errorf("%w: theater missing from catalog", ErrShape)
+}
+
+// knownCatalogPaths are the catalog static queries seen on Webedia sites,
+// most common first.
+var knownCatalogPaths = []string{boxoffice.CatalogPath, boxoffice.StaticQueryPath("2379724323")}
+
+// catalogTheater returns the complete theater record of a static query body
+// that lists theaterID; any other static query yields false.
+func catalogTheater(body []byte, theaterID string) (theater, bool) {
+	var catalog struct {
+		Data struct{ AllTheater struct{ Nodes []theater } }
+	}
+	if boxoffice.DecodeJSON(body, &catalog) != nil {
+		return theater{}, false
+	}
+	for _, t := range catalog.Data.AllTheater.Nodes {
+		l := t.PracticalInfo.Location
+		if t.ID == theaterID && t.TimeZone == schedule.Timezone && clean(t.Name) != "" && clean(l.Address) != "" && clean(l.City) != "" && clean(l.Zip) != "" {
+			return t, true
+		}
+	}
+	return theater{}, false
+}
+
+func notFound(err error) bool {
+	var requestErr *syncproxy.RequestError
+	return errors.As(err, &requestErr) && requestErr.StatusCode == http.StatusNotFound
 }
 
 // movieRecord maps a Boxoffice film; site-local "c" films are scoped by
