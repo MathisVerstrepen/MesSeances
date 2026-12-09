@@ -6,6 +6,7 @@ import ts from 'typescript'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { Ref, WatchStopHandle } from 'vue'
 import type { MoviesQuery } from '../app/types/api.ts'
+import type { CatalogChange } from '../app/utils/publicAnalytics.ts'
 import * as dates from '../app/utils/date.ts'
 import * as filters from '../app/utils/movieCatalogFilters.ts'
 import * as presentation from '../app/utils/movieCatalogPresentation.ts'
@@ -65,6 +66,7 @@ async function fixture(
 ) {
   const server = options.server ?? false
   const requests: MoviesQuery[] = []
+  const catalogChanges: CatalogChange[] = []
   const mounted: (() => Promise<void>)[] = []
   const beforeUnmount: (() => void)[] = []
   const watchers: WatchStopHandle[] = []
@@ -125,6 +127,9 @@ async function fixture(
       },
     }),
     useCinemaPreferences: () => preferences,
+    usePublicSearchAnalytics: () => ({
+      catalogChange: (change: CatalogChange) => catalogChanges.push(change),
+    }),
     // Model Nuxt's documented immediate/server defaults and hydration cache.
     // Installed Nuxt 4.5 loads cached data even when immediate is false.
     useAsyncData: async (
@@ -171,6 +176,7 @@ async function fixture(
   return {
     page,
     requests,
+    catalogChanges,
     payload,
     event,
     response,
@@ -482,8 +488,13 @@ test('films client search pagination retains full inventory and clearing search 
   assert.equal(client.requests[1]!.page, 2)
   assert.equal(client.requests[1]!.theaters, 'ugc-46')
   assert.deepEqual(client.page.catalog.value?.items, [allMovies[24]])
+  // Loading and paginating are not measured; a search change is, once.
+  assert.equal(client.catalogChanges.length, 0)
   await client.search('')
   assert.equal(client.requests.length, 3)
+  assert.equal(client.catalogChanges.length, 1)
+  assert.equal(client.catalogChanges[0]!.search, '')
+  assert.equal(client.catalogChanges[0]!.total, 1)
   assert.equal(client.requests[2]!.currently_screened, true)
   assert.equal(client.requests[2]!.include_ended, undefined)
   assert.equal(client.requests[2]!.search, undefined)

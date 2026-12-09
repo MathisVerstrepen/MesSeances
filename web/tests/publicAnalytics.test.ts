@@ -6,14 +6,19 @@ import {
   locationEventData,
   publicAnalyticsPage,
   publicAnalyticsReferrer,
+  catalogEventData,
+  DATE_TRACKER_KEY,
+  dateEventData,
   RESERVATION_TRACKER_KEY,
   reservationEventData,
   sanitizeEventData,
   sanitizeLocationEventData,
+  searchEventData,
   type LocationEventData,
   type PublicEvent,
   type PublicPageview,
   type ReservationEventData,
+  type SlotSearch,
   type TrackerPayload,
 } from '../app/utils/publicAnalytics.ts'
 
@@ -390,13 +395,13 @@ test('reservation events are bound to the settled public page and never sent els
   const { page: _page, ...opening } = RESERVATION
 
   // Before the first settle nothing is known about the page: dropped.
-  owner.queueReservationEvent(opening)
+  owner.queuePageEvent({ name: 'reservation', data: opening })
   owner.settle('/film/un-film', true)
   owner.flushEvents(track)
   assert.equal(events.length, 0)
 
   // Sent with the page path and title, no referrer, and the page category.
-  owner.queueReservationEvent(opening)
+  owner.queuePageEvent({ name: 'reservation', data: opening })
   owner.flushEvents(track)
   owner.flushEvents(track)
   assert.deepEqual(events, [
@@ -419,7 +424,7 @@ test('reservation events are bound to the settled public page and never sent els
     ['/films', 'autre'],
   ] as const) {
     owner.settle(path, true)
-    owner.queueReservationEvent(opening)
+    owner.queuePageEvent({ name: 'reservation', data: opening })
     owner.flushEvents(track)
     const event = events.at(-1)
     assert.ok(event && 'name' in event && event.name === 'reservation')
@@ -430,17 +435,17 @@ test('reservation events are bound to the settled public page and never sent els
 
   // A pending navigation or a private page drops the opening.
   owner.pause()
-  owner.queueReservationEvent(opening)
+  owner.queuePageEvent({ name: 'reservation', data: opening })
   owner.settle('/film/un-film', true)
   owner.flushEvents(track)
   owner.settle('/compte/planning', true)
-  owner.queueReservationEvent(opening)
+  owner.queuePageEvent({ name: 'reservation', data: opening })
   owner.settle('/film/un-film', true)
   owner.flushEvents(track)
   assert.equal(events.length, 7)
 
   // Queued before the tracker loads, then dropped by a private page.
-  owner.queueReservationEvent(opening)
+  owner.queuePageEvent({ name: 'reservation', data: opening })
   owner.settle('/compte', true)
   owner.settle('/film/un-film', true)
   owner.flushEvents(track)
@@ -448,7 +453,10 @@ test('reservation events are bound to the settled public page and never sent els
 
   // Invalid data never enters the queue.
   // SAFETY: deliberately invalid runtime input for the sanitizing gate.
-  owner.queueReservationEvent({ ...opening, enseigne: 'x' } as never)
+  owner.queuePageEvent({
+    name: 'reservation',
+    data: { ...opening, enseigne: 'x' },
+  } as never)
   owner.flushEvents(track)
   assert.equal(events.length, 7)
 })
@@ -466,7 +474,7 @@ test('before-send rejects altered reservation events', () => {
   ]
   const results: (PublicPageview | PublicEvent | null)[] = []
   for (const alter of altered) {
-    owner.queueReservationEvent(opening)
+    owner.queuePageEvent({ name: 'reservation', data: opening })
     owner.flushEvents((payload) => {
       results.push(owner.beforeSend('event', alter(payload)))
     })
@@ -480,4 +488,254 @@ test('booking links inject the reservation tracker under the shared key', async 
     'utf8',
   )
   assert.ok(source.includes(`'${RESERVATION_TRACKER_KEY}'`))
+})
+
+test('date choices map to a day offset and a means, never the date', () => {
+  const today = '2026-12-09'
+  for (const [date, ecart] of [
+    ['2026-12-09', 'J'],
+    ['2026-12-10', 'J+1'],
+    ['2026-12-11', 'J+2'],
+    ['2026-12-12', 'J+3-6'],
+    ['2026-12-15', 'J+3-6'],
+    ['2026-12-16', 'J+7-13'],
+    ['2026-12-22', 'J+7-13'],
+    ['2026-12-23', 'J+14+'],
+    ['2027-01-05', 'J+14+'],
+  ] as const)
+    assert.deepEqual(dateEventData({ date, today, moyen: 'onglet' }), {
+      ecart,
+      moyen: 'onglet',
+    })
+  for (const date of ['2026-12-08', '2026-12-32', 'demain', ''])
+    assert.equal(dateEventData({ date, today, moyen: 'calendrier' }), null)
+})
+
+const SEARCH: SlotSearch = {
+  results: 12,
+  broad: false,
+  theaterCount: 3,
+  nearby: false,
+  date: '2026-12-10',
+  today: '2026-12-09',
+  startAfter: '19:00',
+  finishBefore: '23:00',
+  language: 'ALL',
+  format: 'ALL',
+  includeAds: true,
+  allowOverlap: false,
+  submitted: true,
+}
+
+test('slot searches map to categories only', () => {
+  assert.deepEqual(searchEventData(SEARCH), {
+    resultats: '6-20',
+    cinemas: '2-5',
+    autour: 'non',
+    ecart: 'J+1',
+    debut: 'soir',
+    amplitude: '4-8h',
+    langue: 'toutes',
+    format: 'tous',
+    pubs: 'incluses',
+    chevauchement: 'non',
+    declencheur: 'formulaire',
+  })
+  for (const [results, resultats] of [
+    [null, 'erreur'],
+    [0, '0'],
+    [5, '1-5'],
+    [20, '6-20'],
+    [21, '21-50'],
+    [51, '>50'],
+  ] as const)
+    assert.equal(searchEventData({ ...SEARCH, results })?.resultats, resultats)
+  for (const [broad, theaterCount, cinemas] of [
+    [true, 0, 'tous'],
+    [false, 1, '1'],
+    [false, 6, '6-20'],
+    [false, 21, '>20'],
+  ] as const)
+    assert.equal(
+      searchEventData({ ...SEARCH, broad, theaterCount })?.cinemas,
+      cinemas,
+    )
+  // Service times run past midnight.
+  for (const [startAfter, finishBefore, debut, amplitude] of [
+    ['08:00', '09:45', 'matin', '<2h'],
+    ['12:00', '15:00', 'apres-midi', '2-4h'],
+    ['22:00', '02:00', 'nuit', '4-8h'],
+    ['00:30', '02:00', 'nuit', '<2h'],
+    ['10:00', '23:00', 'matin', '>8h'],
+  ] as const) {
+    const data = searchEventData({ ...SEARCH, startAfter, finishBefore })
+    assert.equal(data?.debut, debut)
+    assert.equal(data?.amplitude, amplitude)
+  }
+  const options = searchEventData({
+    ...SEARCH,
+    nearby: true,
+    language: 'VOSTFR',
+    format: 'IMAX',
+    includeAds: false,
+    allowOverlap: true,
+    submitted: false,
+  })
+  assert.equal(options?.autour, 'oui')
+  assert.equal(options?.langue, 'VOSTFR')
+  assert.equal(options?.format, 'IMAX')
+  assert.equal(options?.pubs, 'exclues')
+  assert.equal(options?.chevauchement, 'oui')
+  assert.equal(options?.declencheur, 'lien')
+  for (const invalid of [
+    { date: '2026-12-08' },
+    { startAfter: '7h' },
+    { finishBefore: '' },
+    { theaterCount: 0 },
+  ])
+    assert.equal(searchEventData({ ...SEARCH, ...invalid }), null)
+  const data = searchEventData(SEARCH)
+  assert.ok(data)
+  assert.deepEqual(sanitizeEventData('recherche', { ...data }), data)
+})
+
+test('catalog changes report filter usage, never the text, genres or directors', () => {
+  const base = {
+    total: 3,
+    search: '',
+    filters: { genres: [] },
+    sort: 'showtimes_desc',
+  } as const
+  assert.deepEqual(catalogEventData(base), {
+    texte: 'non',
+    genres: '0',
+    realisateurs: '0',
+    duree: 'toutes',
+    periode: 'aucune',
+    cinemas: 'mes_cinemas',
+    tri: 'showtimes_desc',
+    resultats: '1-5',
+  })
+  const used = catalogEventData({
+    total: null,
+    search: ' dune ',
+    filters: {
+      genres: ['action', 'drame'],
+      directors: ['42'],
+      allTheaters: true,
+      duration: 'long',
+      date: '2026-12-12',
+      dateTo: '2026-12-14',
+    },
+    sort: 'title_asc',
+  })
+  assert.deepEqual(used, {
+    texte: 'oui',
+    genres: '2+',
+    realisateurs: '1+',
+    duree: 'longue',
+    periode: 'plage',
+    cinemas: 'tous',
+    tri: 'title_asc',
+    resultats: 'erreur',
+  })
+  assert.doesNotMatch(JSON.stringify(used), /dune|action|drame|42|2026/)
+  for (const [date, periode] of [
+    ['today', 'aujourdhui'],
+    ['tomorrow', 'demain'],
+    ['weekend', 'weekend'],
+    ['2026-12-12', 'date'],
+  ] as const)
+    assert.equal(
+      catalogEventData({ ...base, filters: { genres: ['a'], date } }).periode,
+      periode,
+    )
+  for (const [total, resultats] of [
+    [0, '0'],
+    [6, '6-20'],
+    [21, '>20'],
+  ] as const)
+    assert.equal(catalogEventData({ ...base, total }).resultats, resultats)
+  assert.equal(
+    sanitizeEventData('filtres_films', { ...catalogEventData(base) })?.tri,
+    'showtimes_desc',
+  )
+})
+
+test('page-bound events carry the page category only when their schema has one', () => {
+  const owner = createPublicAnalytics(BASE, '')
+  const events: (PublicPageview | PublicEvent | null)[] = []
+  const track = (payload: PublicEvent) => {
+    events.push(owner.beforeSend('event', { ...payload }))
+  }
+  owner.settle('/cinema/un-cinema', true)
+  owner.queuePageEvent({
+    name: 'date_seances',
+    data: { ecart: 'J+1', moyen: 'calendrier' },
+  })
+  owner.settle('/recherche', true)
+  const search = searchEventData(SEARCH)
+  assert.ok(search)
+  owner.queuePageEvent({ name: 'recherche', data: search })
+  owner.settle('/films', true)
+  owner.queuePageEvent({
+    name: 'filtres_films',
+    data: catalogEventData({
+      total: 0,
+      search: '',
+      filters: { genres: [] },
+      sort: 'title_asc',
+    }),
+  })
+  owner.flushEvents(track)
+  assert.deepEqual(
+    events.map((event) =>
+      event && 'name' in event ? [event.name, event.url, event.data] : null,
+    ),
+    [
+      [
+        'date_seances',
+        '/cinema/un-cinema',
+        { ecart: 'J+1', moyen: 'calendrier', page: 'cinema' },
+      ],
+      ['recherche', '/recherche', search],
+      [
+        'filtres_films',
+        '/films',
+        {
+          texte: 'non',
+          genres: '0',
+          realisateurs: '0',
+          duree: 'toutes',
+          periode: 'aucune',
+          cinemas: 'mes_cinemas',
+          tri: 'title_asc',
+          resultats: '0',
+        },
+      ],
+    ],
+  )
+  // A page category cannot be smuggled into an event without one.
+  // SAFETY: deliberately invalid runtime input for the sanitizing gate.
+  owner.queuePageEvent({
+    name: 'recherche',
+    data: { ...search, page: 'film' },
+  } as never)
+  // Nor a date bar choice sent from a private page.
+  owner.settle('/compte/planning', true)
+  owner.queuePageEvent({
+    name: 'date_seances',
+    data: { ecart: 'J', moyen: 'onglet' },
+  })
+  owner.settle('/films', true)
+  owner.flushEvents(track)
+  assert.equal(events.length, 3)
+})
+
+test('date bars inject the date tracker under the shared key', async () => {
+  const source = await readFile(
+    new URL('../app/components/ShowtimeDateBar.vue', import.meta.url),
+    'utf8',
+  )
+  assert.ok(source.includes(`'${DATE_TRACKER_KEY}'`))
 })

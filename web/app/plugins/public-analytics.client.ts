@@ -1,9 +1,13 @@
 import {
   createPublicAnalytics,
+  DATE_TRACKER_KEY,
+  dateEventData,
   publicAnalyticsReferrer,
   RESERVATION_TRACKER_KEY,
   reservationEventData,
+  type DateSelectionTracker,
   type LocationEventData,
+  type PageEvent,
   type PublicEvent,
   type PublicPageview,
   type ReservationTracker,
@@ -15,6 +19,7 @@ declare module '#app' {
   interface NuxtApp {
     _pausePublicAnalytics?: () => void
     _trackLocationEvent?: (data: LocationEventData) => void
+    _trackPageEvent?: (event: PageEvent) => void
   }
 }
 
@@ -66,13 +71,25 @@ export default defineNuxtPlugin((app) => {
       owner.flushEvents((payload) => window.umami!.track(payload))
   }
 
-  // Booking links inject this; without configured analytics nothing is provided.
-  const trackReservation: ReservationTracker = (opening) => {
-    owner.queueReservationEvent(reservationEventData(opening))
+  // Events bound to the current public page. Booking links and date bars
+  // inject their trackers; without configured analytics nothing is provided.
+  const trackPageEvent = (event: PageEvent) => {
+    owner.queuePageEvent(event)
     if (window.umami)
       owner.flushEvents((payload) => window.umami!.track(payload))
   }
+  app._trackPageEvent = trackPageEvent
+  const trackReservation: ReservationTracker = (opening) =>
+    trackPageEvent({
+      name: 'reservation',
+      data: reservationEventData(opening),
+    })
   app.vueApp.provide(RESERVATION_TRACKER_KEY, trackReservation)
+  const trackDateSelection: DateSelectionTracker = (selection) => {
+    const data = dateEventData(selection)
+    if (data) trackPageEvent({ name: 'date_seances', data })
+  }
+  app.vueApp.provide(DATE_TRACKER_KEY, trackDateSelection)
 
   async function settle() {
     const current = ++generation

@@ -158,6 +158,7 @@ test('movie catalog invalidates personalized requests but still permits explicit
   const code = await functionsFromPage('../app/pages/films/index.vue', [
     'usesCinemaPreferences',
     'buildMoviesQuery',
+    'measureCatalog',
     'loadMovies',
   ])
   const response = deferred<{ total: number }>()
@@ -197,6 +198,11 @@ test('movie catalog invalidates personalized requests but still permits explicit
     },
     scrollAfterLoad: false,
     getFrenchApiError: () => 'Erreur',
+    // No user change: preference-driven loads are not measured.
+    catalogChanged: false,
+    searchAnalytics: {
+      catalogChange: () => assert.fail('preference loads are not measured'),
+    },
   }
   // SAFETY: The extracted loader uses only these bindings for a one-page response.
   const load = new Function(

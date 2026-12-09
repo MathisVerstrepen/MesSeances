@@ -134,6 +134,10 @@ let isMounted = false
 let isInitializing = false
 let scrollAfterLoad = false
 let lastLoadKey = ''
+// Set when the user changes the search, filters or sort; the next load that
+// settles is measured, then it is cleared. Pagination is not measured.
+let catalogChanged = false
+const searchAnalytics = usePublicSearchAnalytics()
 
 const totalPages = computed(() =>
   Math.max(1, Math.ceil((catalog.value?.total ?? 0) / PAGE_SIZE)),
@@ -508,6 +512,17 @@ function buildMoviesQuery(theaters?: string): MoviesQuery {
   return query
 }
 
+function measureCatalog(total: number | null) {
+  if (!catalogChanged) return
+  catalogChanged = false
+  searchAnalytics.catalogChange({
+    total,
+    search: appliedSearch.value,
+    filters: appliedFilters.value,
+    sort: sort.value,
+  })
+}
+
 async function loadMovies() {
   const currentRequest = ++requestId
   pending.value = true
@@ -553,6 +568,7 @@ async function loadMovies() {
       }
       catalog.value = response
       catalogQuery = query
+      measureCatalog(response.total)
       if (scrollAfterLoad) {
         scrollAfterLoad = false
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -562,6 +578,7 @@ async function loadMovies() {
     if (currentRequest === requestId) {
       catalog.value = null
       errorMessage.value = getFrenchApiError(error)
+      measureCatalog(null)
     }
   } finally {
     if (currentRequest === requestId) pending.value = false
@@ -646,9 +663,13 @@ function submitSearch(nextSearch: string) {
     filters: appliedFilters.value,
   })
   if (queriesEqual(route.query, query)) {
-    if (errorMessage.value) loadMovies()
+    if (errorMessage.value) {
+      catalogChanged = true
+      loadMovies()
+    }
     return
   }
+  catalogChanged = true
   router.replace({ query })
 }
 
@@ -783,9 +804,13 @@ async function applyAdvancedFilters() {
   })
   closeAdvancedFilters()
   if (queriesEqual(route.query, query)) {
-    if (errorMessage.value) await loadMovies()
+    if (errorMessage.value) {
+      catalogChanged = true
+      await loadMovies()
+    }
     return
   }
+  catalogChanged = true
   await router.replace({ query })
 }
 
@@ -802,6 +827,7 @@ function clearAdvancedFilters() {
     draftFilters.value = movieCatalogFilterDraft(EMPTY_FILTERS, todayDate.value)
     return
   }
+  catalogChanged = true
   router.replace({ query })
 }
 
