@@ -8,6 +8,7 @@ import type { Ref } from 'vue'
 import type { LocationQuery } from 'vue-router'
 import type { SlotQuery, SlotResult } from '../app/types/api.ts'
 import type { ShowtimeResultViewModel } from '../app/types/showtimeResults.ts'
+import type { SlotSearch } from '../app/utils/publicAnalytics.ts'
 import * as date from '../app/utils/date.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
 import * as showtimeFilters from '../app/utils/showtimeFilters.ts'
@@ -154,6 +155,7 @@ function harness(
     route.query = nextQuery
   }
   let searchCalls = 0
+  const slotSearches: SlotSearch[] = []
   const activeTheaterIds = ref(['ugc-25', 'ugc-46', 'ugc-45'])
   const isInitialized = ref(true)
   const selectionScopeKey = ref(0)
@@ -216,6 +218,9 @@ function harness(
         nearby.starts++
       },
     }),
+    usePublicSearchAnalytics: () => ({
+      slotSearch: (search: SlotSearch) => slotSearches.push(search),
+    }),
     usePageCinemaSelection: () => ({
       theaters,
       activeTheaterIds,
@@ -270,6 +275,7 @@ function harness(
       ),
     stop: () => scope.stop(),
     searchCalls: () => searchCalls,
+    slotSearches,
   }
 }
 
@@ -967,18 +973,33 @@ test('VOF hydrates, submits and shares as one scalar while preserving selection-
 })
 
 test('changed search submission and bare-route navigation clear both selection query keys', async (context) => {
-  const { page, route, stop } = harness({
+  const { page, route, stop, slotSearches } = harness({
     ...searchQuery,
     selected: 'u12',
     selected_only: '1',
   })
   context.after(stop)
   await page.initializePreferences()
+  // A search opened from a link is measured once, as such.
+  assert.deepEqual(
+    slotSearches.map(({ submitted, language }) => [submitted, language]),
+    [[false, 'ALL']],
+  )
   await page.submitSearch()
   assert.equal(route.query.selected_only, '1')
+  // An unchanged search that does not run again is not measured.
+  assert.equal(slotSearches.length, 1)
   page.form.language = 'VF'
   await page.submitSearch()
   await settle()
+  assert.deepEqual(
+    slotSearches.map(({ submitted, language }) => [submitted, language]),
+    [
+      [false, 'ALL'],
+      [true, 'VF'],
+    ],
+  )
+  assert.equal(slotSearches[1]?.results, response.length)
   assert.equal(route.query.selected, undefined)
   assert.equal(route.query.selected_only, undefined)
   route.query = { selected: 'u12', selected_only: '1' }

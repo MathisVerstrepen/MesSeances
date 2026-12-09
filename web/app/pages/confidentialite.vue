@@ -248,7 +248,8 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         Lorsqu’elle est configurée, une instance Umami auto-hébergée mesure les
         visites des pages publiques autorisées, sans cookie ni suivi entre
         sites. Le suivi automatique est désactivé : seules ces visites et les
-        événements de localisation et de réservation décrits ci-dessous sont
+        événements de localisation, de réservation, de choix de date, de
+        recherche de séance et de filtres du catalogue décrits ci-dessous sont
         transmis, sans autre événement personnalisé, performance, tag ni
         identification des utilisateurs. Les pages de connexion, de compte, de
         confirmation et d’administration ne transmettent aucune mesure.
@@ -297,6 +298,43 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         chemin public de la page où le lien a été ouvert et sans référent, et
         suit la même durée de conservation. Une ouverture depuis une page
         privée, comme le planning personnel, n’est pas transmise.
+      </p>
+      <p>
+        Sur les pages publiques, chaque changement de date dans la barre des
+        dates de séances transmet un événement « date_seances », afin de savoir
+        jusqu’à quand les séances sont consultées. Il contient uniquement
+        l’écart avec aujourd’hui par tranche (aujourd’hui, demain, après-demain,
+        dans les six jours, dans les deux semaines ou au-delà), le moyen utilisé
+        (onglet, calendrier ou clavier) et le type de page, jamais la date
+        choisie.
+      </p>
+      <p>
+        Sur Trouver une séance, chaque recherche aboutie ou en échec transmet un
+        événement « recherche », afin de repérer les recherches sans résultat et
+        les options réellement utilisées. Il contient uniquement des catégories
+        fixes : une tranche du nombre de séances trouvées (ou l’échec), une
+        tranche du nombre de cinémas ou l’indication de tous les cinémas,
+        l’usage d’Autour de moi, l’écart de date par tranche, le moment de début
+        du créneau (matin, après-midi, soir ou nuit) et sa durée par tranche, la
+        langue et le format demandés, les options « Inclure les publicités » et
+        « Autoriser le chevauchement des séances », et si la recherche a été
+        lancée depuis le formulaire ou ouverte depuis un lien. Ni les cinémas,
+        ni la date, ni les horaires exacts ne sont transmis.
+      </p>
+      <p>
+        Sur la page Films, chaque changement de recherche, de filtres ou de tri
+        transmet un événement « filtres_films » : si une recherche par titre est
+        utilisée (jamais son texte), le nombre de genres par tranche (jamais
+        lesquels), l’usage d’un filtre de réalisateur (jamais lequel), la durée
+        et la période choisies par catégorie, la portée des cinémas, le tri et
+        une tranche du nombre de films trouvés. Le simple changement de page des
+        résultats n’est pas mesuré.
+      </p>
+      <p>
+        Ces trois événements portent les mêmes données techniques qu’une visite,
+        avec le chemin public de la page concernée et sans référent, suivent la
+        même durée de conservation et ne sont jamais transmis depuis une page
+        privée.
       </p>
 
       <h3>Journaux techniques</h3>

@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { CalendarDays } from '@lucide/vue'
+import { inject } from 'vue'
 import { addCalendarDays, formatDateLabel } from '~/utils/date'
+import type {
+  DateSelection,
+  DateSelectionTracker,
+} from '~/utils/publicAnalytics'
 
 type DateTabsMode = 'today-tomorrow' | 'all'
 type CalendarPosition = 'start' | 'end'
@@ -34,6 +39,20 @@ const emit = defineEmits<{
   menuMounted: [menu: HTMLElement]
   menuUnmounted: [menu: HTMLElement]
 }>()
+
+// Key DATE_TRACKER_KEY of ~/utils/publicAnalytics, provided by the public
+// analytics plugin only when Umami is configured; it drops private pages.
+const trackDateSelection = inject<DateSelectionTracker | null>(
+  'publicDateAnalytics',
+  null,
+)
+
+// Every date choice goes through here; only a real change is measured.
+function selectDate(date: string, moyen: DateSelection['moyen']) {
+  if (date !== props.selectedDate)
+    trackDateSelection?.({ date, today: props.today, moyen })
+  emit('select', date)
+}
 
 const tomorrowDate = computed(() => addCalendarDays(props.today, 1))
 const calendarTrigger = ref<HTMLButtonElement | null>(null)
@@ -86,7 +105,7 @@ function selectAdjacentDate(
   const nextDate = dates[nextIndex]
   if (!nextDate) return
   event.preventDefault()
-  emit('select', nextDate)
+  selectDate(nextDate, 'clavier')
   const currentTarget = event.currentTarget
   if (!(currentTarget instanceof HTMLElement)) return
   const tabs =
@@ -108,7 +127,7 @@ function selectDateFromTab(event: MouseEvent, date: string) {
   )
     return
   event.preventDefault()
-  emit('select', date)
+  selectDate(date, 'onglet')
 }
 
 defineExpose({
@@ -125,7 +144,7 @@ defineExpose({
         :allowed-dates="availableDates"
         :disabled="disabled"
         :centered="centered"
-        @select="emit('select', $event)"
+        @select="selectDate($event, 'calendrier')"
         @open="emit('pickerOpen')"
         @closed="emit('pickerClosed')"
         @menu-mounted="emit('menuMounted', $event)"

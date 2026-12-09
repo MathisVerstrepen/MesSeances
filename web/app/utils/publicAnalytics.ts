@@ -1,6 +1,17 @@
-import type { Provider } from '../types/api'
+import type {
+  MovieSort,
+  Provider,
+  QueryFormat,
+  QueryLanguage,
+  ShowtimeFormat,
+} from '../types/api'
 import type { LocationOutcome } from './cinemaDirectoryLocation.ts'
-import { addCalendarDays, parisCalendarDate } from './date.ts'
+import { addCalendarDays, isCalendarDate, parisCalendarDate } from './date.ts'
+import type {
+  MovieCatalogFilters,
+  MovieDatePreset,
+  MovieDurationFilter,
+} from './movieCatalogFilters.ts'
 
 // Explicit public catalog routes only. Never derive analytics from fullPath or titles.
 const titles = {
@@ -91,23 +102,94 @@ const reservationProviders = {
   cotecine: 'cotecine',
 } as const satisfies { [P in Provider]: P }
 
+// Type of the settled public page an event happened on.
+const pageCategories = [
+  'accueil',
+  'film',
+  'cinema',
+  'ville',
+  'recherche',
+  'planning',
+  'autre',
+] as const
+// Calendar days between today (Paris) and a chosen showtime date.
+const dayOffsets = ['J', 'J+1', 'J+2', 'J+3-6', 'J+7-13', 'J+14+'] as const
+
 // One opening of a showtime booking link (or cinema website fallback).
 // Neither the showtime, the cinema, the film nor the exact time is sent.
 const reservationEventValues = {
   enseigne: Object.values(reservationProviders),
   lien: ['reservation', 'site'],
-  page: [
-    'accueil',
-    'film',
-    'cinema',
-    'ville',
-    'recherche',
-    'planning',
-    'autre',
-  ],
+  page: pageCategories,
   delai: ['<1h', '1-3h', 'aujourdhui', 'demain', '2-6j', '7j+'],
 } as const
 type ReservationEventValues = typeof reservationEventValues
+
+// One date picked in a showtime date bar; never the date itself.
+const dateEventValues = {
+  ecart: dayOffsets,
+  moyen: ['onglet', 'calendrier', 'clavier'],
+  page: pageCategories,
+} as const
+type DateEventValues = typeof dateEventValues
+
+const slotFormats = {
+  '2D': '2D',
+  '3D': '3D',
+  IMAX: 'IMAX',
+  DOLBY: 'DOLBY',
+  SCREENX: 'SCREENX',
+  LASER_ULTRA: 'LASER_ULTRA',
+  '4DX': '4DX',
+  ICE: 'ICE',
+  INFINITY_VISION: 'INFINITY_VISION',
+} as const satisfies { [F in ShowtimeFormat]: F }
+const slotLanguages = {
+  ORIGINAL: 'ORIGINAL',
+  VOF: 'VOF',
+  VOSTFR: 'VOSTFR',
+  VF: 'VF',
+} as const satisfies { [L in Exclude<QueryLanguage, 'ALL'>]: L }
+
+// One time-slot search on /recherche: its options as categories and a
+// result-count bucket; never the cinemas, the date or the exact times.
+const searchEventValues = {
+  resultats: ['0', '1-5', '6-20', '21-50', '>50', 'erreur'],
+  cinemas: ['tous', '1', '2-5', '6-20', '>20'],
+  autour: ['oui', 'non'],
+  ecart: dayOffsets,
+  debut: ['matin', 'apres-midi', 'soir', 'nuit'],
+  amplitude: ['<2h', '2-4h', '4-8h', '>8h'],
+  langue: ['toutes', ...Object.values(slotLanguages)],
+  format: ['tous', ...Object.values(slotFormats)],
+  pubs: ['incluses', 'exclues'],
+  chevauchement: ['oui', 'non'],
+  declencheur: ['formulaire', 'lien'],
+} as const
+type SearchEventValues = typeof searchEventValues
+
+const catalogSorts = {
+  title_asc: 'title_asc',
+  title_desc: 'title_desc',
+  release_date_desc: 'release_date_desc',
+  runtime_asc: 'runtime_asc',
+  runtime_desc: 'runtime_desc',
+  showtimes_desc: 'showtimes_desc',
+} as const satisfies { [S in MovieSort]: S }
+
+// One user change of the /films search, filters or sort: whether each filter
+// is used and a result-count bucket; never the text, genres or directors.
+const catalogEventValues = {
+  texte: ['oui', 'non'],
+  genres: ['0', '1', '2+'],
+  realisateurs: ['0', '1+'],
+  duree: ['toutes', 'courte', 'moyenne', 'longue'],
+  periode: ['aucune', 'aujourdhui', 'demain', 'weekend', 'date', 'plage'],
+  cinemas: ['mes_cinemas', 'tous'],
+  tri: Object.values(catalogSorts),
+  resultats: ['0', '1-5', '6-20', '>20', 'erreur'],
+} as const
+type CatalogEventValues = typeof catalogEventValues
 
 export type LocationEventSource = LocationEventValues['source'][number]
 export type LocationEventData = {
@@ -123,9 +205,21 @@ export type ReservationEventData = {
   page: ReservationEventValues['page'][number]
   delai?: ReservationEventValues['delai'][number]
 }
+export type DateEventData = {
+  [Key in keyof DateEventValues]: DateEventValues[Key][number]
+}
+export type SearchEventData = {
+  [Key in keyof SearchEventValues]: SearchEventValues[Key][number]
+}
+export type CatalogEventData = {
+  [Key in keyof CatalogEventValues]: CatalogEventValues[Key][number]
+}
 type PublicEventDataMap = {
   localisation: LocationEventData
   reservation: ReservationEventData
+  date_seances: DateEventData
+  recherche: SearchEventData
+  filtres_films: CatalogEventData
 }
 export type PublicEventName = keyof PublicEventDataMap
 export type PublicEvent = {
@@ -134,6 +228,21 @@ export type PublicEvent = {
     data: PublicEventDataMap[Name]
   }
 }[PublicEventName]
+
+// Events bound to the settled public page where they happen; the analytics
+// owner adds the `page` category itself.
+type PageEventInputMap = {
+  reservation: Omit<ReservationEventData, 'page'>
+  date_seances: Omit<DateEventData, 'page'>
+  recherche: SearchEventData
+  filtres_films: CatalogEventData
+}
+export type PageEvent = {
+  [Name in keyof PageEventInputMap]: {
+    name: Name
+    data: PageEventInputMap[Name]
+  }
+}[keyof PageEventInputMap]
 
 type EventSchema = {
   fields: Readonly<Record<string, readonly string[]>>
@@ -149,6 +258,9 @@ const eventSchemas = {
       !Object.hasOwn(data, 'precision') || data.resultat === 'ok',
   },
   reservation: { fields: reservationEventValues, optional: ['delai'] },
+  date_seances: { fields: dateEventValues, optional: [] },
+  recherche: { fields: searchEventValues, optional: [] },
+  filtres_films: { fields: catalogEventValues, optional: [] },
 } satisfies Record<PublicEventName, EventSchema>
 
 const locationEventPage = {
@@ -243,15 +355,177 @@ export function reservationEventData(
   return data
 }
 
+function dayOffset(
+  date: string,
+  today: string,
+): (typeof dayOffsets)[number] | null {
+  if (!isCalendarDate(date) || !isCalendarDate(today) || date < today)
+    return null
+  if (date === today) return 'J'
+  if (date === addCalendarDays(today, 1)) return 'J+1'
+  if (date === addCalendarDays(today, 2)) return 'J+2'
+  if (date < addCalendarDays(today, 7)) return 'J+3-6'
+  return date < addCalendarDays(today, 14) ? 'J+7-13' : 'J+14+'
+}
+
+/** A date picked in a showtime date bar, different from the current one. */
+export type DateSelection = {
+  date: string
+  today: string
+  moyen: DateEventData['moyen']
+}
+/** Provided to date bars by the analytics plugin, only when configured. */
+export type DateSelectionTracker = (selection: DateSelection) => void
+export const DATE_TRACKER_KEY = 'publicDateAnalytics'
+
+/** Null for a date before today or an invalid one. */
+export function dateEventData(
+  selection: DateSelection,
+): Omit<DateEventData, 'page'> | null {
+  const ecart = dayOffset(selection.date, selection.today)
+  return ecart ? { ecart, moyen: selection.moyen } : null
+}
+
+// Service times run from 08:00 to 02:00 the next day.
+function serviceMinutes(time: string): number | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(time)
+  if (!match) return null
+  const minutes = Number(match[1]) * 60 + Number(match[2])
+  return minutes < 8 * 60 ? minutes + 24 * 60 : minutes
+}
+
+/** A settled /recherche search, as the page knows it. */
+export type SlotSearch = {
+  /** Number of showtimes found, or null when the search failed. */
+  results: number | null
+  /** Every cinema rather than a selection. */
+  broad: boolean
+  theaterCount: number
+  nearby: boolean
+  date: string
+  today: string
+  startAfter: string
+  finishBefore: string
+  language: QueryLanguage
+  format: QueryFormat
+  includeAds: boolean
+  allowOverlap: boolean
+  /** Launched from the form, rather than opened from a link or history. */
+  submitted: boolean
+}
+
+/** Null when a value cannot be categorized (past date, invalid time). */
+export function searchEventData(search: SlotSearch): SearchEventData | null {
+  const ecart = dayOffset(search.date, search.today)
+  const start = serviceMinutes(search.startAfter)
+  const finish = serviceMinutes(search.finishBefore)
+  if (!ecart || start === null || finish === null) return null
+  if (!search.broad && search.theaterCount < 1) return null
+  const count = search.theaterCount
+  const results = search.results
+  const span = finish - start
+  return {
+    resultats:
+      results === null
+        ? 'erreur'
+        : results === 0
+          ? '0'
+          : results <= 5
+            ? '1-5'
+            : results <= 20
+              ? '6-20'
+              : results <= 50
+                ? '21-50'
+                : '>50',
+    cinemas: search.broad
+      ? 'tous'
+      : count === 1
+        ? '1'
+        : count <= 5
+          ? '2-5'
+          : count <= 20
+            ? '6-20'
+            : '>20',
+    autour: search.nearby ? 'oui' : 'non',
+    ecart,
+    debut:
+      start < 12 * 60
+        ? 'matin'
+        : start < 18 * 60
+          ? 'apres-midi'
+          : start < 22 * 60
+            ? 'soir'
+            : 'nuit',
+    amplitude:
+      span < 120 ? '<2h' : span < 240 ? '2-4h' : span < 480 ? '4-8h' : '>8h',
+    langue: search.language === 'ALL' ? 'toutes' : search.language,
+    format: search.format === 'ALL' ? 'tous' : search.format,
+    pubs: search.includeAds ? 'incluses' : 'exclues',
+    chevauchement: search.allowOverlap ? 'oui' : 'non',
+    declencheur: search.submitted ? 'formulaire' : 'lien',
+  }
+}
+
+/** A /films catalog loaded after the user changed its search or filters. */
+export type CatalogChange = {
+  /** Number of films found, or null when loading failed. */
+  total: number | null
+  search: string
+  filters: MovieCatalogFilters
+  sort: MovieSort
+}
+
+const catalogDurations = {
+  short: 'courte',
+  medium: 'moyenne',
+  long: 'longue',
+} as const satisfies Record<MovieDurationFilter, CatalogEventData['duree']>
+const catalogDatePresets = {
+  today: 'aujourdhui',
+  tomorrow: 'demain',
+  weekend: 'weekend',
+} as const satisfies Record<MovieDatePreset, CatalogEventData['periode']>
+
+export function catalogEventData(change: CatalogChange): CatalogEventData {
+  const { filters, total } = change
+  const genres = filters.genres.length
+  const date = filters.date
+  return {
+    texte: change.search.trim() ? 'oui' : 'non',
+    genres: genres === 0 ? '0' : genres === 1 ? '1' : '2+',
+    realisateurs: filters.directors?.length ? '1+' : '0',
+    duree: filters.duration ? catalogDurations[filters.duration] : 'toutes',
+    periode: !date
+      ? 'aucune'
+      : filters.dateTo
+        ? 'plage'
+        : (Object.entries(catalogDatePresets).find(
+            ([preset]) => preset === date,
+          )?.[1] ?? 'date'),
+    cinemas: filters.allTheaters ? 'tous' : 'mes_cinemas',
+    tri: change.sort,
+    resultats:
+      total === null
+        ? 'erreur'
+        : total === 0
+          ? '0'
+          : total <= 5
+            ? '1-5'
+            : total <= 20
+              ? '6-20'
+              : '>20',
+  }
+}
+
 // Keyed by this module's fixed page titles, never by document titles.
-const reservationPages = {
+const pageCategoryByTitle = {
   Accueil: 'accueil',
   Film: 'film',
   Cinéma: 'cinema',
   'Séances par ville': 'ville',
   Recherche: 'recherche',
   Planning: 'planning',
-} as const satisfies Record<string, ReservationEventData['page']>
+} as const satisfies Record<string, (typeof pageCategories)[number]>
 
 // Umami's copy of the event data. Every field is rechecked, never trusted.
 type TrackerEventData = Readonly<Partial<Record<string, string>>>
@@ -384,23 +658,32 @@ export function createPublicAnalytics(
       if (copy)
         enqueue({ name: 'localisation', data: copy, ...locationEventPage })
     },
-    // Bound to the settled public page where the link was opened; an opening
-    // during a pending navigation or on any other page is dropped.
-    queueReservationEvent(data: Omit<ReservationEventData, 'page'>) {
+    // Bound to the settled public page where it happened, with that page's
+    // category when the event has one; an event during a pending navigation
+    // or on any other page is dropped.
+    queuePageEvent(event: PageEvent) {
       const current = eligible ? page : null
       if (!current) return
       const category =
-        Object.entries(reservationPages).find(
+        Object.entries(pageCategoryByTitle).find(
           ([title]) => title === current.title,
         )?.[1] ?? 'autre'
-      const copy = sanitizeEventData('reservation', { ...data, page: category })
-      if (copy)
-        enqueue({
-          name: 'reservation',
-          data: copy,
-          url: current.path,
-          title: current.title,
-        })
+      const data: TrackerEventData = Object.hasOwn(
+        eventSchemas[event.name].fields,
+        'page',
+      )
+        ? { ...event.data, page: category }
+        : event.data
+      const copy = sanitizeEventData(event.name, data)
+      if (!copy) return
+      // SAFETY: sanitizeEventData(event.name) returns that event's own data, so name and data stay paired.
+      const queued = {
+        name: event.name,
+        data: copy,
+        url: current.path,
+        title: current.title,
+      } as QueuedEvent
+      enqueue(queued)
     },
     flushEvents(track: (payload: PublicEvent) => void | Promise<void>) {
       while (eligible && queue.length) {
