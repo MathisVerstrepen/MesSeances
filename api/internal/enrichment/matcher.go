@@ -15,8 +15,22 @@ import (
 )
 
 const (
-	metadataTTL = 30 * 24 * time.Hour
-	decisionTTL = 7 * 24 * time.Hour
+	metadataTTL         = 30 * 24 * time.Hour
+	decisionTTL         = 7 * 24 * time.Hour
+	maxStoredCandidates = 5
+
+	// upcomingHomonymLookback keeps a French release in the homonym index while
+	// it still plays in cinemas that list films after their national release.
+	upcomingHomonymLookback = 183 * 24 * time.Hour
+
+	// A candidate is fresh when the source film is shown at most two years after
+	// its release, or up to six months before it (previews, festivals). It is
+	// stale when it was released more than two years before the showing.
+	freshReleaseBefore = 2 * 365 * 24 * time.Hour
+	freshReleaseAfter  = 183 * 24 * time.Hour
+	// staleReleasePenalty only applies when a plausible fresh homonym competes:
+	// a showing date alone cannot tell a re-release from a new film.
+	staleReleasePenalty = 0.05
 )
 
 type Store interface {
@@ -24,6 +38,7 @@ type Store interface {
 	Match(context.Context, string, string, string) (Match, bool, error)
 	ConfirmedMatches(context.Context, string, string, int, int) ([]ReusableMetadataMatch, error)
 	Metadata(context.Context, string, int64, string) (Metadata, bool, error)
+	RecentUpcomingTitles(context.Context, time.Time) ([]UpcomingTitle, error)
 	SaveDecision(context.Context, Match) error
 	Publish(context.Context, Match, Metadata) error
 }
@@ -75,11 +90,19 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	if len(ids) == 0 {
+		return summary, nil
+	}
+	upcoming, err := m.store.RecentUpcomingTitles(ctx, m.now().UTC().Add(-upcomingHomonymLookback))
+	if err != nil {
+		return summary, err
+	}
+	homonyms := newHomonymIndex(upcoming)
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return summary, err
 		}
-		stop, err := m.process(ctx, unique[id], &summary, force)
+		stop, err := m.process(ctx, unique[id], &summary, force, homonyms)
 		if err != nil {
 			summary.Failed++
 			if stop {
@@ -94,7 +117,7 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 	return summary, nil
 }
 
-func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, force bool) (bool, error) {
+func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, force bool, homonyms homonymIndex) (bool, error) {
 	now := m.now().UTC()
 	normalizedTitle := NormalizeTitle(movie.Title)
 	provider := movie.SourceProvider
@@ -113,13 +136,18 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	if err != nil {
 		return false, err
 	}
+	queries, exactTitles := searchQueries(movie.Title, provider)
+	upcoming := homonyms.lookup(exactTitles)
 	sameFingerprint := found && existing.NormalizedSourceTitle == normalizedTitle && existing.SourceRuntimeMinutes == movie.RuntimeMinutes
+	// An automatic decision that never weighed a same-title upcoming release may
+	// predate that release's French TMDB title; evaluate it again with it.
+	reevaluate := sameFingerprint && existing.Status != StatusRejected && existing.DecisionOrigin != DecisionOriginAdmin && len(unweighedHomonyms(existing, upcoming)) > 0
 	if sameFingerprint {
 		if existing.Status == StatusRejected {
 			summary.Reused++
 			return false, nil
 		}
-		if existing.Status == StatusMatched {
+		if existing.Status == StatusMatched && !reevaluate {
 			cached, cachedFound, err := m.store.Metadata(ctx, ProviderTMDB, existing.MetadataMovieID, LocaleFrench)
 			if err != nil {
 				return false, err
@@ -141,22 +169,24 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 			return false, nil
 		}
 	}
-	base := Match{SourceProvider: provider, SourceMovieID: movie.ProviderID, MetadataProvider: ProviderTMDB, NormalizedSourceTitle: normalizedTitle, SourceRuntimeMinutes: movie.RuntimeMinutes, EvaluatedAt: now, RetryAfter: now.Add(decisionTTL), Candidates: []Candidate{}}
+	base := Match{SourceProvider: provider, SourceMovieID: movie.ProviderID, MetadataProvider: ProviderTMDB, NormalizedSourceTitle: normalizedTitle, SourceRuntimeMinutes: movie.RuntimeMinutes, EvaluatedAt: now, RetryAfter: now.Add(decisionTTL), Candidates: []Candidate{}, DecisionOrigin: DecisionOriginAutomatic}
 	reusable, err := m.reusableMatch(ctx, movie, provider)
 	if err != nil {
 		return false, err
 	}
-	if reusable != nil {
+	if reusable != nil && !hasOtherHomonym(upcoming, reusable.MetadataMovieID) {
 		return m.publishReusable(ctx, base, *reusable, movie.RuntimeMinutes, now, summary)
 	}
-	if !force && sameFingerprint && now.Before(existing.RetryAfter) {
+	if !force && !reevaluate && sameFingerprint && now.Before(existing.RetryAfter) {
 		summary.Reused++
 		return false, nil
 	}
+	// A failed provider call must not demote a match that is only re-evaluated.
+	keepOnFailure := reevaluate && existing.Status == StatusMatched
 
-	queries, exactTitles := searchQueries(movie.Title, provider)
-	collected := make([]tmdb.Candidate, 0, len(queries)*20)
-	seen := make(map[int64]struct{}, len(queries)*20)
+	pinned := make(map[int64]bool, len(upcoming))
+	collected := make([]tmdb.Candidate, 0, len(queries)*20+len(upcoming))
+	seen := make(map[int64]struct{}, len(queries)*20+len(upcoming))
 	for _, query := range queries {
 		candidates, searchErr := m.provider.Search(ctx, query)
 		for _, candidate := range candidates {
@@ -173,9 +203,23 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 			if errors.Is(searchErr, tmdb.ErrStop) {
 				return true, searchErr
 			}
-			base.Candidates = finalizeCandidates(candidateRecords(collected))
+			if keepOnFailure {
+				return false, &retryableProviderError{cause: searchErr}
+			}
+			base.Candidates = finalizeCandidates(candidateRecords(collected), pinned)
 			return false, m.saveRetryableFailure(ctx, base, searchErr)
 		}
+	}
+	// TMDB search may rank an upcoming homonym past its first page.
+	frenchReleases := make(map[int64]string, len(upcoming))
+	for _, homonym := range upcoming {
+		pinned[homonym.TMDBID] = true
+		frenchReleases[homonym.TMDBID] = homonym.FrenchReleaseDate
+		if _, duplicate := seen[homonym.TMDBID]; duplicate {
+			continue
+		}
+		seen[homonym.TMDBID] = struct{}{}
+		collected = append(collected, tmdb.Candidate{ID: homonym.TMDBID, Title: homonym.Title, OriginalTitle: homonym.OriginalTitle})
 	}
 	if len(collected) == 0 {
 		base.Status = StatusUnmatched
@@ -186,12 +230,8 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		summary.Unmatched++
 		return false, nil
 	}
-	type scored struct {
-		candidate Candidate
-		details   tmdb.Details
-	}
 	records := candidateRecords(collected)
-	scores := make([]scored, 0, len(collected))
+	scores := make([]scoredCandidate, 0, len(collected))
 	for index, candidate := range collected {
 		stored := records[index]
 		if !candidateTitleMatches(candidate.Title, exactTitles) {
@@ -204,26 +244,40 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 			if errors.Is(detailErr, tmdb.ErrStop) {
 				return true, detailErr
 			}
-			base.Candidates = finalizeCandidates(records)
+			if pinned[candidate.ID] && errors.Is(detailErr, tmdb.ErrNotFound) {
+				// A deleted upcoming entry stays listed so it is not retried.
+				continue
+			}
+			if keepOnFailure {
+				return false, &retryableProviderError{cause: detailErr}
+			}
+			base.Candidates = finalizeCandidates(records, pinned)
 			return false, m.saveRetryableFailure(ctx, base, detailErr)
+		}
+		release := details.ReleaseDate
+		if french := frenchReleases[candidate.ID]; french != "" {
+			release = french
 		}
 		if details.Runtime == 0 {
 			stored.Score = .90
 			records[index] = stored
-			scores = append(scores, scored{candidate: stored, details: details})
+			scores = append(scores, scoredCandidate{candidate: stored, details: details, release: release, upcoming: pinned[candidate.ID]})
 			continue
 		}
 		difference := math.Abs(float64(movie.RuntimeMinutes - details.Runtime))
 		score := 0.90 + 0.10*math.Max(0, 1-difference/10)
 		stored.Runtime, stored.Score = details.Runtime, score
 		records[index] = stored
-		scores = append(scores, scored{candidate: stored, details: details})
+		scores = append(scores, scoredCandidate{candidate: stored, details: details, release: release, upcoming: pinned[candidate.ID]})
 	}
 	if len(scores) == 1 && scores[0].details.Runtime == 0 {
 		scores[0].candidate.Score = .95
+	}
+	penalizeStaleReleases(scores, showingDate(movie, now))
+	for _, scored := range scores {
 		for index := range records {
-			if records[index].ID == scores[0].candidate.ID {
-				records[index].Score = .95
+			if records[index].ID == scored.candidate.ID {
+				records[index].Score = scored.candidate.Score
 				break
 			}
 		}
@@ -234,7 +288,7 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		}
 		return scores[i].candidate.ID < scores[j].candidate.ID
 	})
-	base.Candidates = finalizeCandidates(records)
+	base.Candidates = finalizeCandidates(records, pinned)
 	accepted := len(scores) > 0 && scores[0].candidate.Score+1e-9 >= .95 && (len(scores) == 1 || scores[0].candidate.Score-scores[1].candidate.Score+1e-9 >= .05)
 	if !accepted {
 		base.Status = StatusReviewRequired
@@ -250,6 +304,123 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	}
 	summary.Matched++
 	return false, nil
+}
+
+type scoredCandidate struct {
+	candidate Candidate
+	details   tmdb.Details
+	// release is the French release of an upcoming homonym, else TMDB's
+	// primary release date.
+	release  string
+	upcoming bool
+}
+
+// penalizeStaleReleases lowers candidates released long before the showing
+// when a fresh one is plausible: an acceptable runtime, or an announced French
+// release whose runtime TMDB does not know yet.
+func penalizeStaleReleases(scores []scoredCandidate, showing time.Time) {
+	plausibleFresh := false
+	for _, scored := range scores {
+		if releaseFreshness(scored.release, showing) > 0 && (scored.candidate.Score+1e-9 >= .95 || scored.upcoming && scored.details.Runtime == 0) {
+			plausibleFresh = true
+			break
+		}
+	}
+	if !plausibleFresh {
+		return
+	}
+	for index := range scores {
+		if releaseFreshness(scores[index].release, showing) < 0 {
+			scores[index].candidate.Score = math.Max(0, scores[index].candidate.Score-staleReleasePenalty)
+		}
+	}
+}
+
+// releaseFreshness is 1 for a fresh release, -1 for a stale one and 0 when
+// unknown or far in the future.
+func releaseFreshness(release string, showing time.Time) int {
+	date, err := time.Parse(time.DateOnly, release)
+	if err != nil {
+		return 0
+	}
+	switch {
+	case date.Before(showing.Add(-freshReleaseBefore)):
+		return -1
+	case date.After(showing.Add(freshReleaseAfter)):
+		return 0
+	default:
+		return 1
+	}
+}
+
+func showingDate(movie Movie, now time.Time) time.Time {
+	if movie.FirstShowingAt.IsZero() {
+		return now
+	}
+	return movie.FirstShowingAt.UTC()
+}
+
+// homonymIndex finds upcoming TMDB releases by the same title keys the matcher
+// compares candidates with.
+type homonymIndex map[string][]UpcomingTitle
+
+func newHomonymIndex(titles []UpcomingTitle) homonymIndex {
+	index := homonymIndex{}
+	for _, title := range titles {
+		if title.TMDBID <= 0 {
+			continue
+		}
+		keys := map[string]struct{}{}
+		for _, value := range []string{title.Title, title.OriginalTitle} {
+			for _, key := range candidateTitleKeys(value) {
+				keys[key] = struct{}{}
+			}
+		}
+		for key := range keys {
+			index[key] = append(index[key], title)
+		}
+	}
+	return index
+}
+
+func (index homonymIndex) lookup(exactTitles map[string]struct{}) []UpcomingTitle {
+	byID := map[int64]UpcomingTitle{}
+	for key := range exactTitles {
+		for _, title := range index[key] {
+			byID[title.TMDBID] = title
+		}
+	}
+	result := make([]UpcomingTitle, 0, len(byID))
+	for _, title := range byID {
+		result = append(result, title)
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].TMDBID < result[j].TMDBID })
+	return result
+}
+
+// unweighedHomonyms returns the upcoming homonyms a decision neither chose nor
+// listed among its candidates.
+func unweighedHomonyms(match Match, homonyms []UpcomingTitle) []UpcomingTitle {
+	result := []UpcomingTitle{}
+	for _, homonym := range homonyms {
+		weighed := homonym.TMDBID == match.MetadataMovieID
+		for _, candidate := range match.Candidates {
+			weighed = weighed || candidate.ID == homonym.TMDBID
+		}
+		if !weighed {
+			result = append(result, homonym)
+		}
+	}
+	return result
+}
+
+func hasOtherHomonym(homonyms []UpcomingTitle, id int64) bool {
+	for _, homonym := range homonyms {
+		if homonym.TMDBID != id {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Matcher) reusableMatch(ctx context.Context, movie Movie, provider string) (*ReusableMetadataMatch, error) {
@@ -339,17 +510,34 @@ func candidateRecords(candidates []tmdb.Candidate) []Candidate {
 	return records
 }
 
-func finalizeCandidates(candidates []Candidate) []Candidate {
+// finalizeCandidates keeps the best candidates, always including pinned
+// upcoming homonyms so a later run knows they were weighed.
+func finalizeCandidates(candidates []Candidate, pinned map[int64]bool) []Candidate {
 	result := append([]Candidate(nil), candidates...)
-	sort.SliceStable(result, func(i, j int) bool {
+	byScore := func(i, j int) bool {
 		if result[i].Score != result[j].Score {
 			return result[i].Score > result[j].Score
 		}
 		return result[i].ID < result[j].ID
-	})
-	if len(result) > 5 {
-		result = result[:5]
 	}
+	sort.SliceStable(result, byScore)
+	if len(result) <= maxStoredCandidates {
+		return result
+	}
+	kept := append([]Candidate(nil), result[:maxStoredCandidates]...)
+	for _, candidate := range result[maxStoredCandidates:] {
+		if !pinned[candidate.ID] {
+			continue
+		}
+		for index := len(kept) - 1; index >= 0; index-- {
+			if !pinned[kept[index].ID] {
+				kept[index] = candidate
+				break
+			}
+		}
+	}
+	result = kept
+	sort.SliceStable(result, byScore)
 	return result
 }
 
@@ -458,18 +646,27 @@ func fourDigits(value string) bool {
 }
 
 func candidateTitleMatches(value string, exactTitles map[string]struct{}) bool {
-	value = cleanSearchTitle(value)
-	for _, title := range []string{value, cleanCandidateTitle(value)} {
-		for _, normalized := range []string{NormalizeTitle(title), comparisonTitle(title)} {
-			if normalized == "" {
-				continue
-			}
-			if _, exact := exactTitles[normalized]; exact {
-				return true
-			}
+	for _, key := range candidateTitleKeys(value) {
+		if _, exact := exactTitles[key]; exact {
+			return true
 		}
 	}
 	return false
+}
+
+// candidateTitleKeys returns the normalized forms of a TMDB title that are
+// compared with a source movie's exact titles.
+func candidateTitleKeys(value string) []string {
+	value = cleanSearchTitle(value)
+	keys := make([]string, 0, 4)
+	for _, title := range []string{value, cleanCandidateTitle(value)} {
+		for _, normalized := range []string{NormalizeTitle(title), comparisonTitle(title)} {
+			if normalized != "" {
+				keys = append(keys, normalized)
+			}
+		}
+	}
+	return keys
 }
 
 func cleanCandidateTitle(value string) string {

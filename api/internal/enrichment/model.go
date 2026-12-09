@@ -37,6 +37,11 @@ const (
 	StatusReviewRequired = "review_required"
 	StatusUnmatched      = "unmatched"
 	StatusRejected       = "rejected"
+
+	// DecisionOriginAutomatic decisions come from the matcher; DecisionOriginAdmin
+	// ones from an administrator's approve, correct or reject.
+	DecisionOriginAutomatic = "automatic"
+	DecisionOriginAdmin     = "admin"
 )
 
 type Candidate struct {
@@ -61,6 +66,8 @@ type Match struct {
 	Candidates            []Candidate
 	EvaluatedAt           time.Time
 	RetryAfter            time.Time
+	// DecisionOrigin is empty or DecisionOriginAutomatic for matcher decisions.
+	DecisionOrigin string
 }
 
 type Metadata struct {
@@ -92,6 +99,16 @@ type Movie struct {
 	Title          string
 	RuntimeMinutes int
 	FirstShowingAt time.Time
+}
+
+// UpcomingTitle is a TMDB movie announced for a French theatrical release. Its
+// TMDB entry may have gained its French title after source movies with that
+// title were matched to an older homonym.
+type UpcomingTitle struct {
+	TMDBID            int64
+	Title             string
+	OriginalTitle     string
+	FrenchReleaseDate string
 }
 
 type ReusableMetadataMatch struct {
@@ -128,7 +145,7 @@ func validateMatch(match Match) error {
 	if !validSourceIdentity(match.SourceProvider, match.SourceMovieID) || match.MetadataProvider != ProviderTMDB || strings.TrimSpace(match.NormalizedSourceTitle) == "" || len(match.NormalizedSourceTitle) > 1024 {
 		return fmt.Errorf("invalid match identity")
 	}
-	if !validRuntimeMinutes(match.SourceRuntimeMinutes) || len(match.Candidates) > 5 || match.EvaluatedAt.IsZero() || match.RetryAfter.IsZero() {
+	if !validRuntimeMinutes(match.SourceRuntimeMinutes) || len(match.Candidates) > maxStoredCandidates || match.EvaluatedAt.IsZero() || match.RetryAfter.IsZero() || match.DecisionOrigin != "" && match.DecisionOrigin != DecisionOriginAutomatic && match.DecisionOrigin != DecisionOriginAdmin {
 		return fmt.Errorf("invalid match data")
 	}
 	for _, candidate := range match.Candidates {
