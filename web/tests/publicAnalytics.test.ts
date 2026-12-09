@@ -905,3 +905,50 @@ test('load events are bound to the public page where the request started', () =>
     [['chargement', '/film/un-film', { ...slow, page: 'film' }]],
   )
 })
+
+test('account prompts and sharing carry an action and the page category only', () => {
+  const owner = createPublicAnalytics(BASE, '')
+  const events: (PublicPageview | PublicEvent | null)[] = []
+  const track = (payload: PublicEvent) => {
+    events.push(owner.beforeSend('event', { ...payload }))
+  }
+  owner.settle('/film/un-film', true)
+  owner.queuePageEvent({
+    name: 'incitation_compte',
+    data: { action: 'watchlist' },
+  })
+  owner.queuePageEvent({ name: 'partage', data: { action: 'copie' } })
+  owner.settle('/cinema/un-cinema', true)
+  owner.queuePageEvent({ name: 'partage', data: { action: 'arrivee' } })
+  owner.flushEvents(track)
+  assert.deepEqual(
+    events.map((event) =>
+      event && 'name' in event ? [event.name, event.url, event.data] : null,
+    ),
+    [
+      [
+        'incitation_compte',
+        '/film/un-film',
+        { action: 'watchlist', page: 'film' },
+      ],
+      ['partage', '/film/un-film', { action: 'copie', page: 'film' }],
+      ['partage', '/cinema/un-cinema', { action: 'arrivee', page: 'cinema' }],
+    ],
+  )
+  for (const [name, data] of [
+    ['incitation_compte', { action: 'connexion', page: 'film' }],
+    ['incitation_compte', { action: 'vu', page: 'film', email: 'x' }],
+    ['partage', { action: 'copie', page: 'film', lien: 'https://x' }],
+    ['partage', { action: 'natif', page: 'film' }],
+  ] as const)
+    assert.equal(sanitizeEventData(name, data), null)
+  // A private page never sends either.
+  owner.settle('/compte', true)
+  owner.queuePageEvent({
+    name: 'incitation_compte',
+    data: { action: 'entete' },
+  })
+  owner.settle('/films', true)
+  owner.flushEvents(track)
+  assert.equal(events.length, 3)
+})

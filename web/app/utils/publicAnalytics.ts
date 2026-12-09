@@ -248,6 +248,21 @@ const loadEventValues = {
 } as const
 type LoadEventValues = typeof loadEventValues
 
+// An anonymous visitor sent to sign in by a feature that needs an account.
+const accountPromptEventValues = {
+  action: ['watchlist', 'vu', 'suivre_cinema', 'planning', 'entete'],
+  page: pageCategories,
+} as const
+type AccountPromptEventValues = typeof accountPromptEventValues
+
+// The share button (opened, link copied or not, link not prepared) and the
+// first page of a visit opened from a shared link; never the link itself.
+const shareEventValues = {
+  action: ['ouverture', 'copie', 'echec_copie', 'echec_lien', 'arrivee'],
+  page: pageCategories,
+} as const
+type ShareEventValues = typeof shareEventValues
+
 export type LocationEventSource = LocationEventValues['source'][number]
 export type LocationEventData = {
   resultat: LocationEventValues['resultat'][number]
@@ -280,6 +295,12 @@ export type PromptEventData = {
 export type LoadEventData = {
   [Key in keyof LoadEventValues]: LoadEventValues[Key][number]
 }
+export type AccountPromptEventData = {
+  [Key in keyof AccountPromptEventValues]: AccountPromptEventValues[Key][number]
+}
+export type ShareEventData = {
+  [Key in keyof ShareEventValues]: ShareEventValues[Key][number]
+}
 type PublicEventDataMap = {
   localisation: LocationEventData
   reservation: ReservationEventData
@@ -289,6 +310,8 @@ type PublicEventDataMap = {
   selection_cinemas: SelectionEventData
   bandeau_cinemas: PromptEventData
   chargement: LoadEventData
+  incitation_compte: AccountPromptEventData
+  partage: ShareEventData
 }
 export type PublicEventName = keyof PublicEventDataMap
 export type PublicEvent = {
@@ -307,6 +330,8 @@ type PageEventInputMap = {
   filtres_films: CatalogEventData
   selection_cinemas: SelectionEventData
   bandeau_cinemas: Omit<PromptEventData, 'page'>
+  incitation_compte: Omit<AccountPromptEventData, 'page'>
+  partage: Omit<ShareEventData, 'page'>
 }
 export type PageEvent = {
   [Name in keyof PageEventInputMap]: {
@@ -335,6 +360,8 @@ const eventSchemas = {
   selection_cinemas: { fields: selectionEventValues, optional: [] },
   bandeau_cinemas: { fields: promptEventValues, optional: [] },
   chargement: { fields: loadEventValues, optional: [] },
+  incitation_compte: { fields: accountPromptEventValues, optional: [] },
+  partage: { fields: shareEventValues, optional: [] },
 } satisfies Record<PublicEventName, EventSchema>
 
 const locationEventPage = {

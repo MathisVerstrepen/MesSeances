@@ -31,6 +31,7 @@ const blocked = computed(
 async function toggle() {
   if (blocked.value) return
   if (!watchlist.owner.value) {
+    measureAccountPrompt('watchlist', account.session.value)
     await navigateTo(
       account.session.value
         ? accountDestination(account.session.value)
