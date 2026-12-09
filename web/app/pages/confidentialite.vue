@@ -249,10 +249,12 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         visites des pages publiques autorisées, sans cookie ni suivi entre
         sites. Le suivi automatique est désactivé : seules ces visites et les
         événements de localisation, de réservation, de choix de date, de
-        recherche de séance et de filtres du catalogue décrits ci-dessous sont
-        transmis, sans autre événement personnalisé, performance, tag ni
-        identification des utilisateurs. Les pages de connexion, de compte, de
-        confirmation et d’administration ne transmettent aucune mesure.
+        recherche de séance, de filtres du catalogue, de sélection des cinémas,
+        d’invitation à choisir ses cinémas et de chargement décrits ci-dessous
+        sont transmis, sans autre événement personnalisé, mesure automatique des
+        performances des pages, tag ni identification des utilisateurs. Les
+        pages de connexion, de compte, de confirmation et d’administration ne
+        transmettent aucune mesure.
       </p>
       <p>
         Les visites transmises contiennent l’identifiant du site, le nom d’hôte,
@@ -335,6 +337,40 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         avec le chemin public de la page concernée et sans référent, suivent la
         même durée de conservation et ne sont jamais transmis depuis une page
         privée.
+      </p>
+      <p>
+        Sur la page Cinémas, chaque ajout ou retrait enregistré dans « Mes
+        cinémas » transmet un événement « selection_cinemas » : l’action, le
+        moyen utilisé (liste, carte ou fenêtre de choix), ce que la liste
+        affichait (tous les cinémas, une recherche, des filtres, un lieu, les
+        cinémas autour de vous) ou l’étape de la fenêtre (ville, autour de vous,
+        gestion de la sélection), une tranche du nombre de cinémas concernés et
+        une tranche de la taille de la sélection obtenue. Les cinémas eux-mêmes
+        ne sont jamais transmis.
+      </p>
+      <p>
+        L’invitation « Choisissez vos cinémas » transmet un événement «
+        bandeau_cinemas » lors de son premier affichage après chaque chargement
+        du site, d’un clic sur « Choisir » ou de sa fermeture, avec le type de
+        page.
+      </p>
+      <p>
+        Lorsqu’une lecture des données publiques (films, séances, cinémas,
+        villes, planning, recherche ou statistiques) échoue ou prend au moins
+        trois secondes, un événement « chargement » est transmis, afin de
+        détecter les lenteurs et les pannes vues par les visiteurs. Il contient
+        uniquement la catégorie de données, le résultat (lent, introuvable, trop
+        de requêtes, erreur de la requête, erreur du serveur, erreur réseau ou
+        appareil hors ligne), une tranche de durée et le type de page. Ni
+        l’adresse de la requête, ni ses paramètres, ni la réponse ne sont
+        transmis ; les requêtes de compte et d’administration ne sont jamais
+        mesurées. Une requête lancée depuis une page privée n’est pas transmise.
+      </p>
+      <p>
+        Ces trois derniers événements portent les mêmes données techniques
+        qu’une visite, avec le chemin public de la page concernée (pour un
+        chargement, la page où la requête a commencé) et sans référent, et
+        suivent la même durée de conservation.
       </p>
 
       <h3>Journaux techniques</h3>

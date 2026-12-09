@@ -24,7 +24,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   close: []
-  add: [ids: string[]]
+  /** The cinemas picked, and whether they were listed around a city or the user's position. */
+  add: [ids: string[], source: 'ville' | 'autour']
   remove: [id: string]
 }>()
 
@@ -203,7 +204,7 @@ function togglePicked(id: string) {
 
 function confirm() {
   if (picked.value.length === 0 || props.disabled) return
-  emit('add', [...picked.value])
+  emit('add', [...picked.value], chosenCity.value ? 'ville' : 'autour')
 }
 
 function startAdding() {

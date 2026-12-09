@@ -2,9 +2,11 @@ import {
   createPublicAnalytics,
   DATE_TRACKER_KEY,
   dateEventData,
+  loadEventData,
   publicAnalyticsReferrer,
   RESERVATION_TRACKER_KEY,
   reservationEventData,
+  type ApiLoadOutcome,
   type DateSelectionTracker,
   type LocationEventData,
   type PageEvent,
@@ -20,6 +22,7 @@ declare module '#app' {
     _pausePublicAnalytics?: () => void
     _trackLocationEvent?: (data: LocationEventData) => void
     _trackPageEvent?: (event: PageEvent) => void
+    _startApiLoad?: () => ((outcome: ApiLoadOutcome) => void) | null
   }
 }
 
@@ -90,6 +93,20 @@ export default defineNuxtPlugin((app) => {
     if (data) trackPageEvent({ name: 'date_seances', data })
   }
   app.vueApp.provide(DATE_TRACKER_KEY, trackDateSelection)
+  // The API client calls this when a public read starts: the page is the
+  // route at that moment, so a read started on a private page is dropped.
+  app._startApiLoad = () => {
+    const route = router.currentRoute.value
+    if (route.matched.length === 0) return null
+    const startPath = route.path
+    return (outcome) => {
+      const data = loadEventData(outcome)
+      if (!data) return
+      owner.queueLoadEvent(data, startPath)
+      if (window.umami)
+        owner.flushEvents((payload) => window.umami!.track(payload))
+    }
+  }
 
   async function settle() {
     const current = ++generation

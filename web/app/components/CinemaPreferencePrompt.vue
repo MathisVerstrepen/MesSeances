@@ -8,7 +8,8 @@ const searchActionBarVisible = useState(
   'search-action-bar-visible',
   () => false,
 )
-const { $appUpdate } = useNuxtApp()
+const app = useNuxtApp()
+const { $appUpdate } = app
 const preferences = useCinemaPreferences()
 const dismissalReady = ref(false)
 const dismissed = ref(false)
@@ -44,6 +45,18 @@ function resetGesture() {
 }
 
 watch(visible, resetGesture, { flush: 'sync' })
+
+// Public analytics, inert without configured Umami: the first display after
+// each load of the site, then a click on "Choisir" or a dismissal.
+let shownMeasured = false
+function measurePrompt(action: 'affiche' | 'choisir' | 'ferme') {
+  app._trackPageEvent?.({ name: 'bandeau_cinemas', data: { action } })
+}
+watch(visible, (shown) => {
+  if (!shown || shownMeasured) return
+  shownMeasured = true
+  measurePrompt('affiche')
+})
 
 function onPointerDown(event: PointerEvent) {
   if (!event.isPrimary) {
@@ -102,7 +115,11 @@ function onLostPointerCapture(event: PointerEvent) {
 
 function onClick(event: MouseEvent) {
   // Capture runs before NuxtLink navigation, including clicks after a short drag.
-  if (!suppressClick || event.detail === 0) return
+  if (!suppressClick || event.detail === 0) {
+    if (event.target instanceof Element && event.target.closest('a'))
+      measurePrompt('choisir')
+    return
+  }
   event.preventDefault()
   event.stopPropagation()
   suppressClick = false
@@ -120,6 +137,7 @@ onMounted(() => {
 })
 
 function dismiss() {
+  if (!dismissed.value) measurePrompt('ferme')
   dismissed.value = true
   try {
     localStorage.setItem(STORAGE_KEY, '1')

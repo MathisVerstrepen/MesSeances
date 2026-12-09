@@ -310,7 +310,9 @@ test('cinemas page lazy-loads client-only map mode while preserving list fallbac
   assert.match(page, /:theaters="resultTheaters"/)
   assert.match(page, /:favorite-theater-ids="draftFavoriteTheaterIds"/)
   assert.match(page, /:user-position="userPosition"/)
-  assert.match(page, /@toggle-favorite="toggleTheater"/)
+  // The selection analytics records whether a cinema was toggled on the map.
+  assert.match(page, /@toggle-favorite="toggleTheater\(\$event, 'carte'\)"/)
+  assert.match(page, /@toggle="toggleTheater\(row\.theater\.id, 'liste'\)"/)
   assert.match(page, /@show-list="setView\('list'\)"/)
   assert.match(page, /recoverMapBoundary\(clearError\)/)
   assert.doesNotMatch(page, /import\s+CinemaTheaterMap/)
@@ -347,9 +349,10 @@ test('cinemas page keeps a zero-capable draft that only targets the toggled cine
     page,
     /draftFavoriteTheaterIds\.value = \[\.\.\.favoriteTheaterIds\.value\]/,
   )
+  assert.match(page, /const adding = !selectedIds\.value\.has\(id\)/)
   assert.match(
     page,
-    /updateTheaterSelection\(\s*draftFavoriteTheaterIds\.value,\s*\[theater\],\s*!selectedIds\.value\.has\(id\),?\s*\)/,
+    /updateTheaterSelection\(\s*draftFavoriteTheaterIds\.value,\s*\[theater\],\s*adding,?\s*\)/,
   )
   assert.match(
     page,

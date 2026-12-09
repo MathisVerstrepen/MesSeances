@@ -6,14 +6,18 @@ import {
   locationEventData,
   publicAnalyticsPage,
   publicAnalyticsReferrer,
+  apiLoadResource,
   catalogEventData,
   DATE_TRACKER_KEY,
   dateEventData,
+  LOAD_SLOW_MS,
+  loadEventData,
   RESERVATION_TRACKER_KEY,
   reservationEventData,
   sanitizeEventData,
   sanitizeLocationEventData,
   searchEventData,
+  selectionEventData,
   type LocationEventData,
   type PublicEvent,
   type PublicPageview,
@@ -738,4 +742,166 @@ test('date bars inject the date tracker under the shared key', async () => {
     'utf8',
   )
   assert.ok(source.includes(`'${DATE_TRACKER_KEY}'`))
+})
+
+test('cinema selection changes report how and how many, never which cinemas', () => {
+  assert.deepEqual(
+    selectionEventData({
+      action: 'ajout',
+      moyen: 'fenetre',
+      contexte: 'autour',
+      changed: 4,
+      total: 4,
+    }),
+    {
+      action: 'ajout',
+      moyen: 'fenetre',
+      contexte: 'autour',
+      nombre: '2-5',
+      total: '4-6',
+    },
+  )
+  for (const [changed, nombre] of [
+    [1, '1'],
+    [5, '2-5'],
+    [6, '>5'],
+  ] as const)
+    assert.equal(
+      selectionEventData({
+        action: 'ajout',
+        moyen: 'liste',
+        contexte: 'tous',
+        changed,
+        total: 1,
+      })?.nombre,
+      nombre,
+    )
+  for (const [total, bucket] of [
+    [0, '0'],
+    [1, '1'],
+    [3, '2-3'],
+    [7, '7-10'],
+    [11, '>10'],
+  ] as const)
+    assert.equal(
+      selectionEventData({
+        action: 'retrait',
+        moyen: 'carte',
+        contexte: 'lieu',
+        changed: 1,
+        total,
+      })?.total,
+      bucket,
+    )
+  assert.equal(
+    selectionEventData({
+      action: 'ajout',
+      moyen: 'fenetre',
+      contexte: 'ville',
+      changed: 0,
+      total: 2,
+    }),
+    null,
+  )
+})
+
+test('only public API reads have a load category', () => {
+  for (const [url, ressource] of [
+    ['http://localhost:8080/api/v1/movies', 'films'],
+    ['/api/v1/movies?page=2&search=x', 'films'],
+    ['/api/v1/movies/upcoming', 'prochainement'],
+    ['/api/v1/movies/film-1/showtimes?date=2026-12-09', 'seances_film'],
+    ['/api/v1/theaters', 'cinemas'],
+    ['/api/v1/theaters/ugc-1/showtimes', 'seances_cinema'],
+    ['/api/v1/theaters/ugc-1/activity', 'activite_cinema'],
+    ['/api/v1/theaters/activity-preview', 'activite_cinema'],
+    ['/api/v1/cities', 'villes'],
+    ['/api/v1/cities/lille', 'villes'],
+    ['/api/v1/timeline', 'planning'],
+    ['/api/v1/search/slot', 'recherche'],
+    ['/api/v1/statistics/history/options', 'statistiques'],
+  ] as const)
+    assert.equal(apiLoadResource(url), ressource, url)
+  for (const url of [
+    '/api/v1/account/theaters',
+    '/api/v1/auth/session',
+    '/api/v1/admin/movies',
+    '/api/v1/internal/movies/film-1/showtimes-bundle',
+    '/api/v1/shortlinks',
+    '/api/v1/movies/a/b/showtimes',
+    '/films',
+    'http://[bad',
+  ])
+    assert.equal(apiLoadResource(url), null, url)
+  assert.equal(apiLoadResource('/api/v1/movies', 'POST'), null)
+  assert.equal(apiLoadResource('/api/v1/movies', 'get'), 'films')
+})
+
+test('load outcomes report only failures and slow reads, by category', () => {
+  const base = {
+    ressource: 'films',
+    durationMs: 200,
+    failed: false,
+    offline: false,
+  } as const
+  assert.equal(loadEventData(base), null)
+  assert.equal(loadEventData({ ...base, durationMs: LOAD_SLOW_MS - 1 }), null)
+  assert.deepEqual(loadEventData({ ...base, durationMs: LOAD_SLOW_MS }), {
+    ressource: 'films',
+    resultat: 'lent',
+    duree: '3-5s',
+  })
+  for (const [failure, resultat] of [
+    [{ status: 404 }, 'introuvable'],
+    [{ status: 429 }, 'limite'],
+    [{ status: 400 }, 'erreur_client'],
+    [{ status: 503 }, 'erreur_serveur'],
+    [{}, 'reseau'],
+    [{ offline: true }, 'hors_ligne'],
+  ] as const)
+    assert.equal(
+      loadEventData({ ...base, failed: true, ...failure })?.resultat,
+      resultat,
+    )
+  for (const [durationMs, duree] of [
+    [999, '<1s'],
+    [2999, '1-3s'],
+    [9999, '5-10s'],
+    [10000, '>10s'],
+  ] as const)
+    assert.equal(
+      loadEventData({ ...base, failed: true, durationMs })?.duree,
+      duree,
+    )
+  assert.equal(loadEventData({ ...base, durationMs: Number.NaN }), null)
+})
+
+test('load events are bound to the public page where the request started', () => {
+  const owner = createPublicAnalytics(BASE, '')
+  const events: (PublicPageview | PublicEvent | null)[] = []
+  const track = (payload: PublicEvent) => {
+    events.push(owner.beforeSend('event', { ...payload }))
+  }
+  const slow = {
+    ressource: 'seances_film',
+    resultat: 'lent',
+    duree: '3-5s',
+  } as const
+  // Settles during the navigation to /films: queued, sent with its own page.
+  owner.queueLoadEvent(slow, '/film/un-film')
+  owner.settle('/films', true)
+  owner.flushEvents(track)
+  // A read started on a private page is dropped.
+  owner.queueLoadEvent(slow, '/compte/planning')
+  // Queued, then the route settles on a private page: dropped.
+  owner.queueLoadEvent(slow, '/films')
+  owner.settle('/compte', true)
+  owner.settle('/films', true)
+  owner.flushEvents(track)
+  assert.deepEqual(
+    events.map((event) =>
+      event && 'name' in event ? [event.name, event.url, event.data] : null,
+    ),
+    [['chargement', '/film/un-film', { ...slow, page: 'film' }]],
+  )
 })
