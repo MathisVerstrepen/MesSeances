@@ -164,7 +164,7 @@ WHERE mm.source_provider=$1 AND mm.source_movie_id=$2 AND mm.metadata_provider='
 		if err := writeMetadata(ctx, tx, metadata); err != nil {
 			return nil, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE movie_matches SET metadata_movie_id=$3, score=1, evaluated_at=$4, retry_after=$5, updated_at=$4
+		if _, err := tx.Exec(ctx, `UPDATE movie_matches SET metadata_movie_id=$3, score=1, evaluated_at=$4, retry_after=$5, updated_at=$4, decision_origin='admin'
 WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider='tmdb'`, sourceProvider, sourceMovieID, replacementID, now, metadata.RefreshAfter); err != nil {
 			return nil, fmt.Errorf("write corrected match failed")
 		}
@@ -237,13 +237,13 @@ func (s *PostgresStore) ApproveReview(ctx context.Context, sourceProvider, sourc
 			return nil, err
 		}
 		if persisted {
-			if _, err := tx.Exec(ctx, `UPDATE movie_matches SET status='matched', metadata_movie_id=$3, score=$4, evaluated_at=$5, retry_after=$6, updated_at=$5
+			if _, err := tx.Exec(ctx, `UPDATE movie_matches SET status='matched', metadata_movie_id=$3, score=$4, evaluated_at=$5, retry_after=$6, updated_at=$5, decision_origin='admin'
 WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider='tmdb'`, sourceProvider, sourceMovieID, candidateID, candidate.Score, now, metadata.RefreshAfter); err != nil {
 				return nil, fmt.Errorf("write reviewed match failed")
 			}
 		} else {
-			command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at)
-VALUES ($1,$2,'tmdb','matched',$3,$4,$5,$6,$7,$8,$9,$8) ON CONFLICT DO NOTHING`, sourceProvider, sourceMovieID, candidateID, candidate.Score, normalizedTitle, sourceRuntime, raw, now, metadata.RefreshAfter)
+			command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
+VALUES ($1,$2,'tmdb','matched',$3,$4,$5,$6,$7,$8,$9,$8,'admin') ON CONFLICT DO NOTHING`, sourceProvider, sourceMovieID, candidateID, candidate.Score, normalizedTitle, sourceRuntime, raw, now, metadata.RefreshAfter)
 			if err != nil {
 				return nil, fmt.Errorf("write reviewed match failed")
 			}
@@ -307,13 +307,13 @@ func (s *PostgresStore) RejectReview(ctx context.Context, sourceProvider, source
 			return nil, ErrReviewConflict
 		}
 		if persisted {
-			if _, err := tx.Exec(ctx, `UPDATE movie_matches SET status='rejected', metadata_movie_id=NULL, score=NULL, evaluated_at=$3, retry_after=$3, updated_at=$3
+			if _, err := tx.Exec(ctx, `UPDATE movie_matches SET status='rejected', metadata_movie_id=NULL, score=NULL, evaluated_at=$3, retry_after=$3, updated_at=$3, decision_origin='admin'
 WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider='tmdb'`, sourceProvider, sourceMovieID, now); err != nil {
 				return nil, fmt.Errorf("write rejected match failed")
 			}
 		} else {
-			command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at)
-VALUES ($1,$2,'tmdb','rejected',NULL,NULL,$3,$4,$5,$6,$6,$6) ON CONFLICT DO NOTHING`, sourceProvider, sourceMovieID, normalizedTitle, sourceRuntime, raw, now)
+			command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
+VALUES ($1,$2,'tmdb','rejected',NULL,NULL,$3,$4,$5,$6,$6,$6,'admin') ON CONFLICT DO NOTHING`, sourceProvider, sourceMovieID, normalizedTitle, sourceRuntime, raw, now)
 			if err != nil {
 				return nil, fmt.Errorf("write rejected match failed")
 			}
