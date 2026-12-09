@@ -71,3 +71,43 @@ func TestDecisionOriginAndUpcomingHomonymsIntegration(t *testing.T) {
 		t.Fatalf("recent titles=%+v err=%v", titles, err)
 	}
 }
+
+func TestRecentConfirmedMatchesIntegration(t *testing.T) {
+	pool := upcomingIntegrationPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	store := NewPostgresStore(pool)
+	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
+	if _, err := schedulepg.NewStore(pool).Replace(ctx, []schedule.Dataset{upcomingProviderDataset(now)}); err != nil {
+		t.Fatal(err)
+	}
+	metadata := metadataFromDetails(tmdb.Details{ID: 42, Title: "Provider title", OriginalTitle: "Provider title", Runtime: 90, Genres: []string{}}, 0, now)
+	if err := store.Publish(ctx, upcomingMatch(now, 42), metadata); err != nil {
+		t.Fatal(err)
+	}
+	// Source sightings use the database clock.
+	var seen time.Time
+	if err := pool.QueryRow(ctx, "SELECT last_seen_at FROM public_movie_sources WHERE source_provider='ugc' AND source_movie_id='10'").Scan(&seen); err != nil {
+		t.Fatal(err)
+	}
+	matches, err := store.RecentConfirmedMatches(ctx, seen)
+	want := ReusableMetadataMatch{SourceProvider: SourceUGC, NormalizedSourceTitle: NormalizeTitle("Provider title"), SourceRuntimeMinutes: 90, MetadataMovieID: 42, Score: 1}
+	if err != nil || len(matches) != 1 || matches[0] != want {
+		t.Fatalf("matches=%+v err=%v", matches, err)
+	}
+	if matches, err := store.RecentConfirmedMatches(ctx, seen.Add(time.Microsecond)); err != nil || len(matches) != 0 {
+		t.Fatalf("stale matches=%+v err=%v", matches, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE movie_matches SET source_runtime_minutes=0"); err != nil {
+		t.Fatal(err)
+	}
+	if matches, err := store.RecentConfirmedMatches(ctx, seen); err != nil || len(matches) != 0 {
+		t.Fatalf("runtime-less matches=%+v err=%v", matches, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE movie_matches SET source_runtime_minutes=90, status='review_required', metadata_movie_id=NULL, score=NULL"); err != nil {
+		t.Fatal(err)
+	}
+	if matches, err := store.RecentConfirmedMatches(ctx, seen); err != nil || len(matches) != 0 {
+		t.Fatalf("unresolved matches=%+v err=%v", matches, err)
+	}
+}
