@@ -31,6 +31,7 @@ const label = computed(() =>
 async function toggle(event: MouseEvent) {
   if (blocked.value) return
   if (!watched.owner.value) {
+    measureAccountPrompt('vu', account.session.value)
     await navigateTo(
       account.session.value
         ? accountDestination(account.session.value)

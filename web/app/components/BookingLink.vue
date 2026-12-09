@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import type { VNode } from 'vue'
+import { inject, type VNode } from 'vue'
 import type { Provider } from '~/types/api'
 import { safeBookingUrl } from '~/utils/bookingUrl'
+import type { ReservationTracker } from '~/utils/publicAnalytics'
 
 defineOptions({ inheritAttrs: false })
 
@@ -10,6 +11,8 @@ const props = defineProps<{
   provider?: Provider | null
   showtimeId?: string | null
   theaterId?: string | null
+  /** Showtime start, only bucketed into a delay by public analytics. */
+  startTime?: string | null
   ariaLabel?: string
   availableClass?: string
   unavailableClass?: string
@@ -64,6 +67,7 @@ const reservation = computed(() => {
     cotecine: 'Réserver sur le site du cinéma',
   } satisfies Record<Provider, string>
   return {
+    provider: booking.provider,
     url: booking.url,
     kind: booking.kind,
     label:
@@ -113,6 +117,35 @@ function openDetails(event: MouseEvent) {
   event.preventDefault()
   emit('openDetails', event)
 }
+
+// Key RESERVATION_TRACKER_KEY of ~/utils/publicAnalytics, provided by the public
+// analytics plugin only when Umami is configured; it drops private pages.
+const trackReservation = inject<ReservationTracker | null>(
+  'publicReservationAnalytics',
+  null,
+)
+
+function trackOpening() {
+  const value = reservation.value
+  if (value)
+    trackReservation?.({
+      provider: value.provider,
+      kind: value.kind,
+      startTime: props.startTime ?? null,
+    })
+}
+
+// Counted only when the native link opens: not when a plain click opens the
+// details panel instead, nor when another handler cancelled it.
+function onClick(event: MouseEvent) {
+  openDetails(event)
+  if (!event.defaultPrevented) trackOpening()
+}
+
+// A middle click opens a new tab without any click event.
+function onAuxClick(event: MouseEvent) {
+  if (event.button === 1 && !event.defaultPrevented) trackOpening()
+}
 </script>
 
 <template>
@@ -126,7 +159,8 @@ function openDetails(event: MouseEvent) {
     :aria-label="linkLabel"
     :aria-controls="detailsControls || undefined"
     :aria-expanded="detailsControls ? detailsExpanded === true : undefined"
-    @click="openDetails"
+    @click="onClick"
+    @auxclick="onAuxClick"
   >
     <slot :available="true" :kind="reservation.kind" :label="reservation.label"
       ><BrandedText :text="reservation.label" decorative /></slot

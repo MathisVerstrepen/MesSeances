@@ -21,6 +21,7 @@ const props = withDefaults(
 
 const route = useRoute()
 const api = useMesSeancesApi()
+const app = useNuxtApp()
 const pageSelection = usePageCinemaSelection()
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -116,9 +117,17 @@ function closePopup({ restoreFocus = false } = {}) {
   if (restoreFocus) nextTick(() => trigger.value?.focus())
 }
 
+// Public analytics, inert without configured Umami; never the link itself.
+function measureShare(
+  action: 'ouverture' | 'copie' | 'echec_copie' | 'echec_lien',
+) {
+  app._trackPageEvent?.({ name: 'partage', data: { action } })
+}
+
 function openPopup() {
   const currentFocusSequence = ++popupFocusSequence
   isOpen.value = true
+  measureShare('ouverture')
   clearCopyFeedback()
   void focusPopup(currentFocusSequence)
   void updatePopupPosition()
@@ -152,12 +161,14 @@ async function prepareLink() {
     preparationState.value = 'error'
     preparationError.value =
       'Aucun cinéma ne peut être partagé. Vérifiez votre sélection puis réessayez.'
+    measureShare('echec_lien')
     return
   }
   if (!isValidShortLinkTarget(preparedTarget)) {
     preparationState.value = 'error'
     preparationError.value =
       'Cette page ne peut pas être partagée. Vérifiez l’adresse puis réessayez.'
+    measureShare('echec_lien')
     return
   }
 
@@ -177,6 +188,7 @@ async function prepareLink() {
     if (currentRequest !== requestSequence) return
     preparationState.value = 'error'
     preparationError.value = getFrenchShortLinkPreparationError(error)
+    measureShare('echec_lien')
   }
 }
 
@@ -188,10 +200,12 @@ async function copyLink() {
     await navigator.clipboard.writeText(shortUrl.value)
     copied.value = true
     liveMessage.value = 'Lien copié.'
+    measureShare('copie')
   } catch {
     copied.value = false
     copyError.value =
       'Le lien n’a pas pu être copié. Autorisez le presse-papiers puis réessayez.'
+    measureShare('echec_copie')
   }
 }
 

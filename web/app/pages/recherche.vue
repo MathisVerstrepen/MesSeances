@@ -354,6 +354,9 @@ const favoriteSummary = computed(() => {
 let isReady = false
 let lastSearchKey = ''
 let requestId = 0
+// Search key last launched from the form, to tell it from a link or history.
+let submittedSearchKey = ''
+const searchAnalytics = usePublicSearchAnalytics()
 let sheetTrigger: HTMLElement | null = null
 let bodyOverflowBeforeLock: string | null = null
 let mobileMediaQuery: MediaQueryList | null = null
@@ -911,11 +914,28 @@ async function runSearch(search: AppliedSearch) {
   errorMessage.value = ''
   theaterValidationMessage.value = ''
   results.value = null
+  const submitted = submittedSearchKey === searchKey(search)
+  submittedSearchKey = ''
+  const broad = isBroadTheaterSelection(search.theaterIds, theaters.value)
+  const nearbyMode = nearbyScope.value
+  const measure = (found: number | null) =>
+    searchAnalytics.slotSearch({
+      results: found,
+      broad,
+      theaterCount: search.theaterIds.length,
+      nearby: nearbyMode,
+      date: search.date,
+      today: todayInParis(),
+      startAfter: search.startAfter,
+      finishBefore: search.finishBefore,
+      language: search.language,
+      format: search.format,
+      includeAds: search.includeAds,
+      allowOverlap: search.allowOverlap,
+      submitted,
+    })
   try {
-    const theaterIds = isBroadTheaterSelection(
-      search.theaterIds,
-      theaters.value,
-    )
+    const theaterIds = broad
       ? theaters.value.slice(0, THEATER_BATCH_SIZE).map((theater) => theater.id)
       : search.theaterIds
     if (theaterIds.length === 0) {
@@ -935,11 +955,14 @@ async function runSearch(search: AppliedSearch) {
     })
     if (currentRequest === requestId) {
       results.value = response
+      measure(response.length)
       await canonicalizeShowtimeSelection()
     }
   } catch (error) {
-    if (currentRequest === requestId)
+    if (currentRequest === requestId) {
       errorMessage.value = getFrenchApiError(error)
+      measure(null)
+    }
   } finally {
     if (currentRequest === requestId) pending.value = false
   }
@@ -1124,8 +1147,11 @@ async function submitSearch() {
     appliedSearch.value !== null &&
     searchKey(search) === searchKey(appliedSearch.value)
   const query = submittedQuery(search, preserveSelection)
+  submittedSearchKey = searchKey(search)
   if (queriesEqual(route.query, query)) {
     const searchRequest = errorMessage.value ? runSearch(search) : null
+    // An unchanged search that did not run again is not measured.
+    submittedSearchKey = ''
     await consumeResultScrollIntent()
     await searchRequest
     return

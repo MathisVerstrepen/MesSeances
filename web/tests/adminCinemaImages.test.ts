@@ -590,6 +590,8 @@ test('client methods use fixed endpoints, credentialed abortable requests, no re
         },
       }),
       useRuntimeConfig: () => ({ public: { apiBase: '' } }),
+      // No public analytics: reads are not measured.
+      tryUseNuxtApp: () => null,
       useRoute: () => ({ path: '/admin/cinemas' }),
       navigateTo: async (url: string) => {
         redirects.push(url)

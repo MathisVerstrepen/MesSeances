@@ -38,6 +38,7 @@ import { createCinemaDirectoryLocation } from '~/utils/cinemaDirectoryLocation'
 import { cinemaChainLabel } from '~/utils/cinemaDirectoryChains'
 import { cinemaTechnologyOptions } from '~/utils/cinemaDirectoryTechnologies'
 import { updateTheaterSelection } from '~/utils/cinemaSelection'
+import type { SelectionChange } from '~/utils/publicAnalytics'
 import type { FormatBrand } from '~/utils/formats'
 import { frenchDepartment, frenchRegion } from '~/utils/frenchTerritories'
 import { serializeJsonLd } from '~/utils/jsonLd'
@@ -125,6 +126,7 @@ const usedPositionMapUrl = computed(() =>
 )
 
 // ---------- favorites ----------
+const selectionAnalytics = useCinemaSelectionAnalytics()
 const selectedIds = computed(() => new Set(draftFavoriteTheaterIds.value))
 const favoriteTheaters = computed(() =>
   directoryTheaters.value.filter((theater) =>
@@ -150,33 +152,71 @@ async function applyDraftSelection(nextIds: string[]): Promise<boolean> {
   return true
 }
 
-function toggleTheater(id: string) {
+// What the directory showed when a cinema was toggled from the list or map.
+function directoryContext(): SelectionChange['contexte'] {
+  const state = routeState.value
+  if (isNearby.value) return 'autour'
+  if (place.value) return 'lieu'
+  if (state.search.trim()) return 'recherche'
+  if (state.chains.length > 0 || state.technologies.length > 0) return 'filtres'
+  return 'tous'
+}
+
+// Measured only once the selection is saved; nothing about the cinemas.
+function measureSelection(
+  change: Omit<SelectionChange, 'total'>,
+  saved: boolean,
+) {
+  if (saved)
+    selectionAnalytics({
+      ...change,
+      total: favoriteTheaterIds.value.length,
+    })
+}
+
+async function toggleTheater(id: string, moyen: 'liste' | 'carte') {
   const theater = directoryTheaters.value.find((item) => item.id === id)
   if (!theater) return
-  void applyDraftSelection(
-    updateTheaterSelection(
-      draftFavoriteTheaterIds.value,
-      [theater],
-      !selectedIds.value.has(id),
-    ),
+  const adding = !selectedIds.value.has(id)
+  const contexte = directoryContext()
+  const saved = await applyDraftSelection(
+    updateTheaterSelection(draftFavoriteTheaterIds.value, [theater], adding),
+  )
+  measureSelection(
+    { action: adding ? 'ajout' : 'retrait', moyen, contexte, changed: 1 },
+    saved,
   )
 }
 
-async function addFromPicker(ids: string[]) {
+async function addFromPicker(ids: string[], source: 'ville' | 'autour') {
   const theaters = directoryTheaters.value.filter((theater) =>
     ids.includes(theater.id),
   )
+  const added = theaters.filter((theater) => !selectedIds.value.has(theater.id))
   const saved = await applyDraftSelection(
     updateTheaterSelection(draftFavoriteTheaterIds.value, theaters, true),
+  )
+  measureSelection(
+    {
+      action: 'ajout',
+      moyen: 'fenetre',
+      contexte: source,
+      changed: added.length,
+    },
+    saved,
   )
   if (!saved) return
   pickerMode.value = null
   statusMessage.value = `${theaters.length} cinéma${theaters.length > 1 ? 's ajoutés' : ' ajouté'} à vos cinémas.`
 }
 
-function removeFromPicker(id: string) {
-  void applyDraftSelection(
+async function removeFromPicker(id: string) {
+  const saved = await applyDraftSelection(
     draftFavoriteTheaterIds.value.filter((value) => value !== id),
+  )
+  measureSelection(
+    { action: 'retrait', moyen: 'fenetre', contexte: 'gestion', changed: 1 },
+    saved,
   )
 }
 
@@ -1197,7 +1237,7 @@ useHead(() => ({
                   :is-nearest="row.isNearest"
                   :selected="selectedIds.has(row.theater.id)"
                   :disabled="selectionDisabled"
-                  @toggle="toggleTheater(row.theater.id)"
+                  @toggle="toggleTheater(row.theater.id, 'liste')"
                 />
               </ul>
               <div
@@ -1230,7 +1270,7 @@ useHead(() => ({
                   :favorite-theater-ids="draftFavoriteTheaterIds"
                   :user-position="userPosition"
                   @show-list="setView('list')"
-                  @toggle-favorite="toggleTheater"
+                  @toggle-favorite="toggleTheater($event, 'carte')"
                 />
               </div>
               <template #error="{ clearError }">

@@ -15,6 +15,8 @@ export interface AccountView {
   username: string | null
   has_password: boolean
   google_linked: boolean
+  // Owner-relative revision route, set for complete accounts with a photo.
+  avatar_url: string | null
 }
 
 export interface AccountSession {
@@ -24,7 +26,6 @@ export interface AccountSession {
 }
 
 export interface AccountDetails extends AccountView {
-  avatar_url: string | null
   google_email: string | null
   pending_email: string | null
   allowed_methods: ('password' | 'google')[]

@@ -247,11 +247,15 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       <p>
         Lorsqu’elle est configurée, une instance Umami auto-hébergée mesure les
         visites des pages publiques autorisées, sans cookie ni suivi entre
-        sites. Le suivi automatique est désactivé : seules ces visites et
-        l’événement de localisation décrit ci-dessous sont transmis, sans autre
-        événement personnalisé, performance, tag ni identification des
-        utilisateurs. Les pages de connexion, de compte, de confirmation et
-        d’administration ne transmettent aucune mesure.
+        sites. Le suivi automatique est désactivé : seules ces visites et les
+        événements de localisation, de réservation, de choix de date, de
+        recherche de séance, de filtres du catalogue, de sélection des cinémas,
+        d’invitation à choisir ses cinémas, de chargement, d’invitation à se
+        connecter et de partage décrits ci-dessous sont transmis, sans autre
+        événement personnalisé, mesure automatique des performances des pages,
+        tag ni identification des utilisateurs. Les pages de connexion, de
+        compte, de confirmation et d’administration ne transmettent aucune
+        mesure.
       </p>
       <p>
         Les visites transmises contiennent l’identifiant du site, le nom d’hôte,
@@ -280,6 +284,118 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <code>/cinemas</code>
         quel que soit le bouton utilisé et sans référent, et suit la même durée
         de conservation.
+      </p>
+      <p>
+        Sur les pages publiques, chaque ouverture d’un lien de réservation ou du
+        site d’un cinéma depuis une séance transmet un événement « reservation
+        », afin de mesurer quelles pages et quelles enseignes mènent à une
+        réservation. Il contient uniquement des catégories fixes : l’enseigne ou
+        le fournisseur de billetterie, le type de lien (réservation ou site du
+        cinéma), le type de page (accueil, film, cinéma, ville, Trouver une
+        séance, Planning ou autre) et une tranche de délai avant la séance
+        (moins d’une heure, une à trois heures, plus tard dans la journée, le
+        lendemain, dans les six jours ou au-delà). Ni la séance, ni le cinéma,
+        ni l’horaire exact, ni l’adresse de réservation ne sont transmis, et la
+        suite de la réservation sur le site de destination n’est pas mesurée.
+        Cet événement porte les mêmes données techniques qu’une visite, avec le
+        chemin public de la page où le lien a été ouvert et sans référent, et
+        suit la même durée de conservation. Une ouverture depuis une page
+        privée, comme le planning personnel, n’est pas transmise.
+      </p>
+      <p>
+        Sur les pages publiques, chaque changement de date dans la barre des
+        dates de séances transmet un événement « date_seances », afin de savoir
+        jusqu’à quand les séances sont consultées. Il contient uniquement
+        l’écart avec aujourd’hui par tranche (aujourd’hui, demain, après-demain,
+        dans les six jours, dans les deux semaines ou au-delà), le moyen utilisé
+        (onglet, calendrier ou clavier) et le type de page, jamais la date
+        choisie.
+      </p>
+      <p>
+        Sur Trouver une séance, chaque recherche aboutie ou en échec transmet un
+        événement « recherche », afin de repérer les recherches sans résultat et
+        les options réellement utilisées. Il contient uniquement des catégories
+        fixes : une tranche du nombre de séances trouvées (ou l’échec), une
+        tranche du nombre de cinémas ou l’indication de tous les cinémas,
+        l’usage d’Autour de moi, l’écart de date par tranche, le moment de début
+        du créneau (matin, après-midi, soir ou nuit) et sa durée par tranche, la
+        langue et le format demandés, les options « Inclure les publicités » et
+        « Autoriser le chevauchement des séances », et si la recherche a été
+        lancée depuis le formulaire ou ouverte depuis un lien. Ni les cinémas,
+        ni la date, ni les horaires exacts ne sont transmis.
+      </p>
+      <p>
+        Sur la page Films, chaque changement de recherche, de filtres ou de tri
+        transmet un événement « filtres_films » : si une recherche par titre est
+        utilisée (jamais son texte), le nombre de genres par tranche (jamais
+        lesquels), l’usage d’un filtre de réalisateur (jamais lequel), la durée
+        et la période choisies par catégorie, la portée des cinémas, le tri et
+        une tranche du nombre de films trouvés. Le simple changement de page des
+        résultats n’est pas mesuré.
+      </p>
+      <p>
+        Ces trois événements portent les mêmes données techniques qu’une visite,
+        avec le chemin public de la page concernée et sans référent, suivent la
+        même durée de conservation et ne sont jamais transmis depuis une page
+        privée.
+      </p>
+      <p>
+        Sur la page Cinémas, chaque ajout ou retrait enregistré dans « Mes
+        cinémas » transmet un événement « selection_cinemas » : l’action, le
+        moyen utilisé (liste, carte ou fenêtre de choix), ce que la liste
+        affichait (tous les cinémas, une recherche, des filtres, un lieu, les
+        cinémas autour de vous) ou l’étape de la fenêtre (ville, autour de vous,
+        gestion de la sélection), une tranche du nombre de cinémas concernés et
+        une tranche de la taille de la sélection obtenue. Les cinémas eux-mêmes
+        ne sont jamais transmis.
+      </p>
+      <p>
+        L’invitation « Choisissez vos cinémas » transmet un événement «
+        bandeau_cinemas » lors de son premier affichage après chaque chargement
+        du site, d’un clic sur « Choisir » ou de sa fermeture, avec le type de
+        page.
+      </p>
+      <p>
+        Lorsqu’une lecture des données publiques (films, séances, cinémas,
+        villes, planning, recherche ou statistiques) échoue ou prend au moins
+        trois secondes, un événement « chargement » est transmis, afin de
+        détecter les lenteurs et les pannes vues par les visiteurs. Il contient
+        uniquement la catégorie de données, le résultat (lent, introuvable, trop
+        de requêtes, erreur de la requête, erreur du serveur, erreur réseau ou
+        appareil hors ligne), une tranche de durée et le type de page. Ni
+        l’adresse de la requête, ni ses paramètres, ni la réponse ne sont
+        transmis ; les requêtes de compte et d’administration ne sont jamais
+        mesurées. Une requête lancée depuis une page privée n’est pas transmise.
+      </p>
+      <p>
+        Ces trois derniers événements portent les mêmes données techniques
+        qu’une visite, avec le chemin public de la page concernée (pour un
+        chargement, la page où la requête a commencé) et sans référent, et
+        suivent la même durée de conservation.
+      </p>
+      <p>
+        Lorsqu’un visiteur non connecté utilise une fonction réservée aux
+        comptes (ajout à la watchlist, film vu, suivi d’un cinéma, ajout au
+        planning) ou le lien de compte de l’en-tête, et qu’il est donc invité à
+        se connecter, un événement « incitation_compte » est transmis avec cette
+        fonction et le type de page, afin de savoir quelles fonctions donnent
+        envie de créer un compte. Il n’est jamais transmis pour un visiteur
+        connecté, et la suite de la connexion ou de l’inscription n’est pas
+        mesurée.
+      </p>
+      <p>
+        Le bouton de partage transmet un événement « partage » à son ouverture,
+        à la copie réussie ou échouée du lien et lorsque le lien n’a pas pu être
+        préparé, avec le type de page. Le premier affichage d’une visite ouverte
+        depuis un lien partagé transmet aussi un événement « partage » : seule
+        la présence de la sélection de cinémas partagée dans l’adresse est
+        utilisée, jamais cette sélection ni le lien lui-même.
+      </p>
+      <p>
+        Ces deux événements portent les mêmes données techniques qu’une visite,
+        avec le chemin public de la page concernée et sans référent, suivent la
+        même durée de conservation et ne sont jamais transmis depuis une page
+        privée.
       </p>
 
       <h3>Journaux techniques</h3>
@@ -757,7 +873,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 8 décembre 2026. Cette politique sera mise à jour
+        Dernière mise à jour : 9 décembre 2026. Cette politique sera mise à jour
         si les traitements, prestataires ou obligations applicables évoluent.
       </p>
     </section>

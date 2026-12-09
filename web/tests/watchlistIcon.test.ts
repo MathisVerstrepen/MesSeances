@@ -185,6 +185,11 @@ test('watchlist navigation and home reuse the plain clock without bookmark regre
     const Navigation = await component(path, {
       useRoute: () => ({ path: '/compte/watchlist' }),
       useAccountSession: () => ({ session: ref({ state: 'complete' }) }),
+      useAccountAvatarPreview: () => ({
+        image: ref(''),
+        error: ref(''),
+        failed: () => {},
+      }),
       useActivityNotification: () => ({ hasNew: ref(false) }),
       useNotificationCenter: () => ({ unreadCount: ref(0), status: ref(null) }),
       useWatchlist: () => ({
