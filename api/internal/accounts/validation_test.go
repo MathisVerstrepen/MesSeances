@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReservedUsernameManifest(t *testing.T) {
@@ -70,13 +71,29 @@ func TestNormalizeEmail(t *testing.T) {
 	}
 }
 
+func TestSessionViewAvatarOnlyForCompleteAccounts(t *testing.T) {
+	path, username, verified := "avatar.webp", "alice_123", time.Unix(0, 0)
+	a := account{email: "alice@example.com", verified: &verified, avatarPath: &path, avatarRevision: 7}
+	if got := a.view().Account.AvatarURL; got != nil {
+		t.Fatalf("pending account exposed avatar %q", *got)
+	}
+	a.username = &username
+	if got := a.view().Account.AvatarURL; got == nil || *got != "/api/v1/account/avatar/7" {
+		t.Fatalf("complete account avatar = %v", got)
+	}
+	a.avatarPath = nil
+	if got := a.view().Account.AvatarURL; got != nil {
+		t.Fatalf("missing avatar exposed %q", *got)
+	}
+}
+
 func TestSessionViewContract(t *testing.T) {
 	encoded, err := json.Marshal(SessionView{State: StateAnonymous})
 	if err != nil || string(encoded) != `{"enabled":false,"state":"anonymous","account":null}` {
 		t.Fatalf("DTO mismatch: %s/%v", encoded, err)
 	}
 	encoded, err = json.Marshal(AccountView{Email: "alice@example.com"})
-	if err != nil || string(encoded) != `{"email":"alice@example.com","username":null,"has_password":false,"google_linked":false}` {
+	if err != nil || string(encoded) != `{"email":"alice@example.com","username":null,"has_password":false,"google_linked":false,"avatar_url":null}` {
 		t.Fatalf("account DTO mismatch: %s/%v", encoded, err)
 	}
 	username := "alice_123"

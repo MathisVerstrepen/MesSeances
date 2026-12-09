@@ -38,12 +38,13 @@ type AccountView struct {
 	Username     *string `json:"username"`
 	HasPassword  bool    `json:"has_password"`
 	GoogleLinked bool    `json:"google_linked"`
+	// AvatarURL is set for complete accounts only, the sole state its route serves.
+	AvatarURL *string `json:"avatar_url"`
 }
 
 // AccountDetails distinguishes the contact/login address from Google's last claim.
 type AccountDetails struct {
 	AccountView
-	AvatarURL      *string       `json:"avatar_url"`
 	GoogleEmail    *string       `json:"google_email"`
 	PendingEmail   *string       `json:"pending_email"`
 	AllowedMethods []LoginMethod `json:"allowed_methods"`

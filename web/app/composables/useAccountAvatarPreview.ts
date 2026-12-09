@@ -2,8 +2,17 @@ import type { Ref } from 'vue'
 import { fetchAccountAvatar } from '~/utils/accountAvatar'
 import { AccountApiError, accountErrorMessage } from '~/utils/accountState'
 
+declare module '#app' {
+  interface NuxtApp {
+    // This tab's last shown photo, reused by later previews of the same owner
+    // and revision. Memory only; useAccountSession also drops it on invalidation.
+    _accountAvatar?: { owner: string; path: string; image: string }
+  }
+}
+
 export function useAccountAvatarPreview(path: Ref<string | null>) {
   const account = useAccountSession()
+  const app = useNuxtApp()
   const image = ref('')
   const loading = ref(false)
   const error = ref('')
@@ -17,22 +26,40 @@ export function useAccountAvatarPreview(path: Ref<string | null>) {
       ? `${session.account.username}:${session.account.email}`
       : ''
   })
-  function clear() {
+  function forget() {
+    const cached = app._accountAvatar
+    app._accountAvatar = undefined
+    if (cached) URL.revokeObjectURL(cached.image)
+  }
+  // The displayed Blob URL belongs to the tab cache: leaving keeps it.
+  function reset() {
     generation++
     request?.abort()
     request = undefined
-    if (image.value) URL.revokeObjectURL(image.value)
     image.value = ''
     loading.value = false
     error.value = ''
   }
+  // Writes and unreadable images also drop the cached photo.
+  function clear() {
+    reset()
+    forget()
+  }
   const lifetime = useAccountLifetime(() => {
     departed = true
-    clear()
+    reset()
   })
   async function refresh() {
-    clear()
-    if (!mounted || departed || !owner.value || !path.value) return
+    reset()
+    if (!mounted || departed) return
+    const cached = app._accountAvatar
+    if (cached && (cached.owner !== owner.value || cached.path !== path.value))
+      forget()
+    if (!owner.value || !path.value) return
+    if (app._accountAvatar) {
+      image.value = app._accountAvatar.image
+      return
+    }
     const identity = owner.value
     const version = path.value
     const current = generation
@@ -51,7 +78,13 @@ export function useAccountAvatarPreview(path: Ref<string | null>) {
         version !== path.value
       )
         return
+      forget()
       image.value = URL.createObjectURL(blob)
+      app._accountAvatar = {
+        owner: identity,
+        path: version,
+        image: image.value,
+      }
     } catch (cause) {
       if (!active() || current !== generation) return
       error.value = accountErrorMessage(cause)

@@ -142,7 +142,11 @@ func (a account) expired(now time.Time) bool {
 	return a.state() != StateComplete && !now.Before(a.created.Add(PendingLifetime))
 }
 func (a account) view() SessionView {
-	return SessionView{Enabled: true, State: a.state(), Account: &AccountView{Email: a.email, Username: a.username, HasPassword: a.hash != nil, GoogleLinked: a.google}}
+	view := SessionView{Enabled: true, State: a.state(), Account: &AccountView{Email: a.email, Username: a.username, HasPassword: a.hash != nil, GoogleLinked: a.google}}
+	if view.State == StateComplete {
+		view.Account.AvatarURL = avatarURL(a)
+	}
+	return view
 }
 
 func loadAccount(ctx context.Context, tx pgx.Tx, id int64, lock bool) (account, error) {
@@ -272,7 +276,6 @@ func (s *Service) Details(ctx context.Context, raw string) (AccountDetails, erro
 		}
 		result.AccountView = *a.view().Account
 		result.GoogleEmail = a.googleEmail
-		result.AvatarURL = avatarURL(a)
 		result.AllowedMethods = []LoginMethod{}
 		if a.hash != nil && !a.tentative {
 			result.AllowedMethods = append(result.AllowedMethods, LoginPassword)

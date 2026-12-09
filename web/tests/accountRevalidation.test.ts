@@ -43,11 +43,13 @@ const initial: AccountDetails = {
 
 interface TestApp {
   _accountRevalidation?: { detailsCheckedAt?: number }
+  _accountAvatar?: { owner: string; path: string; image: string }
 }
 
 async function fixture(logoutResponse = Promise.resolve()) {
   const scope = effectScope()
   const app: TestApp = {}
+  const revoked: string[] = []
   const states = new Map()
   const mounted: (() => void)[] = []
   const unmounted: (() => void)[] = []
@@ -64,6 +66,7 @@ async function fixture(logoutResponse = Promise.resolve()) {
       return states.get(key)
     },
     useNuxtApp: () => app,
+    URL: { revokeObjectURL: (url: string) => revoked.push(url) },
     useAccountApi: () => ({
       session: () => {
         sessions++
@@ -117,6 +120,8 @@ async function fixture(logoutResponse = Promise.resolve()) {
     details,
     compile,
     scope,
+    app,
+    revoked,
     // The per-application runtime that useAccountSession created.
     runtime: app._accountRevalidation!,
     state: (key: string): Ref<number> => states.get(key),
@@ -609,6 +614,38 @@ test('a detail refresh requested during a session-only flight runs after it', as
     f.detailsResponse.resolve({ ...initial, pending_email: 'late@x.test' })
     await complete
     assert.equal(f.details.details.value?.pending_email, 'late@x.test')
+  } finally {
+    f.stop()
+  }
+})
+
+test('focus keeps the cached account photo; clear, refresh and an accepted session revoke it', async () => {
+  const f = await fixture()
+  try {
+    const cached = {
+      owner: 'owner:owner@example.test',
+      path: '/api/v1/account/avatar/1',
+      image: 'blob:focus',
+    }
+    f.app._accountAvatar = { ...cached }
+    const pending = f.account.revalidate({ reuseRecentDetails: true })
+    f.sessionResponse.resolve(structuredClone(owner))
+    f.detailsResponse.resolve(initial)
+    await pending
+    assert.deepEqual(f.app._accountAvatar, cached)
+    assert.deepEqual(f.revoked, [])
+    f.account.clear()
+    assert.equal(f.app._accountAvatar, undefined)
+    f.app._accountAvatar = { ...cached, image: 'blob:refresh' }
+    f.next()
+    const refreshed = f.account.refresh()
+    assert.equal(f.app._accountAvatar, undefined)
+    f.sessionResponse.resolve(structuredClone(owner))
+    await refreshed
+    f.app._accountAvatar = { ...cached, image: 'blob:accept' }
+    f.account.accept(structuredClone(owner))
+    assert.equal(f.app._accountAvatar, undefined)
+    assert.deepEqual(f.revoked, ['blob:focus', 'blob:refresh', 'blob:accept'])
   } finally {
     f.stop()
   }

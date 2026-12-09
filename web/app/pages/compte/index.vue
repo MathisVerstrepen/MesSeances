@@ -31,6 +31,13 @@ const profile = computed(() => account.session.value?.account ?? null)
 const signInMethods = computed(() =>
   profile.value ? signInMethodLabels(profile.value) : [],
 )
+// The session names the photo revision; the preview fetches it privately.
+const avatarPath = computed(() => profile.value?.avatar_url ?? null)
+const {
+  image: avatarImage,
+  error: avatarError,
+  failed: avatarFailed,
+} = useAccountAvatarPreview(avatarPath)
 const watchlistCount = computed(() =>
   watchlist.ready.value ? watchlist.items.value.length : null,
 )
@@ -74,9 +81,20 @@ onMounted(() => planning.ensure())
     <nav v-if="complete" aria-label="Rubriques du compte">
       <ul class="grid sm:grid-cols-2 sm:gap-4 lg:grid-cols-6">
         <li class="hub-profile group">
-          <span class="hub-avatar" aria-hidden="true">{{
-            profile?.username?.charAt(0).toUpperCase()
-          }}</span>
+          <span class="hub-avatar" aria-hidden="true">
+            <img
+              v-if="avatarImage"
+              :src="avatarImage"
+              alt=""
+              width="48"
+              height="48"
+              class="size-full object-cover"
+              @error="avatarFailed"
+            >
+            <template v-else-if="!avatarPath || avatarError">{{
+              profile?.username?.charAt(0).toUpperCase()
+            }}</template>
+          </span>
           <div class="min-w-0">
             <p class="account-heading [overflow-wrap:anywhere]">
               {{ profile?.username }}
@@ -295,7 +313,7 @@ onMounted(() => planning.ensure())
 }
 
 .hub-avatar {
-  @apply grid size-12 shrink-0 place-items-center border-2 border-ink bg-highlight [font-family:'Noto_Sans_Variable',sans-serif] text-xl font-black sm:hidden;
+  @apply grid size-12 shrink-0 place-items-center overflow-hidden border-2 border-ink bg-highlight [font-family:'Noto_Sans_Variable',sans-serif] text-xl font-black sm:hidden;
 }
 
 /* On phones the profile card is the settings link; from `sm` it is a button. */
