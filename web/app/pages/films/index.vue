@@ -896,8 +896,10 @@ onBeforeUnmount(() => {
 const config = useRuntimeConfig()
 const socialImageUrl = absoluteSiteUrl(
   config.public.siteUrl,
-  '/pwa-512x512.png',
+  '/images/social/films-v1.jpg',
 )
+const socialImageAlt =
+  'Films à l’affiche sur MesSeances : tous les films, toutes leurs séances.'
 const pageDescription =
   'Parcourez les films actuellement au cinéma, recherchez un titre et consultez toutes les séances disponibles.'
 const rawQueryKeys = computed(() => Object.keys(route.query))
@@ -971,12 +973,17 @@ useSeoMeta({
   ogUrl: canonicalUrl,
   ogType: 'website',
   ogImage: socialImageUrl,
+  ogImageType: 'image/jpeg',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageAlt: socialImageAlt,
   ogSiteName: 'MesSeances',
   ogLocale: 'fr_FR',
   twitterCard: 'summary_large_image',
   twitterTitle: pageTitle,
   twitterDescription: pageDescription,
   twitterImage: socialImageUrl,
+  twitterImageAlt: socialImageAlt,
 })
 useHead(() => ({
   link: [{ rel: 'canonical', href: canonicalUrl.value }],
