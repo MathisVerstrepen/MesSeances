@@ -378,7 +378,7 @@ Primary key: `(source_provider, source_movie_id, metadata_provider)`.
 
 For `matched`, the check requires a nonnull score and tests `metadata_movie_id > 0`; because that ID is nullable, SQL null can still pass. For every other status, ID and score must both be null. There is no foreign key to `movie_metadata_cache`.
 
-Migration 100 adds `decision_origin`. It marks existing rejections as `admin`, and matched rows whose score is 1 and whose TMDB ID is absent from `candidates` (corrections and manual-ID approvals); earlier approvals of a listed candidate cannot be told apart and stay `automatic`. The matcher keeps the origin when it only refreshes the metadata of an unchanged decision. It re-evaluates an `automatic` match, never an `admin` one, when a same-title TMDB upcoming release it never considered appears.
+Migration 100 adds `decision_origin`. It marks existing rejections as `admin`, and matched rows whose score is 1 and whose TMDB ID is absent from `candidates` (corrections and manual-ID approvals); earlier approvals of a listed candidate cannot be told apart and stay `automatic`. The matcher keeps the origin when it only refreshes the metadata of an unchanged decision. It re-evaluates an `automatic` match, never an `admin` one, when a same-title TMDB upcoming release it never considered appears, or, for a source without runtime, when the other providers' recently listed sources with a runtime agree on another TMDB ID.
 
 ### `movie_metadata_cache`
 

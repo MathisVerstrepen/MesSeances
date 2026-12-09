@@ -31,6 +31,15 @@ const (
 	// staleReleasePenalty only applies when a plausible fresh homonym competes:
 	// a showing date alone cannot tell a re-release from a new film.
 	staleReleasePenalty = 0.05
+
+	// peerRuntimeLookback bounds the other providers' sources whose match a
+	// source without runtime may adopt to films still listed recently, so an
+	// old homonym shown long ago is not taken for the current film.
+	peerRuntimeLookback = 60 * 24 * time.Hour
+	// minLoneFeatureRuntime is the shortest TMDB runtime a sole exact-title
+	// candidate may have to be accepted for a source without runtime: shorter
+	// entries are short films, rarely a whole cinema programme.
+	minLoneFeatureRuntime = 20
 )
 
 type Store interface {
@@ -39,6 +48,7 @@ type Store interface {
 	ConfirmedMatches(context.Context, string, string, int, int) ([]ReusableMetadataMatch, error)
 	Metadata(context.Context, string, int64, string) (Metadata, bool, error)
 	RecentUpcomingTitles(context.Context, time.Time) ([]UpcomingTitle, error)
+	RecentConfirmedMatches(context.Context, time.Time) ([]ReusableMetadataMatch, error)
 	SaveDecision(context.Context, Match) error
 	Publish(context.Context, Match, Metadata) error
 }
@@ -97,12 +107,23 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 	if err != nil {
 		return summary, err
 	}
-	homonyms := newHomonymIndex(upcoming)
+	evidence := runEvidence{homonyms: newHomonymIndex(upcoming)}
+	for _, movie := range unique {
+		if movie.RuntimeMinutes != 0 {
+			continue
+		}
+		peers, err := m.store.RecentConfirmedMatches(ctx, m.now().UTC().Add(-peerRuntimeLookback))
+		if err != nil {
+			return summary, err
+		}
+		evidence.peers = newPeerIndex(peers)
+		break
+	}
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return summary, err
 		}
-		stop, err := m.process(ctx, unique[id], &summary, force, homonyms)
+		stop, err := m.process(ctx, unique[id], &summary, force, evidence)
 		if err != nil {
 			summary.Failed++
 			if stop {
@@ -117,7 +138,15 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 	return summary, nil
 }
 
-func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, force bool, homonyms homonymIndex) (bool, error) {
+// runEvidence is loaded once per run and shared by every source movie.
+type runEvidence struct {
+	homonyms homonymIndex
+	// peers holds other providers' recent matches; it is only loaded when a
+	// source movie has no runtime.
+	peers peerIndex
+}
+
+func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, force bool, evidence runEvidence) (bool, error) {
 	now := m.now().UTC()
 	normalizedTitle := NormalizeTitle(movie.Title)
 	provider := movie.SourceProvider
@@ -137,11 +166,21 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		return false, err
 	}
 	queries, exactTitles := searchQueries(movie.Title, provider)
-	upcoming := homonyms.lookup(exactTitles)
+	upcoming := evidence.homonyms.lookup(exactTitles)
+	unknownRuntime := movie.RuntimeMinutes == 0
+	var peer *ReusableMetadataMatch
+	if unknownRuntime {
+		// Without a runtime, the films other providers list under this title
+		// with a known runtime are the best evidence.
+		peer = evidence.peers.consensus(provider, CanonicalTitle(provider, cleanSearchTitle(movie.Title)))
+	}
 	sameFingerprint := found && existing.NormalizedSourceTitle == normalizedTitle && existing.SourceRuntimeMinutes == movie.RuntimeMinutes
+	automatic := existing.Status != StatusRejected && existing.DecisionOrigin != DecisionOriginAdmin
 	// An automatic decision that never weighed a same-title upcoming release may
-	// predate that release's French TMDB title; evaluate it again with it.
-	reevaluate := sameFingerprint && existing.Status != StatusRejected && existing.DecisionOrigin != DecisionOriginAdmin && len(unweighedHomonyms(existing, upcoming)) > 0
+	// predate that release's French TMDB title; evaluate it again with it. A
+	// match without runtime that other providers contradict is evaluated again.
+	reevaluate := sameFingerprint && automatic && (len(unweighedHomonyms(existing, upcoming)) > 0 ||
+		existing.Status == StatusMatched && peer != nil && peer.MetadataMovieID != existing.MetadataMovieID)
 	if sameFingerprint {
 		if existing.Status == StatusRejected {
 			summary.Reused++
@@ -170,9 +209,11 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		}
 	}
 	base := Match{SourceProvider: provider, SourceMovieID: movie.ProviderID, MetadataProvider: ProviderTMDB, NormalizedSourceTitle: normalizedTitle, SourceRuntimeMinutes: movie.RuntimeMinutes, EvaluatedAt: now, RetryAfter: now.Add(decisionTTL), Candidates: []Candidate{}, DecisionOrigin: DecisionOriginAutomatic}
-	reusable, err := m.reusableMatch(ctx, movie, provider)
-	if err != nil {
-		return false, err
+	reusable := peer
+	if !unknownRuntime {
+		if reusable, err = m.reusableMatch(ctx, movie, provider); err != nil {
+			return false, err
+		}
 	}
 	if reusable != nil && !hasOtherHomonym(upcoming, reusable.MetadataMovieID) {
 		return m.publishReusable(ctx, base, *reusable, movie.RuntimeMinutes, now, summary)
@@ -258,8 +299,10 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		if french := frenchReleases[candidate.ID]; french != "" {
 			release = french
 		}
-		if details.Runtime == 0 {
-			stored.Score = .90
+		if details.Runtime == 0 || unknownRuntime {
+			// One unknown side makes runtimes incomparable; a source without
+			// runtime is not a zero-minute film.
+			stored.Runtime, stored.Score = details.Runtime, .90
 			records[index] = stored
 			scores = append(scores, scoredCandidate{candidate: stored, details: details, release: release, upcoming: pinned[candidate.ID]})
 			continue
@@ -270,10 +313,21 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		records[index] = stored
 		scores = append(scores, scoredCandidate{candidate: stored, details: details, release: release, upcoming: pinned[candidate.ID]})
 	}
-	if len(scores) == 1 && scores[0].details.Runtime == 0 {
-		scores[0].candidate.Score = .95
+	showing := showingDate(movie, now)
+	if len(scores) == 1 {
+		lone := &scores[0]
+		switch {
+		case unknownRuntime:
+			// Nothing checks the runtime: accept a sole exact title only when it
+			// is not a short film nor a much older film.
+			if (lone.details.Runtime == 0 || lone.details.Runtime >= minLoneFeatureRuntime) && releaseFreshness(lone.release, showing) >= 0 {
+				lone.candidate.Score = .95
+			}
+		case lone.details.Runtime == 0:
+			lone.candidate.Score = .95
+		}
 	}
-	penalizeStaleReleases(scores, showingDate(movie, now))
+	penalizeStaleReleases(scores, showing)
 	for _, scored := range scores {
 		for index := range records {
 			if records[index].ID == scored.candidate.ID {
@@ -412,6 +466,46 @@ func unweighedHomonyms(match Match, homonyms []UpcomingTitle) []UpcomingTitle {
 		}
 	}
 	return result
+}
+
+// peerIndex groups other providers' recent matches by canonical source title.
+type peerIndex map[string][]ReusableMetadataMatch
+
+func newPeerIndex(matches []ReusableMetadataMatch) peerIndex {
+	index := peerIndex{}
+	for _, match := range matches {
+		if match.MetadataMovieID <= 0 || match.SourceRuntimeMinutes <= 0 {
+			continue
+		}
+		if canonical := CanonicalTitle(match.SourceProvider, match.NormalizedSourceTitle); canonical != "" {
+			index[canonical] = append(index[canonical], match)
+		}
+	}
+	return index
+}
+
+// consensus returns the match other providers agree on for a title, or nil
+// when they list none or disagree.
+func (index peerIndex) consensus(excludeProvider, canonical string) *ReusableMetadataMatch {
+	if canonical == "" {
+		return nil
+	}
+	byID := make(map[int64]ReusableMetadataMatch)
+	for _, match := range index[canonical] {
+		if match.SourceProvider == excludeProvider {
+			continue
+		}
+		if current, found := byID[match.MetadataMovieID]; !found || match.Score > current.Score {
+			byID[match.MetadataMovieID] = match
+		}
+	}
+	if len(byID) != 1 {
+		return nil
+	}
+	for _, match := range byID {
+		return &match
+	}
+	return nil
 }
 
 func hasOtherHomonym(homonyms []UpcomingTitle, id int64) bool {

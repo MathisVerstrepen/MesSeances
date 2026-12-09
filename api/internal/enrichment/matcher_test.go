@@ -19,6 +19,9 @@ type memoryStore struct {
 	reusable                []ReusableMetadataMatch
 	upcoming                []UpcomingTitle
 	upcomingSince           time.Time
+	peers                   []ReusableMetadataMatch
+	peersSince              time.Time
+	peerLoads               int
 	decisions, publications int
 }
 
@@ -40,6 +43,11 @@ func (s *memoryStore) ConfirmedMatches(_ context.Context, excludeProvider, _ str
 		}
 	}
 	return result, nil
+}
+func (s *memoryStore) RecentConfirmedMatches(_ context.Context, since time.Time) ([]ReusableMetadataMatch, error) {
+	s.peerLoads++
+	s.peersSince = since
+	return s.peers, nil
 }
 func (s *memoryStore) RecentUpcomingTitles(_ context.Context, since time.Time) ([]UpcomingTitle, error) {
 	s.upcomingSince = since
@@ -831,6 +839,9 @@ func (s *qualificationStore) Match(_ context.Context, provider, id, _ string) (M
 	return value, ok, nil
 }
 func (s *qualificationStore) ConfirmedMatches(context.Context, string, string, int, int) ([]ReusableMetadataMatch, error) {
+	return nil, nil
+}
+func (s *qualificationStore) RecentConfirmedMatches(context.Context, time.Time) ([]ReusableMetadataMatch, error) {
 	return nil, nil
 }
 func (s *qualificationStore) RecentUpcomingTitles(context.Context, time.Time) ([]UpcomingTitle, error) {

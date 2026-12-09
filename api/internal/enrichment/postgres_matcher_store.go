@@ -58,6 +58,28 @@ ORDER BY source_provider, source_movie_id`, excludeSourceProvider, metadataProvi
 	return matches, nil
 }
 
+// RecentConfirmedMatches returns the matches with a known source runtime of
+// source movies listed since the given time.
+func (s *PostgresStore) RecentConfirmedMatches(ctx context.Context, since time.Time) ([]ReusableMetadataMatch, error) {
+	rows, err := s.pool.Query(ctx, `SELECT mm.source_provider, mm.normalized_source_title, mm.source_runtime_minutes, mm.metadata_movie_id, mm.score
+FROM movie_matches mm
+JOIN public_movie_sources source ON source.source_provider=mm.source_provider AND source.source_movie_id=mm.source_movie_id
+WHERE mm.metadata_provider='tmdb' AND mm.status='matched' AND mm.source_runtime_minutes > 0 AND source.last_seen_at >= $1
+ORDER BY mm.source_provider, mm.source_movie_id`, since)
+	if err != nil {
+		return nil, fmt.Errorf("read recent movie matches failed")
+	}
+	matches, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReusableMetadataMatch, error) {
+		var match ReusableMetadataMatch
+		err := row.Scan(&match.SourceProvider, &match.NormalizedSourceTitle, &match.SourceRuntimeMinutes, &match.MetadataMovieID, &match.Score)
+		return match, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read recent movie matches failed")
+	}
+	return matches, nil
+}
+
 // RecentUpcomingTitles returns TMDB movies released in France since the given
 // day or announced for later, unless an administrator excluded them.
 func (s *PostgresStore) RecentUpcomingTitles(ctx context.Context, since time.Time) ([]UpcomingTitle, error) {
