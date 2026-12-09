@@ -363,6 +363,7 @@ const backdropStyle = computed(() => {
               :provider="item.provider"
               :showtime-id="item.showtimeId"
               :theater-id="item.theaterId"
+              :start-time="item.advertisedStartTime"
             />
           </footer>
         </aside>

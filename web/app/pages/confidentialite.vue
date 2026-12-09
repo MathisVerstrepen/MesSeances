@@ -247,11 +247,11 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       <p>
         Lorsqu’elle est configurée, une instance Umami auto-hébergée mesure les
         visites des pages publiques autorisées, sans cookie ni suivi entre
-        sites. Le suivi automatique est désactivé : seules ces visites et
-        l’événement de localisation décrit ci-dessous sont transmis, sans autre
-        événement personnalisé, performance, tag ni identification des
-        utilisateurs. Les pages de connexion, de compte, de confirmation et
-        d’administration ne transmettent aucune mesure.
+        sites. Le suivi automatique est désactivé : seules ces visites et les
+        événements de localisation et de réservation décrits ci-dessous sont
+        transmis, sans autre événement personnalisé, performance, tag ni
+        identification des utilisateurs. Les pages de connexion, de compte, de
+        confirmation et d’administration ne transmettent aucune mesure.
       </p>
       <p>
         Les visites transmises contiennent l’identifiant du site, le nom d’hôte,
@@ -280,6 +280,23 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <code>/cinemas</code>
         quel que soit le bouton utilisé et sans référent, et suit la même durée
         de conservation.
+      </p>
+      <p>
+        Sur les pages publiques, chaque ouverture d’un lien de réservation ou du
+        site d’un cinéma depuis une séance transmet un événement « reservation
+        », afin de mesurer quelles pages et quelles enseignes mènent à une
+        réservation. Il contient uniquement des catégories fixes : l’enseigne ou
+        le fournisseur de billetterie, le type de lien (réservation ou site du
+        cinéma), le type de page (accueil, film, cinéma, ville, Trouver une
+        séance, Planning ou autre) et une tranche de délai avant la séance
+        (moins d’une heure, une à trois heures, plus tard dans la journée, le
+        lendemain, dans les six jours ou au-delà). Ni la séance, ni le cinéma,
+        ni l’horaire exact, ni l’adresse de réservation ne sont transmis, et la
+        suite de la réservation sur le site de destination n’est pas mesurée.
+        Cet événement porte les mêmes données techniques qu’une visite, avec le
+        chemin public de la page où le lien a été ouvert et sans référent, et
+        suit la même durée de conservation. Une ouverture depuis une page
+        privée, comme le planning personnel, n’est pas transmise.
       </p>
 
       <h3>Journaux techniques</h3>
@@ -757,7 +774,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 8 décembre 2026. Cette politique sera mise à jour
+        Dernière mise à jour : 9 décembre 2026. Cette politique sera mise à jour
         si les traitements, prestataires ou obligations applicables évoluent.
       </p>
     </section>

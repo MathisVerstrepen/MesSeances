@@ -1,4 +1,6 @@
+import type { Provider } from '../types/api'
 import type { LocationOutcome } from './cinemaDirectoryLocation.ts'
+import { addCalendarDays, parisCalendarDate } from './date.ts'
 
 // Explicit public catalog routes only. Never derive analytics from fullPath or titles.
 const titles = {
@@ -9,6 +11,9 @@ const titles = {
   '/films/prochainement': 'Prochainement',
   '/cinemas': 'Cinémas',
   '/statistiques': 'Statistiques',
+  '/articles': 'Articles',
+  '/articles/imax': 'Article IMAX',
+  '/agents': 'Agents IA',
   '/mentions-legales': 'Mentions légales',
   '/confidentialite': 'Confidentialité',
   '/credits': 'Crédits',
@@ -22,6 +27,8 @@ export function publicAnalyticsPage(path: string, matched = true) {
     return { path, title: 'Film' }
   if (/^\/cinema\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path))
     return { path, title: 'Cinéma' }
+  if (/^\/ville\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path))
+    return { path, title: 'Séances par ville' }
   if (/^\/ville\/[a-z0-9]+(?:-[a-z0-9]+)*\/cinemas$/.test(path))
     return { path, title: 'Cinémas par ville' }
   return null
@@ -48,8 +55,11 @@ export type PublicPageview = {
   referrer: string
 }
 
-// The only custom event: the outcome of one cinema-directory location attempt.
-// Every value is a fixed category; coordinates never leave the page.
+// Custom events. Each one has a fixed name and an exact set of fields whose
+// values are fixed categories: never free text, identifiers, coordinates or
+// exact times.
+
+// The outcome of one location attempt; coordinates never leave the page.
 const locationEventValues = {
   resultat: ['ok', 'refus', 'delai', 'indisponible', 'non_supporte', 'abandon'],
   etape: ['approx', 'precise'],
@@ -59,6 +69,46 @@ const locationEventValues = {
 } as const
 type LocationEventValues = typeof locationEventValues
 
+const reservationProviders = {
+  ugc: 'ugc',
+  kinepolis: 'kinepolis',
+  pathe: 'pathe',
+  cgr: 'cgr',
+  megarama: 'megarama',
+  cineville: 'cineville',
+  mk2: 'mk2',
+  cinewest: 'cinewest',
+  grandecran: 'grandecran',
+  noecinemas: 'noecinemas',
+  veo: 'veo',
+  majestic: 'majestic',
+  cineode: 'cineode',
+  cinemovida: 'cinemovida',
+  ocine: 'ocine',
+  ticketingcine: 'ticketingcine',
+  scare: 'scare',
+  webedia: 'webedia',
+  cotecine: 'cotecine',
+} as const satisfies { [P in Provider]: P }
+
+// One opening of a showtime booking link (or cinema website fallback).
+// Neither the showtime, the cinema, the film nor the exact time is sent.
+const reservationEventValues = {
+  enseigne: Object.values(reservationProviders),
+  lien: ['reservation', 'site'],
+  page: [
+    'accueil',
+    'film',
+    'cinema',
+    'ville',
+    'recherche',
+    'planning',
+    'autre',
+  ],
+  delai: ['<1h', '1-3h', 'aujourdhui', 'demain', '2-6j', '7j+'],
+} as const
+type ReservationEventValues = typeof reservationEventValues
+
 export type LocationEventSource = LocationEventValues['source'][number]
 export type LocationEventData = {
   resultat: LocationEventValues['resultat'][number]
@@ -67,13 +117,42 @@ export type LocationEventData = {
   source: LocationEventSource
   precision?: LocationEventValues['precision'][number]
 }
-export type PublicEvent = PublicPageview & {
-  name: 'localisation'
-  data: LocationEventData
+export type ReservationEventData = {
+  enseigne: ReservationEventValues['enseigne'][number]
+  lien: ReservationEventValues['lien'][number]
+  page: ReservationEventValues['page'][number]
+  delai?: ReservationEventValues['delai'][number]
 }
+type PublicEventDataMap = {
+  localisation: LocationEventData
+  reservation: ReservationEventData
+}
+export type PublicEventName = keyof PublicEventDataMap
+export type PublicEvent = {
+  [Name in PublicEventName]: PublicPageview & {
+    name: Name
+    data: PublicEventDataMap[Name]
+  }
+}[PublicEventName]
+
+type EventSchema = {
+  fields: Readonly<Record<string, readonly string[]>>
+  optional: readonly string[]
+  valid?: (data: Readonly<Record<string, string>>) => boolean
+}
+const eventSchemas = {
+  localisation: {
+    fields: locationEventValues,
+    optional: ['precision'],
+    // A precision only describes an obtained position.
+    valid: (data) =>
+      !Object.hasOwn(data, 'precision') || data.resultat === 'ok',
+  },
+  reservation: { fields: reservationEventValues, optional: ['delai'] },
+} satisfies Record<PublicEventName, EventSchema>
 
 const locationEventPage = {
-  path: '/cinemas',
+  url: '/cinemas',
   title: titles['/cinemas'],
 } as const
 const MAX_QUEUED_EVENTS = 5
@@ -123,58 +202,100 @@ export function locationEventData(
   return data
 }
 
-// Umami's copy of the event data. Every field is rechecked, never trusted.
-type TrackerEventData = Readonly<
-  Partial<Record<keyof LocationEventData, string>>
->
-
-function allowedValue<const T extends readonly string[]>(
-  allowed: T,
-  value: string | undefined,
-): T[number] | null {
-  return allowed.find((item) => item === value) ?? null
+/** What a booking link knows when it opens; the page is added by analytics. */
+export type ReservationOpening = {
+  provider: Provider
+  kind: 'booking' | 'website'
+  startTime: string | null
 }
+/** Provided to booking links by the analytics plugin, only when configured. */
+export type ReservationTracker = (opening: ReservationOpening) => void
+export const RESERVATION_TRACKER_KEY = 'publicReservationAnalytics'
+
+function reservationDelay(
+  startTime: string,
+  now: Date,
+): ReservationEventData['delai'] | null {
+  const start = Date.parse(startTime)
+  if (Number.isNaN(start)) return null
+  const minutes = (start - now.getTime()) / 60_000
+  if (minutes < 60) return '<1h'
+  if (minutes < 180) return '1-3h'
+  const day = parisCalendarDate(startTime)
+  const today = parisCalendarDate(now.toISOString())
+  if (day <= today) return 'aujourdhui'
+  if (day === addCalendarDays(today, 1)) return 'demain'
+  return day < addCalendarDays(today, 7) ? '2-6j' : '7j+'
+}
+
+export function reservationEventData(
+  opening: ReservationOpening,
+  now = new Date(),
+): Omit<ReservationEventData, 'page'> {
+  const data: Omit<ReservationEventData, 'page'> = {
+    enseigne: opening.provider,
+    lien: opening.kind === 'website' ? 'site' : 'reservation',
+  }
+  const delai = opening.startTime
+    ? reservationDelay(opening.startTime, now)
+    : null
+  if (delai) data.delai = delai
+  return data
+}
+
+// Keyed by this module's fixed page titles, never by document titles.
+const reservationPages = {
+  Accueil: 'accueil',
+  Film: 'film',
+  Cinéma: 'cinema',
+  'Séances par ville': 'ville',
+  Recherche: 'recherche',
+  Planning: 'planning',
+} as const satisfies Record<string, ReservationEventData['page']>
+
+// Umami's copy of the event data. Every field is rechecked, never trusted.
+type TrackerEventData = Readonly<Partial<Record<string, string>>>
 
 // Exact-key, allowlisted-value copy; anything else is rejected, never repaired.
-export function sanitizeLocationEventData(
+export function sanitizeEventData<Name extends PublicEventName>(
+  name: Name,
   input: TrackerEventData | null | undefined,
-): LocationEventData | null {
+): PublicEventDataMap[Name] | null {
   if (!input) return null
-  const resultat = allowedValue(locationEventValues.resultat, input.resultat)
-  const etape = allowedValue(locationEventValues.etape, input.etape)
-  const duree = allowedValue(locationEventValues.duree, input.duree)
-  const source = allowedValue(locationEventValues.source, input.source)
-  const required = ['resultat', 'etape', 'duree', 'source'] as const
-  const hasPrecision = Object.hasOwn(input, 'precision')
-  if (
-    !resultat ||
-    !etape ||
-    !duree ||
-    !source ||
-    !required.every((key) => Object.hasOwn(input, key)) ||
-    Object.keys(input).length !== required.length + (hasPrecision ? 1 : 0)
-  )
-    return null
-  if (!hasPrecision) return { resultat, etape, duree, source }
-  const precision =
-    resultat === 'ok'
-      ? allowedValue(locationEventValues.precision, input.precision)
-      : null
-  return precision ? { resultat, etape, duree, source, precision } : null
+  const { fields, optional, valid }: EventSchema = eventSchemas[name]
+  const copy: Record<string, string> = {}
+  for (const [key, allowed] of Object.entries(fields)) {
+    if (!Object.hasOwn(input, key)) {
+      if (optional.includes(key)) continue
+      return null
+    }
+    const value = allowed.find((item) => item === input[key])
+    if (value === undefined) return null
+    copy[key] = value
+  }
+  if (Object.keys(input).length !== Object.keys(copy).length) return null
+  if (valid && !valid(copy)) return null
+  // SAFETY: every schema field was copied from its allowlist, required fields are present and no other key remains; each schema mirrors its event data type.
+  return copy as PublicEventDataMap[Name]
 }
 
-function sameLocationEventData(
-  actual: TrackerEventData | undefined,
-  expected: LocationEventData,
+export function sanitizeLocationEventData(
+  input: TrackerEventData | null | undefined,
 ) {
-  const copy = sanitizeLocationEventData(actual)
+  return sanitizeEventData('localisation', input)
+}
+
+function sameEventData(
+  expected: PublicEvent,
+  actual: TrackerEventData | undefined,
+) {
+  const copy = sanitizeEventData(expected.name, actual)
+  if (!copy) return false
+  const data: Readonly<Record<string, string | undefined>> = expected.data
+  const entries = Object.entries(copy)
   return (
-    !!copy &&
-    copy.resultat === expected.resultat &&
-    copy.etape === expected.etape &&
-    copy.duree === expected.duree &&
-    copy.source === expected.source &&
-    copy.precision === expected.precision
+    entries.length === Object.keys(data).length &&
+    entries.every(([key, value]) => data[key] === value)
   )
 }
 
@@ -186,9 +307,18 @@ export type TrackerPayload = Partial<PublicPageview> & {
   data?: TrackerEventData
 }
 
+type QueuedEvent = {
+  [Name in PublicEventName]: {
+    name: Name
+    data: PublicEventDataMap[Name]
+    url: string
+    title: string
+  }
+}[PublicEventName]
+
 // A synchronous, one-use capability around track(object). Umami clones this object
 // before invoking before-send; no default payload, identity or arbitrary event is
-// admitted. Location events wait in a small queue until the current page is an
+// admitted. Custom events wait in a small queue until the current page is an
 // eligible public page with a loaded tracker; settling on any other page drops
 // them, so private pages never transmit one.
 export function createPublicAnalytics(
@@ -201,7 +331,7 @@ export function createPublicAnalytics(
   let sent = false
   let referrer = initialReferrer
   let approved: PublicPageview | PublicEvent | null = null
-  let queue: LocationEventData[] = []
+  let queue: QueuedEvent[] = []
 
   function approve<T extends PublicPageview | PublicEvent>(
     payload: T,
@@ -213,6 +343,10 @@ export function createPublicAnalytics(
     } finally {
       approved = null
     }
+  }
+
+  function enqueue(event: QueuedEvent) {
+    if (queue.length < MAX_QUEUED_EVENTS) queue.push(event)
   }
 
   return {
@@ -244,24 +378,34 @@ export function createPublicAnalytics(
         track,
       )
     },
+    // Sent with the fixed /cinemas path, whichever page asked for a position.
     queueLocationEvent(data: LocationEventData) {
-      const copy = sanitizeLocationEventData(data)
-      if (copy && queue.length < MAX_QUEUED_EVENTS) queue.push(copy)
+      const copy = sanitizeEventData('localisation', data)
+      if (copy)
+        enqueue({ name: 'localisation', data: copy, ...locationEventPage })
+    },
+    // Bound to the settled public page where the link was opened; an opening
+    // during a pending navigation or on any other page is dropped.
+    queueReservationEvent(data: Omit<ReservationEventData, 'page'>) {
+      const current = eligible ? page : null
+      if (!current) return
+      const category =
+        Object.entries(reservationPages).find(
+          ([title]) => title === current.title,
+        )?.[1] ?? 'autre'
+      const copy = sanitizeEventData('reservation', { ...data, page: category })
+      if (copy)
+        enqueue({
+          name: 'reservation',
+          data: copy,
+          url: current.path,
+          title: current.title,
+        })
     },
     flushEvents(track: (payload: PublicEvent) => void | Promise<void>) {
       while (eligible && queue.length) {
-        const data = queue.shift()!
-        void approve<PublicEvent>(
-          {
-            ...base,
-            url: locationEventPage.path,
-            title: locationEventPage.title,
-            referrer: '',
-            name: 'localisation',
-            data,
-          },
-          track,
-        )
+        const event = queue.shift()!
+        void approve<PublicEvent>({ ...base, referrer: '', ...event }, track)
       }
     },
     beforeSend(
@@ -277,14 +421,13 @@ export function createPublicAnalytics(
         !entries.every(([key, value]) =>
           key === 'data' && 'name' in expected
             ? Object.hasOwn(payload, 'data') &&
-              sameLocationEventData(payload.data, expected.data)
+              sameEventData(expected, payload.data)
             : Object.getOwnPropertyDescriptor(payload, key)?.value === value,
         )
       )
         return null
-      return 'name' in expected
-        ? { ...expected, data: { ...expected.data } }
-        : { ...expected }
+      // A detached copy: the tracker cannot alter the approved payload.
+      return structuredClone(expected)
     },
   }
 }

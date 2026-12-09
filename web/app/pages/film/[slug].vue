@@ -1918,6 +1918,7 @@ if (
                     :provider="showtime.provider"
                     :showtime-id="showtime.id"
                     :theater-id="theater.id"
+                    :start-time="showtime.start_time"
                     :aria-label="bookingLabel(showtime, theater, showtime.timingState)"
                     :details-label="showtimeLabel(showtime, theater, showtime.timingState)"
                     :details-controls="showtimeInspector.panelId"
