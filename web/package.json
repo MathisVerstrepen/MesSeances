@@ -9,6 +9,7 @@
     "format:check": "biome format .",
     "generate-pwa-assets": "pwa-assets-generator",
     "generate-article-previews": "node tools/generate-article-previews.mjs",
+    "generate-page-previews": "node tools/generate-page-previews.mjs",
     "lint": "oxlint",
     "test:unit": "node --experimental-strip-types --test tests/*.test.ts",
     "test:accounts:browser": "node tools/account-browser.mjs",
