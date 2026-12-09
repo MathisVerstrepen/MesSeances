@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -16,8 +17,8 @@ func (s *PostgresStore) Match(ctx context.Context, sourceProvider, sourceMovieID
 	var metadataID *int64
 	var score *float64
 	var candidates []byte
-	err := s.pool.QueryRow(ctx, `SELECT source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after
-FROM movie_matches WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider=$3`, sourceProvider, sourceMovieID, metadataProvider).Scan(&match.SourceProvider, &match.SourceMovieID, &match.MetadataProvider, &match.Status, &metadataID, &score, &match.NormalizedSourceTitle, &match.SourceRuntimeMinutes, &candidates, &match.EvaluatedAt, &match.RetryAfter)
+	err := s.pool.QueryRow(ctx, `SELECT source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, decision_origin
+FROM movie_matches WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider=$3`, sourceProvider, sourceMovieID, metadataProvider).Scan(&match.SourceProvider, &match.SourceMovieID, &match.MetadataProvider, &match.Status, &metadataID, &score, &match.NormalizedSourceTitle, &match.SourceRuntimeMinutes, &candidates, &match.EvaluatedAt, &match.RetryAfter, &match.DecisionOrigin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Match{}, false, nil
 	}
@@ -55,6 +56,57 @@ ORDER BY source_provider, source_movie_id`, excludeSourceProvider, metadataProvi
 		return nil, fmt.Errorf("read confirmed movie matches failed")
 	}
 	return matches, nil
+}
+
+// RecentConfirmedMatches returns the matches with a known source runtime of
+// source movies listed since the given time.
+func (s *PostgresStore) RecentConfirmedMatches(ctx context.Context, since time.Time) ([]ReusableMetadataMatch, error) {
+	rows, err := s.pool.Query(ctx, `SELECT mm.source_provider, mm.normalized_source_title, mm.source_runtime_minutes, mm.metadata_movie_id, mm.score
+FROM movie_matches mm
+JOIN public_movie_sources source ON source.source_provider=mm.source_provider AND source.source_movie_id=mm.source_movie_id
+WHERE mm.metadata_provider='tmdb' AND mm.status='matched' AND mm.source_runtime_minutes > 0 AND source.last_seen_at >= $1
+ORDER BY mm.source_provider, mm.source_movie_id`, since)
+	if err != nil {
+		return nil, fmt.Errorf("read recent movie matches failed")
+	}
+	matches, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (ReusableMetadataMatch, error) {
+		var match ReusableMetadataMatch
+		err := row.Scan(&match.SourceProvider, &match.NormalizedSourceTitle, &match.SourceRuntimeMinutes, &match.MetadataMovieID, &match.Score)
+		return match, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read recent movie matches failed")
+	}
+	return matches, nil
+}
+
+// RecentUpcomingTitles returns TMDB movies released in France since the given
+// day or announced for later, unless an administrator excluded them.
+func (s *PostgresStore) RecentUpcomingTitles(ctx context.Context, since time.Time) ([]UpcomingTitle, error) {
+	rows, err := s.pool.Query(ctx, `SELECT upcoming.tmdb_id, cache.localized_title, cache.provider_title, upcoming.french_release_date::text
+FROM tmdb_upcoming_movies upcoming
+JOIN movie_metadata_cache cache ON cache.provider='tmdb' AND cache.locale='fr-FR' AND cache.provider_movie_id=upcoming.tmdb_id
+WHERE upcoming.decision<>'excluded' AND upcoming.french_release_date >= $1::date
+ORDER BY upcoming.tmdb_id`, since.UTC().Format(time.DateOnly))
+	if err != nil {
+		return nil, fmt.Errorf("read upcoming titles failed")
+	}
+	titles, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (UpcomingTitle, error) {
+		var title UpcomingTitle
+		err := row.Scan(&title.TMDBID, &title.Title, &title.OriginalTitle, &title.FrenchReleaseDate)
+		return title, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read upcoming titles failed")
+	}
+	return titles, nil
+}
+
+func decisionOrigin(match Match) string {
+	if match.DecisionOrigin == "" {
+		return DecisionOriginAutomatic
+	}
+	return match.DecisionOrigin
 }
 
 func (s *PostgresStore) Metadata(ctx context.Context, provider string, movieID int64, locale string) (Metadata, bool, error) {
@@ -122,10 +174,10 @@ WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider=$3 FOR UPD
 		if priorErr != nil && !errors.Is(priorErr, pgx.ErrNoRows) {
 			return nil, fmt.Errorf("lock prior movie decision failed")
 		}
-		command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10)
-ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, candidates=EXCLUDED.candidates, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at
-WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_title=EXCLUDED.normalized_source_title AND movie_matches.source_runtime_minutes=EXCLUDED.source_runtime_minutes)`, match.SourceProvider, match.SourceMovieID, match.MetadataProvider, match.Status, metadataID, score, match.NormalizedSourceTitle, match.SourceRuntimeMinutes, candidates, match.EvaluatedAt, match.RetryAfter)
+		command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10,$12)
+ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, candidates=EXCLUDED.candidates, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at, decision_origin=EXCLUDED.decision_origin
+WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_title=EXCLUDED.normalized_source_title AND movie_matches.source_runtime_minutes=EXCLUDED.source_runtime_minutes)`, match.SourceProvider, match.SourceMovieID, match.MetadataProvider, match.Status, metadataID, score, match.NormalizedSourceTitle, match.SourceRuntimeMinutes, candidates, match.EvaluatedAt, match.RetryAfter, decisionOrigin(match))
 		if err != nil {
 			return nil, fmt.Errorf("write movie decision failed")
 		}
@@ -160,10 +212,10 @@ func (s *PostgresStore) Publish(ctx context.Context, match Match, metadata Metad
 			return nil, ErrLocalMovieConflict
 		}
 		candidates, _ := json.Marshal(match.Candidates)
-		command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10)
-ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, candidates=EXCLUDED.candidates, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at
-WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_title=EXCLUDED.normalized_source_title AND movie_matches.source_runtime_minutes=EXCLUDED.source_runtime_minutes)`, match.SourceProvider, match.SourceMovieID, match.MetadataProvider, match.Status, match.MetadataMovieID, match.Score, match.NormalizedSourceTitle, match.SourceRuntimeMinutes, candidates, match.EvaluatedAt, match.RetryAfter)
+		command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10,$12)
+ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, candidates=EXCLUDED.candidates, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at, decision_origin=EXCLUDED.decision_origin
+WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_title=EXCLUDED.normalized_source_title AND movie_matches.source_runtime_minutes=EXCLUDED.source_runtime_minutes)`, match.SourceProvider, match.SourceMovieID, match.MetadataProvider, match.Status, match.MetadataMovieID, match.Score, match.NormalizedSourceTitle, match.SourceRuntimeMinutes, candidates, match.EvaluatedAt, match.RetryAfter, decisionOrigin(match))
 		if err != nil {
 			return nil, fmt.Errorf("write matched decision failed")
 		}

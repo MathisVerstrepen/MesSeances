@@ -666,8 +666,9 @@ VALUES ($1,'kinepolis','redirect-admin-test','Redirect',1,'{}') RETURNING id,upd
 		t.Fatalf("review approval version=%d error=%v", version, err)
 	}
 	var score float64
-	if err := pool.QueryRow(ctx, "SELECT score FROM movie_matches WHERE source_movie_id='201'").Scan(&score); err != nil || score != .92 {
-		t.Fatalf("stored candidate score=%v error=%v", score, err)
+	var origin string
+	if err := pool.QueryRow(ctx, "SELECT score, decision_origin FROM movie_matches WHERE source_movie_id='201'").Scan(&score, &origin); err != nil || score != .92 || origin != DecisionOriginAdmin {
+		t.Fatalf("stored candidate score=%v origin=%s error=%v", score, origin, err)
 	}
 	if err := store.RejectReview(ctx, SourceUGC, "201", now.Add(2*time.Minute)); !errors.Is(err, ErrReviewConflict) {
 		t.Fatalf("second decision error=%v", err)
@@ -677,8 +678,8 @@ VALUES ($1,'kinepolis','redirect-admin-test','Redirect',1,'{}') RETURNING id,upd
 	if err := store.ApproveReview(ctx, SourceUGC, "206", 999, manualMetadata, 0, now.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, "SELECT score FROM movie_matches WHERE source_movie_id='206'").Scan(&score); err != nil || score != 1 {
-		t.Fatalf("unmatched manual score=%v error=%v", score, err)
+	if err := pool.QueryRow(ctx, "SELECT score, decision_origin FROM movie_matches WHERE source_movie_id='206'").Scan(&score, &origin); err != nil || score != 1 || origin != DecisionOriginAdmin {
+		t.Fatalf("unmatched manual score=%v origin=%s error=%v", score, origin, err)
 	}
 	manualMetadata.ProviderMovieID, manualMetadata.ProviderTitle, manualMetadata.LocalizedTitle, manualMetadata.RuntimeMinutes = 888, "Ancien film", "Ancien film", 88
 	if err := store.ApproveReview(ctx, SourceUGC, "205", 888, manualMetadata, 0, now.Add(3*time.Minute)); err != nil {
@@ -732,7 +733,7 @@ VALUES ($1,'kinepolis','redirect-admin-test','Redirect',1,'{}') RETURNING id,upd
 		t.Fatal(err)
 	}
 	loadedMatch, found, err = store.Match(ctx, SourceUGC, "203", ProviderTMDB)
-	if err != nil || !found || loadedMatch.Status != StatusRejected {
+	if err != nil || !found || loadedMatch.Status != StatusRejected || loadedMatch.DecisionOrigin != DecisionOriginAdmin {
 		t.Fatalf("rejected match=%+v found=%v err=%v", loadedMatch, found, err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT version FROM movie_enrichment_state WHERE singleton=true").Scan(&version); err != nil || version != 5 {

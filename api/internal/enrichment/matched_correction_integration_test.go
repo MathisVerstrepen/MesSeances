@@ -227,13 +227,13 @@ VALUES ('ugc','13','tmdb','matched',888,0.6,$1,94,'[]',$2,$3,$2)`, NormalizeTitl
 
 	var metadataMovieID int64
 	var score float64
-	var candidates string
+	var candidates, origin string
 	var evaluatedAt, retryAfter, updatedAt time.Time
-	if err := pool.QueryRow(ctx, `SELECT metadata_movie_id,score,candidates::text,evaluated_at,retry_after,updated_at FROM movie_matches WHERE source_provider='ugc' AND source_movie_id='10' AND metadata_provider='tmdb'`).Scan(&metadataMovieID, &score, &candidates, &evaluatedAt, &retryAfter, &updatedAt); err != nil {
+	if err := pool.QueryRow(ctx, `SELECT metadata_movie_id,score,candidates::text,evaluated_at,retry_after,updated_at,decision_origin FROM movie_matches WHERE source_provider='ugc' AND source_movie_id='10' AND metadata_provider='tmdb'`).Scan(&metadataMovieID, &score, &candidates, &evaluatedAt, &retryAfter, &updatedAt, &origin); err != nil {
 		t.Fatal("read corrected match failed")
 	}
-	if metadataMovieID != 99 || score != 1 || !strings.Contains(candidates, "Candidate conservé") || !evaluatedAt.Equal(correctionNow) || !updatedAt.Equal(correctionNow) || !retryAfter.Equal(correctionNow.Add(reviewMetadataTTL)) {
-		t.Fatalf("corrected row id=%d score=%v candidates=%s evaluated=%s retry=%s updated=%s", metadataMovieID, score, candidates, evaluatedAt, retryAfter, updatedAt)
+	if metadataMovieID != 99 || score != 1 || !strings.Contains(candidates, "Candidate conservé") || !evaluatedAt.Equal(correctionNow) || !updatedAt.Equal(correctionNow) || !retryAfter.Equal(correctionNow.Add(reviewMetadataTTL)) || origin != DecisionOriginAdmin {
+		t.Fatalf("corrected row id=%d score=%v candidates=%s evaluated=%s retry=%s updated=%s origin=%s", metadataMovieID, score, candidates, evaluatedAt, retryAfter, updatedAt, origin)
 	}
 	var oldTitle, replacementTitle, replacementOverview string
 	var replacementFetchedAt time.Time

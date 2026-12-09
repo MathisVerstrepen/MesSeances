@@ -119,8 +119,9 @@ const config = useRuntimeConfig()
 const canonicalUrl = absoluteSiteUrl(config.public.siteUrl, '/')
 const socialImageUrl = absoluteSiteUrl(
   config.public.siteUrl,
-  '/pwa-512x512.png',
+  '/images/social/home-v1.jpg',
 )
+const socialImageAlt = 'MesSeances : le bon film, le bon cinéma, au bon moment.'
 const pageTitle = 'MesSeances - Vos séances, au bon moment'
 const pageDescription =
   'Découvrez les films actuellement à l’affiche et trouvez rapidement la séance de cinéma qui correspond à votre emploi du temps.'
@@ -139,12 +140,17 @@ useSeoMeta({
   ogUrl: canonicalUrl,
   ogType: 'website',
   ogImage: socialImageUrl,
+  ogImageType: 'image/jpeg',
+  ogImageWidth: 1200,
+  ogImageHeight: 630,
+  ogImageAlt: socialImageAlt,
   ogSiteName: 'MesSeances',
   ogLocale: 'fr_FR',
   twitterCard: 'summary_large_image',
   twitterTitle: pageTitle,
   twitterDescription: pageDescription,
   twitterImage: socialImageUrl,
+  twitterImageAlt: socialImageAlt,
 })
 useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
 </script>
