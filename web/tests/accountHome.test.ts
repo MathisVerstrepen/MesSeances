@@ -91,8 +91,12 @@ function homeFixture() {
       username: 'owner',
       has_password: true,
       google_linked: true,
+      avatar_url: null,
     },
   })
+  const avatarImage = ref('')
+  const avatarError = ref('')
+  let avatarPath: Ref<string | null> | undefined
   const watchlistReady = ref(true)
   const watchlistItems = ref([
     {
@@ -133,7 +137,7 @@ function homeFixture() {
   let title = ''
   const { descriptor } = parse(home)
   const state = evaluate(
-    `${descriptor.scriptSetup!.content}\nexports.state = { account, complete, profile, signInMethods, watchlistCount, watchlistPending, lastWatchlistTitle, watchedCount, watchedPending, lastWatchedTitle, planningReady, planningPending, nextShowtime, notificationsKnown, hasNewActivity, unreadCount, unreadBadge, accountDestination, filmCountLabel, otherShowtimesLabel, unreadLabel };`,
+    `${descriptor.scriptSetup!.content}\nexports.state = { account, complete, profile, signInMethods, avatarPath, avatarImage, avatarError, avatarFailed, watchlistCount, watchlistPending, lastWatchlistTitle, watchedCount, watchedPending, lastWatchedTitle, planningReady, planningPending, nextShowtime, notificationsKnown, hasNewActivity, unreadCount, unreadBadge, accountDestination, filmCountLabel, otherShowtimesLabel, unreadLabel };`,
     {
       computed,
       require: (name: string) =>
@@ -151,6 +155,10 @@ function homeFixture() {
       },
       onMounted: (callback: () => void) => callback(),
       useAccountSession: () => ({ session }),
+      useAccountAvatarPreview: (path: Ref<string | null>) => {
+        avatarPath = path
+        return { image: avatarImage, error: avatarError, failed: () => {} }
+      },
       useWatchlist: () => ({
         ready: watchlistReady,
         items: watchlistItems,
@@ -206,6 +214,9 @@ function homeFixture() {
   }
   return {
     session,
+    avatarImage,
+    avatarError,
+    avatarPath: () => avatarPath?.value,
     watchlistReady,
     watchlistItems,
     watchedReady,
@@ -303,7 +314,7 @@ test('home renders settings, watchlist, watched films and activity in sidebar or
   assert.doesNotMatch(home, /hide-logout/)
   assert.doesNotMatch(
     home,
-    /useAccount(?:Api|Details|PasswordAction|Google|Secrets)|AccountAvatar|Amis/,
+    /useAccount(?:Api|Details|PasswordAction|Google|Secrets)\b|<AccountAvatar\b|Amis/,
   )
   assert.doesNotMatch(html, /<input|<form|Reprendre la connexion/)
   for (const [next, destination] of [
@@ -371,6 +382,39 @@ test('home cards summarize identity, collections, planning, activity and notific
   f.planningReady.value = true
   f.clock.value = null
   assert.doesNotMatch(text(await f.render()), /Aucune séance prévue/)
+})
+
+test('home profile shows the session photo, keeping the initial without one', async () => {
+  const f = homeFixture()
+  const avatar = (html: string) =>
+    /<span class="hub-avatar"[^>]*>([^]*?)<\/span>/.exec(html)![1]!
+  assert.equal(f.avatarPath(), null)
+  assert.equal(text(avatar(await f.render())), 'O')
+
+  // A photo revision hides the initial while its private preview loads.
+  f.session.value = {
+    ...f.session.value!,
+    account: {
+      ...f.session.value!.account!,
+      avatar_url: '/api/v1/account/avatar/3',
+    },
+  }
+  assert.equal(f.avatarPath(), '/api/v1/account/avatar/3')
+  let html = avatar(await f.render())
+  assert.equal(text(html), '')
+  assert.doesNotMatch(html, /<img/)
+
+  f.avatarImage.value = 'blob:synthetic-avatar'
+  html = avatar(await f.render())
+  assert.match(html, /<img[^>]*src="blob:synthetic-avatar"[^>]*\salt[\s>=]/)
+  assert.equal(text(html), '')
+
+  // An unavailable photo falls back to the initial.
+  f.avatarImage.value = ''
+  f.avatarError.value = 'Photo indisponible.'
+  html = avatar(await f.render())
+  assert.doesNotMatch(html, /<img/)
+  assert.equal(text(html), 'O')
 })
 
 test('account home summaries pick the latest titles and the next upcoming showtime', () => {

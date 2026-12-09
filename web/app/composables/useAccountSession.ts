@@ -52,6 +52,10 @@ export function useAccountSession() {
     runtime.pending = undefined
     runtime.pendingReusesDetails = false
     runtime.detailsCheckedAt = undefined
+    // A replaced or dropped session never keeps the cached account photo.
+    const avatar = app._accountAvatar
+    app._accountAvatar = undefined
+    if (avatar) URL.revokeObjectURL(avatar.image)
   }
 
   // In-flight work is fenced by the revision bump and a write or failure can

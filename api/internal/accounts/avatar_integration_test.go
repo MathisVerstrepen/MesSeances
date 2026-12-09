@@ -76,6 +76,12 @@ func TestAvatarAuthorityLifecycleIntegration(t *testing.T) {
 	if path == nil || source != "upload" || rev != 1 {
 		t.Fatal("state")
 	}
+	if view, err := f.service.Session(ctx, a.Cookie.Token); err != nil || view.Account.AvatarURL == nil || *view.Account.AvatarURL != *result.AvatarURL {
+		t.Fatal("session avatar", err)
+	}
+	if view, err := f.service.Session(ctx, b.Cookie.Token); err != nil || view.Account.AvatarURL != nil {
+		t.Fatal("session avatar leaked to another owner", err)
+	}
 	if _, err := f.service.Avatar(ctx, b.Cookie.Token, 1); !errors.Is(err, ErrAvatarNotFound) {
 		t.Fatal("cross-owner read")
 	}
@@ -100,6 +106,9 @@ func TestAvatarAuthorityLifecycleIntegration(t *testing.T) {
 	}
 	if result, err := f.service.RemoveAvatar(ctx, a.Cookie.Token); err != nil || result.AvatarURL != nil {
 		t.Fatal("remove", err)
+	}
+	if view, err := f.service.Session(ctx, a.Cookie.Token); err != nil || view.Account.AvatarURL != nil {
+		t.Fatal("session kept removed avatar", err)
 	}
 	if _, err := f.service.RemoveAvatar(ctx, a.Cookie.Token); err != nil {
 		t.Fatal(err)

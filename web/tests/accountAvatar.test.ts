@@ -24,6 +24,10 @@ import type {
 } from '../app/types/account.ts'
 import { lifetimeFixture } from './helpers/accountLifetime.ts'
 
+interface PreviewApp {
+  _accountAvatar?: { owner: string; path: string; image: string }
+}
+
 async function compile<T>(
   path: string,
   globals: Context,
@@ -322,7 +326,7 @@ test('upload uses one avatar part, browser multipart boundary, CSRF, progress, t
   })
 })
 
-test('preview revokes and fences owner/version replacement, removal, logout, departure and unmount', async () => {
+test('preview caches one photo per tab, revoking it on owner/version replacement, removal, logout, writes and unreadable images', async () => {
   const scope = effectScope()
   const lifetime = lifetimeFixture()
   const owner = (name: string): AccountSession => ({
@@ -341,6 +345,7 @@ test('preview revokes and fences owner/version replacement, removal, logout, dep
   const revoked: string[] = []
   let created = 0
   const revalidating = ref(false)
+  const app: PreviewApp = {}
   let mount = () => {}
   const exports = await compile<{
     useAccountAvatarPreview: typeof useAccountAvatarPreview
@@ -349,6 +354,7 @@ test('preview revokes and fences owner/version replacement, removal, logout, dep
     ref,
     computed,
     watch,
+    useNuxtApp: () => app,
     useAccountSession: () => ({
       session,
       revalidating,
@@ -408,13 +414,48 @@ test('preview revokes and fences owner/version replacement, removal, logout, dep
     'blob:4',
     'unchanged revision reloads after ambiguous write recheck',
   )
+  // Leaving hides the photo but keeps it for the next account page.
   for (const start of lifetime.runtime.starts) start()
   assert.equal(preview.image.value, '')
-  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3', 'blob:4'])
+  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3'])
+  // Spread: the entry was created inside the compiled module's realm.
+  assert.deepEqual(
+    { ...app._accountAvatar },
+    {
+      owner: 'third:third@example.test',
+      path: '/api/v1/account/avatar/3',
+      image: 'blob:4',
+    },
+  )
   await preview.refresh()
   assert.equal(reads.length, 6, 'departure cannot start another read')
   lifetime.unmount()
   scope.stop()
+
+  // The next preview of that owner and revision reads nothing.
+  const next = effectScope()
+  const again = next.run(() => exports.useAccountAvatarPreview(path))!
+  mount()
+  assert.equal(again.image.value, 'blob:4')
+  assert.equal(again.loading.value, false)
+  assert.equal(reads.length, 6)
+  // An unreadable image is never offered again.
+  again.failed()
+  assert.equal(again.image.value, '')
+  assert.ok(again.error.value)
+  assert.equal(app._accountAvatar, undefined)
+  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3', 'blob:4'])
+  void again.refresh()
+  assert.equal(reads.length, 7)
+  await finish(6)
+  assert.equal(again.image.value, 'blob:5')
+  // Another owner never sees a photo cached for this one.
+  session.value = owner('fourth')
+  assert.equal(app._accountAvatar, undefined)
+  assert.deepEqual(revoked.at(-1), 'blob:5')
+  assert.equal(reads.length, 8)
+  lifetime.unmount()
+  next.stop()
 })
 
 test('avatar component serializes writes, retains known failures, rereads ambiguous writes and clears lost-session selection', async () => {
@@ -493,13 +534,16 @@ test('avatar component serializes writes, retains known failures, rereads ambigu
   }
 })
 
-test('avatar result belongs to details only and source never becomes a public URL', async () => {
+test('account view carries only the avatar revision route and source never becomes a public URL', async () => {
   const types = await readFile(
     new URL('../app/types/account.ts', import.meta.url),
     'utf8',
   )
+  const view = types.split('export interface AccountView')[1]!.split('}')[0]!
+  assert.match(view, /\n {2}avatar_url: string \| null\n/)
+  assert.doesNotMatch(view, /avatar_(?!url)|source/)
   assert.doesNotMatch(
-    types.split('export interface AccountView')[1]!.split('}')[0]!,
+    types.split('export interface AccountDetails')[1]!.split('}')[0]!,
     /avatar/,
   )
   const component = await readFile(
