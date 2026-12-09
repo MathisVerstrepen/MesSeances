@@ -16,6 +16,7 @@ import {
   type TrackerPayload,
 } from '~/utils/publicAnalytics'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
+import { SHARED_THEATERS_QUERY_KEY } from '~/utils/sharedTheaterSelection'
 
 declare module '#app' {
   interface NuxtApp {
@@ -108,12 +109,26 @@ export default defineNuxtPlugin((app) => {
     }
   }
 
+  // A visit opened from a shared link: share targets always carry the shared
+  // cinema selection marker. Only its presence in the initial URL is measured,
+  // once, with the first settled page when it is public.
+  const openedFromSharedLink = new URLSearchParams(location.search).has(
+    SHARED_THEATERS_QUERY_KEY,
+  )
+  let arrivalChecked = false
+
   async function settle() {
     const current = ++generation
     await nextTick()
     if (!mounted || current !== generation) return
     const route = router.currentRoute.value
-    if (!owner.settle(route.path, route.matched.length > 0)) return
+    const eligible = owner.settle(route.path, route.matched.length > 0)
+    if (!arrivalChecked) {
+      arrivalChecked = true
+      if (eligible && openedFromSharedLink)
+        owner.queuePageEvent({ name: 'partage', data: { action: 'arrivee' } })
+    }
+    if (!eligible) return
     // The root owns this head entry. Update synchronously before any tracker fetch,
     // including same-origin collectors, independently of Unhead's batched rendering.
     document

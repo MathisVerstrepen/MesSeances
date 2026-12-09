@@ -250,11 +250,12 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         sites. Le suivi automatique est désactivé : seules ces visites et les
         événements de localisation, de réservation, de choix de date, de
         recherche de séance, de filtres du catalogue, de sélection des cinémas,
-        d’invitation à choisir ses cinémas et de chargement décrits ci-dessous
-        sont transmis, sans autre événement personnalisé, mesure automatique des
-        performances des pages, tag ni identification des utilisateurs. Les
-        pages de connexion, de compte, de confirmation et d’administration ne
-        transmettent aucune mesure.
+        d’invitation à choisir ses cinémas, de chargement, d’invitation à se
+        connecter et de partage décrits ci-dessous sont transmis, sans autre
+        événement personnalisé, mesure automatique des performances des pages,
+        tag ni identification des utilisateurs. Les pages de connexion, de
+        compte, de confirmation et d’administration ne transmettent aucune
+        mesure.
       </p>
       <p>
         Les visites transmises contiennent l’identifiant du site, le nom d’hôte,
@@ -371,6 +372,30 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         qu’une visite, avec le chemin public de la page concernée (pour un
         chargement, la page où la requête a commencé) et sans référent, et
         suivent la même durée de conservation.
+      </p>
+      <p>
+        Lorsqu’un visiteur non connecté utilise une fonction réservée aux
+        comptes (ajout à la watchlist, film vu, suivi d’un cinéma, ajout au
+        planning) ou le lien de compte de l’en-tête, et qu’il est donc invité à
+        se connecter, un événement « incitation_compte » est transmis avec cette
+        fonction et le type de page, afin de savoir quelles fonctions donnent
+        envie de créer un compte. Il n’est jamais transmis pour un visiteur
+        connecté, et la suite de la connexion ou de l’inscription n’est pas
+        mesurée.
+      </p>
+      <p>
+        Le bouton de partage transmet un événement « partage » à son ouverture,
+        à la copie réussie ou échouée du lien et lorsque le lien n’a pas pu être
+        préparé, avec le type de page. Le premier affichage d’une visite ouverte
+        depuis un lien partagé transmet aussi un événement « partage » : seule
+        la présence de la sélection de cinémas partagée dans l’adresse est
+        utilisée, jamais cette sélection ni le lien lui-même.
+      </p>
+      <p>
+        Ces deux événements portent les mêmes données techniques qu’une visite,
+        avec le chemin public de la page concernée et sans référent, suivent la
+        même durée de conservation et ne sont jamais transmis depuis une page
+        privée.
       </p>
 
       <h3>Journaux techniques</h3>

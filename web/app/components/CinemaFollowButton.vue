@@ -30,6 +30,7 @@ const label = computed(() =>
 async function toggle(event: MouseEvent) {
   if (blocked.value) return
   if (!follows.owner.value) {
+    measureAccountPrompt('suivre_cinema', account.session.value)
     await navigateTo(
       account.session.value
         ? accountDestination(account.session.value)

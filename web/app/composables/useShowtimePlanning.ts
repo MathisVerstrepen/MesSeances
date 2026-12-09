@@ -87,6 +87,7 @@ export function useShowtimePlanning(
     const current = item.value
     if (!current || blocked.value) return
     if (!signedIn.value) {
+      measureAccountPrompt('planning', account.session.value)
       await navigateTo(
         account.session.value
           ? accountDestination(account.session.value)
