@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +17,40 @@ import (
 )
 
 const CatalogPath = "/page-data/sq/d/2506275789.json"
+
+// PageDataIndexPath is the Gatsby page data of a site's home page. Its
+// staticQueryHashes list the static queries, the theater catalog among them,
+// whose hashes change when a site is rebuilt on a new theme version.
+const PageDataIndexPath = "/page-data/index/page-data.json"
+
+var staticQueryPath = regexp.MustCompile(`^/page-data/sq/d/[0-9]{1,10}\.json$`)
+
+// StaticQueryPath returns the page data path of one Gatsby static query hash.
+func StaticQueryPath(hash string) string { return "/page-data/sq/d/" + hash + ".json" }
+
+// IsStaticQueryPath reports whether path is a Gatsby static query page data path.
+func IsStaticQueryPath(path string) bool { return staticQueryPath.MatchString(path) }
+
+// ParseStaticQueryPaths returns the static query paths a page data document
+// advertises, in their published order.
+func ParseStaticQueryPaths(b []byte) ([]string, error) {
+	var page struct {
+		StaticQueryHashes []string `json:"staticQueryHashes"`
+	}
+	if err := DecodeJSON(b, &page); err != nil || len(page.StaticQueryHashes) == 0 || len(page.StaticQueryHashes) > 200 {
+		return nil, ErrShape
+	}
+	paths := make([]string, 0, len(page.StaticQueryHashes))
+	for _, hash := range page.StaticQueryHashes {
+		path := StaticQueryPath(hash)
+		if !IsStaticQueryPath(path) {
+			return nil, ErrShape
+		}
+		paths = append(paths, path)
+	}
+	return paths, nil
+}
+
 const MaxResponseBytes = 16 << 20
 
 var ErrShape = errors.New("invalid Boxoffice response structure")

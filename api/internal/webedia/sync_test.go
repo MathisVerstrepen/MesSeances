@@ -20,6 +20,8 @@ type fixtureGetter struct {
 	bodies map[string][]byte // keyed by host + path
 	urls   []string
 	fail   string
+	// notFound answers missing bodies with an HTTP 404 request error.
+	notFound bool
 }
 
 func (g *fixtureGetter) Get(_ context.Context, _ syncproxy.Operation, raw string) ([]byte, error) {
@@ -33,7 +35,11 @@ func (g *fixtureGetter) Get(_ context.Context, _ syncproxy.Operation, raw string
 	if g.fail != "" && strings.Contains(raw, g.fail) {
 		return nil, errors.New("synthetic transport failure")
 	}
-	return g.bodies[u.Host+u.Path], nil
+	body, ok := g.bodies[u.Host+u.Path]
+	if !ok && g.notFound {
+		return nil, syncproxy.SafeRequestError(sourceName, OperationCinemas, syncproxy.FailureStatus, 404, nil)
+	}
+	return body, nil
 }
 
 func (g *fixtureGetter) RequestCount() int {
@@ -174,6 +180,40 @@ func TestSyncBindsSessionsToTheMergedFilm(t *testing.T) {
 	}
 }
 
+// A site rebuilt on a new theme version publishes its catalog under another
+// static query hash: the connector finds it through the home page data.
+func TestSyncDiscoversMovedCatalog(t *testing.T) {
+	bodies := siteFixtures(t, "www.cine-sud.fr", "P5385")
+	catalog := bodies["www.cine-sud.fr"+boxoffice.CatalogPath]
+	delete(bodies, "www.cine-sud.fr"+boxoffice.CatalogPath)
+	bodies["www.cine-sud.fr"+boxoffice.PageDataIndexPath] = []byte(`{"staticQueryHashes":["2506275789","474908142","1575531621"]}`)
+	bodies["www.cine-sud.fr/page-data/sq/d/474908142.json"] = []byte(`{"data":{"allMovieCategory":{"nodes":[]}}}`)
+	bodies["www.cine-sud.fr/page-data/sq/d/1575531621.json"] = catalog
+	g := &fixtureGetter{bodies: bodies, notFound: true}
+	data, summary, err := run(g, Source{TheaterID: "P5385", Origin: "https://www.cine-sud.fr/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Cinemas != 1 || summary.Showtimes != 3 || data.Theaters[0].Name != "Ciné Sud" {
+		t.Fatalf("summary=%+v theaters=%+v", summary, data.Theaters)
+	}
+	want := []string{boxoffice.CatalogPath, "/page-data/sq/d/2379724323.json", boxoffice.PageDataIndexPath, "/page-data/sq/d/474908142.json", "/page-data/sq/d/1575531621.json"}
+	for i, path := range want {
+		if g.urls[i] != "https://www.cine-sud.fr"+path {
+			t.Fatalf("request %d=%s want %s", i, g.urls[i], path)
+		}
+	}
+
+	delete(bodies, "www.cine-sud.fr/page-data/sq/d/1575531621.json")
+	if _, _, err := run(&fixtureGetter{bodies: bodies, notFound: true}, Source{TheaterID: "P5385", Origin: "https://www.cine-sud.fr/"}); !errors.Is(err, ErrShape) {
+		t.Fatalf("catalog absent err=%v", err)
+	}
+	g = &fixtureGetter{bodies: siteFixtures(t, "www.cine-sud.fr", "P5385"), fail: "page-data"}
+	if _, _, err := run(g, Source{TheaterID: "P5385", Origin: "https://www.cine-sud.fr/"}); err == nil || len(g.urls) != 1 {
+		t.Fatalf("transport failure on the catalog err=%v urls=%v", err, g.urls)
+	}
+}
+
 func TestSyncFailsAtomicallyAndValidatesSources(t *testing.T) {
 	good := Source{TheaterID: "P5385", Origin: "https://www.cine-sud.fr/"}
 	if _, _, err := run(&fixtureGetter{}); !errors.Is(err, ErrNoSources) {
@@ -212,6 +252,9 @@ func TestClientRejectsForeignURLsBeforeNetwork(t *testing.T) {
 		"https://www.cine-sud.fr/api/other",
 		"http://www.cine-sud.fr" + boxoffice.CatalogPath,
 		"https://www.cine-sud.fr" + boxoffice.CatalogPath + "?x=1",
+		"https://www.cine-sud.fr" + boxoffice.PageDataIndexPath + "?x=1",
+		"https://www.cine-sud.fr/page-data/sq/d/12a.json",
+		"https://www.cine-sud.fr/page-data/films/page-data.json",
 		"https://www.cine-sud.fr" + programPath,
 		"https://user@www.cine-sud.fr" + programPath + "?theaterId=P5385",
 	} {
