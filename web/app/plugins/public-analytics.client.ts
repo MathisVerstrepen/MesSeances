@@ -1,9 +1,12 @@
 import {
   createPublicAnalytics,
   publicAnalyticsReferrer,
+  RESERVATION_TRACKER_KEY,
+  reservationEventData,
   type LocationEventData,
   type PublicEvent,
   type PublicPageview,
+  type ReservationTracker,
   type TrackerPayload,
 } from '~/utils/publicAnalytics'
 import { isNavigationFailure, NavigationFailureType } from 'vue-router'
@@ -62,6 +65,14 @@ export default defineNuxtPlugin((app) => {
     if (window.umami)
       owner.flushEvents((payload) => window.umami!.track(payload))
   }
+
+  // Booking links inject this; without configured analytics nothing is provided.
+  const trackReservation: ReservationTracker = (opening) => {
+    owner.queueReservationEvent(reservationEventData(opening))
+    if (window.umami)
+      owner.flushEvents((payload) => window.umami!.track(payload))
+  }
+  app.vueApp.provide(RESERVATION_TRACKER_KEY, trackReservation)
 
   async function settle() {
     const current = ++generation

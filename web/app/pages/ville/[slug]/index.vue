@@ -630,6 +630,7 @@ useHead(() => ({
                     :provider="showtime.provider"
                     :showtime-id="showtime.id"
                     :theater-id="section.theater.id"
+                    :start-time="showtime.start_time"
                     :aria-label="`Réserver ${group.movie.title} à ${label.start}`"
                     :details-label="`${group.movie.title} à ${label.start}`"
                     :details-controls="showtimeInspector.panelId"

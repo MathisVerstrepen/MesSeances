@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
   createPublicAnalytics,
   locationEventData,
   publicAnalyticsPage,
   publicAnalyticsReferrer,
+  RESERVATION_TRACKER_KEY,
+  reservationEventData,
+  sanitizeEventData,
   sanitizeLocationEventData,
   type LocationEventData,
   type PublicEvent,
   type PublicPageview,
+  type ReservationEventData,
   type TrackerPayload,
 } from '../app/utils/publicAnalytics.ts'
 
@@ -27,6 +32,22 @@ test('public analytics routes fail closed and referrers discard sensitive fields
     assert.equal(publicAnalyticsPage(path), null)
   assert.equal(publicAnalyticsPage('/films', false), null)
   assert.equal(publicAnalyticsPage('/film/un-film')?.title, 'Film')
+  for (const [path, title] of [
+    ['/ville/lille', 'Séances par ville'],
+    ['/ville/lille/cinemas', 'Cinémas par ville'],
+    ['/articles', 'Articles'],
+    ['/articles/imax', 'Article IMAX'],
+    ['/agents', 'Agents IA'],
+  ])
+    assert.deepEqual(publicAnalyticsPage(path), { path, title })
+  for (const path of [
+    '/ville/Lille',
+    '/ville/lille/',
+    '/ville/lille/films',
+    '/articles/autre',
+    '/agents/x',
+  ])
+    assert.equal(publicAnalyticsPage(path), null)
   assert.equal(
     publicAnalyticsReferrer(
       'https://user:pass@example.org/private?token=x#x',
@@ -287,4 +308,176 @@ test('before-send rejects altered location events and identities', () => {
   const copy = approved[0]
   assert.ok(copy && 'name' in copy)
   assert.equal(copy.data.resultat, 'ok')
+})
+
+const NOW = new Date('2026-12-09T10:00:00Z') // 11h00 in Paris
+
+test('booking openings map to an enseigne, a link kind and a delay bucket only', () => {
+  const opening = (startTime: string | null, kind = 'booking' as const) =>
+    reservationEventData({ provider: 'ugc', kind, startTime }, NOW)
+  for (const [startTime, delai] of [
+    ['2026-12-09T09:45:00Z', '<1h'], // started a quarter of an hour ago
+    ['2026-12-09T10:59:00Z', '<1h'],
+    ['2026-12-09T11:00:00Z', '1-3h'],
+    ['2026-12-09T12:59:00Z', '1-3h'],
+    ['2026-12-09T13:00:00Z', 'aujourdhui'],
+    ['2026-12-09T22:59:00Z', 'aujourdhui'], // 23h59 in Paris
+    ['2026-12-09T23:00:00Z', 'demain'], // midnight in Paris
+    ['2026-12-10T22:59:00Z', 'demain'],
+    ['2026-12-10T23:00:00Z', '2-6j'],
+    ['2026-12-15T22:59:00Z', '2-6j'],
+    ['2026-12-15T23:00:00Z', '7j+'],
+  ] as const)
+    assert.deepEqual(opening(startTime), {
+      enseigne: 'ugc',
+      lien: 'reservation',
+      delai,
+    })
+  for (const startTime of [null, '', 'demain'])
+    assert.deepEqual(opening(startTime), {
+      enseigne: 'ugc',
+      lien: 'reservation',
+    })
+  assert.equal(
+    reservationEventData(
+      { provider: 'megarama', kind: 'website', startTime: null },
+      NOW,
+    ).lien,
+    'site',
+  )
+})
+
+const RESERVATION: ReservationEventData = {
+  enseigne: 'pathe',
+  lien: 'reservation',
+  page: 'film',
+  delai: 'demain',
+}
+
+test('reservation event data admits only exact allowlisted categories', () => {
+  assert.deepEqual(
+    sanitizeEventData('reservation', { ...RESERVATION }),
+    RESERVATION,
+  )
+  const { delai: _delai, ...withoutDelay } = RESERVATION
+  assert.deepEqual(sanitizeEventData('reservation', withoutDelay), withoutDelay)
+  for (const enseigne of ['ticketingcine', 'scare', 'webedia', 'cotecine'])
+    assert.deepEqual(
+      sanitizeEventData('reservation', { ...RESERVATION, enseigne }),
+      { ...RESERVATION, enseigne },
+    )
+  for (const value of [
+    { ...RESERVATION, enseigne: 'independants' },
+    { ...RESERVATION, lien: 'booking' },
+    { ...RESERVATION, page: 'compte' },
+    { ...RESERVATION, delai: '3h' },
+    { ...RESERVATION, seance: 'showtime-1' },
+    { ...RESERVATION, delai: undefined },
+    { enseigne: 'pathe', lien: 'reservation' },
+  ])
+    assert.equal(sanitizeEventData('reservation', value), null)
+  // Event names never share their schemas.
+  assert.equal(sanitizeEventData('localisation', RESERVATION), null)
+  assert.equal(sanitizeEventData('reservation', OK_EVENT), null)
+})
+
+test('reservation events are bound to the settled public page and never sent elsewhere', () => {
+  const owner = createPublicAnalytics(BASE, 'https://example.org')
+  const events: (PublicPageview | PublicEvent | null)[] = []
+  const track = (payload: PublicEvent) => {
+    events.push(owner.beforeSend('event', { ...payload }))
+  }
+  const { page: _page, ...opening } = RESERVATION
+
+  // Before the first settle nothing is known about the page: dropped.
+  owner.queueReservationEvent(opening)
+  owner.settle('/film/un-film', true)
+  owner.flushEvents(track)
+  assert.equal(events.length, 0)
+
+  // Sent with the page path and title, no referrer, and the page category.
+  owner.queueReservationEvent(opening)
+  owner.flushEvents(track)
+  owner.flushEvents(track)
+  assert.deepEqual(events, [
+    {
+      ...BASE,
+      url: '/film/un-film',
+      title: 'Film',
+      referrer: '',
+      name: 'reservation',
+      data: RESERVATION,
+    },
+  ])
+
+  for (const [path, page] of [
+    ['/', 'accueil'],
+    ['/cinema/un-cinema', 'cinema'],
+    ['/ville/lille', 'ville'],
+    ['/recherche', 'recherche'],
+    ['/planning', 'planning'],
+    ['/films', 'autre'],
+  ] as const) {
+    owner.settle(path, true)
+    owner.queueReservationEvent(opening)
+    owner.flushEvents(track)
+    const event = events.at(-1)
+    assert.ok(event && 'name' in event && event.name === 'reservation')
+    assert.equal(event.url, path)
+    assert.equal(event.data.page, page)
+  }
+  assert.equal(events.length, 7)
+
+  // A pending navigation or a private page drops the opening.
+  owner.pause()
+  owner.queueReservationEvent(opening)
+  owner.settle('/film/un-film', true)
+  owner.flushEvents(track)
+  owner.settle('/compte/planning', true)
+  owner.queueReservationEvent(opening)
+  owner.settle('/film/un-film', true)
+  owner.flushEvents(track)
+  assert.equal(events.length, 7)
+
+  // Queued before the tracker loads, then dropped by a private page.
+  owner.queueReservationEvent(opening)
+  owner.settle('/compte', true)
+  owner.settle('/film/un-film', true)
+  owner.flushEvents(track)
+  assert.equal(events.length, 7)
+
+  // Invalid data never enters the queue.
+  // SAFETY: deliberately invalid runtime input for the sanitizing gate.
+  owner.queueReservationEvent({ ...opening, enseigne: 'x' } as never)
+  owner.flushEvents(track)
+  assert.equal(events.length, 7)
+})
+
+test('before-send rejects altered reservation events', () => {
+  const owner = createPublicAnalytics(BASE, '')
+  owner.settle('/film/un-film', true)
+  const { page: _page, ...opening } = RESERVATION
+  const altered: ((payload: PublicEvent) => TrackerPayload)[] = [
+    (payload) => ({ ...payload, data: { ...payload.data, seance: 'x' } }),
+    (payload) => ({ ...payload, data: { ...payload.data, page: 'cinema' } }),
+    (payload) => ({ ...payload, name: 'localisation' }),
+    (payload) => ({ ...payload, url: '/film/autre-film' }),
+    (payload) => ({ ...payload, referrer: 'https://example.org' }),
+  ]
+  const results: (PublicPageview | PublicEvent | null)[] = []
+  for (const alter of altered) {
+    owner.queueReservationEvent(opening)
+    owner.flushEvents((payload) => {
+      results.push(owner.beforeSend('event', alter(payload)))
+    })
+  }
+  assert.deepEqual(results, Array(altered.length).fill(null))
+})
+
+test('booking links inject the reservation tracker under the shared key', async () => {
+  const source = await readFile(
+    new URL('../app/components/BookingLink.vue', import.meta.url),
+    'utf8',
+  )
+  assert.ok(source.includes(`'${RESERVATION_TRACKER_KEY}'`))
 })
