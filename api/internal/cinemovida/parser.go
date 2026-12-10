@@ -192,7 +192,10 @@ func parseSchedule(body []byte, c cinema, program map[string][]string, movies ma
 		}
 	}
 	result := []schedule.ShowtimeRecord{}
-	seen := map[string]schedule.ShowtimeRecord{}
+	// The source identity is built from movie, start and tags, so two rooms
+	// showing one version at the same time share it. Group records by it and
+	// tell such sessions apart by their booking session.
+	groups, sources := map[string][]int{}, map[string]string{}
 	for id, dates := range program {
 		m, ok := movies[id]
 		if !ok {
@@ -230,18 +233,57 @@ func parseSchedule(body []byte, c cinema, program map[string][]string, movies ma
 				if err != nil {
 					return nil, err
 				}
-				if prior, ok := seen[record.ID]; ok {
-					if !reflect.DeepEqual(prior, record) {
+				duplicate := false
+				for _, i := range groups[record.ID] {
+					prior := result[i]
+					if bookingSession(prior.BookingURL) == bookingSession(record.BookingURL) {
+						if !reflect.DeepEqual(prior, record) {
+							return nil, fmt.Errorf("conflicting showtime identity")
+						}
+						duplicate = true
+						break
+					}
+					if !sameSourceShowtime(prior, record) {
 						return nil, fmt.Errorf("conflicting showtime identity")
 					}
+				}
+				if duplicate {
 					continue
 				}
-				seen[record.ID] = record
+				groups[record.ID] = append(groups[record.ID], len(result))
+				sources[record.ID] = s.ID
 				result = append(result, record)
 			}
 		}
 	}
+	for plain, indexes := range groups {
+		if len(indexes) < 2 {
+			continue
+		}
+		sort.Slice(indexes, func(a, b int) bool {
+			x, y := bookingSession(result[indexes[a]].BookingURL), bookingSession(result[indexes[b]].BookingURL)
+			return len(x) < len(y) || len(x) == len(y) && x < y
+		})
+		// Booking sessions grow over time: the earliest one keeps the identity
+		// published before another room was added at the same time.
+		for _, i := range indexes[1:] {
+			id := schedule.CinemovidaShowingID(c.ID, sources[plain]+"\x00"+bookingSession(result[i].BookingURL))
+			result[i].ID, result[i].ProviderShowingID = "cinemovida-showing-"+id, id
+		}
+	}
 	return result, nil
+}
+
+// bookingSession returns the numeric session of a validated booking URL.
+func bookingSession(booking string) string {
+	return booking[strings.LastIndexByte(booking, '/')+1:]
+}
+
+// sameSourceShowtime reports whether two records differ only by the room and
+// booking that a shared source identity leaves out.
+func sameSourceShowtime(a, b schedule.ShowtimeRecord) bool {
+	a.Room, a.BookingURL, b.Room, b.BookingURL = "", "", "", ""
+	return reflect.DeepEqual(a, b)
 }
 
 func parseShowtime(s showtimeResponse, c cinema, m schedule.MovieRecord, date string, location *time.Location) (schedule.ShowtimeRecord, error) {

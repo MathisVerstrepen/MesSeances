@@ -39,7 +39,7 @@ self.addEventListener('push', (event) => {
       renotify: !!payload.tag,
       lang: 'fr',
       icon: '/pwa-192x192.png',
-      badge: '/pwa-64x64.png',
+      badge: '/notification-badge-96x96.png',
       data: { url: payload.url },
     }),
   )
