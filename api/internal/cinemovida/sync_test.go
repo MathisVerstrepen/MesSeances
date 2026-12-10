@@ -291,6 +291,65 @@ func TestScheduleIdentityConflictsAndBinding(t *testing.T) {
 	}
 }
 
+func TestScheduleSharedSourceIdentityAcrossRooms(t *testing.T) {
+	loc, _ := time.LoadLocation(schedule.Timezone)
+	c := census()[1]
+	m := schedule.MovieRecord{Provider: schedule.ProviderCinemovida, ProviderID: "123", Title: "Film"}
+	program := map[string][]string{"123": {"2026-12-13"}}
+	parse := func(sessions ...showtimeResponse) ([]schedule.ShowtimeRecord, error) {
+		return parseSchedule(jsonBody(map[string]any{c.ID: map[string]any{"schedule": map[string]any{"123": map[string]any{"2026-12-13": sessions}}}}), c, program, map[string]schedule.MovieRecord{"123": m}, loc, scheduleRange{from: "2026-12-13", through: "2026-12-13"}, map[string]bool{})
+	}
+	room := func(name, booking string) showtimeResponse {
+		s := session(c.ID, "2026-12-13", "16:00:00+01:00")
+		s.Screen.Name = name
+		s.Data.Ticketing[0].URLs = []string{"https://" + schedule.CinemovidaBookingHost(c.ID) + "/reserver/r/" + booking}
+		return s
+	}
+	// Both rooms share the source identity; the earlier booking session keeps it.
+	first, added := room("Salle 1", "98634"), room("Salle 12", "98857")
+	plain := schedule.CinemovidaShowingID(c.ID, first.ID)
+	var ids []string
+	for _, order := range [][]showtimeResponse{{first, added}, {added, first, added}} {
+		rows, err := parse(order...)
+		if err != nil || len(rows) != 2 {
+			t.Fatal("rooms sharing a source identity not both kept", err)
+		}
+		byRoom := map[string]schedule.ShowtimeRecord{}
+		for _, r := range rows {
+			byRoom[r.Room] = r
+		}
+		kept, other := byRoom["Salle 1"], byRoom["Salle 12"]
+		if kept.ProviderShowingID != plain || kept.ID != "cinemovida-showing-"+plain || other.ProviderShowingID == plain || other.ID != "cinemovida-showing-"+other.ProviderShowingID || !schedule.ValidCinemovidaIdentity("showing", other.ProviderShowingID) {
+			t.Fatal("shared source identity not disambiguated by booking session", rows)
+		}
+		ids = append(ids, other.ProviderShowingID)
+	}
+	if ids[0] != ids[1] {
+		t.Fatal("disambiguated identity depends on source order")
+	}
+	// A numerically larger booking session sorts after a shorter one.
+	rows, err := parse(room("Salle 2", "100000"), room("Salle 3", "99999"))
+	if err != nil || len(rows) != 2 {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if (r.ProviderShowingID == plain) != (r.Room == "Salle 3") {
+			t.Fatal("booking sessions compared as text")
+		}
+	}
+	for _, mutate := range []func(*showtimeResponse){
+		func(s *showtimeResponse) { s.Data.Ticketing[0].URLs[0] = first.Data.Ticketing[0].URLs[0] },
+		func(s *showtimeResponse) { s.StartsAt = "2026-12-13T16:30:00+01:00" },
+		func(s *showtimeResponse) { s.Tags = []string{"Localization.Version.Original"} },
+	} {
+		conflict := room("Salle 12", "98857")
+		mutate(&conflict)
+		if _, err := parse(first, conflict); err == nil {
+			t.Fatal("conflicting shared source identity accepted")
+		}
+	}
+}
+
 func TestVersionFormatPrecedenceAndDST(t *testing.T) {
 	for _, tc := range []struct {
 		tags     []string
