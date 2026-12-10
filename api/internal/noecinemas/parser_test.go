@@ -3,6 +3,7 @@ package noecinemas
 import (
 	"encoding/json"
 	"messeances/api/internal/schedule"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +132,84 @@ func TestScheduleDuplicatesIdentityAndUnsafeRecords(t *testing.T) {
 				t.Fatal("invalid schedule accepted")
 			}
 		})
+	}
+}
+
+func TestScheduleSharedSourceIdentityAcrossRooms(t *testing.T) {
+	f := fixture(t)
+	cinemas, _ := parseCinemas(f.cinemas)
+	var c cinema
+	for _, item := range cinemas {
+		if item.ID == "P8088" {
+			c = item
+		}
+	}
+	l, _ := time.LoadLocation(schedule.Timezone)
+	p, _ := parseProgram(f.programs[c.ID], "2026-09-14", l)
+	movies, _ := parseMovies(f.movies)
+	var raw scheduleResponse
+	if err := json.Unmarshal(f.schedules[c.ID], &raw); err != nil {
+		t.Fatal(err)
+	}
+	base := raw[c.ID].Schedule["1"]["2026-09-14"]
+	parse := func(extra ...showtimeResponse) ([]schedule.ShowtimeRecord, error) {
+		raw[c.ID].Schedule["1"]["2026-09-14"] = append(append([]showtimeResponse(nil), base...), extra...)
+		b, err := json.Marshal(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return parseSchedule(b, c, p, movies, l, "")
+	}
+	original, err := parse()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := base[0]
+	plain := showingID(c.ID, first.ID)
+	room := func(session string) showtimeResponse {
+		s := first
+		s.Data.Ticketing = slices.Clone(first.Data.Ticketing)
+		for i, entry := range s.Data.Ticketing {
+			if entry.Provider == "default" && entry.Type == "DESKTOP" {
+				s.Data.Ticketing[i].URLs = []string{"https://achat.cinema-laigle.com/reserver/r/" + session}
+			}
+		}
+		return s
+	}
+	// A second room at the same time shares the source identity; the earlier
+	// booking session keeps the published one.
+	added := room("99999999")
+	rows, err := parse(added, added)
+	if err != nil || len(rows) != len(original)+1 {
+		t.Fatal("rooms sharing a source identity not both kept", err)
+	}
+	var extra schedule.ShowtimeRecord
+	kept := 0
+	for _, r := range rows {
+		if r.BookingURL == added.Data.Ticketing[1].URLs[0] {
+			extra = r
+		}
+		if r.ProviderShowingID == plain {
+			kept++
+			if r.BookingURL != first.Data.Ticketing[1].URLs[0] {
+				t.Fatal("earlier booking session lost its published identity")
+			}
+		}
+	}
+	if kept != 1 {
+		t.Fatal("published identity not kept exactly once")
+	}
+	if extra.ProviderShowingID == plain || extra.ID != "noecinemas-showing-"+extra.ProviderShowingID || !schedule.ValidNoeCinemasIdentity("showing", extra.ProviderShowingID) {
+		t.Fatal("shared source identity not disambiguated by booking session", extra)
+	}
+	for _, mutate := range []func(*showtimeResponse){
+		func(s *showtimeResponse) { s.StartsAt = "2026-09-15T02:00:00" },
+		func(s *showtimeResponse) { s.Tags = []string{"Localization.Version.Original"} },
+	} {
+		conflict := room("99999999")
+		mutate(&conflict)
+		if _, err := parse(conflict); err == nil {
+			t.Fatal("conflicting shared source identity accepted")
+		}
 	}
 }
