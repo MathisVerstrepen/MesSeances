@@ -17,8 +17,10 @@ import (
 )
 
 const (
-	APIBaseURL         = "https://www.grandecran.fr"
-	queryPath          = "/page-data/sq/d/2506275789.json"
+	APIBaseURL = "https://www.grandecran.fr"
+	// queryPath is the theater catalog static query of the 2026-12-11 build.
+	// A rebuild can change its hash; discovery then finds the new one.
+	queryPath          = "/page-data/sq/d/2379724323.json"
 	CinemasURL         = APIBaseURL + queryPath
 	MaxResponseBytes   = 16 << 20
 	MaxHTMLBytes       = 2 << 20
@@ -33,6 +35,7 @@ type Operation = syncproxy.Operation
 var (
 	OperationCinemas   = syncproxy.Operation{Name: "cinemas", Phase: syncproxy.PhaseCinemas}
 	OperationDiscovery = syncproxy.Operation{Name: "discovery", Phase: syncproxy.PhaseCinemas}
+	OperationPageData  = syncproxy.Operation{Name: "page data", Phase: syncproxy.PhaseCinemas}
 	OperationProgram   = syncproxy.Operation{Name: "scheduled movies", Phase: syncproxy.PhaseProgram}
 	OperationSchedule  = syncproxy.Operation{Name: "schedule", Phase: syncproxy.PhaseShowings}
 	OperationMovies    = syncproxy.Operation{Name: "movies", Phase: syncproxy.PhaseMovies}
@@ -110,8 +113,14 @@ func (c *Client) Get(ctx context.Context, op Operation, raw string) ([]byte, err
 	return nil, syncproxy.NewRequestError(sourceName, op, r.Method, r.URL, failure)
 }
 
-var assetPath = regexp.MustCompile(`^/prod/grandecran/[A-Za-z0-9][A-Za-z0-9._-]*/public/page-data/sq/d/2506275789\.json$`)
+const assetHost = "cms-assets.webediamovies.pro"
+
+var assetQueryPath = regexp.MustCompile(`^/prod/grandecran/[A-Za-z0-9][A-Za-z0-9._-]*/public/page-data/sq/d/[0-9]{1,10}\.json$`)
+var assetPageDataPath = regexp.MustCompile(`^/prod/grandecran/[A-Za-z0-9][A-Za-z0-9._-]*/public/page-data/index/page-data\.json$`)
 var assetRoot = regexp.MustCompile(`https://cms-assets\.webediamovies\.pro/prod/grandecran/[A-Za-z0-9][A-Za-z0-9._-]*/public/`)
+
+// assetScript captures the build root of a script the home page loads.
+var assetScript = regexp.MustCompile(`src="(https://cms-assets\.webediamovies\.pro/prod/grandecran/[A-Za-z0-9][A-Za-z0-9._-]*/public/)[^"]*\.js"`)
 
 func safeURL(u *url.URL) bool {
 	if u == nil || len(u.String()) > MaxRequestURLBytes || u.Scheme != "https" || u.User != nil || u.Opaque != "" || u.Fragment != "" || u.ForceQuery || u.Host != u.Hostname() || strings.ContainsAny(u.String(), "\\#") || strings.ContainsFunc(u.String(), func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
@@ -125,7 +134,7 @@ func safeURL(u *url.URL) bool {
 	return !strings.ContainsAny(u.Path, "%\\") && !strings.ContainsFunc(u.Path, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
 }
 func allowedURL(u *url.URL) bool {
-	return safeURL(u) && u.RawPath == "" && (u.Host == "www.grandecran.fr" || u.Host == "cms-assets.webediamovies.pro" && u.RawQuery == "" && assetPath.MatchString(u.Path))
+	return safeURL(u) && u.RawPath == "" && (u.Host == "www.grandecran.fr" || u.Host == assetHost && u.RawQuery == "" && (assetQueryPath.MatchString(u.Path) || assetPageDataPath.MatchString(u.Path)))
 }
 func roomURLAllowed(u *url.URL) bool {
 	if !safeURL(u) || u.Host != "achat.grandecran.fr" {
@@ -146,7 +155,10 @@ func operationMatchesURL(op Operation, u *url.URL) bool {
 		return false
 	}
 	if op == OperationCinemas {
-		return u.String() == CinemasURL || u.Host == "cms-assets.webediamovies.pro"
+		return u.String() == CinemasURL || u.Host == assetHost && assetQueryPath.MatchString(u.Path)
+	}
+	if op == OperationPageData {
+		return u.Host == assetHost && assetPageDataPath.MatchString(u.Path)
 	}
 	if op == OperationDiscovery {
 		return u.String() == APIBaseURL+"/"
