@@ -2,12 +2,15 @@ package grandecran
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/sourcepages"
@@ -55,6 +58,10 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (data schedul
 	return data, summary, nil
 }
 
+// discoverCinemas reads the theater catalog, a Gatsby static query that www
+// serves for the current build only. When the known query misses, the home
+// page names the current asset build, and that build's home page data lists
+// the static queries that may hold the catalog under a new hash.
 func discoverCinemas(ctx context.Context, getter Getter) ([]cinema, error) {
 	body, err := getter.Get(ctx, OperationCinemas, CinemasURL)
 	if err == nil {
@@ -67,25 +74,87 @@ func discoverCinemas(ctx context.Context, getter Getter) ([]cinema, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := ""
-	for _, candidate := range assetRoot.FindAllString(string(html), -1) {
-		if root != "" && root != candidate {
-			return nil, fmt.Errorf("conflicting asset roots")
-		}
-		root = candidate
-	}
-	if root == "" {
-		return nil, fmt.Errorf("missing current asset root")
-	}
-	body, err = getter.Get(ctx, OperationCinemas, root+strings.TrimPrefix(queryPath, "/"))
+	root, err := currentAssetRoot(html)
 	if err != nil {
-		var r *syncproxy.RequestError
-		if errors.As(err, &r) && r.StatusCode == 404 {
-			return nil, errSnapshotChanged
-		}
 		return nil, err
 	}
-	return parseCinemas(body)
+	build := strings.TrimSuffix(root, "/")
+	cinemas, ok, err := catalogAt(ctx, getter, build+queryPath)
+	if ok || err != nil && !notFound(err) {
+		return cinemas, err
+	}
+	body, err = getter.Get(ctx, OperationPageData, build+boxoffice.PageDataIndexPath)
+	if err != nil {
+		return nil, buildChanged(err)
+	}
+	paths, err := boxoffice.ParseStaticQueryPaths(body)
+	if err != nil {
+		return nil, fmt.Errorf("invalid home page data")
+	}
+	for _, path := range paths {
+		if path == queryPath {
+			continue
+		}
+		if cinemas, ok, err := catalogAt(ctx, getter, build+path); ok || err != nil {
+			return cinemas, buildChanged(err)
+		}
+	}
+	return nil, fmt.Errorf("missing cinema catalog query")
+}
+
+// currentAssetRoot returns the asset build the home page runs. Its markup can
+// still embed static files of an earlier build (app store badges on
+// 2026-12-11), so the build of its scripts wins over other references.
+func currentAssetRoot(html []byte) (string, error) {
+	roots := map[string]bool{}
+	for _, m := range assetScript.FindAllSubmatch(html, -1) {
+		roots[string(m[1])] = true
+	}
+	if len(roots) == 0 {
+		for _, m := range assetRoot.FindAll(html, -1) {
+			roots[string(m)] = true
+		}
+	}
+	if len(roots) > 1 {
+		return "", fmt.Errorf("conflicting asset roots")
+	}
+	for root := range roots {
+		return root, nil
+	}
+	return "", fmt.Errorf("missing current asset root")
+}
+
+// catalogAt fetches one static query; ok reports whether it is the theater
+// catalog, which must then parse.
+func catalogAt(ctx context.Context, getter Getter, raw string) (cinemas []cinema, ok bool, err error) {
+	body, err := getter.Get(ctx, OperationCinemas, raw)
+	if err != nil {
+		return nil, false, err
+	}
+	var query struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := decodeJSON(body, &query); err != nil {
+		return nil, false, err
+	}
+	if _, ok := query.Data["allTheater"]; !ok {
+		return nil, false, nil
+	}
+	cinemas, err = parseCinemas(body)
+	return cinemas, true, err
+}
+
+// buildChanged maps a missing file of the discovered build to a snapshot
+// change: the site was redeployed after its home page was read.
+func buildChanged(err error) error {
+	if notFound(err) {
+		return errSnapshotChanged
+	}
+	return err
+}
+func notFound(err error) bool {
+	var r *syncproxy.RequestError
+	return errors.As(err, &r) && r.StatusCode == http.StatusNotFound
 }
 func syncSnapshot(ctx context.Context, g Getter, o SyncOptions) (schedule.Dataset, SyncSummary, error) {
 	summary := SyncSummary{GeneratedAt: o.Now.UTC()}
