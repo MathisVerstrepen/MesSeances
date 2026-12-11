@@ -143,6 +143,9 @@ func TestDiscoveryFallbackRetryAndCoverageAtomicity(t *testing.T) {
 						return nil, &syncproxy.RequestError{Kind: syncproxy.FailureStatus, StatusCode: 404}
 					}
 				}
+				if op == OperationPageData && mode == "stale" {
+					return nil, &syncproxy.RequestError{Kind: syncproxy.FailureStatus, StatusCode: 404}
+				}
 				if op == OperationDiscovery {
 					discovery.Add(1)
 					return []byte(`https://cms-assets.webediamovies.pro/prod/grandecran/current-build/public/`), nil
@@ -172,6 +175,71 @@ func TestDiscoveryFallbackRetryAndCoverageAtomicity(t *testing.T) {
 				t.Fatal("challenge fallback")
 			}
 		})
+	}
+}
+func TestDiscoveryFindsRebuiltCatalogQuery(t *testing.T) {
+	const (
+		stale   = "https://cms-assets.webediamovies.pro/prod/grandecran/2026-12-09/public/"
+		current = "https://cms-assets.webediamovies.pro/prod/grandecran/2026-12-11/public/"
+	)
+	home := `<style data-href="` + current + `styles.b512.css"></style><img src="` + stale + `static/fr-d6b1.svg" alt="ios"/><img src="` + stale + `static/fr-d6b1.svg" alt="ios"/><script src="` + current + `webpack-runtime-d297.js" async></script><script src="` + current + `app-4662.js" async></script>`
+	for _, mode := range []string{"found", "missing"} {
+		t.Run(mode, func(t *testing.T) {
+			g := fixtureGetter(t)
+			original := g.get
+			var requested []string
+			g.get = func(ctx context.Context, op Operation, raw string) ([]byte, error) {
+				u, err := url.Parse(raw)
+				if err != nil || !operationMatchesURL(op, u) {
+					t.Fatalf("unexpected %s request %s", op.Name, raw)
+				}
+				switch op {
+				case OperationDiscovery:
+					return []byte(home), nil
+				case OperationPageData:
+					requested = append(requested, raw)
+					return []byte(`{"staticQueryHashes":["1847294491","2379724323","906269967"]}`), nil
+				case OperationCinemas:
+					requested = append(requested, raw)
+					switch {
+					case raw == CinemasURL || raw == current+"page-data/sq/d/2379724323.json":
+						return nil, &syncproxy.RequestError{Kind: syncproxy.FailureStatus, StatusCode: 404}
+					case raw == current+"page-data/sq/d/1847294491.json" || mode == "missing":
+						return []byte(`{"data":{"allMenu":{"nodes":[]}}}`), nil
+					}
+				}
+				return original(ctx, op, raw)
+			}
+			d, _, err := Sync(t.Context(), g, SyncOptions{From: "2026-09-14", Now: time.Date(2026, 9, 14, 12, 0, 0, 0, time.UTC)})
+			want := []string{CinemasURL, current + "page-data/sq/d/2379724323.json", current + "page-data/index/page-data.json", current + "page-data/sq/d/1847294491.json", current + "page-data/sq/d/906269967.json"}
+			if mode == "missing" {
+				if err == nil || err.Error() != "missing cinema catalog query" || len(d.Showtimes) != 0 || len(requested) != len(want) {
+					t.Fatalf("missing catalog err=%v requests=%v", err, requested)
+				}
+				return
+			}
+			if err != nil || len(d.Theaters) != 2 || len(d.Showtimes) != 2 || !reflect.DeepEqual(requested, want) {
+				t.Fatalf("err=%v requests=%v", err, requested)
+			}
+		})
+	}
+}
+func TestCurrentAssetRoot(t *testing.T) {
+	const (
+		old = "https://cms-assets.webediamovies.pro/prod/grandecran/old/public/"
+		cur = "https://cms-assets.webediamovies.pro/prod/grandecran/new/public/"
+	)
+	for _, tc := range []struct{ html, want, err string }{
+		{`<img src="` + old + `static/a.svg"/><script src="` + cur + `app-1.js" async></script><script async src="` + cur + `framework-2.js"></script>`, cur, ""},
+		{`<link href="` + cur + `styles.css"/><img src="` + cur + `static/a.svg"/>`, cur, ""},
+		{`<script src="` + old + `app-1.js"></script><script src="` + cur + `app-2.js"></script>`, "", "conflicting asset roots"},
+		{`<img src="` + old + `static/a.svg"/><link href="` + cur + `styles.css"/>`, "", "conflicting asset roots"},
+		{`<script src="https://cms-assets.webediamovies.pro/prod/cgr/new/public/app-1.js"></script>`, "", "missing current asset root"},
+	} {
+		got, err := currentAssetRoot([]byte(tc.html))
+		if got != tc.want || tc.err == "" && err != nil || tc.err != "" && (err == nil || err.Error() != tc.err) {
+			t.Errorf("html=%s got=%q err=%v", tc.html, got, err)
+		}
 	}
 }
 func TestSplitWindowTerminatesAndCaches(t *testing.T) {

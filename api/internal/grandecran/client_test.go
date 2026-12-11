@@ -114,6 +114,27 @@ func TestRoomRedirectPolicyAndNoJSONOptIn(t *testing.T) {
 			t.Fatal("unsafe discovery URL")
 		}
 	}
+	build := "https://cms-assets.webediamovies.pro/prod/grandecran/2026-12-11/public"
+	for _, tc := range []struct {
+		op    Operation
+		raw   string
+		valid bool
+	}{
+		{OperationCinemas, build + "/page-data/sq/d/906269967.json", true},
+		{OperationPageData, build + "/page-data/index/page-data.json", true},
+		{OperationCinemas, build + "/page-data/index/page-data.json", false},
+		{OperationPageData, build + "/page-data/sq/d/906269967.json", false},
+		{OperationPageData, APIBaseURL + "/page-data/index/page-data.json", false},
+		{OperationCinemas, build + "/page-data/sq/d/12345678901.json", false},
+		{OperationCinemas, build + "/static/app.js", false},
+		{OperationPageData, build + "/page-data/index/page-data.json?x=1", false},
+		{OperationPageData, "https://cms-assets.webediamovies.pro/prod/cgr/build/public/page-data/index/page-data.json", false},
+	} {
+		u, _ := url.Parse(tc.raw)
+		if operationMatchesURL(tc.op, u) != tc.valid {
+			t.Fatalf("op=%s url=%s valid=%t", tc.op.Name, tc.raw, !tc.valid)
+		}
+	}
 	for op, raw := range map[Operation]string{OperationProgram: programURL("G028P"), OperationMovies: moviesURL([]string{"1", "cEvent_1"}), OperationSchedule: scheduleURL("P9488", "2026-09-14", "2029-07-01")} {
 		u, _ := url.Parse(raw)
 		if !operationMatchesURL(op, u) {
