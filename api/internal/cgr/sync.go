@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"sort"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/sourcepages"
@@ -58,6 +60,82 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	return result, summary, resultErr
 }
 
+// discoverCinemas reads the theater catalog, a Gatsby static query whose hash
+// changes when the site is rebuilt. When the known query is missing, the home
+// page data lists the static queries the site currently publishes. Several can
+// hold allTheater (the site settings query lists bare theater ids), so the
+// catalog is the one whose theaters parse.
+func discoverCinemas(ctx context.Context, getter Getter) ([]cinema, error) {
+	body, err := getter.Get(ctx, OperationCinemas, CinemasURL)
+	if err == nil {
+		return parseCatalog(body)
+	}
+	if !notFound(err) {
+		return nil, err
+	}
+	body, err = getter.Get(ctx, OperationCinemas, PageDataURL)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := boxoffice.ParseStaticQueryPaths(body)
+	if err != nil {
+		return nil, fmt.Errorf("parse CGR home page data: %w", err)
+	}
+	var parseErr error
+	for _, path := range paths {
+		if APIBaseURL+path == CinemasURL {
+			continue
+		}
+		body, err := getter.Get(ctx, OperationCinemas, APIBaseURL+path)
+		if notFound(err) {
+			// The site was rebuilt after its home page data was read.
+			return nil, errProviderSnapshotChanged
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !listsTheaters(body) {
+			continue
+		}
+		cinemas, err := parseCatalog(body)
+		if err == nil {
+			return cinemas, nil
+		}
+		if parseErr == nil {
+			parseErr = err
+		}
+	}
+	if parseErr != nil {
+		return nil, parseErr
+	}
+	return nil, fmt.Errorf("CGR cinema catalog query is missing")
+}
+
+func parseCatalog(body []byte) ([]cinema, error) {
+	cinemas, err := parseCinemas(body)
+	if err != nil {
+		return nil, fmt.Errorf("parse CGR cinemas: %w", err)
+	}
+	return cinemas, nil
+}
+
+// listsTheaters reports whether a static query body holds allTheater.
+func listsTheaters(body []byte) bool {
+	var query struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if decodeJSON(body, &query) != nil {
+		return false
+	}
+	_, ok := query.Data["allTheater"]
+	return ok
+}
+
+func notFound(err error) bool {
+	var requestErr *RequestError
+	return errors.As(err, &requestErr) && requestErr.StatusCode == http.StatusNotFound
+}
+
 func syncSnapshot(ctx context.Context, getter Getter, options SyncOptions) (result schedule.Dataset, summary SyncSummary, resultErr error) {
 	summary.GeneratedAt = options.Now.UTC()
 	location, err := time.LoadLocation(schedule.Timezone)
@@ -68,13 +146,9 @@ func syncSnapshot(ctx context.Context, getter Getter, options SyncOptions) (resu
 	if err != nil || from.Format("2006-01-02") != options.From {
 		return schedule.Dataset{}, summary, fmt.Errorf("invalid from date")
 	}
-	body, err := getter.Get(ctx, OperationCinemas, CinemasURL)
+	cinemas, err := discoverCinemas(ctx, getter)
 	if err != nil {
 		return schedule.Dataset{}, summary, err
-	}
-	cinemas, err := parseCinemas(body)
-	if err != nil {
-		return schedule.Dataset{}, summary, fmt.Errorf("parse CGR cinemas: %w", err)
 	}
 	summary.Cinemas = len(cinemas)
 	programs, err := parallel.MapOrdered(ctx, cinemas, parallel.Options{Workers: min(WorkerCount, len(cinemas))}, func(phaseCtx context.Context, theater cinema) (programResult, error) {
