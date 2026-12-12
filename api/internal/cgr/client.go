@@ -9,13 +9,17 @@ import (
 	"strings"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/sourcepages"
 	"messeances/api/internal/syncproxy"
 )
 
 const (
-	APIBaseURL         = "https://www.cgrcinemas.fr"
-	CinemasURL         = APIBaseURL + "/page-data/sq/d/2506275789.json"
+	APIBaseURL = "https://www.cgrcinemas.fr"
+	// CinemasURL is the theater catalog static query of the 2026-12-12 build.
+	// A rebuild can change its hash; discovery then finds the new one.
+	CinemasURL         = APIBaseURL + "/page-data/sq/d/2379724323.json"
+	PageDataURL        = APIBaseURL + boxoffice.PageDataIndexPath
 	MaxResponseBytes   = 16 << 20
 	MaxRequestURLBytes = 8 << 10
 
@@ -191,7 +195,8 @@ func operationMatchesURL(operation Operation, parsed *url.URL) bool {
 		return false
 	}
 	if operation == OperationCinemas {
-		return parsed.String() == CinemasURL
+		// The catalog is one of the static queries the home page data lists.
+		return parsed.RawQuery == "" && (boxoffice.IsStaticQueryPath(parsed.Path) || parsed.String() == PageDataURL)
 	}
 	if parsed.Host != "www.cgrcinemas.fr" || !strings.HasPrefix(parsed.Path, "/api/gatsby-source-boxofficeapi/") {
 		return false
