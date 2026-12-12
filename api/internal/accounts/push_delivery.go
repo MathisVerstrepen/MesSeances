@@ -295,7 +295,7 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		payload := pushPayload{Title: "Film de " + director, Body: "Un film de " + director + " est programmé à " + theater, URL: "/compte/notifications", Tag: "notification-" + strconv.FormatInt(id, 10)}
 		if len(item.Movies) > 0 {
 			payload.Body = item.Movies[0].Title + " est programmé à " + theater
-			payload.URL = "/film/" + item.Movies[0].Slug
+			payload.URL = notificationFilmPath(item, item.Movies[0].Slug)
 		}
 		return payload
 	}
@@ -303,7 +303,7 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		payload := pushPayload{Title: "Film de votre watchlist", Body: "Un film de votre watchlist est programmé à " + theater, URL: "/compte/watchlist", Tag: "notification-" + strconv.FormatInt(id, 10)}
 		if len(item.Movies) > 0 {
 			payload.Body = item.Movies[0].Title + " est programmé à " + theater
-			payload.URL = "/film/" + item.Movies[0].Slug
+			payload.URL = notificationFilmPath(item, item.Movies[0].Slug)
 		}
 		return payload
 	}

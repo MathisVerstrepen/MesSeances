@@ -1,5 +1,5 @@
 import { test, expect, openPage } from './fixtures'
-import { movie, movieSchedule, theater } from './data.mjs'
+import { movie, movieSchedule } from './data.mjs'
 
 const mp4 = 'https://fr.vid.web.acsta.net/nmedia/33/synthetic_hd.mp4'
 
@@ -29,8 +29,11 @@ test('provider MP4 loads on demand, handles errors, and restores keyboard focus'
     await response
     await route.fulfill({ status: 503, body: '' })
   })
-  await openPage(page, `/cinema/${theater.slug}`)
-  await page.locator(`a[href="/film/${movie.slug}"]`).click()
+  // Home posters open the film on the saved cinemas, client-side.
+  await openPage(page, '/')
+  await page
+    .locator(`ul[aria-label="Films à l’affiche"] a[href="/film/${movie.slug}"]`)
+    .click()
   const trigger = page.getByRole('button', {
     name: `Voir la bande-annonce de ${movie.title}`,
     exact: true,
@@ -88,8 +91,12 @@ for (const tmdb of [false, true]) {
         body: '<title>Synthetic player</title>',
       })
     })
-    await openPage(page, `/cinema/${theater.slug}`)
-    await page.locator(`a[href="/film/${movie.slug}"]`).click()
+    await openPage(page, '/')
+    await page
+      .locator(
+        `ul[aria-label="Films à l’affiche"] a[href="/film/${movie.slug}"]`,
+      )
+      .click()
     const trigger = page.getByRole('button', { name: /Voir la bande-annonce/ })
     await expect(trigger).toBeVisible()
     expect(requests).toBe(0)

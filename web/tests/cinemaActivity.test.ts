@@ -228,11 +228,13 @@ test('cinema activity no longer shows the history start disclosure', () => {
 
 test('film targets preserve cinema; session CTA uses current next date and schedule anchor only', () => {
   const ended = item('1')
-  assert.equal(activityShowtimesTarget(ended, 'ugc-25'), null)
+  const today = '2026-10-30'
+  assert.equal(activityShowtimesTarget(ended, 'ugc-25', today), null)
   assert.equal(
     activityShowtimesTarget(
       { ...ended, next_showtime_date: '2026-11-01' },
       'ugc-25',
+      today,
     ),
     null,
   )
@@ -240,6 +242,7 @@ test('film targets preserve cinema; session CTA uses current next date and sched
     activityShowtimesTarget(
       { ...ended, has_upcoming_showtimes: true },
       'ugc-25',
+      today,
     ),
     null,
   )
@@ -247,6 +250,7 @@ test('film targets preserve cinema; session CTA uses current next date and sched
     activityShowtimesTarget(
       { ...ended, has_upcoming_showtimes: true, next_showtime_date: 'invalid' },
       'ugc-25',
+      today,
     ),
     null,
   )
@@ -256,13 +260,18 @@ test('film targets preserve cinema; session CTA uses current next date and sched
     next_showtime_date: '2026-11-01',
   }
   const target = new URL(
-    activityShowtimesTarget(upcoming, 'ugc-25')!,
+    activityShowtimesTarget(upcoming, 'ugc-25', today)!,
     'https://messeances.fr',
   )
   assert.equal(target.pathname, '/film/film-42')
   assert.equal(target.searchParams.get('shared_theaters'), 'ugc-25')
   assert.equal(target.searchParams.get('date'), '2026-11-01')
   assert.equal(target.hash, '#schedule-heading')
+  // A next showtime today leaves the day out, like the rest of the site.
+  assert.equal(
+    activityShowtimesTarget(upcoming, 'ugc-25', '2026-11-01'),
+    '/film/film-42?shared_theaters=ugc-25#schedule-heading',
+  )
   assert.equal(
     new URL(
       cinemaMovieTarget(ended.movie.slug, 'ugc-25'),
@@ -272,7 +281,7 @@ test('film targets preserve cinema; session CTA uses current next date and sched
   )
   assert.match(
     timeline,
-    /v-if="activityShowtimesTarget\(item, eventTheaterId\(item\)\)"/,
+    /v-if="activityShowtimesTarget\(item, eventTheaterId\(item\), today\)"/,
   )
   assert.match(activity, /:theater-id="response\.theater\.id"/)
   assert.doesNotMatch(activity, /selectedDate|route\.query|Date\.now/)

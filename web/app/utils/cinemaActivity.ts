@@ -1,5 +1,5 @@
 import type { TheaterActivityItem } from '../types/api.ts'
-import { cinemaMovieTarget } from './cinemaMovieTarget.ts'
+import { FILM_SHOWTIMES_ANCHOR, filmTarget } from './cinemaMovieTarget.ts'
 import { isCalendarDate } from './date.ts'
 
 const observationFormatter = new Intl.DateTimeFormat('fr-FR', {
@@ -103,8 +103,9 @@ export function groupActivityItems<T extends TheaterActivityItem>(
 export function activityShowtimesTarget(
   item: TheaterActivityItem,
   theaterId: string,
+  today: string,
 ): string | null {
   if (!item.has_upcoming_showtimes || !item.next_showtime_date) return null
   if (!isCalendarDate(item.next_showtime_date)) return null
-  return `${cinemaMovieTarget(item.movie.slug, theaterId)}&date=${item.next_showtime_date}#schedule-heading`
+  return `${filmTarget(item.movie.slug, [theaterId], item.next_showtime_date, today)}${FILM_SHOWTIMES_ANCHOR}`
 }

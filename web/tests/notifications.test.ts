@@ -52,7 +52,7 @@ function notification(
   }
 }
 
-test('watchlist notifications link to the film in the first cinema', () => {
+test('watchlist notifications open the film at their only cinema, else the film page', () => {
   const view = presentNotification(
     notification({ kind: 'watchlist_screening', theater_count: 3 }),
   )
@@ -61,8 +61,20 @@ test('watchlist notifications link to the film in the first cinema', () => {
     view.headline,
     'Dune est programmé à UGC Les Halles et 2 autres cinémas',
   )
-  assert.match(view.target, /^\/film\/film-2\?/)
-  assert.match(view.target, /ugc-1/)
+  // Several cinemas: never only the first one named.
+  assert.equal(view.target, '/film/film-2')
+  assert.equal(
+    presentNotification(
+      notification({ kind: 'watchlist_screening', theater_count: 1 }),
+    ).target,
+    '/film/film-2?shared_theaters=ugc-1',
+  )
+  assert.equal(
+    presentNotification(
+      notification({ kind: 'director_screening', theater_count: 3 }),
+    ).target,
+    '/film/film-2',
+  )
   const unresolved = presentNotification(
     notification({ kind: 'watchlist_screening', movies: [], theaters: [] }),
   )

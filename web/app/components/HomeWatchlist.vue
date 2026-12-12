@@ -2,7 +2,7 @@
 import type { WatchlistNextScreenings } from '~/types/watchlist'
 import { accountDestination } from '~/utils/accountState'
 import { activityObservationDay } from '~/utils/cinemaActivity'
-import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
+import { FILM_SHOWTIMES_ANCHOR, filmTarget } from '~/utils/cinemaMovieTarget'
 import { formatLongDate, formatParisTime, todayInParis } from '~/utils/date'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
@@ -119,7 +119,7 @@ function showtimeTarget(item: MoviePreview) {
   if (item.service_date < todayInParis()) {
     return cinemaShowtimesTarget(item)
   }
-  return `${cinemaMovieTarget(item.movie_slug, item.theater.id)}&date=${item.service_date}#schedule-heading`
+  return `${filmTarget(item.movie_slug, [item.theater.id], item.service_date, todayInParis())}${FILM_SHOWTIMES_ANCHOR}`
 }
 </script>
 

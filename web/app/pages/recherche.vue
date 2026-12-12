@@ -31,6 +31,7 @@ import {
 import { buildSearchMetaDescription } from '~/utils/searchMetadata'
 import { partitionWatchlistResults } from '~/utils/watchlistResults'
 import { buildCompleteSearchShareTarget } from '~/utils/searchShareTarget'
+import { theaterSelectionsEqual } from '~/utils/sharedTheaterSelection'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 import {
@@ -237,6 +238,13 @@ const layoutOptions = resultLayoutOptions
 const normalizedResults = computed(() =>
   toSlotShowtimeResults(results.value ?? [], appliedSearch.value?.date ?? null),
 )
+// Film groups open on the searched cinemas; the saved ones need no parameter.
+const resultFilmTheaterIds = computed(() => {
+  const ids = appliedSearch.value?.theaterIds ?? []
+  return theaterSelectionsEqual(ids, cinemaSelection.favoriteTheaterIds.value)
+    ? []
+    : ids
+})
 const policyResults = computed(() =>
   discovery.filter(normalizedResults.value, (item) => item.movieSlug),
 )
@@ -1928,6 +1936,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
               :layout="resultLayout"
               scope="multi-theater"
               :selected-keys="selectedShowtimeKeys"
+              :page-theater-ids="resultFilmTheaterIds"
               @toggle-selection="toggleShowtimeSelection"
             />
           </section>

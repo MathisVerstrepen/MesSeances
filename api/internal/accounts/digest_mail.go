@@ -92,6 +92,16 @@ func theaterPhrase(item NotificationView) string {
 	return phrase
 }
 
+// notificationFilmPath opens the film at the notified cinema when there is
+// exactly one, like the in-app notification; otherwise the film page.
+func notificationFilmPath(item NotificationView, slug string) string {
+	path := "/film/" + url.PathEscape(slug)
+	if item.TheaterCount == 1 && len(item.Theaters) == 1 {
+		path += "?shared_theaters=" + url.QueryEscape(item.Theaters[0].ID)
+	}
+	return path
+}
+
 func digestLayout(origin string, item NotificationView) digestItem {
 	if PlanningNotificationKind(item.Kind) {
 		// Emails are read later: their dates are absolute.
@@ -99,7 +109,7 @@ func digestLayout(origin string, item NotificationView) digestItem {
 	}
 	films := make([]digestFilm, 0, len(item.Movies))
 	for _, m := range item.Movies {
-		films = append(films, digestFilm{Title: m.Title, URL: origin + "/film/" + url.PathEscape(m.Slug), Poster: emailPoster(m.PosterURL), Initials: initials(m.Title)})
+		films = append(films, digestFilm{Title: m.Title, URL: origin + notificationFilmPath(item, m.Slug), Poster: emailPoster(m.PosterURL), Initials: initials(m.Title)})
 	}
 	where := theaterPhrase(item)
 	if item.Kind == NotificationKindDirector {
