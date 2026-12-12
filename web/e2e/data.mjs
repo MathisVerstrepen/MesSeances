@@ -197,6 +197,8 @@ export function showtimes(selectedDate = date) {
               format: '2D',
               room: '1',
               booking_url: null,
+              // The film page on this cinema's own source (cinema logo link).
+              movie_url: 'https://www.ugc.fr/film.html?id=17747',
               start_offset_minutes: 840,
               duration_minutes: 90,
               poster_url: null,
