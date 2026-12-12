@@ -461,7 +461,7 @@ test('page preserves empty, retry and originating-theater links without partial-
   assert.match(admission, /'\/compte\/activite'/)
 })
 
-test('cinema attribution remains top aligned and decorative in shared public/account presentation', async () => {
+test('cinema attribution stays top aligned and links its logo to the source film page', async () => {
   const source = await readFile(
     new URL('../app/pages/compte/activite.vue', import.meta.url),
     'utf8',
@@ -472,19 +472,23 @@ test('cinema attribution remains top aligned and decorative in shared public/acc
   )
   assert.match(source, /<ActivityTimeline\s+v-else\s+:groups="groups"/)
   assert.match(publicActivity, /<ActivityTimeline\s+v-else\s+:groups="groups"/)
-  const cinemaLink = timeline.match(
-    /<NuxtLink\s+v-if="'theater' in item"\s+:to="`\/cinema\/[\s\S]*?<\/NuxtLink>/,
+  const attribution = timeline.match(
+    /<TheaterName\s+v-if="'theater' in item"[\s\S]*?\/>/,
   )?.[0]
-  assert.ok(cinemaLink)
-  assert.match(cinemaLink, /v-if="'theater' in item"/)
-  assert.match(cinemaLink, /:aria-label="item.theater.name"/)
-  assert.match(cinemaLink, /items-start[^"\n]*leading-5/)
-  assert.doesNotMatch(cinemaLink, /items-center/)
+  assert.ok(attribution)
   assert.match(
-    cinemaLink,
-    /<TheaterName\s+:name="item.theater.name"\s+:provider="item.theater.provider"\s+decorative/,
+    attribution,
+    /:name="item.theater.name"\s+:provider="item.theater.provider"/,
   )
-  assert.match(cinemaLink, /min-w-0 break-words \[overflow-wrap:anywhere\]/)
+  assert.match(
+    attribution,
+    /:cinema-url="`\/cinema\/\$\{item.theater.slug\}\?view=activity`"/,
+  )
+  assert.match(attribution, /:movie-url="item.movie_url"/)
+  assert.match(attribution, /:movie-title="item.movie.title"/)
+  assert.match(attribution, /\bcompact\b/)
+  assert.match(attribution, /class="text-sm font-semibold leading-5/)
+  assert.doesNotMatch(attribution, /\bdecorative\b/)
   assert.doesNotMatch(timeline, /<BrandLogo|providerBrands|\.webp|\.svg/)
   assert.match(
     timeline,
@@ -516,25 +520,22 @@ test('newer follows arriving before first page cannot leave blank stale walk', a
 })
 
 test('movie title has small heading margins while links retain compact natural heights', async () => {
-  const cinemaLink = timeline.match(
-    /<NuxtLink\s+v-if="'theater' in item"\s+:to="`\/cinema\/[\s\S]*?<\/NuxtLink>/,
+  const attribution = timeline.match(
+    /<TheaterName\s+v-if="'theater' in item"[\s\S]*?\/>/,
   )?.[0]
   const title = timeline.match(
     /<component\s+:is="`h\$\{dateHeadingLevel \+ 1\}`"[\s\S]*?<\/component>/,
   )?.[0]
-  assert.ok(cinemaLink)
+  assert.ok(attribution)
   assert.ok(title)
   const titleLink = title.match(/<NuxtLink[\s\S]*?<\/NuxtLink\s*>/)?.[0]
   assert.ok(titleLink)
-  assert.match(
-    cinemaLink,
-    /class="flex w-fit max-w-full items-start text-sm font-semibold leading-5/,
-  )
+  assert.match(attribution, /\bcompact\b/)
   assert.match(
     title,
     /class="block w-fit max-w-full hover:underline underline-offset-4/,
   )
-  for (const link of [cinemaLink, titleLink])
+  for (const link of [attribution, titleLink])
     assert.doesNotMatch(
       link,
       /\b(?:min-h-|h-\d|py-|pt-|pb-|my-|mt-|mb-|inline-flex)/,

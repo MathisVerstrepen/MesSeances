@@ -7,12 +7,7 @@ import {
 } from '@lucide/vue'
 import type { TheaterActivityResponse } from '~/types/api'
 import { activityPageDepth } from '~/utils/activityPageDepth'
-import {
-  activityHistoryDate,
-  activityObservationDay,
-  appendActivityItems,
-  groupActivityItems,
-} from '~/utils/cinemaActivity'
+import { appendActivityItems, groupActivityItems } from '~/utils/cinemaActivity'
 
 const props = defineProps<{ slug: string }>()
 const api = useMesSeancesApi()
@@ -151,10 +146,6 @@ const visit = useActivityVisit(
   () => response.value?.items ?? [],
   () => !!response.value && !firstPending.value && !firstError.value,
 )
-const historyStart = computed(() => {
-  const started = response.value?.coverage.history_started_at
-  return started ? activityObservationDay(started) : ''
-})
 
 async function retryInitial() {
   if (disposed || props.slug !== activitySlug || firstPending.value) return
@@ -231,19 +222,6 @@ async function loadMore() {
       </template>
     </EditorialStatePanel>
     <template v-else>
-      <details v-if="historyStart" class="mb-6 max-w-3xl text-sm text-muted">
-        <summary
-          class="min-h-11 w-fit max-w-full cursor-pointer content-center py-2 leading-5 hover:text-ink"
-        >
-          Historique suivi depuis le
-          <time :datetime="historyStart">{{
-            activityHistoryDate(historyStart)
-          }}</time>
-        </summary>
-        <p class="max-w-prose pb-2 leading-5">
-          Les programmations antérieures ne sont pas reconstituées.
-        </p>
-      </details>
       <EditorialStatePanel
         v-if="!response.coverage.history_started_at"
         size="compact"

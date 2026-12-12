@@ -69,15 +69,7 @@ test('public timeline preserves Paris chronology, same-day events, labels, fallb
   ).toHaveCount(0)
   await expect(timeline.locator('a[href^="/cinema/"]')).toHaveCount(0)
 
-  const disclosure = page
-    .locator('summary')
-    .filter({ hasText: 'Historique suivi depuis le' })
-  await disclosure.focus()
-  await disclosure.press('Enter')
-  await expect(
-    page.getByText('Les programmations antérieures ne sont pas reconstituées.'),
-  ).toBeVisible()
-  await disclosure.press('Enter')
+  await expect(page.getByText('Historique suivi depuis le')).toHaveCount(0)
   await page.getByRole('button', { name: 'Afficher plus', exact: true }).click()
   await expect(rows).toHaveCount(3)
   expect(

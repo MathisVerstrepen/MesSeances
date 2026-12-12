@@ -51,6 +51,7 @@ async function render(
     cinemaUrl?: string
     movieUrl?: string | null
     movieTitle?: string
+    compact?: boolean
   } = {},
 ) {
   const app = createSSRApp(TheaterName!, { name, provider, ...options })
@@ -88,6 +89,35 @@ test('film heading links the logo and the cinema name independently', async () =
   })
   assert.equal((fallback.match(/<a /g) || []).length, 1)
   assert.match(fallback, /<a href="\/cinema\/ugc-46"[^>]*>Le Majestic<\/a>/)
+})
+
+test('compact attribution keeps text-height links with the same logo and cinema targets', async () => {
+  const html = await render('Le Majestic', 'ugc', {
+    cinemaUrl: '/cinema/ugc-46?view=activity',
+    movieUrl: 'https://www.ugc.fr/film.html?id=17747',
+    movieTitle: 'Le Corset',
+    compact: true,
+  })
+  assert.match(html, /^<span class="max-w-full flex w-fit items-start gap-1">/)
+  assert.match(
+    html,
+    /<a href="https:\/\/www\.ugc\.fr\/film\.html\?id=17747" target="_blank" rel="noopener noreferrer" aria-label="Voir Le Corset sur UGC"[^>]*><img /,
+  )
+  assert.match(
+    html,
+    /<a href="\/cinema\/ugc-46\?view=activity"[^>]*>Le Majestic<\/a>/,
+  )
+  assert.equal((html.match(/<a /g) || []).length, 2)
+  assert.doesNotMatch(html, /min-h-|inline-flex/)
+
+  const fallback = await render('Le Majestic', 'ugc', {
+    cinemaUrl: '/cinema/ugc-46?view=activity',
+    movieUrl: null,
+    compact: true,
+  })
+  assert.equal((fallback.match(/<a /g) || []).length, 1)
+  assert.match(fallback, /<span class="shrink-0"><img [^>]*alt="UGC"/)
+  assert.doesNotMatch(fallback, /min-h-|inline-flex/)
 })
 
 test('Cinewest theater names get one provider logo and preserve actual source names', async () => {

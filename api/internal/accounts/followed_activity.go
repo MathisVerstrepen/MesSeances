@@ -25,8 +25,10 @@ type FollowedActivityTheater struct {
 
 type FollowedActivityItem struct {
 	schedule.ActivityEvent
-	Theater   FollowedActivityTheater `json:"theater"`
-	Consulted bool                    `json:"consulted"`
+	Theater FollowedActivityTheater `json:"theater"`
+	// MovieURL is the film page on the cinema's own source, as on film pages.
+	MovieURL  *string `json:"movie_url"`
+	Consulted bool    `json:"consulted"`
 }
 
 type FollowedActivityCoverage struct {
@@ -124,21 +126,28 @@ func (s *Service) FollowedActivity(ctx context.Context, rawSession string, query
 			var id, movieID *int64
 			// The outer metadata row exists even when the page has no events.
 			var kind, firstDate, title, theaterID, slug, name, city, provider *string
+			var theaterProviderID, sourceProvider, sourceMovieID, sourcePageURL *string
 			var detected, updated *time.Time
-			err := rows.Scan(&upper, &result.Coverage.InitializedTheaterCount, &id, &kind, &detected, &firstDate, &item.PreviousProgramEndDate, &movieID, &title, &item.Movie.PosterURL, &updated, &item.NextShowtimeDate, &theaterID, &slug, &name, &city, &provider)
+			err := rows.Scan(&upper, &result.Coverage.InitializedTheaterCount, &id, &kind, &detected, &firstDate, &item.PreviousProgramEndDate, &movieID, &title, &item.Movie.PosterURL, &updated, &item.NextShowtimeDate, &theaterID, &slug, &name, &city, &provider, &theaterProviderID, &sourceProvider, &sourceMovieID, &sourcePageURL)
 			if err != nil {
 				return ErrUnavailable
 			}
 			if id == nil {
 				continue
 			}
-			if kind == nil || detected == nil || firstDate == nil || movieID == nil || title == nil || updated == nil || theaterID == nil || slug == nil || name == nil || city == nil || provider == nil {
+			if kind == nil || detected == nil || firstDate == nil || movieID == nil || title == nil || updated == nil || theaterID == nil || slug == nil || name == nil || city == nil || provider == nil || theaterProviderID == nil || sourceProvider == nil || sourceMovieID == nil || sourcePageURL == nil {
 				return ErrUnavailable
 			}
 			item.EventID, item.Type, item.DetectedAt, item.FirstScreeningDate = strconv.FormatInt(*id, 10), *kind, detected.UTC(), *firstDate
 			item.Movie.Slug, item.Movie.Title, item.Movie.UpdatedAt = "film-"+strconv.FormatInt(*movieID, 10), *title, updated.UTC()
 			item.HasUpcomingShowtimes = item.NextShowtimeDate != nil
 			item.Theater = FollowedActivityTheater{ID: *theaterID, Slug: *slug, Name: *name, City: *city, Provider: *provider}
+			// The episode anchor is the source film seen at this cinema; its
+			// captured page exists only while it is in the current snapshot.
+			item.MovieURL = schedule.MoviePageURL(
+				schedule.TheaterRecord{Provider: schedule.Provider(*provider), ID: *theaterID, ProviderID: *theaterProviderID},
+				schedule.MovieRecord{Provider: schedule.Provider(*sourceProvider), ProviderID: *sourceMovieID, SourcePageURL: *sourcePageURL},
+			)
 			result.Items = append(result.Items, item)
 		}
 		if rows.Err() != nil {
@@ -188,10 +197,12 @@ const followedActivitySQL = `WITH followed AS MATERIALIZED (SELECT unnest($1::te
  JOIN public_movie_sources a ON (a.source_provider,a.source_movie_id)=(h.provider,h.movie_provider_id)
  JOIN public_movies m ON m.id=a.public_movie_id WHERE h.theater_id=e.theater_id AND h.start_time>$6 AND coalesce(m.redirect_to_id,m.id)=c.id) next_date,
  e.theater_id,coalesce(t.slug,ht.slug) slug,coalesce(t.name,ht.name) name,
- coalesce(t.city,ht.city) city,coalesce(t.provider,ht.provider) provider
+ coalesce(t.city,ht.city) city,coalesce(t.provider,ht.provider) provider,coalesce(t.provider_id,ht.provider_id) theater_provider_id,
+ e.anchor_provider,e.anchor_source_movie_id,coalesce(sm.source_page_url,'') source_page_url
  FROM page e JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
  JOIN public_movies p ON p.id=s.public_movie_id LEFT JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL
  LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=c.id
  JOIN screening_history_theaters ht ON ht.id=e.theater_id
- LEFT JOIN theaters t ON t.id=e.theater_id AND t.generation_id=(SELECT version FROM schedule_snapshot))
+ LEFT JOIN theaters t ON t.id=e.theater_id AND t.generation_id=(SELECT version FROM schedule_snapshot)
+ LEFT JOIN movies sm ON (sm.generation_id,sm.provider,sm.provider_id)=((SELECT version FROM schedule_snapshot),e.anchor_provider,e.anchor_source_movie_id))
  SELECT b.upper_id,b.initialized_count,p.* FROM bounds b LEFT JOIN projected p ON true ORDER BY p.detected_at DESC,p.id DESC`

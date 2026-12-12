@@ -63,10 +63,10 @@ func ValidSourceMoviePageURL(provider Provider, movieID, raw string) bool {
 	return u.Host == host && strings.HasPrefix(u.Path, stem) && strings.HasSuffix(u.Path, "/") && sourcePageSlug.MatchString(strings.TrimSuffix(strings.TrimPrefix(u.Path, stem), "/"))
 }
 
-// moviePageURL uses the screening's source identity, never the canonical film
+// MoviePageURL uses the screening's source identity, never the canonical film
 // slug/title (which can combine several chains or be manually edited). Only
 // routes supported by the source identity are emitted; other logos stay inert.
-func moviePageURL(theater TheaterRecord, movie MovieRecord) *string {
+func MoviePageURL(theater TheaterRecord, movie MovieRecord) *string {
 	provider := recordProvider(theater.Provider, theater.ID)
 	if recordProvider(movie.Provider, movie.Slug) != provider || !validProviderIdentity(provider, "movie", movie.ProviderID) {
 		return nil

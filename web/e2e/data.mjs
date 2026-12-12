@@ -1068,6 +1068,9 @@ export function accountActivityItem(id, cinema = theater) {
     },
     has_upcoming_showtimes: true,
     next_showtime_date: date,
+    // The second cinema covers an unknown source route (inert logo).
+    movie_url:
+      cinema === theater ? `https://www.ugc.fr/film.html?id=${id}` : null,
     theater: {
       id: cinema.id,
       slug: cinema.slug,

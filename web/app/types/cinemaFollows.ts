@@ -45,6 +45,8 @@ export interface SaveAccountTheaterFollow {
 export interface AccountActivityItem extends TheaterActivityItem {
   consulted: boolean
   theater: Pick<Theater, 'id' | 'slug' | 'name' | 'city' | 'provider'>
+  // Film page on the cinema's own source site, when its route is known.
+  movie_url: string | null
 }
 
 export interface AccountActivityResponse {
