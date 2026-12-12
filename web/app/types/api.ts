@@ -273,6 +273,8 @@ export interface Showtime {
   format: ShowtimeFormat
   room: string
   booking_url: string | null
+  /** Film page on the screening cinema's own website, when known. */
+  movie_url: string | null
 }
 
 export interface TimelineShowtime extends Showtime {
@@ -1117,6 +1119,8 @@ export type PreviewTheater = Pick<
 
 export type TheaterActivityPreviewItem = TheaterActivityItem & {
   theater: PreviewTheater
+  /** Film page on the cinema's own website, when known. */
+  movie_url: string | null
 }
 
 export interface TheaterQuery {

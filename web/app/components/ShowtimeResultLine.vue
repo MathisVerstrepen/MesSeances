@@ -240,11 +240,17 @@ function formatRoom(room: string) {
           v-if="scope === 'multi-theater'"
           class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"
         >
+          <!-- The row selects the showtime: only the small logo links out, to
+               the film on the cinema's own source; the panel links the cinema. -->
           <span class="flex items-center gap-1.5"
             ><MapPin :size="14" aria-hidden="true" />
             <TheaterName
               :name="result.theaterName"
               :provider="result.provider"
+              :movie-url="result.movieUrl"
+              :movie-title="result.movieTitle"
+              compact
+              class="[&>a]:relative [&>a]:z-20"
             /></span
           >
           <span v-if="result.room">{{ result.room }}</span>
@@ -350,11 +356,16 @@ function formatRoom(room: string) {
         v-if="scope === 'multi-theater'"
         class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"
       >
+        <!-- Same logo-only link as the chronological row above. -->
         <span class="flex min-w-0 items-center gap-1.5"
           ><MapPin :size="14" class="shrink-0" aria-hidden="true" />
           <TheaterName
             :name="result.theaterName"
             :provider="result.provider"
+            :movie-url="result.movieUrl"
+            :movie-title="result.movieTitle"
+            compact
+            class="[&>a]:relative [&>a]:z-20"
           /></span
         >
         <span v-if="result.room">{{ result.room }}</span>

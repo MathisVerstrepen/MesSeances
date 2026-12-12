@@ -55,6 +55,7 @@ export function toSlotShowtimeResults(
     format: result.showtime.format,
     room: result.showtime.room,
     bookingUrl: result.showtime.booking_url,
+    movieUrl: result.showtime.movie_url ?? null,
     posterUrl: result.poster_url,
     backdropUrl: result.backdrop_url,
   }))
@@ -85,6 +86,7 @@ export function toTheaterShowtimeResults(
     format: showtime.format,
     room: showtime.room,
     bookingUrl: showtime.booking_url,
+    movieUrl: showtime.movie_url ?? null,
     posterUrl: showtime.poster_url,
     backdropUrl: showtime.backdrop_url,
   }))

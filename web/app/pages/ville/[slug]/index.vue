@@ -4,11 +4,13 @@ import type { CityDetailResponse, TimelineResponse } from '~/types/api'
 import {
   type CityDayMovieGroup,
   type CityDayMediaBySlug,
+  type CityDayMovieUrlsBySlug,
   type CityDayShowtime,
   type CityDayTheater,
   canonicalCitySlugRedirect,
   cityAvailableDates,
   cityMovieMedia,
+  cityMovieUrls,
   compactCityShowtime,
   orderCityTheaters,
   cityDayPageCount,
@@ -45,6 +47,7 @@ interface CityDaySummary {
 interface CityDayTimelineTheater {
   id: string
   showtimes: CityDayShowtime[]
+  movieUrls: CityDayMovieUrlsBySlug
 }
 
 type CityDayState =
@@ -119,6 +122,7 @@ async function loadCityDay(): Promise<CityDayState> {
       theaters: response.theaters.map((theater) => ({
         id: theater.id,
         showtimes: theater.showtimes.map(compactCityShowtime),
+        movieUrls: cityMovieUrls(theater.showtimes),
       })),
       media: cityMovieMedia(
         response.theaters.flatMap((theater) => theater.showtimes),
@@ -228,6 +232,8 @@ const theaterSections = computed(() => {
           timeline.get(theater.id)?.showtimes ?? [],
         ).map((group) => {
           const media = current.timeline?.media[group.movie.slug]
+          const movieUrl =
+            timeline.get(theater.id)?.movieUrls[group.movie.slug] ?? null
           const inspectorContext = {
             serviceDate: current.date,
             posterUrl: media?.poster ?? null,
@@ -240,7 +246,7 @@ const theaterSections = computed(() => {
               showtime,
               label: showtimeLabel(group.movie, showtime),
               inspector: showtimeInspectorItem(
-                showtime,
+                { ...showtime, movie_url: movieUrl },
                 inspectorTheater,
                 inspectorContext,
               ),

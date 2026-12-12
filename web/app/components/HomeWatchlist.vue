@@ -172,15 +172,15 @@ function showtimeTarget(item: MoviePreview) {
               à {{ formatParisTime(item.start_time) }}</time
             >
           </p>
-          <NuxtLink
-            :to="cinemaShowtimesTarget(item)"
-            class="mt-1 inline-flex min-h-7 max-w-full items-center text-sm text-muted underline underline-offset-4 hover:text-primary [overflow-wrap:anywhere]"
-          >
-            <TheaterName
-              :name="theaterDisplayName(item.theater)"
-              :provider="item.theater.provider"
-            />
-          </NuxtLink>
+          <TheaterName
+            :name="theaterDisplayName(item.theater)"
+            :provider="item.theater.provider"
+            :cinema-url="cinemaShowtimesTarget(item)"
+            :movie-url="item.movie_url"
+            :movie-title="item.title"
+            compact
+            class="mt-1 text-sm text-muted"
+          />
         </HomeMoviePreviewCard>
       </li>
     </ul>

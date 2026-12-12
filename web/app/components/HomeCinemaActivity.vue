@@ -108,15 +108,15 @@ function retry() {
               activityHistoryDate(activityObservationDay(item.detected_at))
             }}</time>
           </p>
-          <NuxtLink
-            :to="{ path: `/cinema/${item.theater.slug}`, query: { view: 'activity' } }"
-            class="mt-1 inline-flex min-h-7 max-w-full items-center text-sm text-muted underline underline-offset-4 hover:text-primary [overflow-wrap:anywhere]"
-          >
-            <TheaterName
-              :name="theaterDisplayName(item.theater)"
-              :provider="item.theater.provider"
-            />
-          </NuxtLink>
+          <TheaterName
+            :name="theaterDisplayName(item.theater)"
+            :provider="item.theater.provider"
+            :cinema-url="`/cinema/${encodeURIComponent(item.theater.slug)}?view=activity`"
+            :movie-url="item.movie_url"
+            :movie-title="item.movie.title"
+            compact
+            class="mt-1 text-sm text-muted"
+          />
         </HomeMoviePreviewCard>
       </li>
     </ul>

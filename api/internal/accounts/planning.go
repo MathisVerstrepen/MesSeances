@@ -70,6 +70,7 @@ type PlanningItemView struct {
 	Format                 string     `json:"format"`
 	Room                   string     `json:"room"`
 	BookingURL             *string    `json:"booking_url"`
+	MovieURL               *string    `json:"movie_url"`
 	PosterURL              *string    `json:"poster_url"`
 	BackdropURL            *string    `json:"backdrop_url"`
 	Listed                 *bool      `json:"listed"`
@@ -454,6 +455,8 @@ func (item *PlanningItemView) refresh(live schedule.PlanningShowtime) {
 	item.EstimatedEndTime, item.EstimatedEndAdsMinutes = live.EstimatedEndTime, live.EstimatedEndAdsMinutes
 	item.Language, item.Format, item.Room = string(live.Language), string(live.Format), live.Room
 	item.BookingURL, item.PosterURL, item.BackdropURL = optionalText(live.BookingURL), optionalText(live.PosterURL), optionalText(live.BackdropURL)
+	// The source film page is never stored: only a listed showtime links it.
+	item.MovieURL = live.MovieURL
 }
 
 // SavePlanningPreferences sets the view the planning opens with.

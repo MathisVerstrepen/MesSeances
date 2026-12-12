@@ -183,20 +183,16 @@ const backdropStyle = computed(() => {
                 >
               </dd>
               <dt class="font-medium text-ink">Cinéma</dt>
-              <dd class="text-right font-medium text-ink">
-                <NuxtLink
-                  v-if="links?.cinema"
-                  :to="links.cinema"
-                  class="hover:text-primary focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  ><TheaterName
-                    :name="item.theaterName"
-                    :provider="item.theaterProvider"
-                  /></NuxtLink
-                >
+              <dd class="flex justify-end text-right font-medium text-ink">
+                <!-- Panel links stay plain, like the city below. -->
                 <TheaterName
-                  v-else
                   :name="item.theaterName"
                   :provider="item.theaterProvider"
+                  :cinema-url="links?.cinema || undefined"
+                  :movie-url="item.movieUrl"
+                  :movie-title="item.movieTitle"
+                  compact
+                  class="[&_a]:no-underline"
                 />
               </dd>
               <dt class="font-medium text-ink">Ville</dt>

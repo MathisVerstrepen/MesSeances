@@ -39,6 +39,7 @@ test('adapts slot results without mutation and preserves effective time, raw end
         format: 'IMAX',
         room: '4',
         booking_url: 'https://www.ugc.fr/reservation',
+        movie_url: 'https://www.ugc.fr/film.html?id=1',
       },
       theater: {
         provider: 'ugc',
@@ -84,6 +85,7 @@ test('adapts slot results without mutation and preserves effective time, raw end
     format: 'IMAX',
     room: '4',
     bookingUrl: 'https://www.ugc.fr/reservation',
+    movieUrl: 'https://www.ugc.fr/film.html?id=1',
     posterUrl: 'https://image.tmdb.org/t/p/w500/poster.jpg',
     backdropUrl: 'https://image.tmdb.org/t/p/w780/backdrop.jpg',
   })

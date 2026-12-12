@@ -28,6 +28,8 @@ export interface ShowtimeResultViewModel {
   format: ShowtimeFormat
   room: string
   bookingUrl: string | null
+  /** Film page on the cinema's own website, opened by the cinema logo. */
+  movieUrl: string | null
   posterUrl: string | null
   backdropUrl: string | null
 }

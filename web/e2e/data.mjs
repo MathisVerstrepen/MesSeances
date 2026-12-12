@@ -197,6 +197,8 @@ export function showtimes(selectedDate = date) {
               format: '2D',
               room: '1',
               booking_url: null,
+              // The film page on this cinema's own source (cinema logo link).
+              movie_url: 'https://www.ugc.fr/film.html?id=17747',
               start_offset_minutes: 840,
               duration_minutes: 90,
               poster_url: null,
@@ -806,18 +808,23 @@ export function movieSchedule(slug, query, mode = 'populated') {
     available_dates: inactive || scopedVenues.length === 0 ? [] : [date],
     theaters: empty
       ? []
-      : scopedVenues.map((venue) => ({
-          ...venue,
-          movie_url:
+      : scopedVenues.map((venue) => {
+          const movieUrl =
             venue.id === theater.id
               ? 'https://www.ugc.fr/film.html?id=17747'
-              : null,
-          showtimes: showtimes().showtimes.map((session) => ({
-            ...session,
-            id: `${session.id}-${venue.id}`,
-            movie: entry,
-          })),
-        })),
+              : null
+          return {
+            ...venue,
+            movie_url: movieUrl,
+            showtimes: showtimes().showtimes.map((session) => ({
+              ...session,
+              id: `${session.id}-${venue.id}`,
+              movie: entry,
+              // Each session links the film page of its own cinema.
+              movie_url: movieUrl,
+            })),
+          }
+        }),
     catalog_revision: 'fixture-1',
     available_languages: inactive ? [] : ['VF'],
     available_formats: inactive ? [] : ['2D'],
