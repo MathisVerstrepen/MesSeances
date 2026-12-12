@@ -219,18 +219,11 @@ test('shared activity titles and larger posters align at top with long-title wra
   )
 })
 
-test('history coverage stays available in a native keyboard and touch disclosure', () => {
-  assert.match(activity, /<details v-if="historyStart"/)
-  assert.match(
+test('cinema activity no longer shows the history start disclosure', () => {
+  assert.doesNotMatch(
     activity,
-    /<summary\s+class="min-h-11 w-fit max-w-full cursor-pointer/,
+    /<details|<summary|historyStart|Historique suivi depuis|programmations antérieures/,
   )
-  assert.match(activity, /activityHistoryDate\(historyStart\)/)
-  assert.match(
-    activity,
-    /<p[^>]*>\s*Les programmations antérieures ne sont pas reconstituées\.\s*<\/p>\s*<\/details>/,
-  )
-  assert.doesNotMatch(activity, /role="tooltip"|title="Les programmations/)
 })
 
 test('film targets preserve cinema; session CTA uses current next date and schedule anchor only', () => {
@@ -413,11 +406,6 @@ test('activity handles four states, baseline notice and safe pagination with ret
   assert.match(activity, /v-else-if="firstError \|\| !response"/)
   assert.match(activity, /Impossible de charger l’activité/)
   assert.match(activity, /@click="retryInitial"/)
-  assert.match(activity, /Historique suivi depuis le/)
-  assert.match(
-    activity,
-    /Les programmations antérieures ne sont pas reconstituées/,
-  )
   assert.match(activity, /v-if="!response\.coverage\.history_started_at"/)
   assert.match(activity, /Historique en cours d’initialisation/)
   assert.match(activity, /Aucune nouvelle programmation détectée/)

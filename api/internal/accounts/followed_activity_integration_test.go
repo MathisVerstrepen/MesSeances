@@ -104,6 +104,12 @@ func TestFollowedActivityMergedJournalIntegration(t *testing.T) {
 			t.Fatal("active attribution/upcoming", e)
 		}
 	}
+	// The logo links to the anchor source film, also for a cinema absent from the snapshot.
+	for _, e := range v.Items {
+		if e.MovieURL == nil || *e.MovieURL != "https://www.ugc.fr/film.html?id=101" {
+			t.Fatal("source movie page", e.EventID, e.MovieURL)
+		}
+	}
 	public, err := schedulepg.NewStore(f.pool).TheaterActivity(ctx, schedule.TheaterActivityQuery{Slug: "ugc-1"})
 	if err != nil {
 		t.Fatal(err)

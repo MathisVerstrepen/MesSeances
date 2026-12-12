@@ -53,6 +53,17 @@ test('manual activity survives quick visits and poster badges toggle without ope
     'true',
   )
   await expect(page).toHaveURL(/\/compte\/activite$/)
+  await expect(
+    first.getByRole('link', { name: 'Voir Film Playwright sur UGC' }),
+  ).toHaveAttribute('href', 'https://www.ugc.fr/film.html?id=103')
+  await expect(
+    first.getByRole('link', { name: 'Cinéma Playwright', exact: true }),
+  ).toHaveAttribute('href', /^\/cinema\/[^?]+\?view=activity$/)
+  await expect(
+    page
+      .locator('[data-event-id="102"]')
+      .getByRole('link', { name: /^Voir .* sur / }),
+  ).toHaveCount(0)
   const posterBox = await first
     .getByRole('link', { name: 'Film Playwright', exact: true })
     .first()

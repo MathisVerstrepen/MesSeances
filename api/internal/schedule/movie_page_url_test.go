@@ -52,7 +52,7 @@ func TestMoviePageURL(t *testing.T) {
 		t.Run(string(tc.provider)+"/"+tc.theater+"/"+tc.movie, func(t *testing.T) {
 			theater := TheaterRecord{Provider: tc.provider, ProviderID: tc.theater, ID: string(tc.provider) + "-" + tc.theater}
 			movie := MovieRecord{Provider: tc.provider, ProviderID: tc.movie, Slug: "film-213", Title: "Titre modifié"}
-			got := moviePageURL(theater, movie)
+			got := MoviePageURL(theater, movie)
 			if tc.want == "" {
 				if got != nil {
 					t.Fatalf("unexpected URL %q", *got)
@@ -61,7 +61,7 @@ func TestMoviePageURL(t *testing.T) {
 				t.Fatalf("URL=%v want=%q", got, tc.want)
 			}
 			movie.Provider = ProviderCombined
-			if moviePageURL(theater, movie) != nil {
+			if MoviePageURL(theater, movie) != nil {
 				t.Fatal("mismatched provider must not link")
 			}
 		})
@@ -76,7 +76,7 @@ func TestCapturedMoviePageURLValidation(t *testing.T) {
 			t.Fatalf("wrong validation: %q", raw)
 		}
 		movie := MovieRecord{Provider: ProviderCGR, ProviderID: "123", SourcePageURL: raw, Title: "Edited canonical title"}
-		got := moviePageURL(TheaterRecord{Provider: ProviderCGR}, movie)
+		got := MoviePageURL(TheaterRecord{Provider: ProviderCGR}, movie)
 		if want && (got == nil || *got != valid) || !want && got != nil {
 			t.Fatalf("wrong URL projection for %q", raw)
 		}
@@ -91,7 +91,7 @@ func TestCapturedKinepolisMoviePage(t *testing.T) {
 		}
 	}
 	movie := MovieRecord{Provider: ProviderKinepolis, ProviderID: "HO00016712", Title: "Edited title", SourcePageURL: valid}
-	got := moviePageURL(TheaterRecord{Provider: ProviderKinepolis, ID: "kinepolis-KLOM"}, movie)
+	got := MoviePageURL(TheaterRecord{Provider: ProviderKinepolis, ID: "kinepolis-KLOM"}, movie)
 	if got == nil || *got != valid {
 		t.Fatal("captured Kinepolis URL not projected")
 	}
@@ -110,7 +110,7 @@ func TestCapturedCinevilleMoviePage(t *testing.T) {
 		{"639", "https://www.cineville.fr/programmes/katorzaquimper#168608"},
 		{"unknown", ""},
 	} {
-		got := moviePageURL(TheaterRecord{Provider: ProviderCineville, ProviderID: tc.theater}, movie)
+		got := MoviePageURL(TheaterRecord{Provider: ProviderCineville, ProviderID: tc.theater}, movie)
 		if tc.want == "" && got != nil || tc.want != "" && (got == nil || *got != tc.want) {
 			t.Fatalf("wrong cinema destination for %s: %v", tc.theater, got)
 		}
