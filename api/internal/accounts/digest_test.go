@@ -91,3 +91,35 @@ func TestDigestMailFilmFirst(t *testing.T) {
 		t.Fatal(single.Subject)
 	}
 }
+
+func TestNotificationFilmLinksKeepTheSingleCinema(t *testing.T) {
+	one := []NotificationTheater{{ID: "ugc-1", Name: "UGC Les Halles"}}
+	movies := []schedule.ActivityMovie{{Slug: "film-1", Title: "Dune"}}
+	// One cinema opens the film there, like the in-app notification.
+	single := NotificationView{Kind: NotificationKindWatchlist, MovieCount: 1, TheaterCount: 1, Theaters: one, Movies: movies}
+	// Several cinemas, even with only the first one named, open the film page.
+	several := NotificationView{Kind: NotificationKindWatchlist, MovieCount: 1, TheaterCount: 3, Theaters: one, Movies: movies}
+	for _, tc := range []struct {
+		item NotificationView
+		want string
+	}{
+		{single, "/film/film-1?shared_theaters=ugc-1"},
+		{several, "/film/film-1"},
+	} {
+		if got := renderPush(tc.item, 1, nil).URL; got != tc.want {
+			t.Fatalf("push URL %q, want %q", got, tc.want)
+		}
+		if got := digestLayout("https://messeances.fr", tc.item).ActionURL; got != "https://messeances.fr"+tc.want {
+			t.Fatalf("digest URL %q, want %q", got, tc.want)
+		}
+		director := tc.item
+		director.Kind = NotificationKindDirector
+		if got := renderPush(director, 1, nil).URL; got != tc.want {
+			t.Fatalf("director push URL %q, want %q", got, tc.want)
+		}
+	}
+	activity := NotificationView{Kind: NotificationKindActivity, MovieCount: 4, TheaterCount: 1, Theaters: one, Movies: movies}
+	if films := digestLayout("https://messeances.fr", activity).Films; len(films) != 1 || films[0].URL != "https://messeances.fr/film/film-1?shared_theaters=ugc-1" {
+		t.Fatalf("activity film links %+v", films)
+	}
+}

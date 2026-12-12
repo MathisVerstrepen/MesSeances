@@ -3,6 +3,7 @@ import type {
   DigestFrequency,
   NotificationDirector,
   NotificationKind,
+  NotificationMovie,
   NotificationRule,
   NotificationRuleDraft,
   NotificationScope,
@@ -185,13 +186,23 @@ function movieList(item: AccountNotification): string {
   return `${titles.slice(0, -1).join(', ')} et ${titles.at(-1)}`
 }
 
+/** One cinema: the film there; several or none: the film page. */
+export function notificationFilmTarget(
+  item: Pick<AccountNotification, 'theaters' | 'theater_count'>,
+  movie: Pick<NotificationMovie, 'slug'>,
+): string {
+  const theater = item.theaters[0]
+  return theater && item.theater_count === 1
+    ? cinemaMovieTarget(movie.slug, theater.id)
+    : `/film/${encodeURIComponent(movie.slug)}`
+}
+
 export function presentNotification(
   item: AccountNotification,
   now = new Date(),
 ): NotificationPresentation {
   if (isPlanningNotificationKind(item.kind)) return presentPlanning(item, now)
   const movie = item.movies[0]
-  const theater = item.theaters[0]
   if (item.kind === 'director_screening') {
     const director = item.director?.name ?? 'un réalisateur suivi'
     return {
@@ -199,9 +210,7 @@ export function presentNotification(
       headline: `${movie?.title ?? `Un film ${ofName(director)}`} est programmé ${theaterPlace(item)}`,
       detail: '',
       target: movie
-        ? theater
-          ? cinemaMovieTarget(movie.slug, theater.id)
-          : `/film/${encodeURIComponent(movie.slug)}`
+        ? notificationFilmTarget(item, movie)
         : '/compte/notifications',
     }
   }
@@ -210,11 +219,7 @@ export function presentNotification(
       context: 'Watchlist',
       headline: `${movie?.title ?? 'Un film de votre watchlist'} est programmé ${theaterPlace(item)}`,
       detail: '',
-      target: movie
-        ? theater
-          ? cinemaMovieTarget(movie.slug, theater.id)
-          : `/film/${encodeURIComponent(movie.slug)}`
-        : '/compte/watchlist',
+      target: movie ? notificationFilmTarget(item, movie) : '/compte/watchlist',
     }
   }
   const single = item.movie_count === 1 && movie

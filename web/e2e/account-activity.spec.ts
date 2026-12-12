@@ -203,7 +203,8 @@ test('account home activity entry admits private stream with attribution, scoped
       row.getByRole('link', { name: 'Voir les séances', exact: true }),
     ).toHaveAttribute(
       'href',
-      `/film/film-playwright?shared_theaters=${cinema.id}&date=${date}#schedule-heading`,
+      // The next showtime is today: the day is left out.
+      `/film/film-playwright?shared_theaters=${cinema.id}#schedule-heading`,
     )
   }
   await page.getByRole('button', { name: 'Afficher plus', exact: true }).click()

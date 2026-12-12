@@ -3,7 +3,6 @@ import type { TheaterActivityPreviewItem } from '~/types/api'
 import {
   activityHistoryDate,
   activityObservationDay,
-  activityShowtimesTarget,
   activityTypeLabel,
 } from '~/utils/cinemaActivity'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
@@ -100,7 +99,7 @@ function retry() {
         <HomeMoviePreviewCard
           :title="item.movie.title"
           :poster="item.movie.poster_url"
-          :to="activityShowtimesTarget(item, item.theater.id) ?? cinemaMovieTarget(item.movie.slug, item.theater.id)"
+          :to="cinemaMovieTarget(item.movie.slug, item.theater.id)"
         >
           <p class="text-sm font-semibold">
             {{ activityTypeLabel(item.type) }} ·

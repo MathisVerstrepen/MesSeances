@@ -17,9 +17,12 @@ const props = withDefaults(
     layout: ResultLayout
     scope: ShowtimeResultScope
     selectedKeys?: readonly string[]
+    /** Cinemas of a multi-cinema page, when they are not the saved ones. */
+    pageTheaterIds?: readonly string[]
   }>(),
   {
     selectedKeys: () => [],
+    pageTheaterIds: () => [],
   },
 )
 
@@ -47,6 +50,7 @@ const selectedKeySet = computed(() => new Set(props.selectedKeys))
       :layout="layout"
       :scope="scope"
       :selected-keys="selectedKeys"
+      :page-theater-ids="pageTheaterIds"
       @toggle-selection="emit('toggleSelection', $event)"
     />
   </div>
