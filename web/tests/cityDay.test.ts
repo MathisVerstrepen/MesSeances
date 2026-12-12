@@ -6,6 +6,7 @@ import {
   canonicalCitySlugRedirect,
   cityAvailableDates,
   cityMovieMedia,
+  cityMovieUrls,
   compactCityShowtime,
   orderCityTheaters,
   cityDayPageCount,
@@ -163,6 +164,26 @@ test('city film artwork is kept once per film, first safe URL wins', () => {
       'film-2': { poster: null, backdrop: null },
     },
   )
+})
+
+test('city source film pages are kept once per film and never per session', () => {
+  const linked = (id: string, slug: string, url: string | null) => ({
+    ...session(id, slug, '2026-11-28T14:00:00Z'),
+    movie_url: url,
+  })
+  assert.deepEqual(
+    cityMovieUrls([
+      linked('a', 'film-1', null),
+      linked('b', 'film-1', 'https://www.ugc.fr/film.html?id=1'),
+      linked('c', 'film-1', 'https://www.ugc.fr/film.html?id=2'),
+      linked('d', 'film-2', null),
+    ]),
+    { 'film-1': 'https://www.ugc.fr/film.html?id=1' },
+  )
+  const compact = compactCityShowtime(
+    linked('e', 'film-1', 'https://www.ugc.fr/film.html?id=1'),
+  )
+  assert.equal(Object.hasOwn(compact, 'movie_url'), false)
 })
 
 test('legacy hash-suffixed city slugs redirect to the merged city slug', () => {

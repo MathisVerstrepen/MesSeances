@@ -191,6 +191,10 @@ func TestFavoriteCinemaActivityPreviewIntegration(t *testing.T) {
 			!item.HasUpcomingShowtimes || item.NextShowtimeDate == nil {
 			t.Fatal(item)
 		}
+		// The logo links to the anchor source film, as in the account timeline.
+		if item.MovieURL == nil || *item.MovieURL != "https://www.ugc.fr/film.html?id=101" {
+			t.Fatal("source movie page", item.EventID, item.MovieURL)
+		}
 	}
 	if items[0].Theater.Slug != "ugc-3" || items[0].Theater.Name != "Active 3" || items[2].Theater.Slug != "ugc-1" || items[2].Type != "return_to_program" {
 		t.Fatal(items)

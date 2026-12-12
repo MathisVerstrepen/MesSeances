@@ -421,6 +421,7 @@ export function planningInspectorItem(
     format: item.format,
     room: item.room,
     bookingUrl: item.booking_url,
+    movieUrl: item.movie_url ?? null,
     posterUrl: item.poster_url,
     backdropUrl: item.backdrop_url,
   }

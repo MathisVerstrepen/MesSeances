@@ -28,6 +28,7 @@ const showtime: TimelineShowtime = {
   format: '2D',
   room: 'Salle 5',
   booking_url: 'https://www.ugc.fr/reservation.html?id=1',
+  movie_url: 'https://www.ugc.fr/film.html?id=1',
   start_offset_minutes: 320,
   duration_minutes: 111,
   poster_url: 'poster',
@@ -52,6 +53,8 @@ test('timeline and result showtimes describe the same panel item', () => {
   assert.equal(item.citySlug, 'lille')
   assert.equal(item.serviceDate, '2026-12-02')
   assert.equal(item.posterUrl, 'poster')
+  // The cinema logo of the panel opens the film on the cinema's own source.
+  assert.equal(item.movieUrl, 'https://www.ugc.fr/film.html?id=1')
   assert.deepEqual(item.end, {
     time: '2026-12-02T15:11:00+01:00',
     estimated: false,
@@ -80,6 +83,7 @@ test('timeline and result showtimes describe the same panel item', () => {
     format: '2D',
     room: 'Salle 5',
     bookingUrl: showtime.booking_url,
+    movieUrl: showtime.movie_url,
     posterUrl: 'poster',
     backdropUrl: 'backdrop',
   }

@@ -403,7 +403,14 @@ function formatRoom(room: string) {
       class="mt-4 flex min-w-0 items-start gap-1.5 text-xs font-bold text-ink"
     >
       <MapPin :size="13" class="mt-0.5 shrink-0" aria-hidden="true" />
-      <TheaterName :name="result.theaterName" :provider="result.provider" />
+      <TheaterName
+        :name="result.theaterName"
+        :provider="result.provider"
+        :movie-url="result.movieUrl"
+        :movie-title="result.movieTitle"
+        compact
+        class="[&>a]:relative [&>a]:z-20"
+      />
     </div>
     <div
       class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"

@@ -245,6 +245,10 @@ function formatRoom(room: string) {
             <TheaterName
               :name="result.theaterName"
               :provider="result.provider"
+              :movie-url="result.movieUrl"
+              :movie-title="result.movieTitle"
+              compact
+              class="[&>a]:relative [&>a]:z-20"
             /></span
           >
           <span v-if="result.room">{{ result.room }}</span>
@@ -355,6 +359,10 @@ function formatRoom(room: string) {
           <TheaterName
             :name="result.theaterName"
             :provider="result.provider"
+            :movie-url="result.movieUrl"
+            :movie-title="result.movieTitle"
+            compact
+            class="[&>a]:relative [&>a]:z-20"
           /></span
         >
         <span v-if="result.room">{{ result.room }}</span>

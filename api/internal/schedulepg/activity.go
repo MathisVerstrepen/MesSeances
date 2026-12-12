@@ -82,9 +82,19 @@ func (s *Store) ActivityPreview(ctx context.Context, theaterIDs []string) ([]sch
 		}
 		items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (schedule.ActivityPreviewItem, error) {
 			var item schedule.ActivityPreviewItem
+			var theaterProviderID, sourceProvider, sourceMovieID, sourcePageURL string
 			theater := &item.Theater
-			err := scanActivityEvent(row, &item.ActivityEvent, &theater.ID, &theater.Slug, &theater.Name, &theater.City, &theater.Provider)
-			return item, err
+			err := scanActivityEvent(row, &item.ActivityEvent, &theater.ID, &theater.Slug, &theater.Name, &theater.City, &theater.Provider, &theaterProviderID, &sourceProvider, &sourceMovieID, &sourcePageURL)
+			if err != nil {
+				return item, err
+			}
+			// The episode anchor is the source film seen at this live cinema,
+			// linked like the account activity timeline's logos.
+			item.MovieURL = schedule.MoviePageURL(
+				schedule.TheaterRecord{Provider: theater.Provider, ID: theater.ID, ProviderID: theaterProviderID},
+				schedule.MovieRecord{Provider: schedule.Provider(sourceProvider), ProviderID: sourceMovieID, SourcePageURL: sourcePageURL},
+			)
+			return item, nil
 		})
 		return err
 	})
@@ -156,7 +166,7 @@ SELECT ` + activityEventColumns + ` FROM page e ` + activityEventJoins + `
 // Take only the latest indexed events from each theater. Resolve movie metadata
 // and check future screenings after limiting the combined page to four rows.
 const activityPreviewSQL = `WITH selected AS MATERIALIZED (
- SELECT t.id,t.slug,t.name,t.city,t.provider FROM theaters t JOIN schedule_snapshot v ON v.version=t.generation_id
+ SELECT t.id,t.slug,t.name,t.city,t.provider,t.provider_id,t.generation_id FROM theaters t JOIN schedule_snapshot v ON v.version=t.generation_id
  WHERE t.id=ANY($1::text[])
 ), page AS MATERIALIZED (
  SELECT e.* FROM selected t CROSS JOIN LATERAL (
@@ -166,8 +176,10 @@ const activityPreviewSQL = `WITH selected AS MATERIALIZED (
  ) e
  ORDER BY e.detected_at DESC,e.id DESC LIMIT $2
 )
-SELECT ` + activityEventColumns + `,t.id,t.slug,t.name,t.city,t.provider
+SELECT ` + activityEventColumns + `,t.id,t.slug,t.name,t.city,t.provider,t.provider_id,
+ e.anchor_provider,e.anchor_source_movie_id,coalesce(sm.source_page_url,'')
  FROM page e JOIN selected t ON t.id=e.theater_id ` + activityEventJoins + `
+ LEFT JOIN movies sm ON (sm.generation_id,sm.provider,sm.provider_id)=(t.generation_id,e.anchor_provider,e.anchor_source_movie_id)
  ORDER BY e.detected_at DESC,e.id DESC`
 
 const activityEventColumns = `e.id,e.kind,e.detected_at,e.first_screening_date::text,e.previous_program_end_date::text,c.id,

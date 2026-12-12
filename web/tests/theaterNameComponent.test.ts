@@ -120,6 +120,45 @@ test('compact attribution keeps text-height links with the same logo and cinema 
   assert.doesNotMatch(fallback, /min-h-|inline-flex/)
 })
 
+test('a known source film keeps its logo link where the name opens no cinema page', async () => {
+  for (const compact of [false, true]) {
+    const html = await render('Le Majestic', 'ugc', {
+      movieUrl: 'https://www.ugc.fr/film.html?id=17747',
+      movieTitle: 'Le Corset',
+      compact,
+    })
+    assert.match(
+      html,
+      /<a href="https:\/\/www\.ugc\.fr\/film\.html\?id=17747" target="_blank" rel="noopener noreferrer" aria-label="Voir Le Corset sur UGC"[^>]*><img /,
+    )
+    assert.equal((html.match(/<a /g) || []).length, 1)
+    assert.match(html, /<span class="min-w-0[^"]*">Le Majestic<\/span>/)
+  }
+})
+
+test('every film-at-a-cinema attribution links the logo to the source film and the name to the cinema', async () => {
+  for (const path of [
+    'pages/film/[slug].vue',
+    'components/ActivityTimeline.vue',
+    'components/HomeCinemaActivity.vue',
+    'components/HomeWatchlist.vue',
+    'components/ShowtimeInspector.vue',
+    'components/ShowtimeResultLine.vue',
+    'components/ShowtimeResultBox.vue',
+  ]) {
+    const value = await source(path)
+    const tags = value.match(/<TheaterName\b[^>]*?\/>/gs) ?? []
+    assert.ok(tags.length > 0, path)
+    for (const tag of tags) {
+      assert.match(tag, /:cinema-url=/, path)
+      assert.match(tag, /:movie-url=/, path)
+      assert.match(tag, /:movie-title=/, path)
+    }
+    // A cinema link around the whole name would swallow the logo link.
+    assert.doesNotMatch(value, /<NuxtLink\b[^>]*>\s*<TheaterName\b/s, path)
+  }
+})
+
 test('Cinewest theater names get one provider logo and preserve actual source names', async () => {
   for (const name of [
     'Cinéma GALAXY',

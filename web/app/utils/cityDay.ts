@@ -71,6 +71,20 @@ export function cityMovieMedia(
   return Object.fromEntries(media)
 }
 
+// A cinema's film page on its own source, kept once per film like artwork:
+// every session of that film in that cinema shares it.
+export type CityDayMovieUrlsBySlug = Record<string, string>
+
+export function cityMovieUrls(
+  showtimes: readonly Pick<TimelineShowtime, 'movie' | 'movie_url'>[],
+): CityDayMovieUrlsBySlug {
+  const urls = new Map<string, string>()
+  for (const showtime of showtimes)
+    if (showtime.movie_url && !urls.has(showtime.movie.slug))
+      urls.set(showtime.movie.slug, showtime.movie_url)
+  return Object.fromEntries(urls)
+}
+
 export function compactCityShowtime(
   showtime: CityDayShowtime,
 ): CityDayShowtime {

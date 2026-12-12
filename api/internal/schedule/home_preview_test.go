@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -36,6 +37,12 @@ func TestNextScreeningsScopedDistinctAndChronological(t *testing.T) {
 	if got[1].Theater.ID != "ugc-26" || !got[1].StartTime.Equal(data.Showtimes[1].StartTime) || got[1].PosterURL == nil ||
 		got[2].ServiceDate != "2026-08-15" || got[2].StartTime.In(service.location).Day() != 16 {
 		t.Fatal(got)
+	}
+	// The cinema logo opens the film on that cinema's own source.
+	for _, item := range got {
+		if item.MovieURL == nil || *item.MovieURL != "https://www.ugc.fr/film.html?id="+strings.TrimPrefix(item.MovieSlug, "ugc-film-") {
+			t.Fatal("source movie page", item.MovieSlug, item.MovieURL)
+		}
 	}
 	now = later.StartTime
 	if empty, err := service.NextScreenings(movies, selected); err != nil || empty == nil || len(empty) != 0 {

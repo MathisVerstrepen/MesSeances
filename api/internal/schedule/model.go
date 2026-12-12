@@ -77,6 +77,8 @@ type Showtime struct {
 	Format                 Format     `json:"format"`
 	Room                   string     `json:"room"`
 	BookingURL             *string    `json:"booking_url"`
+	// MovieURL is the film page on the screening cinema's own source.
+	MovieURL *string `json:"movie_url"`
 }
 
 type TimelineShowtime struct {

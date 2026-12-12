@@ -21,6 +21,7 @@ type InspectorShowtime = Pick<
   | 'format'
   | 'room'
   | 'booking_url'
+  | 'movie_url'
 > & {
   movie: Pick<Movie, 'slug' | 'title' | 'runtime_minutes' | 'original_language'>
 }
@@ -68,6 +69,7 @@ export function showtimeInspectorItem(
     format: showtime.format,
     room: showtime.room,
     bookingUrl: showtime.booking_url,
+    movieUrl: showtime.movie_url ?? null,
     posterUrl: context.posterUrl,
     backdropUrl: context.backdropUrl,
   }
@@ -120,6 +122,7 @@ export function showtimeResultInspectorItem(
     format: result.format,
     room: result.room,
     bookingUrl: result.bookingUrl,
+    movieUrl: result.movieUrl,
     posterUrl: result.posterUrl,
     backdropUrl: result.backdropUrl,
   }

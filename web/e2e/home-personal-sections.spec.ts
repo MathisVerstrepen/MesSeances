@@ -33,13 +33,19 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
       requests.push(pathname)
     }
   })
-  const session = (movie: typeof saved, hour: string) => ({
+  const sourceUrl = 'https://kinepolis.fr/movies/detail/1/HO00016712/1'
+  const session = (
+    movie: typeof saved,
+    hour: string,
+    movieUrl: string | null,
+  ) => ({
     movie_slug: movie.slug,
     title: movie.title,
     poster_url: movie.poster_url,
     start_time: `${date}T${hour}:00+01:00`,
     service_date: date,
     theater: { ...secondTheater, provider: 'kinepolis' },
+    movie_url: movieUrl,
   })
   const favorites = [theater.id, secondTheater.id].sort()
   await page.route(
@@ -50,7 +56,11 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
       await route.fulfill({
         json: {
           username: 'fixture_alice',
-          items: [session(saved, '15:00'), session(anotherSaved, '16:00')],
+          // The second film covers an unknown source route (inert logo).
+          items: [
+            session(saved, '15:00', sourceUrl),
+            session(anotherSaved, '16:00', null),
+          ],
         },
       })
     },
@@ -69,10 +79,14 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
             title: 'Une séance à Roubaix',
           },
           theater: secondTheater,
+          movie_url: 'https://www.ugc.fr/film.html?id=204',
         },
-        ...publicActivityItems
-          .slice(0, 2)
-          .map((item) => ({ ...item, theater })),
+        // The last film covers an unknown source route (inert logo).
+        ...publicActivityItems.slice(0, 2).map((item, index) => ({
+          ...item,
+          theater,
+          movie_url: index === 1 ? null : item.movie_url,
+        })),
       ],
     })
   })
@@ -92,7 +106,7 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
     `${date}T15:00:00+01:00`,
   )
   await expect(
-    watchlist.getByRole('link', { name: saved.title }),
+    watchlist.getByRole('link', { name: saved.title, exact: true }),
   ).toHaveAttribute(
     'href',
     `/film/${saved.slug}?shared_theaters=${secondTheater.id}&date=${date}#schedule-heading`,
@@ -101,14 +115,24 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
     watchlist.getByRole('link', { name: 'Ma watchlist' }),
   ).toHaveAttribute('href', '/compte/watchlist')
   const watchlistCinema = watchlist
-    .getByRole('link', { name: secondTheater.name })
+    .getByRole('link', { name: secondTheater.name, exact: true })
     .first()
   const watchlistCinemaURL = `/cinema/${secondTheater.slug}?date=${date}#cinema-showtimes-heading`
   await expect(watchlistCinema).toHaveAttribute('href', watchlistCinemaURL)
-  await expect(watchlistCinema.locator('img')).toHaveAttribute(
+  // The logo opens the film on the cinema's own source, apart from its name.
+  await expect(watchlistCinema.locator('img')).toHaveCount(0)
+  const watchlistSource = watchlist.getByRole('link', {
+    name: `Voir ${saved.title} sur KINEPOLIS`,
+  })
+  await expect(watchlistSource).toHaveAttribute('href', sourceUrl)
+  await expect(watchlistSource).toHaveAttribute('target', '_blank')
+  await expect(watchlistSource.locator('img')).toHaveAttribute(
     'src',
     /kinepolis_logo_small/,
   )
+  await expect(
+    watchlist.getByRole('link', { name: /^Voir .* sur / }),
+  ).toHaveCount(1)
   expect(await response?.text()).not.toContain(saved.title)
   await expect(activity.getByRole('heading', { level: 3 })).toHaveText([
     'Une séance à Roubaix',
@@ -120,12 +144,23 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
   ).toBeVisible()
   const activityCinema = activity.getByRole('link', {
     name: secondTheater.name,
+    exact: true,
   })
   await expect(activityCinema).toHaveAttribute(
     'href',
     `/cinema/${secondTheater.slug}?view=activity`,
   )
-  await expect(activityCinema.locator('img')).toHaveAttribute('src', /ugc_logo/)
+  const activitySource = activity.getByRole('link', {
+    name: 'Voir Une séance à Roubaix sur UGC',
+  })
+  await expect(activitySource).toHaveAttribute(
+    'href',
+    'https://www.ugc.fr/film.html?id=204',
+  )
+  await expect(activitySource.locator('img')).toHaveAttribute('src', /ugc_logo/)
+  await expect(
+    activity.getByRole('link', { name: /^Voir .* sur / }),
+  ).toHaveCount(2)
   expect(requests.sort()).toEqual([
     '/api/v1/account/watchlist/next-screenings',
     '/api/v1/theaters/activity-preview',
