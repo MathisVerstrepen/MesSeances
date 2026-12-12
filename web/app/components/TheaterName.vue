@@ -11,6 +11,8 @@ const props = defineProps<{
   cinemaUrl?: string
   movieUrl?: string | null
   movieTitle?: string
+  // Text-height links for dense lists, such as the account activity timeline.
+  compact?: boolean
 }>()
 
 const providerBrands = {
@@ -88,19 +90,27 @@ const nameIncludesProvider = computed(() => {
   </span>
   <span
     v-else-if="cinemaUrl"
-    class="inline-flex max-w-full items-center gap-1.5"
+    class="max-w-full"
+    :class="compact ? 'flex w-fit items-start gap-1' : 'inline-flex items-center gap-1.5'"
     ><a
       v-if="movieUrl"
       :href="movieUrl"
       target="_blank"
       rel="noopener noreferrer"
       :aria-label="`Voir ${movieTitle || 'la fiche du film'} sur ${sourceName}`"
-      class="inline-flex min-h-11 shrink-0 items-center rounded-sm hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+      class="shrink-0 rounded-sm hover:opacity-75"
+      :class="compact ? 'focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink' : 'inline-flex min-h-11 items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary'"
       ><BrandLogo
         :brand="providerBrands[provider]"
         decorative
         :class="logoClass"
       /></a
+    ><span v-else-if="compact" class="shrink-0"
+      ><BrandLogo
+        :brand="providerBrands[provider]"
+        :decorative="decorative || nameIncludesProvider"
+        :class="logoClass"
+      /></span
     ><BrandLogo
       v-else
       :brand="providerBrands[provider]"
@@ -109,7 +119,8 @@ const nameIncludesProvider = computed(() => {
     />
     <NuxtLink
       :to="cinemaUrl"
-      class="inline-flex min-h-11 min-w-0 items-center underline decoration-2 underline-offset-4 hover:text-primary"
+      class="min-w-0 underline underline-offset-4 hover:text-primary"
+      :class="compact ? 'break-words [overflow-wrap:anywhere] focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink' : 'inline-flex min-h-11 items-center decoration-2'"
       >{{
         name
       }}</NuxtLink

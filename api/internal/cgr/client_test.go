@@ -125,6 +125,33 @@ func TestOperationURLValidationAndMovieLimit(t *testing.T) {
 	}
 }
 
+func TestCatalogDiscoveryURLValidation(t *testing.T) {
+	for _, test := range []struct {
+		operation Operation
+		raw       string
+		valid     bool
+	}{
+		{OperationCinemas, CinemasURL, true},
+		{OperationCinemas, APIBaseURL + "/page-data/sq/d/906269967.json", true},
+		{OperationCinemas, PageDataURL, true},
+		{OperationCinemas, APIBaseURL + "/page-data/sq/d/12345678901.json", false},
+		{OperationCinemas, APIBaseURL + "/page-data/sq/d/abc.json", false},
+		{OperationCinemas, CinemasURL + "?x=1", false},
+		{OperationCinemas, PageDataURL + "?x=1", false},
+		{OperationCinemas, APIBaseURL + "/page-data/films/page-data.json", false},
+		{OperationCinemas, APIBaseURL + "/sitemap-0.xml", false},
+		{OperationCinemas, "https://www.grandecran.fr/page-data/sq/d/2379724323.json", false},
+		{OperationCinemas, "https://cms-assets.webediamovies.pro/prod/cgr/build/public/page-data/sq/d/2379724323.json", false},
+		{OperationProgram, CinemasURL, false},
+		{OperationMovies, PageDataURL, false},
+	} {
+		parsed, err := url.Parse(test.raw)
+		if err != nil || operationMatchesURL(test.operation, parsed) != test.valid {
+			t.Errorf("operation=%s url=%s valid=%t", test.operation, test.raw, !test.valid)
+		}
+	}
+}
+
 func sortedQueryKeys(query url.Values) []string {
 	keys := make([]string, 0, len(query))
 	for key := range query {

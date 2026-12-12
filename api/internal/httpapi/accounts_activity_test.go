@@ -103,10 +103,10 @@ func TestAccountActivityDTOSerialization(t *testing.T) {
 	item := data["items"].([]any)[0].(map[string]any)
 	movie := item["movie"].(map[string]any)
 	theater := item["theater"].(map[string]any)
-	if len(item) != 10 || len(movie) != 4 || len(theater) != 5 || item["consulted"] != false || item["event_id"] != "10" || item["detected_at"] != "2026-10-03T12:00:00.123456Z" || item["has_upcoming_showtimes"] != false {
+	if len(item) != 11 || len(movie) != 4 || len(theater) != 5 || item["consulted"] != false || item["event_id"] != "10" || item["detected_at"] != "2026-10-03T12:00:00.123456Z" || item["has_upcoming_showtimes"] != false {
 		t.Fatal("item contract", w.Body.String())
 	}
-	for _, key := range []string{"previous_program_end_date", "next_showtime_date"} {
+	for _, key := range []string{"previous_program_end_date", "next_showtime_date", "movie_url"} {
 		if value, ok := item[key]; !ok || value != nil {
 			t.Fatal("nullable omitted", key)
 		}

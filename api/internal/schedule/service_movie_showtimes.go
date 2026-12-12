@@ -173,7 +173,7 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 		if pageIDs[record.TheaterID] && matchesMovieShowtime(view, record, query) {
 			grouped[record.TheaterID] = append(grouped[record.TheaterID], materializeRecord(view, record))
 			if movieURLs[record.TheaterID] == nil {
-				movieURLs[record.TheaterID] = moviePageURL(view.data.Theaters[view.theaterByID[record.TheaterID]], record.Movie)
+				movieURLs[record.TheaterID] = MoviePageURL(view.data.Theaters[view.theaterByID[record.TheaterID]], record.Movie)
 			}
 		}
 	}

@@ -70,6 +70,7 @@ export function feed(
       },
       has_upcoming_showtimes: true,
       next_showtime_date: '2026-10-03',
+      movie_url: null,
       theater: {
         id: index % 2 ? 'cinema-b' : 'cinema-a',
         slug: index % 2 ? 'cinema-b' : 'cinema-a',

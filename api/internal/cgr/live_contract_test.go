@@ -18,11 +18,7 @@ func TestProxyScheduleContractIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	body, err := client.Get(ctx, OperationCinemas, CinemasURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cinemas, err := parseCinemas(body)
+	cinemas, err := discoverCinemas(ctx, client)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +40,7 @@ func TestProxyScheduleContractIntegration(t *testing.T) {
 	if from.Hour() < 3 {
 		from = from.AddDate(0, 0, -1)
 	}
-	body, err = client.Get(ctx, OperationProgram, programURL(theater.id))
+	body, err := client.Get(ctx, OperationProgram, programURL(theater.id))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -161,19 +161,16 @@ const firstOlderEventId = computed(() =>
             </button>
           </div>
           <div class="min-w-0 flex-1">
-            <NuxtLink
+            <TheaterName
               v-if="'theater' in item"
-              :to="`/cinema/${item.theater.slug}?view=activity`"
-              :aria-label="item.theater.name"
-              class="flex w-fit max-w-full items-start text-sm font-semibold leading-5 text-zinc-600 underline underline-offset-4 hover:text-primary focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
-            >
-              <TheaterName
-                :name="item.theater.name"
-                :provider="item.theater.provider"
-                decorative
-                class="min-w-0 break-words [overflow-wrap:anywhere]"
-              />
-            </NuxtLink>
+              :name="item.theater.name"
+              :provider="item.theater.provider"
+              :cinema-url="`/cinema/${item.theater.slug}?view=activity`"
+              :movie-url="item.movie_url"
+              :movie-title="item.movie.title"
+              compact
+              class="text-sm font-semibold leading-5 text-zinc-600"
+            />
             <component
               :is="`h${dateHeadingLevel + 1}`"
               class="break-words [font-family:'Noto_Sans_Variable',sans-serif] text-[1.375rem] font-black leading-tight tracking-[-0.045em] [overflow-wrap:anywhere] sm:text-[1.75rem]"

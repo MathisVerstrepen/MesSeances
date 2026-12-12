@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/schedule"
 )
 
@@ -300,6 +301,124 @@ func TestSyncRetriesOneChangedProviderSnapshot(t *testing.T) {
 	if err != nil || len(data.Theaters) != 1 || len(data.Showtimes) != 1 || summary.Cinemas != 1 || summary.Movies != 1 || summary.Showtimes != 1 || summary.Requests != 6 {
 		t.Fatalf("theaters=%d showtimes=%d summary=%+v err=%v", len(data.Theaters), len(data.Showtimes), summary, err)
 	}
+}
+
+// discoveryGetter serves a rebuilt site whose catalog moved off CinemasURL.
+// Static queries it does not list in bodies answer 404, like the stale hash.
+type discoveryGetter struct {
+	*fakeGetter
+	bodies    map[string]string
+	gonePath  string
+	goneCalls int
+}
+
+const (
+	settingsQuery = `{"data":{"settings":{},"allTheater":{"nodes":[{"id":"W8010","ticketingProvider":"default"},{"id":"P0867","ticketingProvider":"default"}]}}}`
+	eventsQuery   = `{"data":{"allEvent":{"nodes":[]}}}`
+)
+
+func newDiscoveryGetter(t *testing.T, catalogHash string, others map[string]string) *discoveryGetter {
+	t.Helper()
+	bodies := map[string]string{PageDataURL: `{"componentChunkName":"component---src-pages-index-tsx","staticQueryHashes":["1575531621","2379724323","677546327","906269967"]}`}
+	for hash, body := range others {
+		bodies[APIBaseURL+boxoffice.StaticQueryPath(hash)] = body
+	}
+	if catalogHash != "" {
+		catalog, err := readFixture("cinemas.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bodies[APIBaseURL+boxoffice.StaticQueryPath(catalogHash)] = string(catalog)
+	}
+	return &discoveryGetter{fakeGetter: &fakeGetter{}, bodies: bodies}
+}
+
+func (g *discoveryGetter) Get(ctx context.Context, operation Operation, rawURL string) ([]byte, error) {
+	if operation != OperationCinemas {
+		return g.fakeGetter.Get(ctx, operation, rawURL)
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil || !operationMatchesURL(operation, parsed) {
+		return nil, fmt.Errorf("unexpected cinemas request")
+	}
+	g.mu.Lock()
+	g.requests = append(g.requests, rawURL)
+	g.mu.Unlock()
+	if parsed.Path == g.gonePath && g.goneCalls > 0 {
+		g.goneCalls--
+	} else if body, ok := g.bodies[rawURL]; ok {
+		return []byte(body), nil
+	}
+	return nil, &RequestError{Operation: OperationCinemas, Category: CategoryStatus, StatusCode: 404}
+}
+
+func (g *discoveryGetter) cinemaRequests() []string {
+	var result []string
+	for _, raw := range g.requests {
+		if strings.Contains(raw, "/page-data/") {
+			result = append(result, strings.TrimPrefix(raw, APIBaseURL))
+		}
+	}
+	return result
+}
+
+func TestSyncDiscoversRebuiltCatalogQuery(t *testing.T) {
+	const known = "/page-data/sq/d/2379724323.json"
+	index := strings.TrimPrefix(PageDataURL, APIBaseURL)
+	options := SyncOptions{From: "2026-08-25", Now: time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC)}
+	walk := []string{known, index, boxoffice.StaticQueryPath("1575531621"), boxoffice.StaticQueryPath("677546327"), boxoffice.StaticQueryPath("906269967")}
+	for _, test := range []struct {
+		name      string
+		catalog   string
+		others    map[string]string
+		gone      string
+		want      []string
+		wantError string
+	}{
+		{"catalog after settings query", "906269967", map[string]string{"1575531621": eventsQuery, "677546327": settingsQuery}, "", walk, ""},
+		{"missing", "", map[string]string{"1575531621": eventsQuery, "677546327": eventsQuery, "906269967": eventsQuery}, "", walk, "CGR cinema catalog query is missing"},
+		{"only bare theater ids", "", map[string]string{"1575531621": eventsQuery, "677546327": settingsQuery, "906269967": eventsQuery}, "", walk, "parse CGR cinemas: cinema metadata is invalid"},
+		{"rebuilt during discovery", "906269967", map[string]string{"1575531621": eventsQuery, "677546327": settingsQuery}, "/page-data/sq/d/677546327.json", append(walk[:4:4], walk...), ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			g := newDiscoveryGetter(t, test.catalog, test.others)
+			g.gonePath, g.goneCalls = test.gone, 1
+			data, summary, err := Sync(t.Context(), g, options)
+			if !reflect.DeepEqual(g.cinemaRequests(), test.want) {
+				t.Fatalf("requests=%v", g.cinemaRequests())
+			}
+			if test.wantError != "" {
+				if err == nil || err.Error() != test.wantError || summary.Cinemas != 0 || len(data.Showtimes) != 0 {
+					t.Fatalf("summary=%+v err=%v", summary, err)
+				}
+				return
+			}
+			if err != nil || summary.Cinemas != 2 || len(data.Theaters) != 2 || len(data.Showtimes) == 0 {
+				t.Fatalf("summary=%+v err=%v", summary, err)
+			}
+		})
+	}
+}
+
+func TestDiscoveryKeepsNonNotFoundCatalogFailure(t *testing.T) {
+	g := newDiscoveryGetter(t, "906269967", nil)
+	failing := &failingCatalogGetter{discoveryGetter: g}
+	_, err := discoverCinemas(t.Context(), failing)
+	var requestErr *RequestError
+	if !errors.As(err, &requestErr) || requestErr.Category != CategoryServer || len(g.cinemaRequests()) != 0 {
+		t.Fatalf("requests=%v err=%v", g.cinemaRequests(), err)
+	}
+}
+
+// failingCatalogGetter fails the known catalog with a server error, which
+// must not start discovery.
+type failingCatalogGetter struct{ *discoveryGetter }
+
+func (g *failingCatalogGetter) Get(ctx context.Context, operation Operation, rawURL string) ([]byte, error) {
+	if operation == OperationCinemas && rawURL == CinemasURL {
+		return nil, &RequestError{Operation: OperationCinemas, Category: CategoryServer, StatusCode: 503}
+	}
+	return g.discoveryGetter.Get(ctx, operation, rawURL)
 }
 
 func TestMovieBatchesNeverExceedFifty(t *testing.T) {
