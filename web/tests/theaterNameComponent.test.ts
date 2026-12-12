@@ -137,20 +137,30 @@ test('a known source film keeps its logo link where the name opens no cinema pag
 })
 
 test('every film-at-a-cinema attribution links the logo to the source film and the name to the cinema', async () => {
+  // Search rows select their showtime on tap: there only the small logo links
+  // out, and the details panel links the cinema.
+  const selectable = new Set([
+    'components/ShowtimeResultLine.vue',
+    'components/ShowtimeResultBox.vue',
+  ])
   for (const path of [
     'pages/film/[slug].vue',
     'components/ActivityTimeline.vue',
     'components/HomeCinemaActivity.vue',
     'components/HomeWatchlist.vue',
     'components/ShowtimeInspector.vue',
-    'components/ShowtimeResultLine.vue',
-    'components/ShowtimeResultBox.vue',
+    ...selectable,
   ]) {
     const value = await source(path)
-    const tags = value.match(/<TheaterName\b[^>]*?\/>/gs) ?? []
+    // Lazy up to the self-closing end: class variants may contain ">".
+    const tags = value.match(/<TheaterName\b.*?\/>/gs) ?? []
     assert.ok(tags.length > 0, path)
     for (const tag of tags) {
-      assert.match(tag, /:cinema-url=/, path)
+      if (selectable.has(path)) {
+        assert.doesNotMatch(tag, /:cinema-url=/, path)
+        // Only the logo link rises above the row's selection button.
+        assert.match(tag, /class="\[&>a\]:relative \[&>a\]:z-20"/, path)
+      } else assert.match(tag, /:cinema-url=/, path)
       assert.match(tag, /:movie-url=/, path)
       assert.match(tag, /:movie-title=/, path)
     }

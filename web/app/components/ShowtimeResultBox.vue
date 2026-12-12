@@ -403,6 +403,8 @@ function formatRoom(room: string) {
       class="mt-4 flex min-w-0 items-start gap-1.5 text-xs font-bold text-ink"
     >
       <MapPin :size="13" class="mt-0.5 shrink-0" aria-hidden="true" />
+      <!-- The card selects the showtime: only the small logo links out, to
+           the film on the cinema's own source; the panel links the cinema. -->
       <TheaterName
         :name="result.theaterName"
         :provider="result.provider"
