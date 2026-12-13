@@ -349,6 +349,28 @@ func TestHeaderSequenceFilmBoundaryRolloverAndDST(t *testing.T) {
 		t.Fatal("cross-film header disagreement accepted")
 	}
 	for _, tc := range []struct {
+		tags     string
+		language schedule.Language
+		version  string
+		ok       bool
+	}{
+		{"vf_new", schedule.LanguageVF, "VF", true}, {"vost_new", schedule.LanguageVOSTFR, "VOSTF", true}, {"vfst_new handicap_new", schedule.LanguageVFSTF, "VFSTF", true},
+		{"vf_new vfst_new", "", "", false}, {"vost_new vfst_new", "", "", false}, {"handicap_new", "", "", false},
+	} {
+		tags := `<div class="celtags">`
+		for _, tag := range strings.Fields(tc.tags) {
+			tags += fmt.Sprintf(`<img src="https://static.cotecine.fr/img/tags/tag_%s.png">`, tag)
+		}
+		n, err := html.Parse(strings.NewReader(tags + "</div>"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lang, version, _, err := attributes(n)
+		if (err == nil) != tc.ok || lang != tc.language || version != tc.version {
+			t.Fatal("version tags", tc.tags, err)
+		}
+	}
+	for _, tc := range []struct {
 		tags   string
 		format schedule.Format
 	}{

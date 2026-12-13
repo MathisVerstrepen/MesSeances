@@ -331,12 +331,22 @@ func attributes(cell *html.Node) (schedule.Language, string, schedule.Format, er
 			tags[m[1]] = true
 		}
 	}
-	if tags["vf_new"] == tags["vost_new"] {
-		return "", "", "", fmt.Errorf("%w: version", errShape)
+	// Exactly one version tag: VF, VOST or VF sous-titrée (same Cotecine tags).
+	var language schedule.Language
+	var version string
+	count := 0
+	for _, v := range []struct {
+		tag      string
+		language schedule.Language
+		version  string
+	}{{"vf_new", schedule.LanguageVF, "VF"}, {"vost_new", schedule.LanguageVOSTFR, "VOSTF"}, {"vfst_new", schedule.LanguageVFSTF, "VFSTF"}} {
+		if tags[v.tag] {
+			count++
+			language, version = v.language, v.version
+		}
 	}
-	language, version := schedule.LanguageVF, "VF"
-	if tags["vost_new"] {
-		language, version = schedule.LanguageVOSTFR, "VOSTF"
+	if count != 1 {
+		return "", "", "", fmt.Errorf("%w: version", errShape)
 	}
 	format := schedule.Format2D
 	switch {
