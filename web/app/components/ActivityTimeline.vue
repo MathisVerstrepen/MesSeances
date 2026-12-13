@@ -9,48 +9,77 @@ import {
   activityShowtimesTarget,
   activityTypeLabel,
 } from '~/utils/cinemaActivity'
+import { activityBaseline } from '~/utils/activityVisit'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
 import { todayInParis } from '~/utils/date'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
-const props = defineProps<{
+interface Props {
   groups: {
     day: string
-    items: (TheaterActivityItem | AccountActivityItem)[]
+    // A cinema's own activity carries consulted once its reading state is known.
+    items: (
+      | (TheaterActivityItem & { consulted?: boolean })
+      | AccountActivityItem
+    )[]
   }[]
   label: string
   dateHeadingLevel: 2 | 3
   theaterId?: string
   previousLastEventId?: string | null
+  // Followed feed: cinema page visits reaching past its own, by theater ID.
+  previousTheaterLastEventIds?: Readonly<Record<string, string>> | null
   manualReading?: boolean
   readingDisabled?: boolean
   readingPending?: string
-}>()
+}
+
+const props = defineProps<Props>()
 
 defineEmits<{ toggleConsulted: [eventID: string] }>()
+
+type Item = Props['groups'][number]['items'][number]
 
 // "Voir les séances" keeps the next showtime day unless it is today.
 const today = todayInParis()
 
-function eventTheaterId(item: TheaterActivityItem | AccountActivityItem) {
+function eventTheaterId(item: Item) {
   return 'theater' in item ? item.theater.id : props.theaterId!
 }
 
-function isNewActivity(item: TheaterActivityItem) {
-  if (props.manualReading && 'consulted' in item) return !item.consulted
+function isNewActivity(item: Item) {
+  if (props.manualReading) return item.consulted === false
   return (
     props.previousLastEventId != null &&
-    BigInt(item.event_id) > BigInt(props.previousLastEventId)
+    BigInt(item.event_id) >
+      BigInt(
+        activityBaseline(
+          props.previousLastEventId,
+          props.previousTheaterLastEventIds,
+          eventTheaterId(item),
+        ),
+      )
   )
 }
 
-const firstOlderEventId = computed(() =>
-  props.manualReading || props.previousLastEventId == null
-    ? undefined
-    : props.groups
-        .flatMap((group) => group.items)
-        .find((item) => !isNewActivity(item))?.event_id,
-)
+function activityStatus(item: Item) {
+  if (props.manualReading)
+    return item.consulted === undefined
+      ? undefined
+      : item.consulted
+        ? 'old'
+        : 'new'
+  if (props.previousLastEventId == null) return
+  return isNewActivity(item) ? 'new' : 'old'
+}
+
+// Everything below the separator was seen before. Activity seen on its cinema's
+// page can sit among new activity above it, without a badge.
+const firstOlderEventId = computed(() => {
+  if (props.manualReading || props.previousLastEventId == null) return
+  const items = props.groups.flatMap((group) => group.items)
+  return items[items.findLastIndex((item) => isNewActivity(item)) + 1]?.event_id
+})
 </script>
 
 <template>
@@ -105,7 +134,7 @@ const firstOlderEventId = computed(() =>
           v-for="item in group.items"
           :key="item.event_id"
           :data-event-id="item.event_id"
-          :data-activity-status="!manualReading && previousLastEventId == null ? undefined : isNewActivity(item) ? 'new' : 'old'"
+          :data-activity-status="activityStatus(item)"
           class="flex min-w-0 items-start gap-4 sm:gap-6 relative"
         >
           <div
@@ -147,7 +176,7 @@ const firstOlderEventId = computed(() =>
               >
             </NuxtLink>
             <button
-              v-if="manualReading"
+              v-if="manualReading && item.consulted !== undefined"
               type="button"
               class="absolute inset-x-0 bottom-0 flex min-h-11 items-end p-1 text-left focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink disabled:cursor-wait"
               :aria-label="`Marquer l’activité de « ${item.movie.title} » comme ${isNewActivity(item) ? 'consultée' : 'non consultée'}`"

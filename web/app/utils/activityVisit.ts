@@ -13,6 +13,31 @@ export function latestActivityEventID(items: readonly { event_id: string }[]) {
   )
 }
 
+// Validated followed-cinema visits, or null when the response is malformed.
+export function activityTheaterVisits(
+  visits: Readonly<Record<string, string>> = {},
+): Record<string, string> | null {
+  const valid: Record<string, string> = {}
+  for (const [theater, id] of Object.entries(visits)) {
+    const event = activityEventID(id)
+    if (!theater || event === null) return null
+    valid[theater] = event
+  }
+  return valid
+}
+
+// The newest visit covering an event: its feed's or its own cinema page's.
+export function activityBaseline(
+  previous: string,
+  theaterVisits: Readonly<Record<string, string>> | null | undefined,
+  theaterId: string,
+) {
+  const theater = theaterVisits?.[theaterId]
+  return theater !== undefined && BigInt(theater) > BigInt(previous)
+    ? theater
+    : previous
+}
+
 // Store only the feed identity and decimal event ID, never account information.
 export function visitGuestActivity(
   storage: Pick<Storage, 'getItem' | 'setItem'>,

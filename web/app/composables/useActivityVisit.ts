@@ -1,6 +1,7 @@
 import type { MaybeRefOrGetter } from 'vue'
 import {
   activityEventID,
+  activityTheaterVisits,
   latestActivityEventID,
   visitGuestActivity,
 } from '~/utils/activityVisit'
@@ -9,12 +10,15 @@ export function useActivityVisit(
   scope: MaybeRefOrGetter<string>,
   items: MaybeRefOrGetter<readonly { event_id: string }[]>,
   ready: MaybeRefOrGetter<boolean>,
+  // A followed cinema's visit also changes the followed feed's reading state.
+  shared: MaybeRefOrGetter<boolean> = false,
 ) {
   const account = useAccountSession()
   const api = useAccountApi()
   const app = useNuxtApp()
   const notification = useActivityNotification()
   const previousLastEventID = ref<string | null>(null)
+  const previousTheaterLastEventIDs = ref<Record<string, string> | null>(null)
   const error = ref(false)
   const active = ref(false)
   const owner = computed(() => {
@@ -42,6 +46,7 @@ export function useActivityVisit(
     cancel()
     identity = ''
     previousLastEventID.value = null
+    previousTheaterLastEventIDs.value = null
     error.value = false
   }
   async function synchronize() {
@@ -90,6 +95,7 @@ export function useActivityVisit(
     controller = new AbortController()
     try {
       let previous: string
+      let theaters: Record<string, string> | null = {}
       if (expectedOwner === 'guest') {
         previous = visitGuestActivity(window.localStorage, feed, latest)
       } else {
@@ -102,21 +108,26 @@ export function useActivityVisit(
           controller.signal,
         )
         if (!valid()) return
+        theaters = activityTheaterVisits(value.previous_theater_last_event_ids)
         if (
           value.username !== expectedOwner.slice('account:'.length) ||
           value.scope !== feed ||
-          activityEventID(value.previous_last_event_id) === null
+          activityEventID(value.previous_last_event_id) === null ||
+          theaters === null
         )
           throw new Error('Invalid activity visit')
         previous = value.previous_last_event_id
-        if (feed === 'followed') {
+        if (feed === 'followed' || toValue(shared)) {
           void notification.refresh()
           app._accountChannel?.postMessage('activity-visited')
         }
       }
       if (valid()) {
         // Keep the previous visit fixed across pagination and refreshes.
-        previousLastEventID.value ??= previous
+        if (previousLastEventID.value === null) {
+          previousLastEventID.value = previous
+          previousTheaterLastEventIDs.value = theaters
+        }
       }
     } catch {
       if (valid()) error.value = true
@@ -184,6 +195,9 @@ export function useActivityVisit(
   return {
     previousLastEventID: computed(() =>
       owner.value ? previousLastEventID.value : null,
+    ),
+    previousTheaterLastEventIDs: computed(() =>
+      owner.value ? previousTheaterLastEventIDs.value : null,
     ),
     error,
     retry,

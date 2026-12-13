@@ -82,7 +82,7 @@ test('failed local storage leaves the timeline usable', async ({ page }) => {
   await expect(page.locator('[data-event-id]')).toHaveCount(3)
 })
 
-test('account activity visits survive a fresh browser context and remain independent of cinema and guest histories', async ({
+test('account activity visits survive a fresh browser context and a followed cinema page starts from them', async ({
   page,
   request,
   browser,
@@ -109,8 +109,19 @@ test('account activity visits survive a fresh browser context and remain indepen
       other.locator('[data-event-id]').first().getByRole('separator'),
     ).toBeVisible()
     await expect(other.getByText('Ancien', { exact: true })).toHaveCount(0)
+    await expect(
+      other.getByText(
+        'dernière visite de cette page ou de la page de son cinéma',
+      ),
+    ).toBeVisible()
+    // Fixture cinema pages expose newer IDs than the account visit (103).
     await openPage(other, activityPath)
     await expect(other.locator('[data-activity-status="new"]')).toHaveCount(2)
+    await expect(
+      other.getByText(
+        'dernière visite de cette page ou de votre page Activité',
+      ),
+    ).toBeVisible()
     await other.reload()
     await expect(other.locator('[data-activity-status="old"]')).toHaveCount(2)
     expect(
@@ -124,4 +135,37 @@ test('account activity visits survive a fresh browser context and remain indepen
   } finally {
     await device.close()
   }
+})
+
+test('a followed cinema page visit marks its activity seen in the account activity', async ({
+  page,
+  request,
+}) => {
+  await request.post('/__playwright/scenario', { data: complete })
+  await openPage(page, activityPath)
+  await expect(page.locator('[data-activity-status="new"]')).toHaveCount(2)
+  await openPage(page, '/compte/activite')
+  // 103 and 101 belong to the visited cinema; 102 to the other followed one.
+  await expect(page.locator('[data-event-id="103"]')).toHaveAttribute(
+    'data-activity-status',
+    'old',
+  )
+  await expect(
+    page.locator('[data-event-id="103"]').getByText('Nouveau', { exact: true }),
+  ).toHaveCount(0)
+  await expect(page.locator('[data-event-id="102"]')).toHaveAttribute(
+    'data-activity-status',
+    'new',
+  )
+  await expect(page.locator('[data-activity-older-separator]')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Afficher plus', exact: true }).click()
+  await expect(page.locator('[data-event-id="101"]')).toHaveAttribute(
+    'data-activity-status',
+    'old',
+  )
+  // The separator follows the last new activity, never splits it.
+  await expect(
+    page.locator('[data-event-id="101"]').getByRole('separator'),
+  ).toBeVisible()
+  await expect(page.locator('[data-activity-older-separator]')).toHaveCount(1)
 })

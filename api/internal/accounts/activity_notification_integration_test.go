@@ -26,7 +26,8 @@ func TestActivityNotificationIntegration(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, `SELECT count(*) FROM account_activity_visits`).Scan(&count); err != nil || count != 0 {
 		t.Fatal("notification read advanced the visit", err)
 	}
-	if _, err := f.service.VisitActivity(ctx, a.Cookie.Token, "notification_owner", "theater:ugc-1", "6"); err != nil {
+	// An unfollowed cinema's page keeps its own visit.
+	if _, err := f.service.VisitActivity(ctx, a.Cookie.Token, "notification_owner", "theater:ugc-2", "6"); err != nil {
 		t.Fatal(err)
 	}
 	assertStatus(a.Cookie.Token, "notification_owner", "1", true)

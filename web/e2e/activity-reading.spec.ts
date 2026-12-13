@@ -265,3 +265,39 @@ test('bulk consultation is available in automatic mode and clears the current vi
   await page.getByRole('button', { name: 'Afficher plus', exact: true }).click()
   await expect(page.locator('[data-activity-status="old"]')).toHaveCount(3)
 })
+
+test('a followed cinema page shares manual badges while an unfollowed one keeps its own visit', async ({
+  page,
+  request,
+}) => {
+  await request.post('/__playwright/scenario', {
+    data: { ...complete, theater_ids: [theater.id], manualReading: true },
+  })
+  const visits: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/account/activity/visit'))
+      visits.push(request.url())
+  })
+  await openPage(page, `/cinema/${theater.slug}?view=activity`)
+  const first = page.locator('[data-event-id="203"]')
+  await expect(first).toHaveAttribute('data-activity-status', 'new')
+  await first.getByRole('button', { name: /comme consultée$/ }).click()
+  await expect(first).toHaveAttribute('data-activity-status', 'old')
+  await expect(first.getByRole('button')).toHaveText('Consultée')
+  await expect(page.getByText('« Nouveau » indique')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('[data-event-id="203"]')).toHaveAttribute(
+    'data-activity-status',
+    'old',
+  )
+  await expect(page.locator('[data-event-id="202"]')).toHaveAttribute(
+    'data-activity-status',
+    'new',
+  )
+  await openPage(page, `/cinema/${secondTheater.slug}?view=activity`)
+  await expect(page.locator('[data-activity-status="new"]')).toHaveCount(2)
+  await expect(
+    page.getByRole('button', { name: /comme consultée$/ }),
+  ).toHaveCount(0)
+  expect(visits).toHaveLength(1)
+})
