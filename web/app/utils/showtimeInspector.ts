@@ -9,6 +9,7 @@ import type { ShowtimeInspectorItem } from '../types/showtimeInspector.ts'
 import type { ShowtimeResultViewModel } from '../types/showtimeResults.ts'
 import { filmTarget } from './cinemaMovieTarget.ts'
 import { resolveShowtimeEnd } from './showtimeEnd.ts'
+import { theaterDisplayName } from './theaterDisplayName.ts'
 
 type InspectorShowtime = Pick<
   Showtime,
@@ -56,7 +57,7 @@ export function showtimeInspectorItem(
     theaterId: theater.id,
     theaterProvider: theater.provider,
     theaterSlug: theater.slug,
-    theaterName: theater.name,
+    theaterName: theaterDisplayName(theater),
     city: theater.city,
     citySlug: theater.citySlug,
     movieSlug: showtime.movie.slug,

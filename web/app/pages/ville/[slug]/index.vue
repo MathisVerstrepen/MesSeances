@@ -38,6 +38,7 @@ import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
 import { showtimeInspectorItem } from '~/utils/showtimeInspector'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 interface CityDaySummary {
   city: CityDetailResponse['city']
@@ -590,7 +591,7 @@ useHead(() => ({
                 :to="cinemaHref(section.theater.slug)"
                 class="underline decoration-2 underline-offset-4 hover:text-primary"
                 ><TheaterName
-                  :name="section.theater.name"
+                  :name="theaterDisplayName(section.theater)"
                   :provider="section.theater.provider"
                 /></NuxtLink
               >

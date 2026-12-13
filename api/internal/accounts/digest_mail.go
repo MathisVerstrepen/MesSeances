@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"messeances/api/internal/accountmail"
+	"messeances/api/internal/schedule"
 )
 
 const digestPosterLimit = 4
@@ -85,7 +86,7 @@ func theaterPhrase(item NotificationView) string {
 	if len(item.Theaters) == 0 {
 		return strconv.Itoa(item.TheaterCount) + " " + plural(item.TheaterCount, "cinéma", "cinémas")
 	}
-	phrase := item.Theaters[0].Name
+	phrase := schedule.TheaterDisplayName(item.Theaters[0].Name, item.Theaters[0].City)
 	if others := item.TheaterCount - 1; others > 0 {
 		phrase += " et " + strconv.Itoa(others) + " " + plural(others, "autre cinéma", "autres cinémas")
 	}

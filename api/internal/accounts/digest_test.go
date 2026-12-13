@@ -145,3 +145,18 @@ func TestNotificationFilmLinksKeepTheSingleCinema(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationTextsNameChainOnlyCinemasWithTheirCity(t *testing.T) {
+	megarama := []NotificationTheater{{ID: "megarama-1", Name: "Megarama", City: "Annecy"}}
+	item := NotificationView{Kind: NotificationKindActivity, MovieCount: 1, TheaterCount: 1, Theaters: megarama, Movies: []schedule.ActivityMovie{{Slug: "film-1", Title: "Dune"}}}
+	if body := renderPush(item, 1, nil).Body; body != "Dune arrive à Megarama Annecy" {
+		t.Fatalf("push body %q", body)
+	}
+	if detail := digestLayout("https://messeances.fr", item).Detail; detail != "Arrive à Megarama Annecy" {
+		t.Fatalf("digest detail %q", detail)
+	}
+	item.TheaterCount = 3
+	if body := renderPush(item, 1, nil).Body; body != "Dune arrive à Megarama Annecy et 2 autres cinémas" {
+		t.Fatalf("push body %q", body)
+	}
+}

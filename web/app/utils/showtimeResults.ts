@@ -6,6 +6,7 @@ import type {
   ShowtimeResultViewModel,
 } from '../types/showtimeResults'
 import { resolveShowtimeEnd } from './showtimeEnd.ts'
+import { theaterDisplayName } from './theaterDisplayName.ts'
 import { isValidMk2ShowingId } from './mk2.ts'
 import { isValidMajesticSessionId } from './majestic.ts'
 import { cineodeShowingParts } from './cineode.ts'
@@ -42,7 +43,7 @@ export function toSlotShowtimeResults(
     movieTitle: result.showtime.movie.title,
     movieOriginalLanguage: result.showtime.movie.original_language,
     movieRuntimeMinutes: result.showtime.movie.runtime_minutes,
-    theaterName: result.theater.name,
+    theaterName: theaterDisplayName(result.theater),
     theaterId: result.theater.id,
     theaterSlug: result.theater.slug,
     theaterCity: result.theater.city,
@@ -73,7 +74,7 @@ export function toTheaterShowtimeResults(
     movieTitle: showtime.movie.title,
     movieOriginalLanguage: showtime.movie.original_language,
     movieRuntimeMinutes: showtime.movie.runtime_minutes,
-    theaterName: response.theater.name,
+    theaterName: theaterDisplayName(response.theater),
     theaterId: response.theater.id,
     theaterSlug: response.theater.slug,
     theaterCity: response.theater.city,

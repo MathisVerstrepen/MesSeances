@@ -48,6 +48,14 @@ const theater: TimelineTheater = {
 
 test('timeline and result showtimes describe the same panel item', () => {
   const item = timelineInspectorItem(showtime, theater, '2026-12-02')
+  assert.equal(
+    timelineInspectorItem(
+      showtime,
+      { ...theater, name: 'Megarama', city: 'Annecy' },
+      '2026-12-02',
+    ).theaterName,
+    'Megarama Annecy',
+  )
   assert.equal(item.key, 'ugc-25:ugc-showing-1')
   assert.equal(item.theaterSlug, 'ugc-cine-cite-lille')
   assert.equal(item.citySlug, 'lille')

@@ -11,6 +11,7 @@ import {
 } from '~/utils/cinemaActivity'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
 import { todayInParis } from '~/utils/date'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const props = defineProps<{
   groups: {
@@ -167,7 +168,7 @@ const firstOlderEventId = computed(() =>
           <div class="min-w-0 flex-1">
             <TheaterName
               v-if="'theater' in item"
-              :name="item.theater.name"
+              :name="theaterDisplayName(item.theater)"
               :provider="item.theater.provider"
               :cinema-url="`/cinema/${item.theater.slug}?view=activity`"
               :movie-url="item.movie_url"

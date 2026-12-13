@@ -17,6 +17,7 @@ import {
   formatParisTime,
   parisCalendarDate,
 } from './date.ts'
+import { theaterDisplayName } from './theaterDisplayName.ts'
 
 export const PLANNING_NOTIFICATION_KINDS = [
   'planning_reminder',
@@ -168,7 +169,8 @@ export function atPlace(name: string): string {
 
 // "au Majestic et 2 autres cinémas", or "dans 3 cinémas" without names.
 function theaterPlace(item: AccountNotification): string {
-  const first = item.theaters[0]?.name
+  const theater = item.theaters[0]
+  const first = theater ? theaterDisplayName(theater) : undefined
   const others = item.theater_count - (first ? 1 : 0)
   if (!first)
     return `dans ${item.theater_count} ${plural(item.theater_count, 'cinéma', 'cinémas')}`

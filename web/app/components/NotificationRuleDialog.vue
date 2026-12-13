@@ -40,6 +40,7 @@ import {
   planningReminderExample,
   type UnavailableNotificationKind,
 } from '~/utils/notifications'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 type CinemaScope = Exclude<NotificationScope, 'none'>
 
@@ -735,11 +736,11 @@ function submit() {
             <button
               type="button"
               class="inline-flex min-h-9 items-center gap-1.5 border-2 border-ink bg-highlight px-2 text-xs font-semibold hover:bg-primary-soft"
-              :aria-label="`Retirer ${theater.name}`"
+              :aria-label="`Retirer ${theaterDisplayName(theater)}`"
               :disabled="disabled"
               @click="toggleTheater(theater.id, false)"
             >
-              {{ theater.name }}
+              {{ theaterDisplayName(theater) }}
               <X :size="14" aria-hidden="true" />
             </button>
           </li>
@@ -761,6 +762,7 @@ function submit() {
                 @change="toggleTheater(theater.id, ($event.target as HTMLInputElement).checked)"
               >
               <span class="min-w-0">
+                <!-- The city follows: the raw name stays unambiguous here. -->
                 <span class="font-semibold">{{ theater.name }}</span>
                 <span class="text-muted"> · {{ theater.city }}</span>
               </span>

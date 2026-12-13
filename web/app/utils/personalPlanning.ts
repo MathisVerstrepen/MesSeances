@@ -8,6 +8,7 @@ import { addCalendarDays, isCalendarDate, parisCalendarDate } from './date.ts'
 import { resolveShowtimeEnd } from './showtimeEnd.ts'
 import { showtimeInspectorKey } from './showtimeInspector.ts'
 import { showtimeTimingState } from './showtimeTiming.ts'
+import { theaterDisplayName } from './theaterDisplayName.ts'
 
 export const MINUTES_PER_DAY = 24 * 60
 /** Length shown for a showtime whose end and runtime are both unknown. */
@@ -397,6 +398,13 @@ export function planningItemKey(item: PlanningItem): string {
   return showtimeInspectorKey(item.theater_id, item.showtime_id)
 }
 
+/** The planned showtime's cinema as the site names it: "Megarama Annecy". */
+export function planningTheaterName(
+  item: Pick<PlanningItem, 'theater_name' | 'city'>,
+): string {
+  return theaterDisplayName({ name: item.theater_name, city: item.city })
+}
+
 export function planningInspectorItem(
   item: PlanningItem,
 ): ShowtimeInspectorItem {
@@ -407,7 +415,7 @@ export function planningInspectorItem(
     theaterId: item.theater_id,
     theaterProvider: item.theater_provider,
     theaterSlug: item.theater_slug,
-    theaterName: item.theater_name,
+    theaterName: planningTheaterName(item),
     city: item.city,
     citySlug: item.city_slug,
     movieSlug: item.movie_slug,

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"messeances/api/internal/accountmail"
+	"messeances/api/internal/schedule"
 	"messeances/api/internal/webpush"
 )
 
@@ -282,7 +283,7 @@ func plural(count int, singular, pluralForm string) string {
 func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 	theater := strconv.Itoa(item.TheaterCount) + " " + plural(item.TheaterCount, "cinéma", "cinémas")
 	if len(item.Theaters) > 0 {
-		theater = item.Theaters[0].Name
+		theater = schedule.TheaterDisplayName(item.Theaters[0].Name, item.Theaters[0].City)
 		if others := item.TheaterCount - 1; others > 0 {
 			theater += " et " + strconv.Itoa(others) + " " + plural(others, "autre cinéma", "autres cinémas")
 		}

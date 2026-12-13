@@ -97,6 +97,22 @@ test('activity notifications open their only film, or the feed for several', () 
     presentNotification(notification({ theater_count: 3 })).target,
     '/film/film-2',
   )
+  // A chain-only cinema is named with its city, as everywhere on the site.
+  assert.equal(
+    presentNotification(
+      notification({
+        theaters: [
+          {
+            id: 'megarama-1',
+            slug: 'megarama-1',
+            name: 'Megarama',
+            city: 'Annecy',
+          },
+        ],
+      }),
+    ).headline,
+    'Dune arrive à Megarama Annecy',
+  )
   const many = presentNotification(
     notification({
       movie_count: 5,
