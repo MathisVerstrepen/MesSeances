@@ -148,8 +148,12 @@ func readActivityItems(ctx context.Context, tx pgx.Tx, a account, items []Follow
 	for i := range items {
 		ids[i], _ = strconv.ParseInt(items[i].EventID, 10, 64)
 	}
-	rows, err := tx.Query(ctx, `SELECT e.id,coalesce(r.consulted,e.id<=$3::bigint)
-	 FROM unnest($2::bigint[]) e(id) LEFT JOIN account_activity_reads r ON r.account_id=$1 AND r.event_id=e.id`, a.id, ids, last)
+	// Without an explicit state, activity is consulted up to the followed feed's
+	// visit or the visit of its own cinema's page, whichever reaches further.
+	rows, err := tx.Query(ctx, `SELECT e.id,coalesce(r.consulted,e.id<=greatest($3::bigint,coalesce(v.last_event_id,0)))
+	 FROM unnest($2::bigint[]) e(id) LEFT JOIN cinema_activity_episodes c ON c.id=e.id
+	 LEFT JOIN account_activity_visits v ON v.account_id=$1 AND v.scope='theater:'||c.theater_id
+	 LEFT JOIN account_activity_reads r ON r.account_id=$1 AND r.event_id=e.id`, a.id, ids, last)
 	if err != nil {
 		return ErrUnavailable
 	}

@@ -10,6 +10,8 @@ export interface ActivityVisit {
   username: string
   scope: string
   previous_last_event_id: string
+  // Followed feed only: followed cinemas whose page visit reached further.
+  previous_theater_last_event_ids?: Record<string, string>
 }
 
 export interface ActivityReading {

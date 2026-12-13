@@ -41,16 +41,18 @@ func (s *Service) ActivityNotification(ctx context.Context, rawSession string) (
 			return nil
 		}
 		// Match identities visible in the followed feed. Baselines, superseded
-		// episodes and activity in unfollowed cinemas never notify.
+		// episodes and activity in unfollowed cinemas never notify. A visit of a
+		// followed cinema's page consults its activity like a feed visit.
 		err = tx.QueryRow(ctx, `SELECT EXISTS (
 		 SELECT 1 FROM unnest($1::text[]) f(theater_id)
-		 JOIN cinema_activity_episodes e USING(theater_id)
+		 LEFT JOIN account_activity_visits tv ON tv.account_id=$2 AND tv.scope='theater:'||f.theater_id
+		 JOIN cinema_activity_episodes e ON e.theater_id=f.theater_id
 		 JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
 		 JOIN public_movies p ON p.id=s.public_movie_id
 		 JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL
 		 WHERE e.superseded_by_id IS NULL AND e.kind<>'baseline'
 		 AND NOT coalesce((SELECT consulted FROM account_activity_reads WHERE account_id=$2 AND event_id=e.id),
-		 e.id<=coalesce((SELECT last_event_id FROM account_activity_visits WHERE account_id=$2 AND scope='followed'),0))
+		 e.id<=greatest(coalesce((SELECT last_event_id FROM account_activity_visits WHERE account_id=$2 AND scope='followed'),0),coalesce(tv.last_event_id,0)))
 		)`, follows.TheaterIDs, a.id).Scan(&view.HasNewActivity)
 		if err != nil {
 			return ErrUnavailable

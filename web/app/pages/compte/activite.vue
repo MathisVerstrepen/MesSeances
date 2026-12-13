@@ -284,6 +284,7 @@ onBeforeUnmount(() => {
             :groups="groups"
             :date-heading-level="2"
             :previous-last-event-id="visit.previousLastEventID.value"
+            :previous-theater-last-event-ids="visit.previousTheaterLastEventIDs.value"
             :manual-reading="response.reading.manual_reading"
             :reading-disabled="!!readingPending || morePending || account.writesBlocked.value"
             :reading-pending="readingPending"
@@ -293,6 +294,7 @@ onBeforeUnmount(() => {
           <ActivityVisitStatus
             v-if="response.items.length && !response.reading.manual_reading"
             :failed="visit.error.value"
+            shared="account"
             @retry="visit.retry"
           />
           <div v-if="revalidationError" class="mt-8 space-y-4">

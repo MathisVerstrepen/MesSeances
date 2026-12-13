@@ -96,10 +96,20 @@ function activityReading() {
       activityVisits.get(`${scenario.username}/followed`) || '0',
   }
 }
+// Public cinema pages expose 20x IDs for both cinemas; only 102 is the second's.
+function activityTheater(eventID) {
+  return eventID === '102' ? secondTheater.id : theater.id
+}
 function activityConsulted(eventID) {
+  const followed = BigInt(activityReading().last_read_event_id)
+  const own = BigInt(
+    activityVisits.get(
+      `${scenario.username}/theater:${activityTheater(eventID)}`,
+    ) || '0',
+  )
   return (
     activityReads.get(`${scenario.username}/${eventID}`) ??
-    BigInt(eventID) <= BigInt(activityReading().last_read_event_id)
+    BigInt(eventID) <= (own > followed ? own : followed)
   )
 }
 let selected = {
@@ -252,30 +262,49 @@ const mock = createServer((request, response) => {
       }
       const scope = path.endsWith('/read-all') ? 'followed' : input.scope
       const key = `${scenario.username}/${scope}`
-      const previous = activityVisits.get(key) || '0'
+      const own = activityVisits.get(key) || '0'
+      let previous = own
+      const theaterID = scope.startsWith('theater:')
+        ? scope.slice('theater:'.length)
+        : ''
+      // A followed cinema's page shares the followed feed's reading state.
+      const shared = !!theaterID && follows.theater_ids.includes(theaterID)
+      const feed = activityReading().last_read_event_id
+      if (shared && BigInt(feed) > BigInt(previous)) previous = feed
+      const theaters = {}
+      if (scope === 'followed')
+        for (const id of follows.theater_ids) {
+          const visit = activityVisits.get(`${scenario.username}/theater:${id}`)
+          if (visit && BigInt(visit) > BigInt(own)) theaters[id] = visit
+        }
       if (
-        scope !== 'followed' ||
+        (scope !== 'followed' && !shared) ||
         !activityReading().manual_reading ||
         path.endsWith('/read-all')
       ) {
-        if (BigInt(input.last_event_id) > BigInt(previous))
+        if (BigInt(input.last_event_id) > BigInt(own))
           activityVisits.set(key, input.last_event_id)
-        if (scope === 'followed') {
+        if (scope === 'followed' || shared) {
           const prefix = `${scenario.username}/`
-          for (const readKey of activityReads.keys())
+          for (const readKey of activityReads.keys()) {
+            const eventID = readKey.slice(prefix.length)
             if (
               readKey.startsWith(prefix) &&
-              BigInt(readKey.slice(prefix.length)) <=
-                BigInt(input.last_event_id)
+              BigInt(eventID) <= BigInt(input.last_event_id) &&
+              (!shared || activityTheater(eventID) === theaterID)
             )
               activityReads.delete(readKey)
+          }
         }
       }
-      json(response, {
+      const visit = {
         username: scenario.username,
         scope,
         previous_last_event_id: previous,
-      })
+      }
+      if (Object.keys(theaters).length)
+        visit.previous_theater_last_event_ids = theaters
+      json(response, visit)
     })
     return
   }
