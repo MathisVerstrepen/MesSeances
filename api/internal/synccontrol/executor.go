@@ -709,6 +709,9 @@ func enrichmentMovies(provider Target, data schedule.Dataset) []enrichment.Movie
 		if !showing.StartTime.IsZero() && (movie.FirstShowingAt.IsZero() || showing.StartTime.Before(movie.FirstShowingAt)) {
 			movie.FirstShowingAt = showing.StartTime
 		}
+		if showing.StartTime.After(movie.LastShowingAt) {
+			movie.LastShowingAt = showing.StartTime
+		}
 		unique[showing.Movie.ProviderID] = movie
 	}
 	movies := make([]enrichment.Movie, 0, len(unique))
