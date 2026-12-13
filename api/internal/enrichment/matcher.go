@@ -99,7 +99,7 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 	for id := range unique {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+	sortByLastShowing(ids, unique)
 	if len(ids) == 0 {
 		return summary, nil
 	}
@@ -136,6 +136,22 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 		}
 	}
 	return summary, nil
+}
+
+// sortByLastShowing puts first the movies whose showings end soonest. A run
+// cut short by its deadline then leaves movies the next sync still offers.
+// Movies without showing times come last; ties keep provider and ID order.
+func sortByLastShowing(ids []string, movies map[string]Movie) {
+	sort.Slice(ids, func(i, j int) bool {
+		a, b := movies[ids[i]].LastShowingAt, movies[ids[j]].LastShowingAt
+		if a.IsZero() != b.IsZero() {
+			return b.IsZero()
+		}
+		if !a.Equal(b) {
+			return a.Before(b)
+		}
+		return ids[i] < ids[j]
+	})
 }
 
 // runEvidence is loaded once per run and shared by every source movie.

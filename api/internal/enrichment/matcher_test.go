@@ -159,6 +159,27 @@ func TestCanonicalTitleProviderEditorialWrappers(t *testing.T) {
 	}
 }
 
+// A run stopped by its deadline must already have evaluated the movies whose
+// showings end first: the next sync may no longer list them.
+func TestMatcherRunsMoviesWhoseShowingsEndFirst(t *testing.T) {
+	store := newMemoryStore()
+	provider := &fakeProvider{}
+	tomorrow := matcherNow.Add(24 * time.Hour)
+	movies := []Movie{
+		{ProviderID: "1", Title: "Unknown", RuntimeMinutes: 90},
+		{ProviderID: "2", Title: "Next week", RuntimeMinutes: 90, FirstShowingAt: matcherNow, LastShowingAt: tomorrow.Add(7 * 24 * time.Hour)},
+		{ProviderID: "4", Title: "Tomorrow B", RuntimeMinutes: 90, LastShowingAt: tomorrow},
+		{ProviderID: "3", Title: "Tomorrow A", RuntimeMinutes: 90, LastShowingAt: tomorrow},
+		{SourceProvider: SourceKinepolis, ProviderID: "9", Title: "Tomorrow Kinepolis", RuntimeMinutes: 90, LastShowingAt: tomorrow},
+		{ProviderID: "5", Title: "Today", RuntimeMinutes: 90, LastShowingAt: matcherNow},
+	}
+	summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), movies)
+	want := []string{"Today", "Tomorrow Kinepolis", "Tomorrow A", "Tomorrow B", "Next week", "Unknown"}
+	if err != nil || summary.Unmatched != len(want) || strings.Join(provider.searchQueries, "|") != strings.Join(want, "|") {
+		t.Fatalf("queries=%v summary=%+v err=%v", provider.searchQueries, summary, err)
+	}
+}
+
 func TestMatcherSearchesRawThenCanonicalAndDeduplicatesIDs(t *testing.T) {
 	store := newMemoryStore()
 	provider := &fakeProvider{

@@ -296,6 +296,10 @@ paths:
       operationId: startTMDBRerun
       x-risk: operational
       summary: Rerun automatic TMDB matching over unresolved items. Empty body; runs in background.
+      description: |
+        Covers active schedule movies without a confirmed or rejected match, plus public movie
+        sources no matching run ever evaluated, even after they left the schedule. Such a source
+        matched to a TMDB movie that already has a public page joins that page.
       responses:
         "202": { $ref: "#/components/responses/RerunJob" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
