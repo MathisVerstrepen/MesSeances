@@ -1,14 +1,25 @@
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
-import { computed, effectScope, nextTick, readonly, ref, watch } from 'vue'
+import {
+  computed,
+  effectScope,
+  nextTick,
+  readonly,
+  ref,
+  toValue,
+  watch,
+} from 'vue'
 import type { useCinemaFollows } from '../../app/composables/useCinemaFollows.ts'
 import type { useAccountSession } from '../../app/composables/useAccountSession.ts'
 import type { useAccountActivity } from '../../app/composables/useAccountActivity.ts'
+import type { useActivityVisit } from '../../app/composables/useActivityVisit.ts'
+import type { useTheaterActivityReading } from '../../app/composables/useTheaterActivityReading.ts'
 import type { AccountSession } from '../../app/types/account.ts'
 import type {
   AccountActivityResponse,
   AccountTheaterFollows,
+  ActivityVisit,
   SaveAccountTheaterFollow,
 } from '../../app/types/cinemaFollows.ts'
 import * as errors from '../../app/utils/accountState.ts'
@@ -142,6 +153,14 @@ export async function fixture(client = true, restoredPages = 1) {
       consulted: input.consulted === 'true',
     }
   }
+  const visitPosts: Record<string, string>[] = []
+  let visitWrite = async (
+    input: Record<string, string>,
+  ): Promise<ActivityVisit> => ({
+    username: input.expected_username!,
+    scope: input.scope!,
+    previous_last_event_id: '0',
+  })
   let write = async (input: SaveAccountTheaterFollow) => {
     value = snapshot(
       String(BigInt(input.expected_revision) + 1n),
@@ -154,6 +173,7 @@ export async function fixture(client = true, restoredPages = 1) {
     ref,
     computed,
     readonly,
+    toValue,
     watch,
     AbortController,
     window: { history: undefined },
@@ -193,6 +213,10 @@ export async function fixture(client = true, restoredPages = 1) {
         return activityRead(cursor)
       },
       activityReading: (ids: string[]) => readingRead(ids),
+      visitActivity: (input: Record<string, string>) => {
+        visitPosts.push(input)
+        return visitWrite(input)
+      },
       saveActivityReading: async (input: {
         expected_username: string
         manual_reading: string
@@ -282,6 +306,7 @@ export async function fixture(client = true, restoredPages = 1) {
     states,
     cursors,
     readingPosts,
+    visitPosts,
     starts,
     arrivals,
     get gets() {
@@ -302,6 +327,15 @@ export async function fixture(client = true, restoredPages = 1) {
     },
     setSaveRead: (fn: typeof saveRead) => {
       saveRead = fn
+    },
+    setVisit: (fn: typeof visitWrite) => {
+      visitWrite = fn
+    },
+    setReadingMode: (manual: boolean) => {
+      reading = { ...reading, manual_reading: manual }
+    },
+    setConsulted: (id: string, value: boolean) => {
+      consulted.set(id, value)
     },
     setSessionRead: (fn: typeof sessionRead) => {
       sessionRead = fn
@@ -330,6 +364,42 @@ export async function fixture(client = true, restoredPages = 1) {
       mounted.forEach((fn) => fn())
       await settle()
       return page
+    },
+    async mountTheaterReading(
+      theaterId: string,
+      items: ReturnType<typeof ref<{ event_id: string }[]>>,
+    ) {
+      const scope = effectScope()
+      scopes.push(scope)
+      const module = await compile<{
+        useTheaterActivityReading: typeof useTheaterActivityReading
+      }>('useTheaterActivityReading', {
+        useAccountSession: () => account,
+        useCinemaFollows: () => follows,
+      })
+      const value = scope.run(() =>
+        module.useTheaterActivityReading(theaterId, () => items.value ?? []),
+      )!
+      mounted.forEach((fn) => fn())
+      await settle()
+      return value
+    },
+    async mountVisit(
+      scope: string,
+      items: { event_id: string }[],
+      shared: boolean,
+    ) {
+      const effect = effectScope()
+      scopes.push(effect)
+      const module = await compile<{
+        useActivityVisit: typeof useActivityVisit
+      }>('useActivityVisit', { useAccountSession: () => account })
+      const value = effect.run(() =>
+        module.useActivityVisit(scope, items, true, shared),
+      )!
+      mounted.forEach((fn) => fn())
+      await settle()
+      return value
     },
     activityPages: () => recordedPages,
     depart: () => starts.forEach((fn) => fn()),

@@ -65,6 +65,7 @@ import {
   showtimeTimingSuffix,
   type ShowtimeTimingState,
 } from '~/utils/showtimeTiming'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 type LanguageFilter = FilmLanguageFilter
 type TechnologyFilter = 'ALL' | ShowtimeFormat
@@ -550,7 +551,7 @@ function showtimeLabel(
   theater: MovieShowtimesTheater,
   timingState: ShowtimeTimingState,
 ): string {
-  return `Séance de ${formatParisTime(showtime.start_time)} à ${theater.name}${showtimeTimingSuffix(timingState)}`
+  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${showtimeTimingSuffix(timingState)}`
 }
 
 function bookingLabel(
@@ -1879,7 +1880,7 @@ if (
                   class="text-xl font-black tracking-[-0.035em] text-ink sm:text-2xl"
                 >
                   <TheaterName
-                    :name="theater.name"
+                    :name="theaterDisplayName(theater)"
                     :provider="theater.provider"
                     :cinema-url="`/cinema/${encodeURIComponent(theater.slug)}`"
                     :movie-url="theater.movie_url"

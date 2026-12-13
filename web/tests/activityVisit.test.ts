@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  activityBaseline,
   activityEventID,
+  activityTheaterVisits,
   latestActivityEventID,
   visitGuestActivity,
 } from '../app/utils/activityVisit.ts'
@@ -49,4 +51,18 @@ test('guest visits retain separate feed markers and never regress across older p
   assert.equal(visitGuestActivity(storage, 'theater:ugc-2', '20'), '0')
   values.set('messeances:activity-visit:v1:theater:ugc-3', '{invalid}')
   assert.equal(visitGuestActivity(storage, 'theater:ugc-3', '30'), '0')
+})
+
+test('followed feed baselines use the newest of the feed and its cinema page visits', () => {
+  assert.deepEqual(activityTheaterVisits(undefined), {})
+  assert.deepEqual(activityTheaterVisits({ 'ugc-1': '9007199254740993' }), {
+    'ugc-1': '9007199254740993',
+  })
+  for (const value of [{ 'ugc-1': '01' }, { 'ugc-1': '-1' }, { '': '1' }])
+    assert.equal(activityTheaterVisits(value), null)
+  const visits = { 'ugc-1': '9007199254740993', 'ugc-2': '5' }
+  assert.equal(activityBaseline('10', visits, 'ugc-1'), '9007199254740993')
+  assert.equal(activityBaseline('10', visits, 'ugc-2'), '10')
+  assert.equal(activityBaseline('10', visits, 'ugc-3'), '10')
+  assert.equal(activityBaseline('10', null, 'ugc-1'), '10')
 })

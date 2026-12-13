@@ -76,14 +76,14 @@ func TestApplyPlanningListings(t *testing.T) {
 	if len(keys) != 3 || keys[1] != (schedule.PlanningKey{TheaterID: "ugc-1", ShowtimeID: "ugc-showing-2", ServiceDate: "2026-12-05"}) {
 		t.Fatal(keys)
 	}
-	empty := ""
-	live := schedule.PlanningShowtime{Showtime: schedule.Showtime{ID: "ugc-showing-1", Provider: "ugc", StartTime: start.Add(15 * time.Minute), EndTime: start.Add(2 * time.Hour), Room: "Salle 4", BookingURL: &empty, Movie: schedule.Movie{Title: "Film", Slug: "film"}}}
+	empty, source := "", "https://www.ugc.fr/film.html?id=1"
+	live := schedule.PlanningShowtime{Showtime: schedule.Showtime{ID: "ugc-showing-1", Provider: "ugc", StartTime: start.Add(15 * time.Minute), EndTime: start.Add(2 * time.Hour), Room: "Salle 4", BookingURL: &empty, MovieURL: &source, Movie: schedule.Movie{Title: "Film", Slug: "film"}}}
 	view.ApplyPlanningListings(map[schedule.PlanningKey]schedule.PlanningShowtime{keys[0]: live}, map[schedule.PlanningKey]bool{keys[1]: true})
 	first, second, third := view.Items[0], view.Items[1], view.Items[2]
-	if first.Listed == nil || !*first.Listed || first.Room != "Salle 4" || !first.StartTime.Equal(start.Add(15*time.Minute)) || first.BookingURL != nil || first.MovieTitle != "Film" {
+	if first.Listed == nil || !*first.Listed || first.Room != "Salle 4" || !first.StartTime.Equal(start.Add(15*time.Minute)) || first.BookingURL != nil || first.MovieTitle != "Film" || first.MovieURL == nil || *first.MovieURL != source {
 		t.Fatalf("%+v", first)
 	}
-	if second.Listed == nil || *second.Listed || third.Listed != nil {
+	if second.Listed == nil || *second.Listed || third.Listed != nil || second.MovieURL != nil {
 		t.Fatalf("%+v %+v", second, third)
 	}
 }

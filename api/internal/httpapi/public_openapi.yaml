@@ -933,7 +933,7 @@ components:
           type: integer
     Showtime:
       type: object
-      required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url]
+      required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, movie_url]
       properties:
         provider:
           type: string
@@ -965,9 +965,13 @@ components:
         booking_url:
           type: [string, "null"]
           format: uri
+        movie_url:
+          type: [string, "null"]
+          format: uri
+          description: Page du film sur le site de l'exploitant de ce cinéma, ou `null` si elle est inconnue.
     TimelineShowtime:
       type: object
-      required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, start_offset_minutes, duration_minutes, poster_url, backdrop_url]
+      required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, movie_url, start_offset_minutes, duration_minutes, poster_url, backdrop_url]
       properties:
         provider:
           type: string
@@ -995,6 +999,10 @@ components:
         booking_url:
           type: [string, "null"]
           format: uri
+        movie_url:
+          type: [string, "null"]
+          format: uri
+          description: Page du film sur le site de l'exploitant de ce cinéma, ou `null` si elle est inconnue.
         start_offset_minutes:
           type: integer
         duration_minutes:

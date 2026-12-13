@@ -4,7 +4,8 @@ import type {
   ShowtimeResultScope,
   ShowtimeResultViewModel,
 } from '~/types/showtimeResults'
-import { formatParisTime } from '~/utils/date'
+import { filmTarget } from '~/utils/cinemaMovieTarget'
+import { formatParisTime, todayInParis } from '~/utils/date'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { showtimeResultInspectorItem } from '~/utils/showtimeInspector'
 import {
@@ -96,6 +97,15 @@ const {
   expanded: detailsExpanded,
   open: openDetails,
 } = useShowtimeInspectorTrigger(() => showtimeResultInspectorItem(props.result))
+// A showtime's film opens at its cinema on its day, like the details panel.
+const filmUrl = computed(() =>
+  filmTarget(
+    props.result.movieSlug,
+    [props.result.theaterId],
+    props.result.serviceDate,
+    todayInParis(),
+  ),
+)
 
 function showtimeLabel() {
   const timing = showtimeTimingSuffix(timingState.value)
@@ -231,7 +241,7 @@ function formatRoom(room: string) {
       class="mb-3 line-clamp-2 text-sm font-black leading-tight tracking-[-0.02em] text-ink"
     >
       <NuxtLink
-        :to="`/film/${encodeURIComponent(result.movieSlug)}`"
+        :to="filmUrl"
         class="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
         >{{
           result.movieTitle
@@ -360,7 +370,7 @@ function formatRoom(room: string) {
       class="mb-3 line-clamp-2 text-sm font-black leading-tight tracking-[-0.02em] text-ink"
     >
       <NuxtLink
-        :to="`/film/${encodeURIComponent(result.movieSlug)}`"
+        :to="filmUrl"
         class="relative z-20 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
         >{{
           result.movieTitle
@@ -403,7 +413,16 @@ function formatRoom(room: string) {
       class="mt-4 flex min-w-0 items-start gap-1.5 text-xs font-bold text-ink"
     >
       <MapPin :size="13" class="mt-0.5 shrink-0" aria-hidden="true" />
-      <TheaterName :name="result.theaterName" :provider="result.provider" />
+      <!-- The card selects the showtime: only the small logo links out, to
+           the film on the cinema's own source; the panel links the cinema. -->
+      <TheaterName
+        :name="result.theaterName"
+        :provider="result.provider"
+        :movie-url="result.movieUrl"
+        :movie-title="result.movieTitle"
+        compact
+        class="[&>a]:relative [&>a]:z-20"
+      />
     </div>
     <div
       class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"

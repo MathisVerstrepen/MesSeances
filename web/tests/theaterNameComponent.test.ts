@@ -120,6 +120,55 @@ test('compact attribution keeps text-height links with the same logo and cinema 
   assert.doesNotMatch(fallback, /min-h-|inline-flex/)
 })
 
+test('a known source film keeps its logo link where the name opens no cinema page', async () => {
+  for (const compact of [false, true]) {
+    const html = await render('Le Majestic', 'ugc', {
+      movieUrl: 'https://www.ugc.fr/film.html?id=17747',
+      movieTitle: 'Le Corset',
+      compact,
+    })
+    assert.match(
+      html,
+      /<a href="https:\/\/www\.ugc\.fr\/film\.html\?id=17747" target="_blank" rel="noopener noreferrer" aria-label="Voir Le Corset sur UGC"[^>]*><img /,
+    )
+    assert.equal((html.match(/<a /g) || []).length, 1)
+    assert.match(html, /<span class="min-w-0[^"]*">Le Majestic<\/span>/)
+  }
+})
+
+test('every film-at-a-cinema attribution links the logo to the source film and the name to the cinema', async () => {
+  // Search rows select their showtime on tap: there only the small logo links
+  // out, and the details panel links the cinema.
+  const selectable = new Set([
+    'components/ShowtimeResultLine.vue',
+    'components/ShowtimeResultBox.vue',
+  ])
+  for (const path of [
+    'pages/film/[slug].vue',
+    'components/ActivityTimeline.vue',
+    'components/HomeCinemaActivity.vue',
+    'components/HomeWatchlist.vue',
+    'components/ShowtimeInspector.vue',
+    ...selectable,
+  ]) {
+    const value = await source(path)
+    // Lazy up to the self-closing end: class variants may contain ">".
+    const tags = value.match(/<TheaterName\b.*?\/>/gs) ?? []
+    assert.ok(tags.length > 0, path)
+    for (const tag of tags) {
+      if (selectable.has(path)) {
+        assert.doesNotMatch(tag, /:cinema-url=/, path)
+        // Only the logo link rises above the row's selection button.
+        assert.match(tag, /class="\[&>a\]:relative \[&>a\]:z-20"/, path)
+      } else assert.match(tag, /:cinema-url=/, path)
+      assert.match(tag, /:movie-url=/, path)
+      assert.match(tag, /:movie-title=/, path)
+    }
+    // A cinema link around the whole name would swallow the logo link.
+    assert.doesNotMatch(value, /<NuxtLink\b[^>]*>\s*<TheaterName\b/s, path)
+  }
+})
+
 test('Cinewest theater names get one provider logo and preserve actual source names', async () => {
   for (const name of [
     'Cinéma GALAXY',

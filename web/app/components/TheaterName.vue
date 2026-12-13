@@ -8,6 +8,8 @@ const props = defineProps<{
   variant?: 'inline' | 'hero'
   decorative?: boolean
   logoClass?: string
+  // The logo opens the film on the cinema's own source, the name the cinema
+  // page: either can be missing, such as on that cinema's own page.
   cinemaUrl?: string
   movieUrl?: string | null
   movieTitle?: string
@@ -89,7 +91,7 @@ const nameIncludesProvider = computed(() => {
     <span class="block break-words [overflow-wrap:anywhere]">{{ name }}</span>
   </span>
   <span
-    v-else-if="cinemaUrl"
+    v-else-if="cinemaUrl || movieUrl"
     class="max-w-full"
     :class="compact ? 'flex w-fit items-start gap-1' : 'inline-flex items-center gap-1.5'"
     ><a
@@ -118,12 +120,20 @@ const nameIncludesProvider = computed(() => {
       :class="logoClass"
     />
     <NuxtLink
+      v-if="cinemaUrl"
       :to="cinemaUrl"
       class="min-w-0 underline underline-offset-4 hover:text-primary"
       :class="compact ? 'break-words [overflow-wrap:anywhere] focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink' : 'inline-flex min-h-11 items-center decoration-2'"
       >{{
         name
       }}</NuxtLink
+    ><span
+      v-else
+      class="min-w-0"
+      :class="compact ? 'break-words [overflow-wrap:anywhere]' : 'inline-flex items-center'"
+      >{{
+        name
+      }}</span
     ></span
   >
   <span v-else :aria-hidden="decorative ? 'true' : undefined"

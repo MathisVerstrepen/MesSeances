@@ -20,8 +20,11 @@ async function openFilmWithBooking(page: import('@playwright/test').Page) {
     await route.fulfill({ json: payload })
   })
   // Client-side navigation, so the film request goes through the route above.
-  await openPage(page, `/cinema/${theater.slug}`)
-  await page.locator(`a[href="/film/${movie.slug}"]`).first().click()
+  // Home posters open the film on the saved cinemas, so both cinemas show.
+  await openPage(page, '/')
+  await page
+    .locator(`ul[aria-label="Films à l’affiche"] a[href="/film/${movie.slug}"]`)
+    .click()
   await expect(page).toHaveURL(new RegExp(`/film/${movie.slug}`))
 }
 
@@ -57,6 +60,15 @@ test('film showtimes open their details instead of the booking site, and keep th
   const cinema = panel.getByRole('link', { name: new RegExp(theater.name) })
   await expect(cinema).toHaveAttribute('href', `/cinema/${theater.slug}`)
   await expect(cinema).toHaveCSS('text-decoration-line', 'none')
+  // The logo opens the film on this cinema's own source, as on the film page.
+  const source = panel.getByRole('link', {
+    name: `Voir ${movie.title} sur UGC`,
+  })
+  await expect(source).toHaveAttribute(
+    'href',
+    'https://www.ugc.fr/film.html?id=17747',
+  )
+  await expect(source).toHaveAttribute('target', '_blank')
   const city = panel.getByRole('link', { name: theater.city, exact: true })
   await expect(city).toHaveAttribute(
     'href',
@@ -129,6 +141,10 @@ test('sessions without online booking still open their details', async ({
   await expect(
     panel.getByRole('link', { name: new RegExp(secondTheater.name) }),
   ).toHaveAttribute('href', `/cinema/${secondTheater.slug}`)
+  // This cinema's source route is unknown: its logo stays inert.
+  await expect(panel.getByRole('link', { name: /^Voir .* sur / })).toHaveCount(
+    0,
+  )
   await panel
     .getByRole('button', { name: 'Fermer les détails de la séance' })
     .click()

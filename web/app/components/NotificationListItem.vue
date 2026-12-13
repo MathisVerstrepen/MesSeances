@@ -12,11 +12,11 @@ import type {
   NotificationMovie,
   NotificationRule,
 } from '~/types/notifications'
-import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
 import {
   formatNotificationTime,
   isImportantNotification,
   isPlanningNotificationKind,
+  notificationFilmTarget,
   presentNotification,
   startsInLabel,
 } from '~/utils/notifications'
@@ -104,12 +104,8 @@ const STACK = {
 } as const
 const stack = computed(() => STACK[props.compact ? 'compact' : 'full'])
 
-// One cinema: open the film there; several: the film page.
 function filmTarget(movie: NotificationMovie) {
-  const theater = props.item.theaters[0]
-  return theater && props.item.theater_count === 1
-    ? cinemaMovieTarget(movie.slug, theater.id)
-    : `/film/${encodeURIComponent(movie.slug)}`
+  return notificationFilmTarget(props.item, movie)
 }
 
 function toggleFilms() {

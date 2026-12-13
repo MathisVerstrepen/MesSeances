@@ -26,6 +26,7 @@ import {
   unavailableNotificationKinds,
 } from '~/utils/notifications'
 import { singularQueryValue } from '~/utils/routeQuery'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Notifications - MesSeances' })
@@ -79,7 +80,10 @@ const followedIds = computed(() => [...follows.ids.value])
 const preferredIds = computed(() => preferences.favoriteTheaterIds.value)
 const catalog = computed(() => preferences.theaters.value)
 const theaterNames = computed(
-  () => new Map(catalog.value.map((theater) => [theater.id, theater.name])),
+  () =>
+    new Map(
+      catalog.value.map((theater) => [theater.id, theaterDisplayName(theater)]),
+    ),
 )
 const username = computed(() =>
   account.session.value?.state === 'complete'

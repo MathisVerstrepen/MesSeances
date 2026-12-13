@@ -36,6 +36,11 @@ func TestCineodeSourcePoliciesAndPublicReads(t *testing.T) {
 	if err := ValidateDataset(d, true); err != nil {
 		t.Fatal(err)
 	}
+	subtitled := cineodeTestDataset()
+	subtitled.Showtimes[0].Language, subtitled.Showtimes[0].ProviderVersion = LanguageVFSTF, "VFSTF"
+	if err := ValidateDataset(subtitled, true); err != nil {
+		t.Fatal("French subtitled version rejected", err)
+	}
 	for _, url := range []string{"https://fr.web.img6.acsta.net/img/aa/poster.jpg", "https://fr.web.img6.acsta.net/img/86/7c/867cc81bac4d9a831c12cac0b7e0ff85.JPG", "https://static.cotecine.fr/tb/Affiches/180x240/COMPETITION%20DE%20COURTS%20METRAGES.JPG", "https://static.cotecine.fr/tb/Affiches/180x240/4332_638323.JPG", "https://static.cotecine.fr/tb/Affiches/180x240/LE+BON+LA+BRUTE.JPG"} {
 		if !ValidCineodePosterURL(url) {
 			t.Fatal("source poster rejected", url)
@@ -77,6 +82,8 @@ func TestCineodeSourcePoliciesAndPublicReads(t *testing.T) {
 		func(d *Dataset) { d.Showtimes[0].ServiceDate = "2026-08-14" },
 		func(d *Dataset) { d.Showtimes[0].Room = "Salle inventée" },
 		func(d *Dataset) { d.Showtimes[0].ProviderVersion = "VF" },
+		func(d *Dataset) { d.Showtimes[0].ProviderVersion = "VFSTF" },
+		func(d *Dataset) { d.Showtimes[0].Language = LanguageVFSTF },
 	} {
 		bad := cineodeTestDataset()
 		change(&bad)

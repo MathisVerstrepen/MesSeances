@@ -7,6 +7,7 @@ import {
   blocksOn,
   formatClockLabel,
   planningItemKey,
+  planningTheaterName,
   type PlanningSegment,
   WEEKDAY_LABELS,
 } from '~/utils/personalPlanning'
@@ -129,7 +130,7 @@ function dayLabel(cell: (typeof cells.value)[number]) {
             isPast(item) ? 'opacity-[0.72] [filter:grayscale(0.8)_saturate(0.25)]' : '',
           ]"
           :style="imageStyle(item)"
-          :aria-label="`${item.movie_title}, ${formatParisTime(item.start_time)}, ${item.theater_name}${item.listed === false ? ', séance déprogrammée' : ''}`"
+          :aria-label="`${item.movie_title}, ${formatParisTime(item.start_time)}, ${planningTheaterName(item)}${item.listed === false ? ', séance déprogrammée' : ''}`"
           :aria-expanded="selectedKey === planningItemKey(item)"
           aria-controls="personal-planning-inspector"
           @click="emit('openItem', item, $event)"

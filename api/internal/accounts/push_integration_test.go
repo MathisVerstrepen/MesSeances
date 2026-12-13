@@ -196,7 +196,7 @@ func TestPushDeliveryIntegration(t *testing.T) {
 	}
 	sent, to := fake.take()
 	var payload pushPayload
-	if len(sent) != 2 || json.Unmarshal(sent[0].Payload, &payload) != nil || payload.Body != "Current override arrive à Active 1" || payload.URL != "/compte/activite" || payload.Tag != "rule-"+activityRule || sent[0].Topic != "r"+activityRule || to[0] == to[1] {
+	if len(sent) != 2 || json.Unmarshal(sent[0].Payload, &payload) != nil || payload.Body != "Current override arrive à Active 1" || payload.URL != "/film/film-2?shared_theaters=ugc-1" || payload.Tag != "rule-"+activityRule || sent[0].Topic != "r"+activityRule || to[0] == to[1] {
 		t.Fatalf("payload %+v %+v %v", payload, sent, to)
 	}
 	if n := pushCount(t, f, `SELECT count(*) FROM account_push_outbox`); n != 0 {

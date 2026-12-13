@@ -140,12 +140,39 @@ onNuxtReady(() => {
     void initial.refresh()
   }
 })
-const groups = computed(() => groupActivityItems(response.value?.items ?? []))
+const account = useAccountSession()
+// A followed cinema shares the account feed's reading state, manual or not.
+const reading = useTheaterActivityReading(
+  () => response.value?.theater.id ?? '',
+  () => response.value?.items ?? [],
+)
+const manualReading = computed(() => reading.mode.value === 'manual')
+const groups = computed(() => {
+  const items = response.value?.items ?? []
+  if (!manualReading.value) return groupActivityItems(items)
+  const states = reading.consulted.value
+  return groupActivityItems(
+    items.map((item) =>
+      item.event_id in states
+        ? { ...item, consulted: states[item.event_id] }
+        : item,
+    ),
+  )
+})
 const visit = useActivityVisit(
   () => (response.value ? `theater:${response.value.theater.id}` : ''),
   () => response.value?.items ?? [],
-  () => !!response.value && !firstPending.value && !firstError.value,
+  () =>
+    !!response.value &&
+    !firstPending.value &&
+    !firstError.value &&
+    (reading.mode.value === 'own' || reading.mode.value === 'auto'),
+  () => reading.mode.value === 'auto',
 )
+function retryVisit() {
+  if (reading.failed.value) void reading.retry()
+  else visit.retry()
+}
 
 async function retryInitial() {
   if (disposed || props.slug !== activitySlug || firstPending.value) return
@@ -262,12 +289,25 @@ async function loadMore() {
         :theater-id="response.theater.id"
         :date-heading-level="3"
         :previous-last-event-id="visit.previousLastEventID.value"
+        :manual-reading="manualReading"
+        :reading-disabled="!!reading.pending.value || account.writesBlocked.value"
+        :reading-pending="reading.pending.value"
         label="Historique de la programmation"
+        @toggle-consulted="reading.toggle"
       />
+      <p
+        v-if="reading.error.value"
+        role="alert"
+        class="mt-6 flex max-w-3xl items-start gap-3 border-l-2 border-primary pl-4 text-sm text-primary"
+      >
+        <AlertTriangle :size="20" class="shrink-0" aria-hidden="true" />
+        <span>{{ reading.error.value }}</span>
+      </p>
       <ActivityVisitStatus
-        v-if="response.items.length"
-        :failed="visit.error.value"
-        @retry="visit.retry"
+        v-if="response.items.length && !manualReading"
+        :failed="visit.error.value || reading.failed.value"
+        :shared="reading.mode.value === 'auto' ? 'theater' : undefined"
+        @retry="retryVisit"
       />
       <div
         v-if="response.next_cursor"

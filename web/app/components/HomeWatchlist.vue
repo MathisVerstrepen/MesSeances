@@ -2,7 +2,7 @@
 import type { WatchlistNextScreenings } from '~/types/watchlist'
 import { accountDestination } from '~/utils/accountState'
 import { activityObservationDay } from '~/utils/cinemaActivity'
-import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
+import { FILM_SHOWTIMES_ANCHOR, filmTarget } from '~/utils/cinemaMovieTarget'
 import { formatLongDate, formatParisTime, todayInParis } from '~/utils/date'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
@@ -119,7 +119,7 @@ function showtimeTarget(item: MoviePreview) {
   if (item.service_date < todayInParis()) {
     return cinemaShowtimesTarget(item)
   }
-  return `${cinemaMovieTarget(item.movie_slug, item.theater.id)}&date=${item.service_date}#schedule-heading`
+  return `${filmTarget(item.movie_slug, [item.theater.id], item.service_date, todayInParis())}${FILM_SHOWTIMES_ANCHOR}`
 }
 </script>
 
@@ -172,15 +172,15 @@ function showtimeTarget(item: MoviePreview) {
               à {{ formatParisTime(item.start_time) }}</time
             >
           </p>
-          <NuxtLink
-            :to="cinemaShowtimesTarget(item)"
-            class="mt-1 inline-flex min-h-7 max-w-full items-center text-sm text-muted underline underline-offset-4 hover:text-primary [overflow-wrap:anywhere]"
-          >
-            <TheaterName
-              :name="theaterDisplayName(item.theater)"
-              :provider="item.theater.provider"
-            />
-          </NuxtLink>
+          <TheaterName
+            :name="theaterDisplayName(item.theater)"
+            :provider="item.theater.provider"
+            :cinema-url="cinemaShowtimesTarget(item)"
+            :movie-url="item.movie_url"
+            :movie-title="item.title"
+            compact
+            class="mt-1 text-sm text-muted"
+          />
         </HomeMoviePreviewCard>
       </li>
     </ul>

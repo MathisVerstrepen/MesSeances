@@ -20,6 +20,8 @@ type NextScreening struct {
 	Theater     PreviewTheater `json:"theater"`
 	StartTime   time.Time      `json:"start_time"`
 	ServiceDate string         `json:"service_date"`
+	// MovieURL is the film page on the cinema's own source.
+	MovieURL *string `json:"movie_url"`
 }
 
 // NextScreenings picks at most one upcoming screening per canonical movie from one snapshot.
@@ -82,10 +84,13 @@ func nextScreening(view *SnapshotView, now time.Time, slug string, selected map[
 			Slug:           theater.Slug,
 		},
 		StartTime: best.StartTime.UTC(), ServiceDate: best.ServiceDate,
+		MovieURL: MoviePageURL(theater, best.Movie),
 	}, true
 }
 
 type ActivityPreviewItem struct {
 	ActivityEvent
 	Theater PreviewTheater `json:"theater"`
+	// MovieURL is the film page on the cinema's own source, as on film pages.
+	MovieURL *string `json:"movie_url"`
 }

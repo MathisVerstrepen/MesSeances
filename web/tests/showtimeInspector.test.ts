@@ -28,6 +28,7 @@ const showtime: TimelineShowtime = {
   format: '2D',
   room: 'Salle 5',
   booking_url: 'https://www.ugc.fr/reservation.html?id=1',
+  movie_url: 'https://www.ugc.fr/film.html?id=1',
   start_offset_minutes: 320,
   duration_minutes: 111,
   poster_url: 'poster',
@@ -47,11 +48,21 @@ const theater: TimelineTheater = {
 
 test('timeline and result showtimes describe the same panel item', () => {
   const item = timelineInspectorItem(showtime, theater, '2026-12-02')
+  assert.equal(
+    timelineInspectorItem(
+      showtime,
+      { ...theater, name: 'Megarama', city: 'Annecy' },
+      '2026-12-02',
+    ).theaterName,
+    'Megarama Annecy',
+  )
   assert.equal(item.key, 'ugc-25:ugc-showing-1')
   assert.equal(item.theaterSlug, 'ugc-cine-cite-lille')
   assert.equal(item.citySlug, 'lille')
   assert.equal(item.serviceDate, '2026-12-02')
   assert.equal(item.posterUrl, 'poster')
+  // The cinema logo of the panel opens the film on the cinema's own source.
+  assert.equal(item.movieUrl, 'https://www.ugc.fr/film.html?id=1')
   assert.deepEqual(item.end, {
     time: '2026-12-02T15:11:00+01:00',
     estimated: false,
@@ -80,6 +91,7 @@ test('timeline and result showtimes describe the same panel item', () => {
     format: '2D',
     room: 'Salle 5',
     bookingUrl: showtime.booking_url,
+    movieUrl: showtime.movie_url,
     posterUrl: 'poster',
     backdropUrl: 'backdrop',
   }
@@ -88,15 +100,16 @@ test('timeline and result showtimes describe the same panel item', () => {
 
 test('panel links carry the cinema day and never point at the current page', () => {
   const item = timelineInspectorItem(showtime, theater, '2026-12-04')
+  // The film opens at the showtime's cinema, like every film link from one.
   assert.deepEqual(inspectorLinks(item, '/planning', '2026-12-02'), {
-    film: '/film/camembert?date=2026-12-04',
+    film: '/film/camembert?shared_theaters=ugc-25&date=2026-12-04',
     cinema: '/cinema/ugc-cine-cite-lille?date=2026-12-04',
     city: '/ville/lille/cinemas',
   })
 
   const today = timelineInspectorItem(showtime, theater, '2026-12-02')
   assert.deepEqual(inspectorLinks(today, '/recherche', '2026-12-02'), {
-    film: '/film/camembert',
+    film: '/film/camembert?shared_theaters=ugc-25',
     cinema: '/cinema/ugc-cine-cite-lille',
     city: '/ville/lille/cinemas',
   })
@@ -116,7 +129,7 @@ test('panel links carry the cinema day and never point at the current page', () 
 
   const unknown = { ...today, theaterSlug: '', citySlug: '' }
   assert.deepEqual(inspectorLinks(unknown, '/planning', '2026-12-02'), {
-    film: '/film/camembert',
+    film: '/film/camembert?shared_theaters=ugc-25',
     cinema: '',
     city: '',
   })

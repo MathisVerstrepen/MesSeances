@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -157,5 +158,72 @@ func TestMovieShowtimesMovieURLsUseEachTheatersSource(t *testing.T) {
 				t.Fatalf("missing wire field: %s (%v)", raw, err)
 			}
 		}
+	}
+}
+
+func TestServedShowtimesLinkTheirSourceMoviePage(t *testing.T) {
+	data := combinedTestDataset()
+	sources := map[string]string{}
+	for _, record := range data.Showtimes {
+		sources[record.ID] = record.Movie.ProviderID
+	}
+	service, err := NewService(newTestSource(data), ServiceOptions{Now: testServiceNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Every served showtime links its own source film, like the film page logos.
+	check := func(where string, showtime Showtime) {
+		t.Helper()
+		if showtime.Provider == ProviderUGC {
+			if showtime.MovieURL == nil || *showtime.MovieURL != "https://www.ugc.fr/film.html?id="+sources[showtime.ID] {
+				t.Fatalf("%s: wrong UGC source for %s: %v", where, showtime.ID, showtime.MovieURL)
+			}
+		} else if showtime.MovieURL != nil {
+			t.Fatalf("%s: unsupported source must stay null: %+v", where, showtime)
+		}
+	}
+	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", TheaterIDs: []string{"ugc-25", "ugc-26"}, Language: LanguageAll})
+	if err != nil || len(timeline.Theaters) != 2 {
+		t.Fatalf("timeline=%+v err=%v", timeline, err)
+	}
+	for _, theater := range timeline.Theaters {
+		for _, showtime := range theater.Showtimes {
+			check("timeline", showtime.Showtime)
+		}
+	}
+	theater, err := service.TheaterShowtimes(TheaterShowtimesQuery{Slug: "ugc-25", Date: "2026-08-15"})
+	if err != nil || len(theater.Showtimes) == 0 {
+		t.Fatalf("theater=%+v err=%v", theater, err)
+	}
+	for _, showtime := range theater.Showtimes {
+		check("theater", showtime.Showtime)
+	}
+	slots, err := service.SearchSlot(SlotQuery{Date: "2026-08-15", TheaterIDs: []string{"ugc-25", "ugc-26"}, StartAfter: "08:00", FinishBefore: "02:00", Language: LanguageAll})
+	if err != nil || len(slots) == 0 {
+		t.Fatalf("slots=%+v err=%v", slots, err)
+	}
+	for _, slot := range slots {
+		check("slot", slot.Showtime)
+	}
+	planned, err := service.PlanningShowtime("ugc-25", "ugc-showing-100")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("planning", planned.Showtime)
+	movie, err := service.MovieShowtimes(MovieShowtimesQuery{Slug: theater.Showtimes[0].Movie.Slug, Date: "2026-08-15", Page: 1})
+	if err != nil || len(movie.Theaters) == 0 {
+		t.Fatalf("movie=%+v err=%v", movie, err)
+	}
+	for _, screen := range movie.Theaters {
+		for _, showtime := range screen.Showtimes {
+			check("movie", showtime)
+			if !reflect.DeepEqual(showtime.MovieURL, screen.MovieURL) {
+				t.Fatalf("showtime and cinema logo disagree: %v %v", showtime.MovieURL, screen.MovieURL)
+			}
+		}
+	}
+	raw, err := json.Marshal(theater.Showtimes[0])
+	if err != nil || !strings.Contains(string(raw), `"movie_url":"https://www.ugc.fr/film.html?id=`) {
+		t.Fatalf("missing wire field: %s (%v)", raw, err)
 	}
 }

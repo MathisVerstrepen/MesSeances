@@ -49,6 +49,8 @@ export interface WatchlistNextScreenings {
     theater: PreviewTheater
     start_time: string
     service_date: string
+    /** Film page on the cinema's own website, when known. */
+    movie_url: string | null
   }[]
 }
 

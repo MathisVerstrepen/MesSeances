@@ -24,6 +24,8 @@ export interface PlanningItem {
   format: ShowtimeFormat
   room: string
   booking_url: string | null
+  /** Film page on the cinema's own website, only while still listed. */
+  movie_url: string | null
   poster_url: string | null
   backdrop_url: string | null
   /**

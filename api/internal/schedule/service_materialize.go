@@ -34,7 +34,19 @@ func materializeRecord(view *SnapshotView, record ShowtimeRecord) Showtime {
 	return materializeRecordWithAds(view, record, DefaultBufferAdsMinutes)
 }
 
+// materializeRecordWithAds is a served showtime, linked to the film page on
+// its cinema's own source like the film page's cinema logos.
 func materializeRecordWithAds(view *SnapshotView, record ShowtimeRecord, adsMinutes int) Showtime {
+	showtime := materializeShowtime(view, record, adsMinutes)
+	if position, ok := view.theaterByID[record.TheaterID]; ok {
+		showtime.MovieURL = MoviePageURL(view.data.Theaters[position], record.Movie)
+	}
+	return showtime
+}
+
+// materializeShowtime leaves out the source film page, which public page
+// projections do not render: they stay as cheap as before for every showtime.
+func materializeShowtime(view *SnapshotView, record ShowtimeRecord, adsMinutes int) Showtime {
 	booking := record.BookingURL
 	provider := recordProvider(record.Provider, record.ID)
 	movie := materializeCatalogMovie(view, record.Movie)

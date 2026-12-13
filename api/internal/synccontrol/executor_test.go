@@ -823,7 +823,7 @@ func TestProductionExecutorEnrichmentOutcomes(t *testing.T) {
 	}
 }
 
-func TestEnrichmentMoviesKeepsEarliestShowing(t *testing.T) {
+func TestEnrichmentMoviesKeepsEarliestAndLatestShowings(t *testing.T) {
 	data := validDataset(t, schedule.ProviderUGC, Window{From: "2026-08-17"})
 	latest := data.Showtimes[0]
 	latest.ID = "ugc-showing-latest"
@@ -835,7 +835,7 @@ func TestEnrichmentMoviesKeepsEarliestShowing(t *testing.T) {
 	earliest.StartTime = earliest.StartTime.Add(-2 * time.Hour)
 	data.Showtimes = []schedule.ShowtimeRecord{latest, data.Showtimes[0], earliest}
 	movies := enrichmentMovies(TargetUGC, data)
-	if len(movies) != 1 || !movies[0].FirstShowingAt.Equal(earliest.StartTime) {
+	if len(movies) != 1 || !movies[0].FirstShowingAt.Equal(earliest.StartTime) || !movies[0].LastShowingAt.Equal(latest.StartTime) {
 		t.Fatalf("movies=%+v", movies)
 	}
 }
