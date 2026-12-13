@@ -18,6 +18,8 @@ import {
 } from 'vue'
 import ts from 'typescript'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
+import * as cinemaMovieTargets from '../app/utils/cinemaMovieTarget.ts'
+import * as dates from '../app/utils/date.ts'
 import { safeBackdropUrl, safePosterUrl } from '../app/utils/safeImageUrl.ts'
 import type { ShowtimeResultViewModel } from '../app/types/showtimeResults.ts'
 import {
@@ -83,7 +85,11 @@ async function component(name: string): Promise<Component> {
               ? { statisticsChainLabels, statisticsCount }
               : id === '~/utils/formats'
                 ? { formatRuntime }
-                : require(id)
+                : id === '~/utils/cinemaMovieTarget'
+                  ? cinemaMovieTargets
+                  : id === '~/utils/date'
+                    ? dates
+                    : require(id)
   new Function(
     'require',
     'exports',

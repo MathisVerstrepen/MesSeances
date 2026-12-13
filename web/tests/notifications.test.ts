@@ -52,7 +52,7 @@ function notification(
   }
 }
 
-test('watchlist notifications link to the film in the first cinema', () => {
+test('watchlist notifications open the film at their only cinema, else the film page', () => {
   const view = presentNotification(
     notification({ kind: 'watchlist_screening', theater_count: 3 }),
   )
@@ -61,8 +61,20 @@ test('watchlist notifications link to the film in the first cinema', () => {
     view.headline,
     'Dune est programmé à UGC Les Halles et 2 autres cinémas',
   )
-  assert.match(view.target, /^\/film\/film-2\?/)
-  assert.match(view.target, /ugc-1/)
+  // Several cinemas: never only the first one named.
+  assert.equal(view.target, '/film/film-2')
+  assert.equal(
+    presentNotification(
+      notification({ kind: 'watchlist_screening', theater_count: 1 }),
+    ).target,
+    '/film/film-2?shared_theaters=ugc-1',
+  )
+  assert.equal(
+    presentNotification(
+      notification({ kind: 'director_screening', theater_count: 3 }),
+    ).target,
+    '/film/film-2',
+  )
   const unresolved = presentNotification(
     notification({ kind: 'watchlist_screening', movies: [], theaters: [] }),
   )
@@ -73,13 +85,34 @@ test('watchlist notifications link to the film in the first cinema', () => {
   assert.equal(unresolved.target, '/compte/watchlist')
 })
 
-test('activity notifications summarize films and link to the feed', () => {
+test('activity notifications open their only film, or the feed for several', () => {
+  // One film opens that film, like the push and the email digest.
   assert.deepEqual(presentNotification(notification()), {
     context: 'Nouveautés',
     headline: 'Dune arrive à UGC Les Halles',
     detail: '',
-    target: '/compte/activite',
+    target: '/film/film-2?shared_theaters=ugc-1',
   })
+  assert.equal(
+    presentNotification(notification({ theater_count: 3 })).target,
+    '/film/film-2',
+  )
+  // A chain-only cinema is named with its city, as everywhere on the site.
+  assert.equal(
+    presentNotification(
+      notification({
+        theaters: [
+          {
+            id: 'megarama-1',
+            slug: 'megarama-1',
+            name: 'Megarama',
+            city: 'Annecy',
+          },
+        ],
+      }),
+    ).headline,
+    'Dune arrive à Megarama Annecy',
+  )
   const many = presentNotification(
     notification({
       movie_count: 5,
@@ -96,6 +129,7 @@ test('activity notifications summarize films and link to the feed', () => {
     many.headline,
     '5 nouveaux films à UGC Les Halles et 1 autre cinéma',
   )
+  assert.equal(many.target, '/compte/activite')
   assert.equal(many.detail, 'Dune, Wicked, Nosferatu et 2 autres')
   const pair = presentNotification(
     notification({

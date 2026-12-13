@@ -4,7 +4,8 @@ import type {
   ShowtimeResultScope,
   ShowtimeResultViewModel,
 } from '~/types/showtimeResults'
-import { formatParisTime } from '~/utils/date'
+import { filmTarget } from '~/utils/cinemaMovieTarget'
+import { formatParisTime, todayInParis } from '~/utils/date'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { showtimeResultInspectorItem } from '~/utils/showtimeInspector'
 import {
@@ -96,6 +97,15 @@ const {
   expanded: detailsExpanded,
   open: openDetails,
 } = useShowtimeInspectorTrigger(() => showtimeResultInspectorItem(props.result))
+// A showtime's film opens at its cinema on its day, like the details panel.
+const filmUrl = computed(() =>
+  filmTarget(
+    props.result.movieSlug,
+    [props.result.theaterId],
+    props.result.serviceDate,
+    todayInParis(),
+  ),
+)
 
 function showtimeLabel() {
   const timing = showtimeTimingSuffix(timingState.value)
@@ -231,7 +241,7 @@ function formatRoom(room: string) {
       class="mb-3 line-clamp-2 text-sm font-black leading-tight tracking-[-0.02em] text-ink"
     >
       <NuxtLink
-        :to="`/film/${encodeURIComponent(result.movieSlug)}`"
+        :to="filmUrl"
         class="hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
         >{{
           result.movieTitle
@@ -360,7 +370,7 @@ function formatRoom(room: string) {
       class="mb-3 line-clamp-2 text-sm font-black leading-tight tracking-[-0.02em] text-ink"
     >
       <NuxtLink
-        :to="`/film/${encodeURIComponent(result.movieSlug)}`"
+        :to="filmUrl"
         class="relative z-20 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-2"
         >{{
           result.movieTitle

@@ -99,6 +99,9 @@ type Movie struct {
 	Title          string
 	RuntimeMinutes int
 	FirstShowingAt time.Time
+	// LastShowingAt orders a matcher run: a movie whose showings end first may
+	// be gone from the next sync, which then never offers it to the matcher.
+	LastShowingAt time.Time
 }
 
 // UpcomingTitle is a TMDB movie announced for a French theatrical release. Its

@@ -214,14 +214,17 @@ func readPlanningAlertRules(ctx context.Context, tx pgx.Tx, accounts []int64) ([
 
 // readPlanningAlertItems reads the showtimes still to come.
 func readPlanningAlertItems(ctx context.Context, tx pgx.Tx, accounts []int64, now time.Time) ([]*planningAlertItem, error) {
-	rows, err := tx.Query(ctx, `SELECT id,account_id,theater_id,showtime_id,service_date::text,start_time,movie_title,movie_slug,theater_name,theater_slug,poster_url,backdrop_url
+	rows, err := tx.Query(ctx, `SELECT id,account_id,theater_id,showtime_id,service_date::text,start_time,movie_title,movie_slug,theater_name,city,theater_slug,poster_url,backdrop_url
  FROM account_planning_items WHERE account_id=ANY($1) AND start_time>$2 ORDER BY account_id,start_time,id`, accounts, now)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (*planningAlertItem, error) {
 		item := &planningAlertItem{}
-		err := row.Scan(&item.id, &item.account, &item.theaterID, &item.showtime, &item.ServiceDate, &item.StartTime, &item.MovieTitle, &item.MovieSlug, &item.TheaterName, &item.TheaterSlug, &item.PosterURL, &item.BackdropURL)
+		var city string
+		err := row.Scan(&item.id, &item.account, &item.theaterID, &item.showtime, &item.ServiceDate, &item.StartTime, &item.MovieTitle, &item.MovieSlug, &item.TheaterName, &city, &item.TheaterSlug, &item.PosterURL, &item.BackdropURL)
+		// Alerts name the cinema as the site shows it: "Megarama Annecy".
+		item.TheaterName = schedule.TheaterDisplayName(item.TheaterName, city)
 		item.ItemID, item.StartTime = strconv.FormatInt(item.id, 10), item.StartTime.UTC()
 		return item, err
 	})
@@ -257,7 +260,7 @@ func refreshPlanningAlertItems(ctx context.Context, tx pgx.Tx, items []*planning
 		item.previous = &previous
 		item.StartTime, item.ServiceDate = live.StartTime.UTC(), live.ServiceDate
 		item.MovieTitle, item.MovieSlug = live.Movie.Title, live.Movie.Slug
-		item.TheaterName, item.TheaterSlug = live.Theater.Name, live.Theater.Slug
+		item.TheaterName, item.TheaterSlug = schedule.TheaterDisplayName(live.Theater.Name, live.Theater.City), live.Theater.Slug
 		item.PosterURL, item.BackdropURL = optionalText(live.PosterURL), optionalText(live.BackdropURL)
 		refreshed++
 	}

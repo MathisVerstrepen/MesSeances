@@ -111,7 +111,7 @@ test('generic activity helpers preserve attribution and server order, deduplicat
   )
   assert.equal(groupActivityItems(all)[0]!.items[1]!.theater.id, 'cinema-b')
   assert.match(
-    activityShowtimesTarget(items[1]!, items[1]!.theater.id)!,
+    activityShowtimesTarget(items[1]!, items[1]!.theater.id, '2026-10-01')!,
     /shared_theaters=cinema-b&date=2026-10-03#schedule-heading/,
   )
 })
@@ -478,7 +478,7 @@ test('cinema attribution stays top aligned and links its logo to the source film
   assert.ok(attribution)
   assert.match(
     attribution,
-    /:name="item.theater.name"\s+:provider="item.theater.provider"/,
+    /:name="theaterDisplayName\(item.theater\)"\s+:provider="item.theater.provider"/,
   )
   assert.match(
     attribution,

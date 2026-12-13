@@ -23,6 +23,7 @@ import {
   singularQueryValue,
 } from '~/utils/routeQuery'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const PAGE_SIZE = 24
 const DEFAULT_SORT: MovieSort = 'showtimes_desc'
@@ -606,7 +607,7 @@ useHead(() => ({
                 :to="`/cinema/${encodeURIComponent(theater.slug)}`"
                 class="inline-flex min-h-11 items-center underline decoration-2 underline-offset-4 hover:text-primary"
                 ><TheaterName
-                  :name="theater.name"
+                  :name="theaterDisplayName(theater)"
                   :provider="theater.provider"
                 /></NuxtLink
               >

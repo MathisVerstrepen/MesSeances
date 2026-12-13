@@ -7,7 +7,9 @@ import type {
 } from '../types/api.ts'
 import type { ShowtimeInspectorItem } from '../types/showtimeInspector.ts'
 import type { ShowtimeResultViewModel } from '../types/showtimeResults.ts'
+import { filmTarget } from './cinemaMovieTarget.ts'
 import { resolveShowtimeEnd } from './showtimeEnd.ts'
+import { theaterDisplayName } from './theaterDisplayName.ts'
 
 type InspectorShowtime = Pick<
   Showtime,
@@ -55,7 +57,7 @@ export function showtimeInspectorItem(
     theaterId: theater.id,
     theaterProvider: theater.provider,
     theaterSlug: theater.slug,
-    theaterName: theater.name,
+    theaterName: theaterDisplayName(theater),
     city: theater.city,
     citySlug: theater.citySlug,
     movieSlug: showtime.movie.slug,
@@ -162,9 +164,10 @@ export function inspectorLinks(
   const cinema = inspectorCinemaPath(item)
   const city = inspectorCityPath(item)
   return {
+    // The film at the showtime's cinema, like every film link from a cinema.
     film:
       film && film !== currentPath
-        ? withDate(film, item.serviceDate, today)
+        ? filmTarget(item.movieSlug, [item.theaterId], item.serviceDate, today)
         : '',
     cinema:
       cinema && cinema !== currentPath
