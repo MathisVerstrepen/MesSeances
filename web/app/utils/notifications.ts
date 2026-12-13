@@ -229,7 +229,9 @@ export function presentNotification(
       ? `${movie.title} arrive ${theaterPlace(item)}`
       : `${item.movie_count} ${plural(item.movie_count, 'nouveau film', 'nouveaux films')} ${theaterPlace(item)}`,
     detail: single ? '' : movieList(item),
-    target: '/compte/activite',
+    // One film opens that film, like watchlist and director alerts; several
+    // open the activity feed. Push and email links follow the same rule.
+    target: single ? notificationFilmTarget(item, movie) : '/compte/activite',
   }
 }
 

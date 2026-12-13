@@ -122,4 +122,26 @@ func TestNotificationFilmLinksKeepTheSingleCinema(t *testing.T) {
 	if films := digestLayout("https://messeances.fr", activity).Films; len(films) != 1 || films[0].URL != "https://messeances.fr/film/film-1?shared_theaters=ugc-1" {
 		t.Fatalf("activity film links %+v", films)
 	}
+	// Several new films open the activity feed in every channel.
+	if got := renderPush(activity, 1, nil).URL; got != "/compte/activite" {
+		t.Fatalf("activity push URL %q", got)
+	}
+	if got := digestLayout("https://messeances.fr", activity).ActionURL; got != "https://messeances.fr/compte/activite" {
+		t.Fatalf("activity digest URL %q", got)
+	}
+	// One new film opens that film in every channel, like watchlist alerts.
+	for _, tc := range []struct {
+		item NotificationView
+		want string
+	}{
+		{NotificationView{Kind: NotificationKindActivity, MovieCount: 1, TheaterCount: 1, Theaters: one, Movies: movies}, "/film/film-1?shared_theaters=ugc-1"},
+		{NotificationView{Kind: NotificationKindActivity, MovieCount: 1, TheaterCount: 2, Theaters: one, Movies: movies}, "/film/film-1"},
+	} {
+		if got := renderPush(tc.item, 1, nil).URL; got != tc.want {
+			t.Fatalf("single film push URL %q, want %q", got, tc.want)
+		}
+		if got := digestLayout("https://messeances.fr", tc.item).ActionURL; got != "https://messeances.fr"+tc.want {
+			t.Fatalf("single film digest URL %q, want %q", got, tc.want)
+		}
+	}
 }

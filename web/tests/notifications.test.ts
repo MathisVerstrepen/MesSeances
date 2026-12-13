@@ -85,13 +85,18 @@ test('watchlist notifications open the film at their only cinema, else the film 
   assert.equal(unresolved.target, '/compte/watchlist')
 })
 
-test('activity notifications summarize films and link to the feed', () => {
+test('activity notifications open their only film, or the feed for several', () => {
+  // One film opens that film, like the push and the email digest.
   assert.deepEqual(presentNotification(notification()), {
     context: 'Nouveautés',
     headline: 'Dune arrive à UGC Les Halles',
     detail: '',
-    target: '/compte/activite',
+    target: '/film/film-2?shared_theaters=ugc-1',
   })
+  assert.equal(
+    presentNotification(notification({ theater_count: 3 })).target,
+    '/film/film-2',
+  )
   const many = presentNotification(
     notification({
       movie_count: 5,
@@ -108,6 +113,7 @@ test('activity notifications summarize films and link to the feed', () => {
     many.headline,
     '5 nouveaux films à UGC Les Halles et 1 autre cinéma',
   )
+  assert.equal(many.target, '/compte/activite')
   assert.equal(many.detail, 'Dune, Wicked, Nosferatu et 2 autres')
   const pair = presentNotification(
     notification({

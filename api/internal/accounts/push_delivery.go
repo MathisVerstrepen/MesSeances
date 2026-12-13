@@ -312,7 +312,8 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		payload.Tag = "rule-" + strconv.FormatInt(*ruleID, 10)
 	}
 	if item.MovieCount == 1 && len(item.Movies) == 1 {
-		payload.Body = item.Movies[0].Title + " arrive à " + theater
+		// One film opens that film, like the app and the email digest.
+		payload.Body, payload.URL = item.Movies[0].Title+" arrive à "+theater, notificationFilmPath(item, item.Movies[0].Slug)
 		return payload
 	}
 	payload.Body = strconv.Itoa(item.MovieCount) + " nouveaux films à " + theater
