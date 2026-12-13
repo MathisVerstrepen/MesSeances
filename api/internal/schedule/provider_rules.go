@@ -282,7 +282,7 @@ func ocineVersionRule(s ShowtimeRecord) (bool, bool, error) {
 }
 
 func cineodeShowingRule(s ShowtimeRecord, t TheaterRecord, _ bool) (bool, error) {
-	validVersion := s.Language == LanguageVF && s.ProviderVersion == "VF" || s.Language == LanguageVOSTFR && s.ProviderVersion == "VOSTF"
+	validVersion := s.Language == LanguageVF && s.ProviderVersion == "VF" || s.Language == LanguageVOSTFR && s.ProviderVersion == "VOSTF" || s.Language == LanguageVFSTF && s.ProviderVersion == "VFSTF"
 	if !CineodeShowingMatches(s.ProviderShowingID, t.ProviderID, s.Movie.ProviderID, s.StartTime) || s.Room != "" || !validVersion {
 		return false, errors.New("invalid Cineode showing binding or attributes")
 	}
