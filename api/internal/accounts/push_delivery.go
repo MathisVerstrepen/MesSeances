@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"messeances/api/internal/accountmail"
+	"messeances/api/internal/schedule"
 	"messeances/api/internal/webpush"
 )
 
@@ -282,7 +283,7 @@ func plural(count int, singular, pluralForm string) string {
 func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 	theater := strconv.Itoa(item.TheaterCount) + " " + plural(item.TheaterCount, "cinéma", "cinémas")
 	if len(item.Theaters) > 0 {
-		theater = item.Theaters[0].Name
+		theater = schedule.TheaterDisplayName(item.Theaters[0].Name, item.Theaters[0].City)
 		if others := item.TheaterCount - 1; others > 0 {
 			theater += " et " + strconv.Itoa(others) + " " + plural(others, "autre cinéma", "autres cinémas")
 		}
@@ -295,7 +296,7 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		payload := pushPayload{Title: "Film de " + director, Body: "Un film de " + director + " est programmé à " + theater, URL: "/compte/notifications", Tag: "notification-" + strconv.FormatInt(id, 10)}
 		if len(item.Movies) > 0 {
 			payload.Body = item.Movies[0].Title + " est programmé à " + theater
-			payload.URL = "/film/" + item.Movies[0].Slug
+			payload.URL = notificationFilmPath(item, item.Movies[0].Slug)
 		}
 		return payload
 	}
@@ -303,7 +304,7 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		payload := pushPayload{Title: "Film de votre watchlist", Body: "Un film de votre watchlist est programmé à " + theater, URL: "/compte/watchlist", Tag: "notification-" + strconv.FormatInt(id, 10)}
 		if len(item.Movies) > 0 {
 			payload.Body = item.Movies[0].Title + " est programmé à " + theater
-			payload.URL = "/film/" + item.Movies[0].Slug
+			payload.URL = notificationFilmPath(item, item.Movies[0].Slug)
 		}
 		return payload
 	}
@@ -312,7 +313,8 @@ func renderPush(item NotificationView, id int64, ruleID *int64) pushPayload {
 		payload.Tag = "rule-" + strconv.FormatInt(*ruleID, 10)
 	}
 	if item.MovieCount == 1 && len(item.Movies) == 1 {
-		payload.Body = item.Movies[0].Title + " arrive à " + theater
+		// One film opens that film, like the app and the email digest.
+		payload.Body, payload.URL = item.Movies[0].Title+" arrive à "+theater, notificationFilmPath(item, item.Movies[0].Slug)
 		return payload
 	}
 	payload.Body = strconv.Itoa(item.MovieCount) + " nouveaux films à " + theater

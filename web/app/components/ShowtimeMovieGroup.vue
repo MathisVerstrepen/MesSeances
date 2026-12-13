@@ -4,6 +4,8 @@ import type {
   ShowtimeResultScope,
   ShowtimeResultViewModel,
 } from '~/types/showtimeResults'
+import { filmTarget } from '~/utils/cinemaMovieTarget'
+import { todayInParis } from '~/utils/date'
 import { formatRuntime } from '~/utils/formats'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 
@@ -13,9 +15,12 @@ const props = withDefaults(
     layout: ResultLayout
     scope: ShowtimeResultScope
     selectedKeys?: readonly string[]
+    /** Cinemas of a multi-cinema page, when they are not the saved ones. */
+    pageTheaterIds?: readonly string[]
   }>(),
   {
     selectedKeys: () => [],
+    pageTheaterIds: () => [],
   },
 )
 
@@ -24,6 +29,20 @@ const emit = defineEmits<{
 }>()
 
 const movie = computed(() => props.results[0] ?? null)
+// One cinema's programme opens the film there; a multi-cinema group keeps the
+// page's cinemas. Both keep the shown day unless it is today.
+const filmUrl = computed(() =>
+  movie.value
+    ? filmTarget(
+        movie.value.movieSlug,
+        props.scope === 'single-theater'
+          ? [movie.value.theaterId]
+          : props.pageTheaterIds,
+        movie.value.serviceDate,
+        todayInParis(),
+      )
+    : '',
+)
 const posterUrl = computed(() => {
   for (const result of props.results) {
     const url = safePosterUrl(result.posterUrl)
@@ -125,7 +144,7 @@ onMounted(() =>
           class="break-words text-2xl font-black tracking-[-0.04em] sm:text-3xl"
         >
           <NuxtLink
-            :to="`/film/${encodeURIComponent(movie.movieSlug)}`"
+            :to="filmUrl"
             class="inline-flex min-h-11 items-center underline decoration-2 underline-offset-4 hover:text-primary"
             >{{
               movie.movieTitle
@@ -187,7 +206,7 @@ onMounted(() =>
               class="text-xl font-black leading-snug tracking-[-0.03em] text-white sm:text-2xl"
             >
               <NuxtLink
-                :to="`/film/${encodeURIComponent(movie.movieSlug)}`"
+                :to="filmUrl"
                 class="underline-offset-4 hover:text-highlight hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ink"
                 >{{
                   movie.movieTitle

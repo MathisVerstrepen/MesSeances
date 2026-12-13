@@ -6,7 +6,10 @@ import {
   formatParisTime,
   parisCalendarDate,
 } from './date.ts'
-import { upcomingPlanningItems } from './personalPlanning.ts'
+import {
+  planningTheaterName,
+  upcomingPlanningItems,
+} from './personalPlanning.ts'
 
 /** The account home looks past the planning page's week for the next showtime. */
 const PLANNING_HORIZON_DAYS = 366
@@ -62,7 +65,7 @@ export function nextShowtimeSummary(
   return {
     when: `${date} · ${formatParisTime(next.start_time)}`,
     title: next.movie_title,
-    theater: next.theater_name,
+    theater: planningTheaterName(next),
     unlisted: next.listed === false,
     others: upcoming.length - 1,
   }

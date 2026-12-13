@@ -11,6 +11,7 @@ import {
   MINUTES_PER_DAY,
   parisPosition,
   planningItemKey,
+  planningTheaterName,
   type PlanningSegment,
   WEEKDAY_LABELS,
 } from '~/utils/personalPlanning'
@@ -213,7 +214,7 @@ function itemLabel(segment: PlanningSegment) {
   const parts = [
     item.movie_title,
     `${formatParisTime(item.start_time)}`,
-    item.theater_name,
+    planningTheaterName(item),
   ]
   if (item.listed === false) parts.push('séance déprogrammée')
   else if (isPast(item)) parts.push('passée')
@@ -388,7 +389,7 @@ function itemLabel(segment: PlanningSegment) {
                     >{{ formatParisTime(entry.value.item.start_time)
                     }}<span class="@max-[5.5rem]:hidden"> · </span></template
                   ><span class="@max-[5.5rem]:hidden">{{
-                    entry.value.item.theater_name
+                    planningTheaterName(entry.value.item)
                   }}</span>
                 </span>
                 <ShowtimePastStrike v-if="isPast(entry.value.item)" />

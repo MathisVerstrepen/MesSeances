@@ -78,8 +78,10 @@ test('film synopsis resets on changed schedule and external menu keeps real keyb
     await route.fulfill({ json: payload })
   })
   await openPage(page, `/cinema/${theater.slug}`)
+  // The catalog card and the showtimes title both open the film here.
   await page
     .locator('a[href="/film/film-playwright?shared_theaters=fixture-cinema"]')
+    .first()
     .click()
   const synopsis = page.getByRole('button', {
     name: overview.trim(),
@@ -165,8 +167,13 @@ test('estimated end descriptions have unique associations, focus/Escape behavior
       }
     await route.fulfill({ json: payload })
   })
-  await openPage(page, `/cinema/${theater.slug}`)
-  await page.locator('a[href="/film/film-playwright"]').click()
+  // Home posters open the film on the saved cinemas, client-side.
+  await openPage(page, '/')
+  await page
+    .locator(
+      'ul[aria-label="Films à l’affiche"] a[href="/film/film-playwright"]',
+    )
+    .click()
   await expect(
     page.locator('a[href="https://www.ugc.fr/reservation"]').first(),
   ).toBeVisible()

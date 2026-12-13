@@ -10,6 +10,8 @@ import {
   activityTypeLabel,
 } from '~/utils/cinemaActivity'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
+import { todayInParis } from '~/utils/date'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const props = defineProps<{
   groups: {
@@ -26,6 +28,9 @@ const props = defineProps<{
 }>()
 
 defineEmits<{ toggleConsulted: [eventID: string] }>()
+
+// "Voir les séances" keeps the next showtime day unless it is today.
+const today = todayInParis()
 
 function eventTheaterId(item: TheaterActivityItem | AccountActivityItem) {
   return 'theater' in item ? item.theater.id : props.theaterId!
@@ -163,7 +168,7 @@ const firstOlderEventId = computed(() =>
           <div class="min-w-0 flex-1">
             <TheaterName
               v-if="'theater' in item"
-              :name="item.theater.name"
+              :name="theaterDisplayName(item.theater)"
               :provider="item.theater.provider"
               :cinema-url="`/cinema/${item.theater.slug}?view=activity`"
               :movie-url="item.movie_url"
@@ -209,8 +214,8 @@ const firstOlderEventId = computed(() =>
               }}</time>
             </p>
             <NuxtLink
-              v-if="activityShowtimesTarget(item, eventTheaterId(item))"
-              :to="activityShowtimesTarget(item, eventTheaterId(item))!"
+              v-if="activityShowtimesTarget(item, eventTheaterId(item), today)"
+              :to="activityShowtimesTarget(item, eventTheaterId(item), today)!"
               class="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-4 hover:text-primary focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
               >Voir les séances</NuxtLink
             >

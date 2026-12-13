@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"messeances/api/internal/accountmail"
+	"messeances/api/internal/schedule"
 )
 
 const digestPosterLimit = 4
@@ -85,11 +86,21 @@ func theaterPhrase(item NotificationView) string {
 	if len(item.Theaters) == 0 {
 		return strconv.Itoa(item.TheaterCount) + " " + plural(item.TheaterCount, "cinéma", "cinémas")
 	}
-	phrase := item.Theaters[0].Name
+	phrase := schedule.TheaterDisplayName(item.Theaters[0].Name, item.Theaters[0].City)
 	if others := item.TheaterCount - 1; others > 0 {
 		phrase += " et " + strconv.Itoa(others) + " " + plural(others, "autre cinéma", "autres cinémas")
 	}
 	return phrase
+}
+
+// notificationFilmPath opens the film at the notified cinema when there is
+// exactly one, like the in-app notification; otherwise the film page.
+func notificationFilmPath(item NotificationView, slug string) string {
+	path := "/film/" + url.PathEscape(slug)
+	if item.TheaterCount == 1 && len(item.Theaters) == 1 {
+		path += "?shared_theaters=" + url.QueryEscape(item.Theaters[0].ID)
+	}
+	return path
 }
 
 func digestLayout(origin string, item NotificationView) digestItem {
@@ -99,7 +110,7 @@ func digestLayout(origin string, item NotificationView) digestItem {
 	}
 	films := make([]digestFilm, 0, len(item.Movies))
 	for _, m := range item.Movies {
-		films = append(films, digestFilm{Title: m.Title, URL: origin + "/film/" + url.PathEscape(m.Slug), Poster: emailPoster(m.PosterURL), Initials: initials(m.Title)})
+		films = append(films, digestFilm{Title: m.Title, URL: origin + notificationFilmPath(item, m.Slug), Poster: emailPoster(m.PosterURL), Initials: initials(m.Title)})
 	}
 	where := theaterPhrase(item)
 	if item.Kind == NotificationKindDirector {

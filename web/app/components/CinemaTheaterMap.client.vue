@@ -17,6 +17,7 @@ import {
   THEATER_PROVIDER_LABELS,
   THEATER_MAP_LEGEND,
 } from '~/utils/theaterMap'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -570,7 +571,7 @@ onBeforeUnmount(() => {
                 class="mt-[0.35rem] text-[clamp(1.35rem,3vw,2rem)] leading-none font-black tracking-[-0.04em] focus-visible:outline-[3px] focus-visible:outline-offset-4 focus-visible:outline-accent"
               >
                 <TheaterName
-                  :name="selectedTheater.name"
+                  :name="theaterDisplayName(selectedTheater)"
                   :provider="selectedTheater.provider"
                 />
               </h3>

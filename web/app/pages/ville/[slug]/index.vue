@@ -25,6 +25,7 @@ import {
   formatParisUpdate,
   todayInParis,
 } from '~/utils/date'
+import { filmTarget } from '~/utils/cinemaMovieTarget'
 import { cityShowtimesDescription } from '~/utils/entityDescriptions'
 import { formatLabel } from '~/utils/formats'
 import { serializeJsonLd, type JsonLdNode } from '~/utils/jsonLd'
@@ -37,6 +38,7 @@ import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
 import { showtimeInspectorItem } from '~/utils/showtimeInspector'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 interface CityDaySummary {
   city: CityDetailResponse['city']
@@ -203,10 +205,14 @@ function cinemaHref(cinemaSlug: string): string {
   return date && date !== today.value ? `${path}?date=${date}` : path
 }
 
-function filmHref(filmSlug: string): string {
-  const path = `/film/${encodeURIComponent(filmSlug)}`
-  const date = success.value?.date
-  return date ? `${path}?date=${date}` : path
+// The film at the section's cinema on the shown day, like the cinema page.
+function filmHref(filmSlug: string, theaterId: string): string {
+  return filmTarget(
+    filmSlug,
+    [theaterId],
+    success.value?.date ?? null,
+    today.value,
+  )
 }
 
 // Page theaters in directory order, with their sessions grouped by film.
@@ -585,7 +591,7 @@ useHead(() => ({
                 :to="cinemaHref(section.theater.slug)"
                 class="underline decoration-2 underline-offset-4 hover:text-primary"
                 ><TheaterName
-                  :name="section.theater.name"
+                  :name="theaterDisplayName(section.theater)"
                   :provider="section.theater.provider"
                 /></NuxtLink
               >
@@ -618,7 +624,7 @@ useHead(() => ({
                 :slug="group.movie.slug"
                 :title="group.movie.title"
                 :runtime-minutes="group.movie.runtime_minutes"
-                :href="filmHref(group.movie.slug)"
+                :href="filmHref(group.movie.slug, section.theater.id)"
                 :media="success.timeline?.media[group.movie.slug]"
                 :showtime-count="group.showtimes.length"
                 class="border-b-2 border-ink sm:border-r-2 sm:border-b-0"

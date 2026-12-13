@@ -3,6 +3,7 @@ import type {
   DigestFrequency,
   NotificationDirector,
   NotificationKind,
+  NotificationMovie,
   NotificationRule,
   NotificationRuleDraft,
   NotificationScope,
@@ -16,6 +17,7 @@ import {
   formatParisTime,
   parisCalendarDate,
 } from './date.ts'
+import { theaterDisplayName } from './theaterDisplayName.ts'
 
 export const PLANNING_NOTIFICATION_KINDS = [
   'planning_reminder',
@@ -167,7 +169,8 @@ export function atPlace(name: string): string {
 
 // "au Majestic et 2 autres cinémas", or "dans 3 cinémas" without names.
 function theaterPlace(item: AccountNotification): string {
-  const first = item.theaters[0]?.name
+  const theater = item.theaters[0]
+  const first = theater ? theaterDisplayName(theater) : undefined
   const others = item.theater_count - (first ? 1 : 0)
   if (!first)
     return `dans ${item.theater_count} ${plural(item.theater_count, 'cinéma', 'cinémas')}`
@@ -185,13 +188,23 @@ function movieList(item: AccountNotification): string {
   return `${titles.slice(0, -1).join(', ')} et ${titles.at(-1)}`
 }
 
+/** One cinema: the film there; several or none: the film page. */
+export function notificationFilmTarget(
+  item: Pick<AccountNotification, 'theaters' | 'theater_count'>,
+  movie: Pick<NotificationMovie, 'slug'>,
+): string {
+  const theater = item.theaters[0]
+  return theater && item.theater_count === 1
+    ? cinemaMovieTarget(movie.slug, theater.id)
+    : `/film/${encodeURIComponent(movie.slug)}`
+}
+
 export function presentNotification(
   item: AccountNotification,
   now = new Date(),
 ): NotificationPresentation {
   if (isPlanningNotificationKind(item.kind)) return presentPlanning(item, now)
   const movie = item.movies[0]
-  const theater = item.theaters[0]
   if (item.kind === 'director_screening') {
     const director = item.director?.name ?? 'un réalisateur suivi'
     return {
@@ -199,9 +212,7 @@ export function presentNotification(
       headline: `${movie?.title ?? `Un film ${ofName(director)}`} est programmé ${theaterPlace(item)}`,
       detail: '',
       target: movie
-        ? theater
-          ? cinemaMovieTarget(movie.slug, theater.id)
-          : `/film/${encodeURIComponent(movie.slug)}`
+        ? notificationFilmTarget(item, movie)
         : '/compte/notifications',
     }
   }
@@ -210,11 +221,7 @@ export function presentNotification(
       context: 'Watchlist',
       headline: `${movie?.title ?? 'Un film de votre watchlist'} est programmé ${theaterPlace(item)}`,
       detail: '',
-      target: movie
-        ? theater
-          ? cinemaMovieTarget(movie.slug, theater.id)
-          : `/film/${encodeURIComponent(movie.slug)}`
-        : '/compte/watchlist',
+      target: movie ? notificationFilmTarget(item, movie) : '/compte/watchlist',
     }
   }
   const single = item.movie_count === 1 && movie
@@ -224,7 +231,9 @@ export function presentNotification(
       ? `${movie.title} arrive ${theaterPlace(item)}`
       : `${item.movie_count} ${plural(item.movie_count, 'nouveau film', 'nouveaux films')} ${theaterPlace(item)}`,
     detail: single ? '' : movieList(item),
-    target: '/compte/activite',
+    // One film opens that film, like watchlist and director alerts; several
+    // open the activity feed. Push and email links follow the same rule.
+    target: single ? notificationFilmTarget(item, movie) : '/compte/activite',
   }
 }
 

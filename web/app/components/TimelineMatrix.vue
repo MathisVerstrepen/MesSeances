@@ -22,6 +22,7 @@ import {
   showtimeTimingState,
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 type TimelineMode = 'theater' | 'movie'
 type TimelineZoom = 15 | 30 | 60
@@ -145,7 +146,7 @@ const rows = computed<TimelineRow[]>(() => {
       .map((theater) =>
         createRow(
           theater.id,
-          theater.name,
+          theaterDisplayName(theater),
           theaterLocation(theater.id, theater.city),
           placed.filter((item) => item.theater.id === theater.id),
           theater.provider,
@@ -489,7 +490,7 @@ onBeforeUnmount(() => {
               timingState(item.showtime.start_time) === 'past' ? 'opacity-[0.72] [filter:grayscale(0.8)_saturate(0.25)]' : ''
             ]"
             :style="[{ top: `calc(var(--timeline-row-heading-height) + ${16 + item.lane * 80}px)`, left: `calc(var(--timeline-label-width) + ${item.showtime.start_offset_minutes * pixelsPerMinute}px)`, width: `${item.width}px` }, planningImageStyle(item.showtime.backdrop_url, item.showtime.poster_url)]"
-            :aria-label="`${item.showtime.movie.title}, ${item.theater.name}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
+            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
             :aria-expanded="isSelected(item)"
             aria-controls="timeline-showtime-inspector"
             @click="selectShowtime(item, $event)"
@@ -506,7 +507,7 @@ onBeforeUnmount(() => {
               />
               <TheaterName
                 v-else
-                :name="item.theater.name"
+                :name="theaterDisplayName(item.theater)"
                 :provider="item.theater.provider"
                 :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
                 decorative

@@ -57,6 +57,7 @@ import {
   sortShowtimeResults,
   toTheaterShowtimeResults,
 } from '~/utils/showtimeResults'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const route = useRoute()
 const showtimeInspector = provideShowtimeInspector()
@@ -1174,7 +1175,10 @@ useHead(() => ({
                   :to="`/cinema/${encodeURIComponent(other.slug)}`"
                   class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 font-bold hover:text-primary"
                 >
-                  <TheaterName :name="other.name" :provider="other.provider" />
+                  <TheaterName
+                    :name="theaterDisplayName(other)"
+                    :provider="other.provider"
+                  />
                   <span class="text-sm"
                     >{{ other.movie_count }}
                     film{{ other.movie_count > 1 ? 's' : '' }}
@@ -1284,7 +1288,7 @@ useHead(() => ({
             </p>
             <ul
               class="catalog-grid mt-8 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-6 lg:grid-cols-4 xl:grid-cols-6"
-              :aria-label="`Films à l’affiche au cinéma ${response.theater.name}`"
+              :aria-label="`Films à l’affiche au cinéma ${theaterDisplayName(response.theater)}`"
             >
               <li
                 v-for="movie in displayedCinemaMovies"

@@ -9,6 +9,7 @@ import {
 import {
   planningInspectorItem,
   planningItemKey,
+  planningTheaterName,
   upcomingPlanningItems,
 } from '~/utils/personalPlanning'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
@@ -58,7 +59,7 @@ function when(item: PlanningItem) {
 }
 
 function cardLabel(item: PlanningItem) {
-  const parts = [item.movie_title, when(item), item.theater_name]
+  const parts = [item.movie_title, when(item), planningTheaterName(item)]
   if (item.listed === false) parts.push('séance déprogrammée')
   return parts.join(', ')
 }
@@ -144,7 +145,7 @@ onMounted(() => planning.ensure())
                 class="mt-1 block truncate text-sm"
                 :class="imageUrl(item) ? 'opacity-90' : 'opacity-75'"
                 >{{
-                  item.theater_name
+                  planningTheaterName(item)
                 }}</span
               >
               <span

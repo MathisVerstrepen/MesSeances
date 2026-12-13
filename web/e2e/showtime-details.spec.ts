@@ -20,8 +20,11 @@ async function openFilmWithBooking(page: import('@playwright/test').Page) {
     await route.fulfill({ json: payload })
   })
   // Client-side navigation, so the film request goes through the route above.
-  await openPage(page, `/cinema/${theater.slug}`)
-  await page.locator(`a[href="/film/${movie.slug}"]`).first().click()
+  // Home posters open the film on the saved cinemas, so both cinemas show.
+  await openPage(page, '/')
+  await page
+    .locator(`ul[aria-label="Films à l’affiche"] a[href="/film/${movie.slug}"]`)
+    .click()
   await expect(page).toHaveURL(new RegExp(`/film/${movie.slug}`))
 }
 

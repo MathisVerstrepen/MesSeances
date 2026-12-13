@@ -1,5 +1,5 @@
 import { test, expect, openPage } from './fixtures'
-import { date, publicActivityItems, theater } from './data.mjs'
+import { publicActivityItems, theater } from './data.mjs'
 
 test('public timeline preserves Paris chronology, same-day events, labels, fallback posters and scoped links', async ({
   page,
@@ -62,7 +62,8 @@ test('public timeline preserves Paris chronology, same-day events, labels, fallb
     rows.first().getByRole('link', { name: 'Voir les séances' }),
   ).toHaveAttribute(
     'href',
-    `/film/film-playwright?shared_theaters=${theater.id}&date=${date}#schedule-heading`,
+    // The next showtime is today: the day is left out.
+    `/film/film-playwright?shared_theaters=${theater.id}#schedule-heading`,
   )
   await expect(
     rows.nth(1).getByRole('link', { name: 'Voir les séances' }),

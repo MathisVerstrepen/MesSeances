@@ -109,7 +109,8 @@ test('home previews the next saved-film sessions and recent favorite-cinema acti
     watchlist.getByRole('link', { name: saved.title, exact: true }),
   ).toHaveAttribute(
     'href',
-    `/film/${saved.slug}?shared_theaters=${secondTheater.id}&date=${date}#schedule-heading`,
+    // The shown showtime is today: the day is left out.
+    `/film/${saved.slug}?shared_theaters=${secondTheater.id}#schedule-heading`,
   )
   await expect(
     watchlist.getByRole('link', { name: 'Ma watchlist' }),
