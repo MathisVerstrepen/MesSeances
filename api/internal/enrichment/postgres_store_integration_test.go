@@ -194,6 +194,12 @@ VALUES (1,1,'combined','all_cinemas',$1,'Europe/Paris','2026-08-16','2026-08-23'
 			_, _ = pool.Exec(context.Background(), "DELETE FROM theater_dates WHERE theater_id='ugc-9901'")
 			_, _ = pool.Exec(context.Background(), "DELETE FROM theaters WHERE id='ugc-9901'")
 			_, _ = pool.Exec(context.Background(), "DELETE FROM movies WHERE provider_id IN ('401','402','403','404','405','406','499')")
+			_, _ = pool.Exec(context.Background(), "DELETE FROM screening_history_showtimes WHERE theater_id='ticketingcine-EMS1'")
+			_, _ = pool.Exec(context.Background(), "DELETE FROM screening_history_theaters WHERE id='ticketingcine-EMS1'")
+			_, _ = pool.Exec(context.Background(), "DELETE FROM local_movie_groups WHERE primary_source_provider='ticketingcine'")
+			_, _ = pool.Exec(context.Background(), "DELETE FROM movie_matches WHERE source_provider='ticketingcine'")
+			_, _ = pool.Exec(context.Background(), "DELETE FROM public_movie_sources WHERE source_slug IN ('ugc-film-401','ugc-film-404','ticketingcine-film-H1','ticketingcine-film-H2','ticketingcine-film-H3','ticketingcine-film-H4')")
+			_, _ = pool.Exec(context.Background(), "DELETE FROM public_movies WHERE identity_anchor_source_movie_id IN ('401','404','H1','H2','H3','H4')")
 		}()
 		if _, err := pool.Exec(ctx, `INSERT INTO theaters (generation_id,id,provider_id,slug,name,address,city,postal_code) VALUES
 			(1,'ugc-9901','9901','ugc-9901','Test active','Test','Lille','59000'),
@@ -262,18 +268,63 @@ VALUES (1,1,'combined','all_cinemas',$1,'Europe/Paris','2026-08-16','2026-08-23'
 			t.Fatal(err)
 		}
 
+		// Public sources that left the schedule: H1 and H4 were never evaluated,
+		// H2 was, H3 is locally merged. Active ugc/401 and matched ugc/404 also
+		// have a public source and must not be listed twice or at all.
+		if _, err := pool.Exec(ctx, `INSERT INTO public_movies(identity_anchor_provider,identity_anchor_source_movie_id,title,runtime_minutes) VALUES
+			('ugc','401','Missing',90),('ugc','404','Matched',94),('ticketingcine','H1','Gone',146),
+			('ticketingcine','H2','Gone evaluated',90),('ticketingcine','H3','Gone merged',90),('ticketingcine','H4','Gone without history',0);
+			INSERT INTO public_movie_sources(source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes)
+			SELECT identity_anchor_provider,identity_anchor_source_movie_id,id,identity_anchor_provider||'-film-'||identity_anchor_source_movie_id,title,runtime_minutes
+			FROM public_movies WHERE identity_anchor_source_movie_id IN ('401','404','H1','H2','H3','H4');
+			INSERT INTO screening_history_theaters(id,provider,provider_id,slug,name,address,city,postal_code,city_slug,city_name,passes,last_observed_at)
+			VALUES('ticketingcine-EMS1','ticketingcine','EMS1','ticketingcine-EMS1','Cinema','Address','Lille','59000','lille','Lille','{}','2026-08-11T10:00:00Z');
+			INSERT INTO screening_history_showtimes(id,provider_showing_id,service_date,theater_id,movie_provider_id,start_time,end_time,language,provider_version,format,room,booking_url,provider,first_part_duration_minutes,first_seen_at,last_seen_at,source_generated_at,last_generation) VALUES
+			('ticketingcine-showing-h11','h11','2026-08-11','ticketingcine-EMS1','H1','2026-08-11T18:00:00Z','2026-08-11T20:26:00Z','VF','VF','2D','1','','ticketingcine',0,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z','2026-08-10T10:00:00Z',1),
+			('ticketingcine-showing-h10','h10','2026-08-10','ticketingcine-EMS1','H1','2026-08-10T16:00:00Z','2026-08-10T18:26:00Z','VF','VF','2D','1','','ticketingcine',0,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z','2026-08-10T10:00:00Z',1),
+			('ticketingcine-showing-h20','h20','2026-08-10','ticketingcine-EMS1','H2','2026-08-10T14:00:00Z','2026-08-10T15:30:00Z','VF','VF','2D','1','','ticketingcine',0,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z','2026-08-10T10:00:00Z',1);
+			INSERT INTO movie_matches(source_provider,source_movie_id,metadata_provider,status,normalized_source_title,source_runtime_minutes,evaluated_at,retry_after,updated_at)
+			VALUES('ticketingcine','H2','tmdb','unmatched','gone evaluated',90,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z','2026-08-10T10:00:00Z')`); err != nil {
+			t.Fatalf("insert history-only sources failed: %v", err)
+		}
+		tx, err = pool.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tx.QueryRow(ctx, "INSERT INTO local_movie_groups (primary_source_provider,primary_source_movie_id) VALUES ('ticketingcine','H3') RETURNING id").Scan(&localID); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, "INSERT INTO local_movie_group_members (local_movie_id,source_provider,source_movie_id) VALUES ($1,'ticketingcine','H3')", localID); err != nil {
+			_ = tx.Rollback(ctx)
+			t.Fatal(err)
+		}
+		if err := tx.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+
 		movies, err := store.UnresolvedMovies(ctx)
-		want := []struct{ provider, id string }{{SourceKinepolis, "401"}, {SourceUGC, "401"}, {SourceUGC, "402"}, {SourceUGC, "403"}}
+		want := []struct {
+			provider, id, title string
+			runtime             int
+			first, last         time.Time
+		}{
+			{SourceKinepolis, "401", "Missing Kinepolis", 91, time.Date(2026, 8, 17, 11, 0, 0, 0, time.UTC), time.Date(2026, 8, 17, 12, 0, 0, 0, time.UTC)},
+			{"ticketingcine", "H1", "Gone", 146, time.Date(2026, 8, 10, 16, 0, 0, 0, time.UTC), time.Date(2026, 8, 11, 18, 0, 0, 0, time.UTC)},
+			{"ticketingcine", "H4", "Gone without history", 0, time.Time{}, time.Time{}},
+			{SourceUGC, "401", "Missing", 90, time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC), time.Date(2026, 8, 17, 18, 0, 0, 0, time.UTC)},
+			{SourceUGC, "402", "Unmatched", 92, time.Date(2026, 8, 17, 12, 0, 0, 0, time.UTC), time.Date(2026, 8, 17, 12, 0, 0, 0, time.UTC)},
+			{SourceUGC, "403", "Review", 93, time.Date(2026, 8, 17, 13, 0, 0, 0, time.UTC), time.Date(2026, 8, 17, 13, 0, 0, 0, time.UTC)},
+		}
 		if err != nil || len(movies) != len(want) {
 			t.Fatalf("movies=%+v err=%v", movies, err)
 		}
 		for index, expected := range want {
-			if movies[index].SourceProvider != expected.provider || movies[index].ProviderID != expected.id {
-				t.Fatalf("movie[%d]=%+v want=%s/%s", index, movies[index], expected.provider, expected.id)
+			movie := movies[index]
+			if movie.SourceProvider != expected.provider || movie.ProviderID != expected.id || movie.Title != expected.title || movie.RuntimeMinutes != expected.runtime ||
+				!movie.FirstShowingAt.Equal(expected.first) || !movie.LastShowingAt.Equal(expected.last) {
+				t.Fatalf("movie[%d]=%+v want=%+v", index, movie, expected)
 			}
-		}
-		if wantFirst := time.Date(2026, 8, 17, 10, 0, 0, 0, time.UTC); !movies[1].FirstShowingAt.Equal(wantFirst) {
-			t.Fatalf("first showing=%s want=%s", movies[1].FirstShowingAt, wantFirst)
 		}
 		t.Run("review links use active generation and provider", func(t *testing.T) {
 			// Exercise both time preferences without depending on the test execution date.
