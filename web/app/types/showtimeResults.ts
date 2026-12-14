@@ -4,6 +4,8 @@ import type { ResolvedShowtimeEnd } from '../utils/showtimeEnd'
 export type ResultGrouping = 'movie' | 'chronological'
 export type ResultLayout = 'lines' | 'boxes'
 export type ShowtimeResultScope = 'multi-theater' | 'single-theater'
+/** Order of the film groups: first screening, or alphabetical title. */
+export type ShowtimeMovieOrder = 'first-showtime' | 'title'
 
 export interface ShowtimeResultViewModel {
   key: string
