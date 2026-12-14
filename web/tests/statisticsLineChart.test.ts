@@ -18,6 +18,7 @@ import {
 import type { StatisticsDailyShowtimes } from '../app/types/api.ts'
 import { statisticsCount } from '../app/utils/statistics.ts'
 import {
+  statisticsChartHorizon,
   statisticsLineChart,
   statisticsNearestPoint,
   statisticsWeekLabels,
@@ -183,6 +184,32 @@ test('SSR renders keyboard-accessible native SVG chart and preserves exact Frenc
   assert.match(html, /data-today-marker data-date="2026-09-23" x1="100%"/)
   assert.doesNotMatch(html, /data-week-marker/)
   assert.doesNotMatch(html, /<canvas|NaN|Infinity|<svg[^>]*tabindex/)
+})
+
+test('far-future stray dates stay out of the axis, scale and data table', async () => {
+  assert.equal(statisticsChartHorizon('2026-12-14'), '2027-03-14')
+  assert.equal(statisticsChartHorizon('2026-11-30'), '2027-02-28')
+  assert.equal(statisticsChartHorizon('2027-11-30'), '2028-02-29')
+  assert.equal(statisticsChartHorizon('2026-10-31'), '2027-01-31')
+  const rows = [
+    { date: '2026-12-10', showtime_count: 4 },
+    { date: '2027-03-14', showtime_count: 2 },
+    { date: '2027-03-15', showtime_count: 50 },
+    { date: '2033-06-12', showtime_count: 90 },
+  ]
+  const chart = statisticsLineChart(rows, { today: '2026-12-14', film: true })
+  assert.deepEqual(
+    chart.points.map((point) => point.date),
+    ['2026-12-10', '2027-03-14'],
+  )
+  assert.equal(chart.points.at(-1)?.x, 100)
+  assert.equal(chart.dateTicks.at(-1)?.date, '2027-03-14')
+  assert.equal(chart.ceiling, 4)
+  assert.equal(chart.weeks.at(-1)?.date, '2027-03-10')
+  assert.equal(statisticsLineChart(rows).points.length, rows.length)
+  const html = await render(rows, { today: '2026-12-14' })
+  assert.equal((html.match(/scope="row"/g) ?? []).length, 2)
+  assert.doesNotMatch(html, /2033|2027-03-15/)
 })
 
 test('today marker uses calendar geometry including sparse gaps and endpoints, never clamps outside domain', () => {
