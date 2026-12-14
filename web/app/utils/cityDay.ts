@@ -4,6 +4,7 @@ import type {
   Theater,
   TimelineShowtime,
 } from '../types/api.ts'
+import { compareMovieTitles } from './movieTitleOrder.ts'
 import { safeBackdropUrl, safePosterUrl } from './safeImageUrl.ts'
 
 export const CITY_DAY_PAGE_SIZE = 6
@@ -167,7 +168,7 @@ export function cityDayTheaters<Theater>(
   return theaters.slice(start, start + CITY_DAY_PAGE_SIZE)
 }
 
-// Films in order of their first screening, each with its sorted sessions.
+// Films in alphabetical title order, each with its sessions in start order.
 export function groupShowtimesByMovie(
   showtimes: readonly CityDayShowtime[],
 ): CityDayMovieGroup[] {
@@ -183,7 +184,9 @@ export function groupShowtimesByMovie(
         showtimes: [showtime],
       })
   }
-  return [...groups.values()]
+  return [...groups.values()].sort((left, right) =>
+    compareMovieTitles(left.movie, right.movie),
+  )
 }
 
 // Most screened films first, for titles and search snippets.

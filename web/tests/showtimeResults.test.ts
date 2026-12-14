@@ -568,6 +568,58 @@ test('groups by provider and movie key while preserving first-seen group and ite
   )
 })
 
+test('title order sorts film groups alphabetically and keeps sessions in order', () => {
+  const film = (slug: string, movieTitle: string) => ({
+    movieKey: `ugc:${slug}`,
+    movieSlug: slug,
+    movieTitle,
+  })
+  const sorted = sortShowtimeResults([
+    view({
+      key: 'zodiac-1',
+      showtimeId: 'a',
+      advertisedStartTime: '2026-08-24T10:00:00+02:00',
+      ...film('zodiac', 'Zodiac'),
+    }),
+    view({
+      key: 'film-10',
+      showtimeId: 'b',
+      advertisedStartTime: '2026-08-24T11:00:00+02:00',
+      ...film('film-10', 'Film 10'),
+    }),
+    view({
+      key: 'ete-1',
+      showtimeId: 'c',
+      advertisedStartTime: '2026-08-24T12:00:00+02:00',
+      ...film('ete', 'Été 85'),
+    }),
+    view({
+      key: 'film-2',
+      showtimeId: 'd',
+      advertisedStartTime: '2026-08-24T13:00:00+02:00',
+      ...film('film-2', 'Film 2'),
+    }),
+    view({
+      key: 'zodiac-2',
+      showtimeId: 'e',
+      advertisedStartTime: '2026-08-24T14:00:00+02:00',
+      ...film('zodiac', 'Zodiac'),
+    }),
+  ])
+
+  // Accents are ignored and numbers compare by value.
+  assert.deepEqual(
+    groupShowtimeResults(sorted, 'title').map((group) =>
+      group.results.map((result) => result.key),
+    ),
+    [['ete-1'], ['film-2'], ['film-10'], ['zodiac-1', 'zodiac-2']],
+  )
+  assert.deepEqual(
+    groupShowtimeResults(sorted).map((group) => group.key),
+    ['ugc:zodiac', 'ugc:film-10', 'ugc:ete', 'ugc:film-2'],
+  )
+})
+
 test('round-trips compact selection tokens for every provider in canonical key order', () => {
   const cgr =
     'cgr:cgr-showing-P0798-eb8c701bf9eb902f738cb7a32ed14cb55b9e2b42e0fc346ac79d9cf11d171bbc'
