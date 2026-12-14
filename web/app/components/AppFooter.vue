@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowUp } from '@lucide/vue'
+import { ArrowUp, Clapperboard } from '@lucide/vue'
 
 const currentYear = new Date().getFullYear()
 const configuredVersion = useRuntimeConfig().public.appVersion.trim()
@@ -34,15 +34,18 @@ function scrollToTop() {
         <div class="flex items-start">
           <NuxtLink
             to="/"
-            class="inline-flex w-fit items-center gap-2 font-black tracking-[-0.04em]"
+            class="inline-flex w-fit items-center gap-2.5 font-black tracking-[-0.04em]"
             aria-label="MesSeances, accueil"
           >
             <span
-              class="grid size-8 place-items-center border-2 border-ink bg-surface font-mono text-xs shadow-[3px_3px_0_#27272a]"
+              class="grid size-9 rotate-[-2deg] place-items-center rounded-[3px] border-2 border-ink bg-[#ffcf3f] shadow-[3px_3px_0_#27272a]"
               aria-hidden="true"
-              >MS</span
             >
-            <span>MesSeances<span class="text-primary">.</span></span>
+              <Clapperboard :size="19" stroke-width="2.5" aria-hidden="true" />
+            </span>
+            <span class="text-lg"
+              >MesSeances<span class="text-primary">.</span></span
+            >
           </NuxtLink>
         </div>
 
