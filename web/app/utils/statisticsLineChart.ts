@@ -3,6 +3,8 @@ import { isCalendarDate } from './date.ts'
 import { releaseWeekStart } from './upcomingMovies.ts'
 
 const day = 86_400_000
+// A stray far-future provider date (e.g. 2033) would squash the real calendar.
+const horizonMonths = 3
 export interface StatisticsChartOptions {
   today?: string
   film?: boolean
@@ -28,10 +30,30 @@ const fullDate = new Intl.DateTimeFormat('fr-FR', {
   year: 'numeric',
 })
 
+/** Last calendar day shown: today plus three months, clamped to month end. */
+export function statisticsChartHorizon(today: string) {
+  const start = new Date(`${today}T00:00:00Z`)
+  const year = start.getUTCFullYear()
+  const month = start.getUTCMonth() + horizonMonths
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(year, month, Math.min(start.getUTCDate(), lastDay)))
+    .toISOString()
+    .slice(0, 10)
+}
+
 export function statisticsLineChart(
-  rows: StatisticsDailyShowtimes[],
+  allRows: StatisticsDailyShowtimes[],
   options: StatisticsChartOptions = {},
 ) {
+  const todayTime =
+    options.today && isCalendarDate(options.today)
+      ? Date.parse(`${options.today}T00:00:00Z`)
+      : NaN
+  const horizon = Number.isNaN(todayTime)
+    ? null
+    : statisticsChartHorizon(options.today!)
+  const rows =
+    horizon === null ? allRows : allRows.filter((row) => row.date <= horizon)
   const maximum = rows.reduce(
     (value, row) => Math.max(value, row.showtime_count),
     0,
@@ -64,10 +86,6 @@ export function statisticsLineChart(
       index === points.length - 1 ||
       (points.length > 2 && index === Math.floor((points.length - 1) / 2)),
   )
-  const todayTime =
-    options.today && isCalendarDate(options.today)
-      ? Date.parse(`${options.today}T00:00:00Z`)
-      : NaN
   const today =
     rows.length && todayTime >= first && todayTime <= last
       ? {
