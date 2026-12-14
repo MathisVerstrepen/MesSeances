@@ -2,9 +2,11 @@ import type { SlotResult, TheaterShowtimesResponse } from '../types/api'
 import type {
   ResultGrouping,
   ResultLayout,
+  ShowtimeMovieOrder,
   ShowtimeMovieResultGroup,
   ShowtimeResultViewModel,
 } from '../types/showtimeResults'
+import { compareMovieTitles } from './movieTitleOrder.ts'
 import { resolveShowtimeEnd } from './showtimeEnd.ts'
 import { theaterDisplayName } from './theaterDisplayName.ts'
 import { isValidMk2ShowingId } from './mk2.ts'
@@ -104,8 +106,11 @@ export function sortShowtimeResults(
   })
 }
 
+// Each film keeps its sessions in input order; films follow their first
+// session in that order, or their title.
 export function groupShowtimeResults(
   results: readonly ShowtimeResultViewModel[],
+  order: ShowtimeMovieOrder = 'first-showtime',
 ): ShowtimeMovieResultGroup[] {
   const groups = new Map<string, ShowtimeResultViewModel[]>()
   for (const result of results) {
@@ -113,10 +118,18 @@ export function groupShowtimeResults(
     if (group) group.push(result)
     else groups.set(result.movieKey, [result])
   }
-  return [...groups.entries()].map(([key, groupedResults]) => ({
+  const grouped = [...groups.entries()].map(([key, groupedResults]) => ({
     key,
     results: groupedResults,
   }))
+  if (order === 'first-showtime') return grouped
+  const movie = (group: ShowtimeMovieResultGroup) => ({
+    title: group.results[0]!.movieTitle,
+    slug: group.key,
+  })
+  return grouped.sort((left, right) =>
+    compareMovieTitles(movie(left), movie(right)),
+  )
 }
 
 const BASE64URL_ALPHABET =

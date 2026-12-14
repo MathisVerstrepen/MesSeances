@@ -2,6 +2,7 @@
 import type {
   ResultGrouping,
   ResultLayout,
+  ShowtimeMovieOrder,
   ShowtimeResultScope,
   ShowtimeResultViewModel,
 } from '~/types/showtimeResults'
@@ -19,10 +20,13 @@ const props = withDefaults(
     selectedKeys?: readonly string[]
     /** Cinemas of a multi-cinema page, when they are not the saved ones. */
     pageTheaterIds?: readonly string[]
+    /** Order of the film groups in the "Par film" grouping. */
+    movieOrder?: ShowtimeMovieOrder
   }>(),
   {
     selectedKeys: () => [],
     pageTheaterIds: () => [],
+    movieOrder: 'first-showtime',
   },
 )
 
@@ -31,7 +35,9 @@ const emit = defineEmits<{
 }>()
 
 const sortedResults = computed(() => sortShowtimeResults(props.results))
-const movieGroups = computed(() => groupShowtimeResults(sortedResults.value))
+const movieGroups = computed(() =>
+  groupShowtimeResults(sortedResults.value, props.movieOrder),
+)
 const selectedKeySet = computed(() => new Set(props.selectedKeys))
 </script>
 

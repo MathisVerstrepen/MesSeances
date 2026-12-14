@@ -75,13 +75,14 @@ test('city pages paginate cinemas by a fixed page size', () => {
   assert.equal(cityDayTheaters(theaters, 1).length, CITY_DAY_PAGE_SIZE)
 })
 
-test('sessions group by film in first-screening order and titles rank by count', () => {
+test('sessions group by film in title order and titles rank by count', () => {
   const showtimes = [
     session('c', 'film-2', '2026-11-28T18:00:00Z'),
+    session('b', 'film-2', '2026-11-28T13:00:00Z'),
     session('a', 'film-1', '2026-11-28T14:00:00Z'),
-    session('b', 'film-2', '2026-11-28T15:00:00Z'),
   ]
   const groups = groupShowtimesByMovie(showtimes)
+  // Alpha leads although Beta screens first; sessions stay in start order.
   assert.deepEqual(
     groups.map((group) => [
       group.movie.slug,

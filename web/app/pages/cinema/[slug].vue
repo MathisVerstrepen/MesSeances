@@ -435,7 +435,7 @@ const normalizedResults = computed(() =>
   ),
 )
 const movieGroups = computed(() =>
-  groupShowtimeResults(sortShowtimeResults(normalizedResults.value)),
+  groupShowtimeResults(sortShowtimeResults(normalizedResults.value), 'title'),
 )
 
 const config = useRuntimeConfig()
@@ -1151,6 +1151,7 @@ useHead(() => ({
             :grouping="resultGrouping"
             :layout="resultLayout"
             scope="single-theater"
+            movie-order="title"
           />
           <section
             v-if="response.discovery.window && response.discovery.other_theaters.length"
