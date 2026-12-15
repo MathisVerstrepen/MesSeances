@@ -14,10 +14,16 @@ import (
 // to the API's 3-minute write timeout so slow routes keep a measurable p95.
 var httpDurationBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 20, 30, 60, 180}
 
+// databaseStatementBuckets starts at 0 so requests that never reach
+// PostgreSQL stay distinguishable; high counts usually mean one query per item.
+var databaseStatementBuckets = []float64{0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000}
+
 type Metrics struct {
 	registry            *prometheus.Registry
 	httpRequests        *prometheus.CounterVec
 	httpDuration        *prometheus.HistogramVec
+	httpDBDuration      *prometheus.HistogramVec
+	httpDBStatements    *prometheus.HistogramVec
 	refreshes           *prometheus.CounterVec
 	refreshDuration     *prometheus.HistogramVec
 	revisions           *prometheus.GaugeVec
@@ -38,6 +44,8 @@ func NewMetrics() *Metrics {
 		registry:            registry,
 		httpRequests:        prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_http_requests_total", Help: "Completed HTTP requests."}, []string{"method", "route", "status"}),
 		httpDuration:        prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_duration_seconds", Help: "HTTP request duration.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
+		httpDBDuration:      prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_duration_seconds", Help: "PostgreSQL time summed over the statements of an HTTP request.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
+		httpDBStatements:    prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_statements", Help: "PostgreSQL statements run by an HTTP request.", Buckets: databaseStatementBuckets}, []string{"method", "route"}),
 		refreshes:           prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_schedule_refresh_total", Help: "Schedule refresh attempts."}, []string{"result", "stage", "reason"}),
 		refreshDuration:     prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_schedule_refresh_duration_seconds", Help: "Schedule refresh duration."}, []string{"result"}),
 		revisions:           prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "messeances_schedule_revision", Help: "Published schedule revisions."}, []string{"kind"}),
@@ -53,7 +61,8 @@ func NewMetrics() *Metrics {
 	}
 	registry.MustRegister(
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		metrics.httpRequests, metrics.httpDuration, metrics.refreshes, metrics.refreshDuration,
+		metrics.httpRequests, metrics.httpDuration, metrics.httpDBDuration, metrics.httpDBStatements,
+		metrics.refreshes, metrics.refreshDuration,
 		metrics.revisions, metrics.syncRuns, metrics.syncDuration, metrics.syncEnrichment,
 		metrics.syncLastSuccess, metrics.syncLastRecords,
 		metrics.scheduleGenerated, metrics.scheduleWindowStart, metrics.scheduleWindowEnd, metrics.refreshLastSuccess,
@@ -68,6 +77,13 @@ func (m *Metrics) Handler() http.Handler {
 func (m *Metrics) ObserveHTTP(method, route string, status int, duration time.Duration) {
 	m.httpRequests.WithLabelValues(method, route, strconv.Itoa(status)).Inc()
 	m.httpDuration.WithLabelValues(method, route).Observe(duration.Seconds())
+}
+
+// ObserveHTTPDatabase records the PostgreSQL work of one HTTP request,
+// including requests that ran no statement.
+func (m *Metrics) ObserveHTTPDatabase(method, route string, statements int64, duration time.Duration) {
+	m.httpDBDuration.WithLabelValues(method, route).Observe(duration.Seconds())
+	m.httpDBStatements.WithLabelValues(method, route).Observe(float64(statements))
 }
 
 func (m *Metrics) ObserveScheduleRefresh(result, stage, reason string, duration time.Duration) {

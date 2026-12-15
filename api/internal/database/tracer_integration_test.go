@@ -30,8 +30,9 @@ func TestOpenPoolTracesRequestStatementsIntegration(t *testing.T) {
 	// OpenPool's own ping runs outside any request and must not be counted.
 
 	var logs bytes.Buffer
+	metrics := observability.NewMetrics()
 	router := chi.NewRouter()
-	router.Use(observability.HTTPMiddleware(observability.NewLogger(&logs), observability.NewMetrics(), true))
+	router.Use(observability.HTTPMiddleware(observability.NewLogger(&logs), metrics, true))
 	router.Get("/work", func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		var one int
@@ -76,5 +77,10 @@ func TestOpenPoolTracesRequestStatementsIntegration(t *testing.T) {
 	}
 	if timing := response.Header().Get("Server-Timing"); !strings.HasSuffix(timing, `;desc="7 statements"`) {
 		t.Fatalf("Server-Timing=%q", timing)
+	}
+	scrape := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	if !strings.Contains(scrape.Body.String(), `messeances_http_request_db_statements_sum{method="GET",route="/work"} 7`) {
+		t.Fatalf("metrics=%q", scrape.Body.String())
 	}
 }

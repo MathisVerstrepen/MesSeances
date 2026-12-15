@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -180,5 +181,28 @@ func TestHTTPMiddlewareServerTimingKeepsResponseController(t *testing.T) {
 	_ = response.Body.Close()
 	if response.StatusCode != http.StatusNoContent || response.Header.Get("Server-Timing") == "" {
 		t.Fatalf("status=%d Server-Timing=%q", response.StatusCode, response.Header.Get("Server-Timing"))
+	}
+}
+
+func TestHTTPMiddlewareRecordsDatabaseWorkPerRoute(t *testing.T) {
+	metrics := NewMetrics()
+	router := chi.NewRouter()
+	router.Use(HTTPMiddleware(NewLogger(&bytes.Buffer{}), metrics, false))
+	router.Get("/items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		runStatement(r.Context(), 0)
+		runStatement(r.Context(), 0)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/items/42", nil))
+	scrape := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	body := scrape.Body.String()
+	for _, expected := range []string{
+		`messeances_http_request_db_statements_sum{method="GET",route="/items/{id}"} 2`,
+		`messeances_http_request_db_duration_seconds_count{method="GET",route="/items/{id}"} 1`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing %q in metrics=%q", expected, body)
+		}
 	}
 }
