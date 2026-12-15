@@ -120,6 +120,20 @@ func TestLoadAPIBaseOptionalInternalSharedSecret(t *testing.T) {
 	}
 }
 
+func TestLoadAPIBaseOptionalServerTiming(t *testing.T) {
+	for value, enabled := range map[string]bool{"": false, "false": false, "true": true} {
+		loaded, err := Load(APIBase, environment(map[string]string{"DATABASE_URL": "postgres://configured", "SERVER_TIMING_ENABLED": value}))
+		if err != nil || loaded.Server.ServerTiming != enabled {
+			t.Fatalf("value=%q enabled=%t err=%v", value, loaded.Server.ServerTiming, err)
+		}
+	}
+	for _, value := range []string{"TRUE", "1", "yes", " true"} {
+		if _, err := Load(APIBase, environment(map[string]string{"DATABASE_URL": "postgres://configured", "SERVER_TIMING_ENABLED": value})); err == nil {
+			t.Fatalf("value=%q accepted", value)
+		}
+	}
+}
+
 func TestLoadAPIBaseParsesAndNormalizesTrustedProxyCIDRs(t *testing.T) {
 	values := map[string]string{
 		"DATABASE_URL":        "postgres://configured",

@@ -11,12 +11,12 @@ import (
 
 func TestOpenPoolRejectsBlankAndRedactsInvalidURL(t *testing.T) {
 	for _, value := range []string{"", "   "} {
-		if _, err := OpenPool(context.Background(), value); err == nil || err.Error() != "database configuration is missing" {
+		if _, err := OpenPool(context.Background(), value, nil); err == nil || err.Error() != "database configuration is missing" {
 			t.Fatalf("blank URL error=%v", err)
 		}
 	}
 	secret := "synthetic-password"
-	_, err := OpenPool(context.Background(), "postgres://user:"+secret+"@[")
+	_, err := OpenPool(context.Background(), "postgres://user:"+secret+"@[", nil)
 	if err == nil || err.Error() != "database configuration is invalid" || strings.Contains(err.Error(), secret) {
 		t.Fatalf("invalid URL error=%q", err)
 	}
@@ -159,6 +159,7 @@ func TestEmbeddedMigrations(t *testing.T) {
 		{98, "098_account_planning_three_day_view.sql"},
 		{99, "099_account_watchlist_custom_order.sql"},
 		{100, "100_movie_match_decision_origin.sql"},
+		{101, "101_scare_decoded_title_fingerprints.sql"},
 	}
 
 	items, err := embeddedMigrations()

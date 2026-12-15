@@ -54,6 +54,9 @@ type HandlerOptions struct {
 	TrustedProxyCIDRs    []netip.Prefix
 	InternalSharedSecret string
 	RateLimitClock       func() time.Time
+	// ServerTiming adds each request's database work to a Server-Timing
+	// response header. Local diagnostics only: see observability.HTTPMiddleware.
+	ServerTiming bool
 }
 
 type AdminOptions struct {
@@ -183,7 +186,7 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router := chi.NewRouter()
 	router.Use(requestMetadata(clients, authenticator))
 	router.Use(publicReadHead)
-	router.Use(observability.HTTPMiddleware(options.Admin.Logger, options.Admin.Metrics))
+	router.Use(observability.HTTPMiddleware(options.Admin.Logger, options.Admin.Metrics, options.ServerTiming))
 	router.Use(jsonContentType)
 	router.Use(recoverJSON(options.Admin.Logger))
 	router.Use(accountAwareCORS(cors.Handler(cors.Options{

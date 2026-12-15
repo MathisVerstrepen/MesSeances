@@ -33,7 +33,7 @@ func TestHTTPMiddlewareUsesBoundedRouteAndMethodLabels(t *testing.T) {
 	var logs bytes.Buffer
 	metrics := NewMetrics()
 	router := chi.NewRouter()
-	router.Use(HTTPMiddleware(slog.New(slog.NewJSONHandler(&logs, nil)), metrics))
+	router.Use(HTTPMiddleware(slog.New(slog.NewJSONHandler(&logs, nil)), metrics, false))
 	router.Get("/movies/{slug}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "TRACE", "/movies/secret-movie", nil))
 

@@ -33,6 +33,7 @@ type Config struct {
 		Port              int
 		Origin            string
 		TrustedProxyCIDRs []netip.Prefix
+		ServerTiming      bool
 	}
 	Admin struct {
 		Password      string
@@ -93,6 +94,13 @@ func Load(profile Profile, getenv func(string) string) (Config, error) {
 			return Config{}, configurationError()
 		}
 		result.Server.Port, result.Server.Origin, result.Server.TrustedProxyCIDRs = parsedPort, origin, trustedProxyCIDRs
+		switch getenv("SERVER_TIMING_ENABLED") {
+		case "", "false":
+		case "true":
+			result.Server.ServerTiming = true
+		default:
+			return Config{}, configurationError()
+		}
 		result.Admin.Password, result.Admin.SessionSecret, result.Admin.APIToken = password, secret, apiToken
 		result.Internal.SharedSecret = internalSharedSecret
 		result.TMDB.Token = strings.TrimSpace(getenv("TMDB_API_READ_ACCESS_TOKEN"))

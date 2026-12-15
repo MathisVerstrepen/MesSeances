@@ -30,7 +30,9 @@ type migration struct {
 	sql     string
 }
 
-func OpenPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
+// OpenPool connects to PostgreSQL. tracer, when not nil, observes every
+// statement run through the pool.
+func OpenPool(ctx context.Context, databaseURL string, tracer pgx.QueryTracer) (*pgxpool.Pool, error) {
 	if strings.TrimSpace(databaseURL) == "" {
 		return nil, fmt.Errorf("database configuration is missing")
 	}
@@ -39,6 +41,7 @@ func OpenPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("database configuration is invalid")
 	}
 	config.ConnConfig.RuntimeParams["search_path"] = "public"
+	config.ConnConfig.Tracer = tracer
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("database pool initialization failed")

@@ -16,6 +16,29 @@ info:
       traitez une valeur inconnue comme valide.
 
     Guide pour agents : `/llms.txt`.
+
+    ## Conditions d'utilisation
+
+    L'API est gratuite et ouverte à tout site ou service, sans demande préalable, à condition
+    de respecter les règles suivantes :
+
+    - Citez MesSeances comme source des horaires, avec un lien vers https://messeances.fr.
+    - Conservez les liens `booking_url` vers les sites des exploitants.
+    - Appelez l'API depuis un serveur : ses routes de données n'acceptent pas les appels
+      directs depuis le navigateur d'un autre site (CORS). Mettez les réponses en cache et
+      n'interrogez pas l'API à chaque visite de vos pages.
+    - Identifiez vos requêtes par un en-tête `User-Agent` qui nomme votre service et donne un
+      moyen de vous contacter (adresse du site ou e-mail).
+    - Ne revendez pas les données, ne les republiez pas en masse sous forme brute et
+      n'aspirez pas l'ensemble du catalogue.
+    - Les horaires, noms, photos et marques des cinémas appartiennent à leurs exploitants. Les
+      affiches et visuels de films proviennent principalement de The Movie Database (TMDB) :
+      si vous les affichez, créditez TMDB et respectez ses conditions.
+
+    L'API est fournie sans garantie de disponibilité ni d'exactitude : les horaires viennent
+    des exploitants et peuvent changer ou être annulés, et l'API elle-même peut évoluer.
+    MesSeances peut limiter ou bloquer un usage abusif ou contraire à ces conditions. Pour
+    toute question, utilisez le contact indiqué dans les mentions légales.
   contact:
     name: MesSeances
     url: https://messeances.fr/mentions-legales

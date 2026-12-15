@@ -17,7 +17,7 @@ func TestHTTPMiddlewareUsesBoundedLabelsAndRedactsRequestData(t *testing.T) {
 	var logs bytes.Buffer
 	metrics := NewMetrics()
 	router := chi.NewRouter()
-	router.Use(HTTPMiddleware(NewLogger(&logs), metrics))
+	router.Use(HTTPMiddleware(NewLogger(&logs), metrics, false))
 	router.Get("/items/{id}", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	ctx := WithHTTPRequestMetadata(t.Context(), requestID, RateLimitKeyForwardedClient)
 	request := httptest.NewRequestWithContext(ctx, http.MethodGet, "/items/"+secret+"?token="+secret, nil)
@@ -48,7 +48,7 @@ func TestHTTPMiddlewareUsesBoundedLabelsAndRedactsRequestData(t *testing.T) {
 func TestHTTPMetadataBoundsUnexpectedValues(t *testing.T) {
 	var logs bytes.Buffer
 	router := chi.NewRouter()
-	router.Use(HTTPMiddleware(NewLogger(&logs), NewMetrics()))
+	router.Use(HTTPMiddleware(NewLogger(&logs), NewMetrics(), false))
 	router.Get("/", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	ctx := WithHTTPRequestMetadata(t.Context(), "sensitive-invalid-request-id", RateLimitKeyClass("sensitive-invalid-class"))
 	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil))
@@ -60,7 +60,7 @@ func TestHTTPMetadataBoundsUnexpectedValues(t *testing.T) {
 func TestHTTPMiddlewareNormalizesUnknownMethodAndUnmatchedRoute(t *testing.T) {
 	metrics := NewMetrics()
 	router := chi.NewRouter()
-	router.Use(HTTPMiddleware(NewLogger(&bytes.Buffer{}), metrics))
+	router.Use(HTTPMiddleware(NewLogger(&bytes.Buffer{}), metrics, false))
 	router.Get("/known", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodPatch, "/missing", nil))
