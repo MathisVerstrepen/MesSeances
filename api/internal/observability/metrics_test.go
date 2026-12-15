@@ -69,3 +69,20 @@ func TestSyncFailureMetricsExposeOnlyBoundedLabels(t *testing.T) {
 		t.Fatal("metric exposition leaked error cause")
 	}
 }
+
+func TestHTTPDurationBucketsReachWriteTimeout(t *testing.T) {
+	metrics := NewMetrics()
+	metrics.ObserveHTTP(http.MethodGet, "/slow", http.StatusOK, 25*time.Second)
+	response := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	body := response.Body.String()
+	for _, expected := range []string{
+		`messeances_http_request_duration_seconds_bucket{method="GET",route="/slow",le="20"} 0`,
+		`messeances_http_request_duration_seconds_bucket{method="GET",route="/slow",le="30"} 1`,
+		`messeances_http_request_duration_seconds_bucket{method="GET",route="/slow",le="180"} 1`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing %q in metrics", expected)
+		}
+	}
+}

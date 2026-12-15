@@ -213,7 +213,7 @@ func run(ctx context.Context) error {
 	}
 	startupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	pool, err := database.OpenPool(startupCtx, cfg.Database.URL)
+	pool, err := database.OpenPool(startupCtx, cfg.Database.URL, observability.DatabaseTracer{})
 	if err != nil {
 		return fmt.Errorf("database startup failed")
 	}
@@ -666,6 +666,7 @@ func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOpt
 		Sitemap:              sitemap,
 		TrustedProxyCIDRs:    cfg.Server.TrustedProxyCIDRs,
 		InternalSharedSecret: cfg.Internal.SharedSecret,
+		ServerTiming:         cfg.Server.ServerTiming,
 	})
 }
 

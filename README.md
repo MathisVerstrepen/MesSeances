@@ -239,7 +239,11 @@ Production example sets `TRUSTED_PROXY_CIDRS=127.0.0.1/32` only for operator-man
 
 The authenticated `/admin/sync` operational journal retains the original failure messages and wrapped causes. Provider request failures also include the request method/URL, actual attempt count and HTTP status when available. These details are saved only for failed runs, escaped as literal text, and bounded to 20 lines, 2048 bytes per line and 8192 bytes per journal. Existing saved runs cannot recover details that were previously discarded.
 
-Backend operational logs use JSON on stderr. Prometheus metrics are available without application authentication at `GET /metrics` on the API listener. Restrict this endpoint with deployment network or reverse-proxy controls; production Compose keeps the API host binding on loopback.
+Backend operational logs use JSON on stderr. Prometheus metrics are available without application authentication at `GET /metrics` on the API listener. Restrict this endpoint with deployment network or reverse-proxy controls; production Compose keeps the API host binding on loopback. The `messeances_http_request_duration_seconds` histogram has buckets up to 180 seconds, the API write timeout, so slow routes keep a measurable p95 instead of landing past the 10-second default.
+
+Each `http_request_completed` log line also reports the PostgreSQL work done for that request: `db_statements` counts statements, including `BEGIN`, `COMMIT` and each statement of a batch, and `db_duration` sums their time in seconds, including reading the rows. Statements that a handler runs concurrently are summed, so `db_duration` can exceed `duration`. Work outside a request context, such as syncs and background workers, is not attributed. A high `db_statements` on a list route usually means one query per item (N+1). On production, read them with `docker logs --since 1h messeances-production-api-1 2>&1 | jq -c 'select(.msg == "http_request_completed") | {route, duration, db_statements, db_duration}'`.
+
+For local diagnostics, `SERVER_TIMING_ENABLED=true` adds the same figures to a `Server-Timing: db;dur=<ms>;desc="<n> statements"` response header, shown in the browser developer tools' Timing tab. It covers only statements run before the response's first write. Statement counts can reveal which code path ran, for example whether an account exists, so production Compose does not pass this variable and it must stay off on public deployments.
 
 ## Production analytics
 

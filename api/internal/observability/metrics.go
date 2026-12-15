@@ -10,6 +10,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
+// httpDurationBuckets extends the Prometheus defaults, which stop at 10 s, up
+// to the API's 3-minute write timeout so slow routes keep a measurable p95.
+var httpDurationBuckets = []float64{.005, .01, .025, .05, .1, .25, .5, 1, 2.5, 5, 10, 20, 30, 60, 180}
+
 type Metrics struct {
 	registry            *prometheus.Registry
 	httpRequests        *prometheus.CounterVec
@@ -33,7 +37,7 @@ func NewMetrics() *Metrics {
 	metrics := &Metrics{
 		registry:            registry,
 		httpRequests:        prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_http_requests_total", Help: "Completed HTTP requests."}, []string{"method", "route", "status"}),
-		httpDuration:        prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_duration_seconds", Help: "HTTP request duration."}, []string{"method", "route"}),
+		httpDuration:        prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_duration_seconds", Help: "HTTP request duration.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
 		refreshes:           prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_schedule_refresh_total", Help: "Schedule refresh attempts."}, []string{"result", "stage", "reason"}),
 		refreshDuration:     prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_schedule_refresh_duration_seconds", Help: "Schedule refresh duration."}, []string{"result"}),
 		revisions:           prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "messeances_schedule_revision", Help: "Published schedule revisions."}, []string{"kind"}),

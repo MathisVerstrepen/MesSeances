@@ -35,12 +35,26 @@ func WithHTTPRequestMetadata(ctx context.Context, requestID string, keyClass Rat
 	})
 }
 
-func HTTPMiddleware(logger *slog.Logger, metrics *Metrics) func(http.Handler) http.Handler {
+// HTTPMiddleware logs and measures each request, including the PostgreSQL work
+// that DatabaseTracer attributes to it. serverTiming also exposes that work in
+// a Server-Timing response header. Statement counts can reveal which code path
+// ran (for example whether an account exists), so keep it to local diagnostics.
+func HTTPMiddleware(logger *slog.Logger, metrics *Metrics, serverTiming bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			started := time.Now()
+			ctx, database := withRequestDatabaseStats(r.Context())
+			var timing *serverTimingWriter
+			if serverTiming {
+				timing = &serverTimingWriter{ResponseWriter: w, database: database}
+				w = timing
+			}
 			wrapped := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
-			next.ServeHTTP(wrapped, r)
+			next.ServeHTTP(wrapped, r.WithContext(ctx))
+			if timing != nil {
+				// Headers of a response without a body are sent after this returns.
+				timing.addHeader()
+			}
 			status := wrapped.Status()
 			if status == 0 {
 				status = http.StatusOK
@@ -51,6 +65,7 @@ func HTTPMiddleware(logger *slog.Logger, metrics *Metrics) func(http.Handler) ht
 				route = "unmatched"
 			}
 			duration := time.Since(started)
+			statements, databaseDuration := database.snapshot()
 			metadata := requestMetadata(r.Context())
 			metrics.ObserveHTTP(method, route, status, duration)
 			level := slog.LevelInfo
@@ -62,6 +77,7 @@ func HTTPMiddleware(logger *slog.Logger, metrics *Metrics) func(http.Handler) ht
 			logger.Log(r.Context(), level, "http_request_completed",
 				"component", "http", "method", method, "route", route,
 				"status", status, "duration", duration.Seconds(),
+				"db_statements", statements, "db_duration", databaseDuration.Seconds(),
 				"request_id", metadata.requestID,
 				"rate_limit_key_class", metadata.rateLimitKeyClass)
 		})
