@@ -68,6 +68,7 @@ func HTTPMiddleware(logger *slog.Logger, metrics *Metrics, serverTiming bool) fu
 			statements, databaseDuration := database.snapshot()
 			metadata := requestMetadata(r.Context())
 			metrics.ObserveHTTP(method, route, status, duration)
+			metrics.ObserveHTTPDatabase(method, route, statements, databaseDuration)
 			level := slog.LevelInfo
 			if status >= 500 {
 				level = slog.LevelError
