@@ -121,6 +121,31 @@ func TestSyncBindsSessionsToTheMergedFilm(t *testing.T) {
 	}
 }
 
+// Some platforms publish HTML entities in displayed fields. They are decoded
+// for display, while the title digest identifying a film without platform id
+// keeps reading the published title: identifiers already stored do not change.
+func TestSyncDecodesHTMLEntities(t *testing.T) {
+	r := row("7033772", "1", "", "Les filles d&rsquo;Abraham", "2026-11-25T14:00:00+01:00")
+	r["cinenom"], r["cineville"], r["filmgenre"] = "L&rsquo;&Eacute;cran", "Saint-&Eacute;tienne", "Com&eacute;die"
+	r["filmstoryline"] = "Espoir &#8211; L&#x2019;âge d&amp;or,&nbsp;suite."
+	g := &fixtureGetter{pages: [][]byte{page(t, "", r)}}
+	data, _, err := run(g, "7033772")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Theaters) != 1 || data.Theaters[0].Name != "L’Écran" || data.Theaters[0].City != "Saint-Étienne" || len(data.Showtimes) != 1 {
+		t.Fatalf("data=%+v", data)
+	}
+	movie := data.Showtimes[0].Movie
+	if movie.Title != "Les filles d’Abraham" || movie.Overview != "Espoir – L’âge d&or, suite." || !slices.Equal(movie.Genres, []string{"Comédie"}) {
+		t.Fatalf("movie=%+v", movie)
+	}
+	// Production identifier of this film before entities were decoded.
+	if movie.ProviderID != "7033772-t5e9d50449a11a240" {
+		t.Fatalf("provider id=%s", movie.ProviderID)
+	}
+}
+
 func TestSyncSkipsUnmappableRows(t *testing.T) {
 	bad := []map[string]any{
 		row("1854", "", "F1", "Sans séance", "2026-11-25T14:00:00+01:00"),

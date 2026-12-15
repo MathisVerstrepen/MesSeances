@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"html"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -86,6 +87,10 @@ func DecodePage(body []byte) (Page, string, error) {
 // Clean collapses whitespace.
 func Clean(value string) string { return strings.Join(strings.Fields(value), " ") }
 
+// Text decodes the HTML entities some platforms leave in displayed fields
+// ("L&rsquo;âge d&rsquo;or", "&#8211;") and collapses whitespace.
+func Text(value string) string { return Clean(html.UnescapeString(value)) }
+
 // ParseTime parses the dataset's ISO offsets, with or without a colon.
 func ParseTime(value string, location *time.Location) (time.Time, bool) {
 	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05-0700"} {
@@ -124,7 +129,8 @@ func PostalCode(raw string) string {
 }
 
 // MovieID scopes the cinema's film identifier, or a title digest when the
-// platform publishes none.
+// platform publishes none. The digest reads the title as published, entities
+// included, so identifiers stay stable across the entity decoding of Text.
 func MovieID(cinema string, r Row) string {
 	if id := Clean(r.FilmID); localFilmID.MatchString(id) {
 		return cinema + "-" + id
@@ -191,7 +197,7 @@ func BookingURL(raw string) string {
 func Genres(raw string) []string {
 	var genres []string
 	for _, genre := range strings.Split(raw, ",") {
-		if genre = Clean(genre); genre != "" && !strings.EqualFold(genre, "null") && len(genres) < 8 {
+		if genre = Text(genre); genre != "" && !strings.EqualFold(genre, "null") && len(genres) < 8 {
 			genres = append(genres, genre)
 		}
 	}

@@ -155,7 +155,7 @@ type pendingShowing struct {
 // theaterRecord takes the cinema metadata of its first complete row.
 func theaterRecord(cinema string, rows []Row) (schedule.TheaterRecord, bool) {
 	for _, r := range rows {
-		name, address, city, postal := Clean(r.Cinema), Clean(r.Address), Clean(r.City), PostalCode(r.PostalCode)
+		name, address, city, postal := Text(r.Cinema), Text(r.Address), Text(r.City), PostalCode(r.PostalCode)
 		if name == "" || city == "" || postal == "" {
 			continue
 		}
@@ -172,7 +172,7 @@ func theaterRecord(cinema string, rows []Row) (schedule.TheaterRecord, bool) {
 
 func showtimeRecord(cinema, theaterID string, r Row, location *time.Location) (schedule.ShowtimeRecord, bool) {
 	showing := ShowingID(cinema, r)
-	title := Clean(r.Title)
+	title := Text(r.Title)
 	start, ok := ParseTime(r.Start, location)
 	language, version, known := Attributes(r)
 	if showing == "" || title == "" || !ok || !known {
@@ -183,7 +183,7 @@ func showtimeRecord(cinema, theaterID string, r Row, location *time.Location) (s
 		service = service.AddDate(0, 0, -1)
 	}
 	movieID := MovieID(cinema, r)
-	overview := Clean(r.Storyline)
+	overview := Text(r.Storyline)
 	if len(overview) > 10000 {
 		overview = ""
 	}
