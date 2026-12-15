@@ -86,3 +86,27 @@ func TestHTTPDurationBucketsReachWriteTimeout(t *testing.T) {
 		}
 	}
 }
+
+func TestHTTPDatabaseMetricsCountRequestsWithoutStatements(t *testing.T) {
+	metrics := NewMetrics()
+	metrics.ObserveHTTPDatabase(http.MethodGet, "/films", 3, 40*time.Millisecond)
+	metrics.ObserveHTTPDatabase(http.MethodGet, "/films", 0, 0)
+	response := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	body := response.Body.String()
+	for _, expected := range []string{
+		`messeances_http_request_db_statements_bucket{method="GET",route="/films",le="0"} 1`,
+		`messeances_http_request_db_statements_bucket{method="GET",route="/films",le="2"} 1`,
+		`messeances_http_request_db_statements_bucket{method="GET",route="/films",le="5"} 2`,
+		`messeances_http_request_db_statements_sum{method="GET",route="/films"} 3`,
+		`messeances_http_request_db_statements_count{method="GET",route="/films"} 2`,
+		`messeances_http_request_db_duration_seconds_bucket{method="GET",route="/films",le="0.025"} 1`,
+		`messeances_http_request_db_duration_seconds_bucket{method="GET",route="/films",le="0.05"} 2`,
+		`messeances_http_request_db_duration_seconds_bucket{method="GET",route="/films",le="180"} 2`,
+		`messeances_http_request_db_duration_seconds_count{method="GET",route="/films"} 2`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing %q in metrics", expected)
+		}
+	}
+}
