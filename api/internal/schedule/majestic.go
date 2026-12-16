@@ -58,8 +58,26 @@ func ValidMajesticBookingURL(raw, theater, showing string) bool {
 // first observed on 2026-12-02 for Vesoul (published without the root slash).
 func majesticSiteSessionURL(raw, theater, showing string) bool {
 	root := MajesticWebsite(theater)
+	if root == "" {
+		return false
+	}
 	fragment := "#showsession?id=" + showing
-	return root != "" && (raw == root+fragment || raw == strings.TrimSuffix(root, "/")+fragment)
+	for _, site := range []string{root, majesticWidgetAlias(theater)} {
+		if site != "" && (raw == site+fragment || raw == strings.TrimSuffix(site, "/")+fragment) {
+			return true
+		}
+	}
+	return false
+}
+
+// majesticWidgetAlias is another host a cinema publishes its session widget
+// on. Compiègne's root has redirected to www since 2026-12-16, when every
+// session moved to that host.
+func majesticWidgetAlias(theater string) string {
+	if theater == "EMS0700" {
+		return "https://www.majestic-compiegne.fr/"
+	}
+	return ""
 }
 
 func MajesticBookingMatchesMovie(raw, theater, showing, movie string) bool {

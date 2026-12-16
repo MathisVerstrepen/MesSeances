@@ -10,6 +10,11 @@ const websites = {
 }
 
 const websiteHosts = new Map<string, string>(Object.entries(websites))
+// Other hosts a cinema publishes its session widget on, bound to that cinema.
+// Compiègne's root has redirected to www since 2026-12-16.
+const widgetAliases = new Map<string, string>([
+  ['EMS0700', 'www.majestic-compiegne.fr'],
+])
 
 export function isValidMajesticSessionId(value: string): boolean {
   const match = /^emsx([0-9]{4})[0-9]{8}$/.exec(value)
@@ -64,7 +69,8 @@ export function safeMajesticBooking(
     const widgetSite = `EMS${session.slice(4, 8)}`
     if (
       !isValidMajesticSessionId(session) ||
-      websiteHosts.get(widgetSite) !== widget[1] ||
+      (websiteHosts.get(widgetSite) !== widget[1] &&
+        widgetAliases.get(widgetSite) !== widget[1]) ||
       (site && site !== widgetSite) ||
       (showtimeId !== undefined && showtimeId !== `majestic-showing-${session}`)
     )

@@ -152,6 +152,51 @@ func TestPublishedPostersRuntimeAndMetadataMerge(t *testing.T) {
 	}
 }
 
+// A poster replaced on the source reaches cinema pages one at a time.
+func TestPosterConflictKeepsFirstCinemaPoster(t *testing.T) {
+	const replaced = "https://fr.web.img4.acsta.net/r_180_240/img/bb/replaced.jpg"
+	for _, tc := range []struct{ cinema, want string }{
+		{"597", "https://fr.web.img6.acsta.net/img/aa/poster.jpg"},
+		{"4640", "https://fr.web.img4.acsta.net/img/bb/replaced.jpg"},
+	} {
+		g := newFixtureGetter()
+		g.change = func(id, route string, b []byte) ([]byte, error) {
+			if id == tc.cinema && route == "seances" {
+				return []byte(strings.Replace(string(b), "https://fr.web.img6.acsta.net/r_180_240/img/aa/poster.jpg", replaced, 1)), nil
+			}
+			return b, nil
+		}
+		d, s, err := Sync(t.Context(), g, SyncOptions{From: "2026-10-16", Now: fixtureNow})
+		if err != nil || len(d.Theaters) != 37 || s.Movies != 1 || len(d.Showtimes) != 4 {
+			t.Fatal("poster conflict blocked publication", tc.cinema, err)
+		}
+		for _, r := range d.Showtimes {
+			if r.Movie.PosterURL != tc.want {
+				t.Fatal("poster not taken from the first cinema", tc.cinema, r.Movie.PosterURL)
+			}
+		}
+	}
+}
+
+func TestRuntimeConflictNamesFilm(t *testing.T) {
+	g := newFixtureGetter()
+	g.change = func(id, route string, b []byte) ([]byte, error) {
+		if route != "seances" || id != "4640" && id != "597" {
+			return b, nil
+		}
+		runtime := "1h48"
+		if id == "597" {
+			runtime = "1h50"
+		}
+		// Pages are ISO-8859-1.
+		return []byte(strings.Replace(string(b), `<img class="hr_aff"`, "<p class=\"hr_dur\">Dur\xe9e : <strong>"+runtime+"</strong></p><img class=\"hr_aff\"", 1)), nil
+	}
+	d, _, err := Sync(t.Context(), g, SyncOptions{From: "2026-10-16", Now: fixtureNow})
+	if !errors.Is(err, errShape) || !strings.Contains(err.Error(), "film atelier-local runtime") || len(d.Theaters) != 0 {
+		t.Fatal("runtime conflict published or not diagnosed", err)
+	}
+}
+
 func TestFullRecognizedEmptyCensusAndFailedAcquisition(t *testing.T) {
 	g := newFixtureGetter()
 	g.empty = true
@@ -203,6 +248,9 @@ func TestFullRecognizedEmptyCensusAndFailedAcquisition(t *testing.T) {
 			d, _, err := Sync(t.Context(), g, SyncOptions{From: "2026-10-16", Now: fixtureNow})
 			if err == nil || len(d.Theaters) != 0 || len(d.Showtimes) != 0 {
 				t.Fatal("partial publication permitted", err)
+			}
+			if mode == "conflicting movie" && !strings.Contains(err.Error(), "film atelier-local title") {
+				t.Fatal("conflicting film not named", err)
 			}
 		})
 	}

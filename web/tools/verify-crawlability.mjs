@@ -623,6 +623,7 @@ function majesticReservationUrl(showtime) {
     EMS1211: 'remiremont.majestic-cinemas.com',
     EMS0957: 'cinevendome.fr',
   }
+  const widgetAliases = { EMS0700: 'www.majestic-compiegne.fr' }
   const validSession = (value) => {
     const match = /^emsx([0-9]{4})[0-9]{8}$/.exec(value)
     return match?.[0] === value && Object.hasOwn(websites, `EMS${match[1]}`)
@@ -673,7 +674,9 @@ function majesticReservationUrl(showtime) {
     const widgetSite = `EMS${session.slice(4, 8)}`
     if (
       !validSession(session) ||
-      websites[widgetSite] !== widget[1] ||
+      (websites[widgetSite] !== widget[1] &&
+        (!Object.hasOwn(widgetAliases, widgetSite) ||
+          widgetAliases[widgetSite] !== widget[1])) ||
       (site && site !== widgetSite) ||
       (showtime.id !== undefined &&
         showtime.id !== `majestic-showing-${session}`)
