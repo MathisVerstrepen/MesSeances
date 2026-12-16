@@ -677,7 +677,7 @@ func searchQueries(rawTitle, provider string) ([]string, map[string]struct{}) {
 
 func CanonicalTitle(provider, value string) string {
 	for {
-		trimmed := trimSourceEventPrefix(provider, value)
+		trimmed := trimSourceEventSuffix(provider, trimSourceEventPrefix(provider, value))
 		if trimmed == value {
 			break
 		}
@@ -689,8 +689,12 @@ func CanonicalTitle(provider, value string) string {
 		switch provider {
 		case SourceKinepolis:
 			title = trimKinepolisPrefix(title)
+		case SourcePathe:
+			title = trimPatheLabel(title)
 		case SourceUGC:
 			title = trimUGCSuffix(title)
+		case SourceScare:
+			title = trimScareLabel(title)
 		}
 		title = trimEditionMarker(title)
 		if title == previous {
@@ -700,7 +704,38 @@ func CanonicalTitle(provider, value string) string {
 }
 
 var kinepolisPrefixes = []string{
-	"visite d equipe", "matinee magique", "seance speciale", "avant premiere", "lumiere sur", "ap cine cool", "cine concert", "cine debat", "cine relax", "les classiques", "masterclass", "kultissime", "manga k",
+	"visite d equipe", "matinee magique", "seance speciale", "seance super fan", "seance unique", "seance tout petits", "avant premiere", "lumiere sur", "ap cine cool", "cine concert", "cine debat", "cine relax", "cine d ailleurs", "cine junior", "silent movie cine concert", "les classiques", "masterclass", "kultissime", "manga k",
+}
+
+var (
+	pathePrefixes = []string{"les rendez vous de l anime", "les vendredis de l horreur", "la seance club palace", "la seance 35mm", "la seance 70mm", "ma mini seance", "seance speciale", "cine hits"}
+	patheSuffixes = []string{"la grande journee des enfants", "projection imax 70mm", "seance speciale"}
+)
+
+func trimPatheLabel(title string) string {
+	for _, prefix := range pathePrefixes {
+		if remainder, ok := trimLeadingTokens(title, prefix); ok {
+			return remainder
+		}
+	}
+	for _, suffix := range patheSuffixes {
+		if remainder, ok := trimTrailingTokens(title, suffix); ok {
+			return remainder
+		}
+	}
+	return title
+}
+
+// SCARE cinemas prefix some programmes with CM- and append the distributor
+// of the Films du Préau children's programmes.
+func trimScareLabel(title string) string {
+	if remainder, ok := trimLeadingTokens(title, "cm"); ok {
+		return remainder
+	}
+	if remainder, ok := trimTrailingTokens(title, "les films du preau"); ok {
+		return remainder
+	}
+	return title
 }
 
 func trimKinepolisPrefix(title string) string {
@@ -719,10 +754,14 @@ func trimKinepolisPrefix(title string) string {
 	return title
 }
 
+// UGC appends broadcast labels and, for Indian films, the spoken language:
+// JAILER 2 - TAMOUL, I'M GAME - TAMOUL - SOUS-TITRE ANGLAIS.
+var ugcSuffixes = []string{"the royal opera", "the royal ballet", "opera de paris", "comedie francaise", "sous titre anglais", "tamoul", "hindi", "telougou", "malayalam", "kannada", "punjabi"}
+
 func trimUGCSuffix(title string) string {
-	for _, suffix := range []string{"the royal opera", "the royal ballet", "opera de paris", "comedie francaise"} {
-		if title != suffix && strings.HasSuffix(title, " "+suffix) {
-			return strings.TrimSuffix(title, " "+suffix)
+	for _, suffix := range ugcSuffixes {
+		if remainder, ok := trimTrailingTokens(title, suffix); ok {
+			return remainder
 		}
 	}
 	return title
@@ -735,13 +774,33 @@ func trimLeadingTokens(title, prefix string) (string, bool) {
 	return strings.TrimPrefix(title, prefix+" "), true
 }
 
+func trimTrailingTokens(title, suffix string) (string, bool) {
+	if title == suffix || !strings.HasSuffix(title, " "+suffix) {
+		return title, false
+	}
+	return strings.TrimSuffix(title, " "+suffix), true
+}
+
+var (
+	// Edition markers found before or after the title.
+	editionMarkers = []string{"40th anniversary", "20th anniversary", "rediffusion"}
+	// Edition markers found only after the title; imax extended precedes
+	// extended so that no IMAX token is left behind.
+	trailingEditionMarkers = []string{"imax extended", "extended", "version integrale", "version inedite", "l integrale", "en 3d", "ressortie"}
+)
+
 func trimEditionMarker(title string) string {
-	for _, marker := range []string{"40th anniversary", "rediffusion"} {
+	for _, marker := range editionMarkers {
 		if remainder, ok := trimLeadingTokens(title, marker); ok {
 			return remainder
 		}
-		if title != marker && strings.HasSuffix(title, " "+marker) {
-			return strings.TrimSuffix(title, " "+marker)
+		if remainder, ok := trimTrailingTokens(title, marker); ok {
+			return remainder
+		}
+	}
+	for _, marker := range trailingEditionMarkers {
+		if remainder, ok := trimTrailingTokens(title, marker); ok {
+			return remainder
 		}
 	}
 	return title
