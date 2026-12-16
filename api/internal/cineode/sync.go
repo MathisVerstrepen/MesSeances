@@ -78,11 +78,19 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	if err != nil {
 		return result, summary, err
 	}
-	builder := schedule.NewDatasetBuilder(schedule.ProviderCineode, options.From, options.Now, schedule.BuilderOptions{RejectPosterConflicts: true})
+	// Cinema pages are regenerated one at a time, so a replaced poster can
+	// briefly differ between cinemas (likely cause of the 2026-12-16 failure:
+	// film 563668 changed poster that night). The first poster in cinema
+	// order wins, as for Cotecine; titles and known runtimes must still agree.
+	builder := schedule.NewDatasetBuilder(schedule.ProviderCineode, options.From, options.Now, schedule.BuilderOptions{})
 	for _, p := range programmes {
 		for _, m := range p.movies {
 			if !builder.MergeMovie(m) {
-				return result, summary, fmt.Errorf("%w: conflicting movie metadata", errShape)
+				field := "runtime"
+				if builder.Movie(m.ProviderID).Title != m.Title {
+					field = "title"
+				}
+				return result, summary, fmt.Errorf("%w: conflicting movie metadata: film %s %s", errShape, m.ProviderID, field)
 			}
 		}
 	}

@@ -93,6 +93,27 @@ test('Majestic seven-site global/local raw booking grammar and official roots ma
   }
 })
 
+test('Majestic accepts the Compiègne www session widget only for Compiègne sessions', () => {
+  // The Compiègne root has redirected to www since 2026-12-16.
+  for (const slash of ['', '/']) {
+    const widget = `https://www.majestic-compiegne.fr${slash}#showsession?id=${session}`
+    parity(widget, 'booking', showing, theater)
+    parity(widget, 'booking')
+    parity(widget.replace('00000001', '00000002'), null, showing, theater)
+    parity(`${widget}&ps=ticketingcine`, null, showing, theater)
+    parity(widget.replace('www.', 'WWW.'), null)
+    parity(widget.replace('www.', 'www.www.'), null)
+    parity(widget.replaceAll('0700', '0654'), null)
+    parity(widget, null, showing, 'majestic-EMS0654')
+    for (const host of hosts.slice(1))
+      parity(
+        `https://www.${host}${slash}#showsession?id=${session.replace('0700', sites[hosts.indexOf(host)]!)}`,
+        null,
+      )
+  }
+  parity('https://www.majestic-compiegne.fr/', null, showing, theater)
+})
+
 test('Majestic rejects normalization, extra keys, cross-cinema sessions and unrelated ticketingcine identities', () => {
   // Same frozen raw-byte cases apply to Go/SQL acquisition and persistence policy.
   for (const url of [global, local]) {

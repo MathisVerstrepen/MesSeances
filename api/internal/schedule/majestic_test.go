@@ -30,6 +30,22 @@ func TestMajesticBookingIdentityPolicy(t *testing.T) {
 			t.Error("unsafe website session accepted", raw)
 		}
 	}
+	// Compiègne's widget moved to its www host on 2026-12-16; the alias is
+	// bound to that cinema and is not a booking root.
+	www := strings.Replace(widget, "https://", "https://www.", 1)
+	for _, raw := range []string{www, strings.Replace(www, "#", "/#", 1)} {
+		if !ValidMajesticBookingURL(raw, "EMS0700", "emsx070000000001") || !MajesticBookingMatchesMovie(raw, "EMS0700", "emsx070000000001", "EMS0700-emsx0700HC12") || !MajesticBookingMatchesMovie(raw, "EMS0700", "emsx070000000001", "ABCDE") {
+			t.Error("www website session widget rejected", raw)
+		}
+	}
+	for _, raw := range []string{"https://www.majestic-compiegne.fr/", strings.Replace(www, "0000001", "0000002", 1), www + "&ps=ticketingcine", strings.Replace(www, "www.", "WWW.", 1), strings.Replace(www, "www.", "www.www.", 1)} {
+		if ValidMajesticBookingURL(raw, "EMS0700", "emsx070000000001") {
+			t.Error("unsafe www website session accepted", raw)
+		}
+	}
+	if ValidMajesticBookingURL("https://www.majestic-douai.com#showsession?id=emsx065400000001", "EMS0654", "emsx065400000001") || ValidMajesticBookingURL(www, "EMS0654", "emsx070000000001") {
+		t.Error("www alias escaped Compiègne")
+	}
 	if MajesticBookingMatchesMovie(base, "EMS0700", "emsx070000000001", "ZZZZZ") || MajesticBookingMatchesMovie(MajesticWebsite("EMS0700"), "EMS0700", "emsx070000000001", "EMS0654-emsx0654HC12") {
 		t.Fatal("cross-film/site accepted")
 	}

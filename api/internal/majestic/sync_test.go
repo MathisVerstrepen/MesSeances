@@ -256,7 +256,7 @@ func TestMajesticGlobalFilmWithSiteSessionBooking(t *testing.T) {
 }
 
 func TestMajesticOwnWebsiteSessionWidgetBooking(t *testing.T) {
-	for _, booking := range []string{"https://majestic-compiegne.fr#showsession?id=emsx070000000001", "https://majestic-compiegne.fr/#showsession?id=emsx070000000001"} {
+	for _, booking := range []string{"https://majestic-compiegne.fr#showsession?id=emsx070000000001", "https://majestic-compiegne.fr/#showsession?id=emsx070000000001", "https://www.majestic-compiegne.fr#showsession?id=emsx070000000001"} {
 		g := fixtures(t)
 		p, err := parseProgram(g.bodies[sites[0]], sites[0])
 		if err != nil {
