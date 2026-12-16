@@ -30,6 +30,8 @@ const (
 	SourceCineode    = "cineode"
 	SourceCinemovida = "cinemovida"
 	SourceOcine      = "ocine"
+	SourceScare      = "scare"
+	SourceWebedia    = "webedia"
 	ProviderTMDB     = "tmdb"
 	LocaleFrench     = "fr-FR"
 
