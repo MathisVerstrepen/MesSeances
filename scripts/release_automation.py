@@ -146,18 +146,60 @@ class GitHubClient:
 
     def paginate(self, path: str) -> list[Any]:
         items: list[Any] = []
-        next_url: str | None = path
+        next_path: str | None = path
         seen: set[str] = set()
-        while next_url:
-            if next_url in seen:
+        while next_path:
+            if next_path in seen:
                 raise ReleaseError("GitHub pagination loop detected")
-            seen.add(next_url)
-            page, headers = self.request("GET", next_url)
+            seen.add(next_path)
+            page, headers = self.request("GET", next_path)
             if not isinstance(page, list):
                 raise ReleaseError("GitHub paginated response was not a list")
             items.extend(page)
             next_url = _next_link(headers.get("Link") or headers.get("link"))
+            next_path = None if next_url is None else self._next_page_path(path, next_url)
         return items
+
+    def _next_page_path(self, path: str, next_url: str) -> str:
+        """Return the repository-scoped path of the page a Link header names.
+
+        GitHub may write next links under /repositories/<numeric id>/ rather
+        than /repos/<owner>/<name>/ (it does for this repository's tags once
+        they exceed one page). The link must name the requested listing with
+        the same query; only its page number is kept, and the request is
+        rebuilt under this client's /repos/ path, so the token never goes to
+        a URL chosen by the response.
+        """
+        link = urllib.parse.urlsplit(next_url)
+        if (
+            link.scheme != "https"
+            or link.netloc != urllib.parse.urlsplit(API_ROOT).netloc
+            or link.fragment
+        ):
+            raise ReleaseError("GitHub API URL escaped repository scope")
+        repository_prefix = f"/repos/{self.repository}/".casefold()
+        if link.path.casefold().startswith(repository_prefix):
+            endpoint = link.path[len(repository_prefix) - 1:]
+        else:
+            match = re.fullmatch(r"/repositories/[1-9][0-9]*(/.*)", link.path)
+            if match is None:
+                raise ReleaseError("GitHub API URL escaped repository scope")
+            endpoint = match.group(1)
+
+        requested = urllib.parse.urlsplit(path)
+        query = urllib.parse.parse_qsl(requested.query, keep_blank_values=True)
+        if any(name == "page" for name, _ in query):
+            raise ReleaseError("GitHub paginated request must start without a page number")
+        link_query = urllib.parse.parse_qsl(link.query, keep_blank_values=True)
+        pages = [value for name, value in link_query if name == "page"]
+        if (
+            endpoint != requested.path
+            or sorted(item for item in link_query if item[0] != "page") != sorted(query)
+            or len(pages) != 1
+            or not re.fullmatch(r"[1-9][0-9]*", pages[0])
+        ):
+            raise ReleaseError("GitHub pagination link does not match the requested listing")
+        return f"{requested.path}?{urllib.parse.urlencode(query + [('page', pages[0])])}"
 
 
 def _next_link(header: str | None) -> str | None:

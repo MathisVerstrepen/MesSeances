@@ -290,6 +290,108 @@ class ClientTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "escaped repository scope"):
             self.client.paginate("/tags")
 
+    def test_pagination_follows_repository_id_links_inside_scope(self):
+        # GitHub names the next page by numeric repository ID; release 1.18.11
+        # failed on this once the repository had more than 100 tags.
+        id_url = "https://api.github.com/repositories/1338363171/tags?per_page=100"
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100",
+            [{"name": "0.6.0"}],
+            headers={
+                "Link": f'<{id_url}&page=2>; rel="next", <{id_url}&page=3>; rel="last"'
+            },
+        )
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100&page=2",
+            [{"name": "0.6.1"}],
+            headers={
+                "Link": f'<{id_url}&page=1>; rel="prev", <{id_url}&page=3>; rel="next"'
+            },
+        )
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100&page=3",
+            [{"name": VERSION}],
+            headers={"Link": f'<{id_url}&page=2>; rel="prev", <{id_url}&page=1>; rel="first"'},
+        )
+        names = [tag["name"] for tag in self.client.paginate("/tags?per_page=100")]
+        self.assertEqual(names, ["0.6.0", "0.6.1", VERSION])
+        self.transport.assert_done()
+
+    def test_pagination_accepts_repository_name_in_another_case(self):
+        next_url = "https://api.github.com/repos/mathisverstrepen/messeances/tags?page=2&per_page=100"
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100",
+            [{"name": "0.6.0"}],
+            headers={"Link": f'<{next_url}>; rel="next"'},
+        )
+        self.transport.add("GET", "/tags?per_page=100&page=2", [{"name": VERSION}])
+        self.assertEqual(len(self.client.paginate("/tags?per_page=100")), 2)
+        self.transport.assert_done()
+
+    def test_pagination_rejects_links_to_another_listing_without_requesting_them(self):
+        ids = "https://api.github.com/repositories/1338363171"
+        cases = {
+            "other host": ("https://example.com/repositories/1/tags?per_page=100&page=2", "escaped repository scope"),
+            "plain http": ("http://api.github.com/repositories/1/tags?per_page=100&page=2", "escaped repository scope"),
+            "other repository": ("https://api.github.com/repos/other/repo/tags?per_page=100&page=2", "escaped repository scope"),
+            "zero repository id": ("https://api.github.com/repositories/0/tags?per_page=100&page=2", "escaped repository scope"),
+            "fragment": (f"{ids}/tags?per_page=100&page=2#top", "escaped repository scope"),
+            "other endpoint": (f"{ids}/releases?per_page=100&page=2", "does not match the requested listing"),
+            "nested endpoint": (f"{ids}/tags/extra?per_page=100&page=2", "does not match the requested listing"),
+            "changed page size": (f"{ids}/tags?per_page=30&page=2", "does not match the requested listing"),
+            "extra parameter": (f"{ids}/tags?per_page=100&page=2&sort=name", "does not match the requested listing"),
+            "missing page": (f"{ids}/tags?per_page=100", "does not match the requested listing"),
+            "zero page": (f"{ids}/tags?per_page=100&page=0", "does not match the requested listing"),
+            "non-numeric page": (f"{ids}/tags?per_page=100&page=two", "does not match the requested listing"),
+            "two pages": (f"{ids}/tags?per_page=100&page=2&page=3", "does not match the requested listing"),
+        }
+        for name, (next_url, message) in cases.items():
+            with self.subTest(name):
+                transport = FakeTransport()
+                client = release.GitHubClient(REPOSITORY, "secret", transport)
+                transport.add(
+                    "GET",
+                    "/tags?per_page=100",
+                    [{"name": "0.6.0"}],
+                    headers={"Link": f'<{next_url}>; rel="next"'},
+                )
+                with self.assertRaisesRegex(release.ReleaseError, message):
+                    client.paginate("/tags?per_page=100")
+                self.assertEqual(len(transport.calls), 1)
+                transport.assert_done()
+
+    def test_pagination_rejects_requests_that_already_name_a_page(self):
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100&page=2",
+            [],
+            headers={"Link": f'<{API}/tags?per_page=100&page=3>; rel="next"'},
+        )
+        with self.assertRaisesRegex(release.ReleaseError, "start without a page number"):
+            self.client.paginate("/tags?per_page=100&page=2")
+
+    def test_pagination_detects_repeated_pages(self):
+        next_url = "https://api.github.com/repositories/1338363171/tags?per_page=100&page=2"
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100",
+            [],
+            headers={"Link": f'<{next_url}>; rel="next"'},
+        )
+        self.transport.add(
+            "GET",
+            "/tags?per_page=100&page=2",
+            [],
+            headers={"Link": f'<{next_url}>; rel="next"'},
+        )
+        with self.assertRaisesRegex(release.ReleaseError, "pagination loop detected"):
+            self.client.paginate("/tags?per_page=100")
+        self.transport.assert_done()
+
     def test_api_errors_do_not_expose_token_or_response_body(self):
         self.transport.add(
             "POST", "/releases", {"message": "secret provider response"}, status=403
@@ -806,6 +908,29 @@ class PromotionTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(release.ReleaseError, "stale"):
             release.verify_promotion(client, VERSION)
+
+    def test_promotion_reads_tags_past_the_first_page(self):
+        next_url = "https://api.github.com/repositories/1338363171/tags?per_page=100&page=2"
+        older = [{"name": f"0.6.{patch}"} for patch in range(100)]
+        for page_two, expected in (([VERSION], None), ([VERSION, "0.7.1"], "stale")):
+            with self.subTest(page_two=page_two):
+                transport = FakeTransport()
+                client = release.GitHubClient(REPOSITORY, "secret", transport)
+                transport.add(
+                    "GET",
+                    "/tags?per_page=100",
+                    older,
+                    headers={"Link": f'<{next_url}>; rel="next"'},
+                )
+                transport.add(
+                    "GET", "/tags?per_page=100&page=2", [{"name": name} for name in page_two]
+                )
+                if expected is None:
+                    self.assertEqual(release.verify_promotion(client, VERSION), VERSION)
+                else:
+                    with self.assertRaisesRegex(release.ReleaseError, expected):
+                        release.verify_promotion(client, VERSION)
+                transport.assert_done()
 
 
 class CliTests(unittest.TestCase):
