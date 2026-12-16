@@ -21,6 +21,7 @@ var databaseStatementBuckets = []float64{0, 1, 2, 5, 10, 20, 50, 100, 200, 500, 
 type Metrics struct {
 	registry            *prometheus.Registry
 	httpRequests        *prometheus.CounterVec
+	consumerRequests    *prometheus.CounterVec
 	httpDuration        *prometheus.HistogramVec
 	httpDBDuration      *prometheus.HistogramVec
 	httpDBStatements    *prometheus.HistogramVec
@@ -43,6 +44,7 @@ func NewMetrics() *Metrics {
 	metrics := &Metrics{
 		registry:            registry,
 		httpRequests:        prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_http_requests_total", Help: "Completed HTTP requests."}, []string{"method", "route", "status"}),
+		consumerRequests:    prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_http_consumer_requests_total", Help: "Completed HTTP requests from known third-party API consumers, identified by their declared User-Agent."}, []string{"consumer", "route", "status"}),
 		httpDuration:        prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_duration_seconds", Help: "HTTP request duration.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
 		httpDBDuration:      prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_duration_seconds", Help: "PostgreSQL time summed over the statements of an HTTP request.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
 		httpDBStatements:    prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_statements", Help: "PostgreSQL statements run by an HTTP request.", Buckets: databaseStatementBuckets}, []string{"method", "route"}),
@@ -61,7 +63,7 @@ func NewMetrics() *Metrics {
 	}
 	registry.MustRegister(
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		metrics.httpRequests, metrics.httpDuration, metrics.httpDBDuration, metrics.httpDBStatements,
+		metrics.httpRequests, metrics.consumerRequests, metrics.httpDuration, metrics.httpDBDuration, metrics.httpDBStatements,
 		metrics.refreshes, metrics.refreshDuration,
 		metrics.revisions, metrics.syncRuns, metrics.syncDuration, metrics.syncEnrichment,
 		metrics.syncLastSuccess, metrics.syncLastRecords,
@@ -77,6 +79,12 @@ func (m *Metrics) Handler() http.Handler {
 func (m *Metrics) ObserveHTTP(method, route string, status int, duration time.Duration) {
 	m.httpRequests.WithLabelValues(method, route, strconv.Itoa(status)).Inc()
 	m.httpDuration.WithLabelValues(method, route).Observe(duration.Seconds())
+}
+
+// ObserveHTTPConsumer counts one request from a known third-party consumer.
+// Callers pass a name from knownConsumers, never a raw User-Agent.
+func (m *Metrics) ObserveHTTPConsumer(consumer, route string, status int) {
+	m.consumerRequests.WithLabelValues(consumer, route, strconv.Itoa(status)).Inc()
 }
 
 // ObserveHTTPDatabase records the PostgreSQL work of one HTTP request,
