@@ -9,12 +9,17 @@ func expandTitleLigatures(title string) string {
 }
 
 // comparisonTitle keeps every title word and number, treating written connectors
-// as equivalents only between words. NormalizeTitle remains the stored fingerprint.
+// as equivalents only between words and the abbreviation Mr as monsieur (Les
+// Vacances de Mr Hulot, Nelly et Mr. Arnaud). NormalizeTitle remains the stored
+// fingerprint.
 func comparisonTitle(title string) string {
 	title = strings.ReplaceAll(expandTitleLigatures(title), "&", " et ")
 	parts := strings.Fields(NormalizeTitle(title))
-	for index := 1; index < len(parts)-1; index++ {
-		if parts[index] == "and" {
+	for index := range parts {
+		switch {
+		case parts[index] == "mr":
+			parts[index] = "monsieur"
+		case parts[index] == "and" && index > 0 && index < len(parts)-1:
 			parts[index] = "et"
 		}
 	}
@@ -29,9 +34,12 @@ func trimSourceEventPrefix(provider, title string) string {
 		recognized := false
 		switch provider {
 		case SourceKinepolis:
-			switch NormalizeTitle(prefix) {
-			case "ev", "ev ap", "silent movie ev", "ap", "halloween", "horror night", "avt 1ere direct":
+			switch label := NormalizeTitle(prefix); label {
+			case "ev", "ev ap", "silent movie ev", "ap", "halloween", "horror night", "avt 1ere direct", "seance":
 				recognized = true
+			default:
+				// Cycle Lautner : Le pacha.
+				recognized = strings.HasPrefix(label, "cycle ")
 			}
 		case SourcePathe:
 			switch NormalizeTitle(prefix) {
@@ -49,6 +57,17 @@ func trimSourceEventPrefix(provider, title string) string {
 			if found && NormalizeTitle(prefix) == "il etait une fois" && strings.TrimSpace(remainder) != "" {
 				return strings.TrimSpace(remainder)
 			}
+		}
+	}
+	return title
+}
+
+// Webedia names the programme after a bullet, the film first: Clueless •
+// Ciné-club Pop & Psy. An empty film part keeps the title intact.
+func trimSourceEventSuffix(provider, title string) string {
+	if provider == SourceWebedia {
+		if film, _, found := strings.Cut(title, "•"); found && strings.TrimSpace(film) != "" {
+			return strings.TrimSpace(film)
 		}
 	}
 	return title
