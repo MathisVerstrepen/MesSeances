@@ -2,12 +2,8 @@ package publicmoviepg
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
-	"os"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,48 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 )
 
 func bulkTestPool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if strings.TrimSpace(url) == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-	ctx := t.Context()
-	bootstrap, err := pgx.Connect(ctx, url)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal(err)
-	}
-	schema := pgx.Identifier{"movieflow_bulk_test_" + hex.EncodeToString(nonce)}.Sanitize()
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		_, _ = bootstrap.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE")
-	})
-	config, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal("parse integration pool failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return dbtest.Pool(t)
 }
 
 type countedTx struct {

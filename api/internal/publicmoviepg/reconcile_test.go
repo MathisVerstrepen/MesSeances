@@ -2,8 +2,6 @@ package publicmoviepg
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"os"
 	"reflect"
 	"sort"
@@ -12,9 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 )
 
 func TestBuildComponentsUsesStrictEvidenceOnly(t *testing.T) {
@@ -177,38 +174,7 @@ func TestReconcileMergeSplitIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate schema nonce failed")
-	}
-	schema := "movieflow_public_movie_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		_, _ = bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+identifier+" CASCADE")
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal("run integration migrations failed")
-	}
+	pool := dbtest.Pool(t)
 	now := time.Date(2026, 8, 23, 12, 0, 0, 0, time.UTC)
 	if _, err := pool.Exec(ctx, `INSERT INTO schedule_snapshot
     (version,schema_version,provider,scope,generated_at,timezone,window_from,window_through)

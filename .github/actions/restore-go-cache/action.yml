@@ -1,0 +1,46 @@
+name: Restore Go caches
+description: >-
+  Restore the newest Go module and build cache saved by the warm-up job of the
+  CI tools cache workflow. Pull request jobs only restore: a cache saved by a
+  pull request run is scoped to its merge ref, so no other pull request could
+  ever restore it.
+inputs:
+  go-version:
+    description: Go version installed by actions/setup-go (its go-version output).
+    required: true
+outputs:
+  paths:
+    description: Cached directories, to pass unchanged to actions/cache/save.
+    value: ${{ steps.paths.outputs.paths }}
+  key:
+    description: Exact key under which a warm-up run saves the caches.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  key-prefix:
+    description: Key prefix shared by the caches of this Go version.
+    value: ${{ steps.paths.outputs.prefix }}
+runs:
+  using: composite
+  steps:
+    - name: Locate Go caches
+      id: paths
+      shell: bash
+      env:
+        GO_VERSION: ${{ inputs.go-version }}
+      run: |
+        {
+          echo "paths<<EOF"
+          go env GOMODCACHE
+          go env GOCACHE
+          echo "EOF"
+          echo "prefix=go-v1-$RUNNER_OS-$RUNNER_ARCH-go$GO_VERSION-"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore Go module and build caches
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.paths.outputs.paths }}
+        key: ${{ steps.paths.outputs.prefix }}${{ hashFiles('api/go.sum') }}-${{ github.sha }}
+        restore-keys: |
+          ${{ steps.paths.outputs.prefix }}${{ hashFiles('api/go.sum') }}-
+          ${{ steps.paths.outputs.prefix }}

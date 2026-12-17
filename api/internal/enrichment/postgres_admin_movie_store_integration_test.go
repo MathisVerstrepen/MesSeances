@@ -2,8 +2,6 @@ package enrichment
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"os"
 	"reflect"
@@ -11,10 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 )
 
 func TestAdminMovieShowtimeCountIntegration(t *testing.T) {
@@ -24,45 +19,7 @@ func TestAdminMovieShowtimeCountIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate test schema nonce failed")
-	}
-	schema := "movieflow_admin_showtimes_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		if !strings.HasPrefix(schema, "movieflow_admin_showtimes_test_") || len(schema) != len("movieflow_admin_showtimes_test_")+16 {
-			t.Error("unsafe integration schema cleanup rejected")
-			return
-		}
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, err := bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
-			t.Error("drop integration schema failed")
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool configuration failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	assertEnrichmentTestSchema(t, pool, schema)
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal("run integration migrations failed")
-	}
+	pool := dbtest.Pool(t)
 
 	// Keep past and staged generations alongside the published generation. Source
 	// IDs deliberately collide across providers, and one public movie has two sources.

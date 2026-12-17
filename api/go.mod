@@ -2,6 +2,8 @@ module messeances/api
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/andybalholm/brotli v1.2.7
 	github.com/aws/aws-sdk-go-v2 v1.47.0

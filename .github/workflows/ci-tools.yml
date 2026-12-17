@@ -1,13 +1,20 @@
 name: CI tools cache
 
 # PR merge-ref caches cannot be shared with other PRs. Seed base-branch caches
-# so future PRs into dev/main can restore the same verified archive.
+# so future PRs into dev/main can restore the same verified archive, Go module
+# and build cache, and npm download cache. Pull request jobs only restore them:
+# feature PRs from dev or main, release PRs from main (warmed by each release
+# merge).
 on:
   push:
     branches: [dev, main]
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-tools-cache-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   linter-cache:
@@ -21,3 +28,94 @@ jobs:
           persist-credentials: false
       - name: Install verified linter
         uses: ./.github/actions/setup-golangci-lint
+
+  go-cache:
+    name: Warm Go caches
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GOFLAGS: -tags=nodynamic
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Go
+        id: go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: api/go.mod
+          cache: false
+      - name: Restore Go caches
+        id: go-cache
+        uses: ./.github/actions/restore-go-cache
+        with:
+          go-version: ${{ steps.go.outputs.go-version }}
+      - name: Download application modules
+        working-directory: api
+        run: go mod download
+      - name: Build pinned test reporter
+        run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/validate.py install-tools --tool gotestsum
+      # Compile what Go CI compiles (unit, race and integration test binaries,
+      # vet, govulncheck) without running any test or scan, so no meaningful
+      # test result is cached.
+      - name: Compile tests, vet and govulncheck
+        working-directory: api
+        run: |
+          go test -count=1 -run '^$' ./...
+          go test -race -count=1 -run '^$' ./...
+          go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -version
+      - name: Save Go caches
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.go-cache.outputs.paths }}
+          key: ${{ steps.go-cache.outputs.key }}
+      - name: Delete superseded Go caches of this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFIX: go-v1-
+          KEEP: ${{ steps.go-cache.outputs.key }}
+        run: bash scripts/ci-prune-caches.sh
+
+  npm-cache:
+    name: Warm npm cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.1
+      - name: Set up npm
+        run: npm install --global npm@10.9.8
+      - name: Restore npm cache
+        id: npm-cache
+        uses: ./.github/actions/restore-npm-cache
+      # Downloads only: the cache holds package tarballs, not build output.
+      - name: Download dependencies
+        if: steps.npm-cache.outputs.cache-hit != 'true'
+        working-directory: web
+        run: npm ci --ignore-scripts
+      - name: Save npm cache
+        if: steps.npm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.npm-cache.outputs.path }}
+          key: ${{ steps.npm-cache.outputs.key }}
+      - name: Delete superseded npm caches of this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFIX: npm-v1-
+          KEEP: ${{ steps.npm-cache.outputs.key }}
+        run: bash scripts/ci-prune-caches.sh

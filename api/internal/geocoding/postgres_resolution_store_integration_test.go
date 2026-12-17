@@ -2,8 +2,6 @@ package geocoding_test
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -11,10 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 	"messeances/api/internal/geocoding"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/schedulepg"
@@ -27,7 +24,7 @@ func TestPostgresResolutionStoreIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	pool := newResolutionIntegrationPool(t, ctx, databaseURL)
+	pool := newResolutionIntegrationPool(t)
 	publishResolutionSchedule(t, ctx, pool)
 
 	initial := time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC)
@@ -118,43 +115,9 @@ func TestPostgresResolutionStoreIntegration(t *testing.T) {
 	}
 }
 
-func newResolutionIntegrationPool(t *testing.T, ctx context.Context, databaseURL string) *pgxpool.Pool {
+func newResolutionIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate schema nonce failed")
-	}
-	schema := "movieflow_resolution_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if strings.HasPrefix(schema, "movieflow_resolution_test_") {
-			_, _ = bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+identifier+" CASCADE")
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal("run migrations failed")
-	}
-	return pool
+	return dbtest.Pool(t)
 }
 
 func publishResolutionSchedule(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {

@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -1180,7 +1181,7 @@ class CommandContractTests(unittest.TestCase):
         args, cwd = v.check_command(ROOT, ROOT / "tmp/synthetic", "go-integration")
         self.assertEqual(cwd, ROOT / "api")
         self.assertEqual(args[args.index("--") + 1:], ["-tags=nodynamic", *v.INTEGRATION_PACKAGES, "-run", "Integration$", "-count=1"])
-        self.assertEqual(len(v.INTEGRATION_PACKAGES), 10)
+        self.assertEqual(len(v.INTEGRATION_PACKAGES), 11)
 
     def test_cli_usage_errors_no_arbitrary_execution(self):
         for args in (["run", "--check", "shell"], ["run", "--browser-accounts"], ["run", "--go-run", "Rating"], ["run", "--check", "go-integration", "--go-run", "Rating"], ["run", "--check", "go-unit", "--go-package", "./../elsewhere"], ["run", "--check", "go-unit", "--go-package", "/tmp/foo"], ["run", "--command", CANARY], ["preflight", "--disposable-database"], ["run", "--disposable-database"], ["run", "--check", "go-unit", "--disposable-database"]):
@@ -1201,8 +1202,16 @@ class CommandContractTests(unittest.TestCase):
     def test_ci_keeps_security_and_owned_database_gates(self):
         # Real Make tests below cover dispatch; these are CI-only safety gates.
         workflow = (ROOT / ".github/workflows/go.yml").read_text()
-        for text in ("contents: read", "go vet ./...", "golang/govulncheck-action@", "golangci/golangci-lint-action@", "install-mode: none"):
+        for text in ("contents: read", "go vet ./...", "golangci/golangci-lint-action@", "install-mode: none"):
             self.assertIn(text, workflow)
+        # govulncheck must scan with the shipped toolchain, at a pinned version;
+        # the action's default latest-stable Go hid standard library findings.
+        self.assertRegex(workflow, r"run: go run golang\.org/x/vuln/cmd/govulncheck@v\d+\.\d+\.\d+ \./\.\.\.\n")
+        self.assertNotIn("govulncheck-action", workflow)
+        go_mod = (ROOT / "api/go.mod").read_text()
+        toolchain = re.search(r"^toolchain go(\d+\.\d+\.\d+)$", go_mod, re.MULTILINE)
+        self.assertIsNotNone(toolchain)
+        self.assertIn(f"FROM golang:{toolchain[1]}-alpine AS build\n", (ROOT / "deploy/Dockerfile.api").read_text())
         self.assertLess(workflow.index("uses: ./.github/actions/setup-golangci-lint"), workflow.index("- name: Lint\n"))
         self.assertNotIn("continue-on-error:", workflow)
         for target in ("test-go", "test-race", "test-integration"):
@@ -1211,6 +1220,21 @@ class CommandContractTests(unittest.TestCase):
             self.assertNotIn(forbidden, workflow)
         frontend = (ROOT / ".github/workflows/frontend.yml").read_text()
         self.assertLess(frontend.index("run typecheck"), frontend.index("run build"))
+        # Pull request caches are scoped to their merge ref, unusable by other
+        # PRs: PR jobs only restore what pushes to dev/main warm and save.
+        for pull_request_workflow in (workflow, frontend):
+            for forbidden in ("actions/cache/save", "actions/cache@", "cache: true", "cache: npm"):
+                self.assertNotIn(forbidden, pull_request_workflow)
+        self.assertEqual(workflow.count("cache: false"), workflow.count("uses: actions/setup-go@"))
+        self.assertEqual(workflow.count("uses: ./.github/actions/restore-go-cache"), workflow.count("uses: actions/setup-go@"))
+        self.assertEqual(frontend.count("uses: ./.github/actions/restore-npm-cache"), frontend.count("uses: actions/setup-node@"))
+        warm = (ROOT / ".github/workflows/ci-tools.yml").read_text()
+        self.assertIn("push:\n    branches: [dev, main]\n", warm)
+        self.assertNotIn("pull_request", warm)
+        self.assertEqual(warm.count("uses: actions/cache/save@"), 2)
+        scanner = re.search(r"go run (golang\.org/x/vuln/cmd/govulncheck@v[0-9.]+) \./\.\.\.\n", workflow)
+        self.assertIsNotNone(scanner)
+        self.assertIn(f"go run {scanner[1]} -version\n", warm)
 
     def test_make_failed_gofmt_substitution_not_hidden(self):
         with tempfile.TemporaryDirectory() as directory:
