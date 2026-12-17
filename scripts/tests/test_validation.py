@@ -1232,6 +1232,9 @@ class CommandContractTests(unittest.TestCase):
         self.assertIn("push:\n    branches: [dev, main]\n", warm)
         self.assertNotIn("pull_request", warm)
         self.assertEqual(warm.count("uses: actions/cache/save@"), 2)
+        scanner = re.search(r"go run (golang\.org/x/vuln/cmd/govulncheck@v[0-9.]+) \./\.\.\.\n", workflow)
+        self.assertIsNotNone(scanner)
+        self.assertIn(f"go run {scanner[1]} -version\n", warm)
 
     def test_make_failed_gofmt_substitution_not_hidden(self):
         with tempfile.TemporaryDirectory() as directory:

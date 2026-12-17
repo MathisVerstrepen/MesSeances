@@ -60,13 +60,15 @@ jobs:
       - name: Build pinned test reporter
         run: PYTHONDONTWRITEBYTECODE=1 python3 scripts/validate.py install-tools --tool gotestsum
       # Compile what Go CI compiles (unit, race and integration test binaries,
-      # vet) without running any test, so no meaningful test result is cached.
-      - name: Compile tests and vet
+      # vet, govulncheck) without running any test or scan, so no meaningful
+      # test result is cached.
+      - name: Compile tests, vet and govulncheck
         working-directory: api
         run: |
           go test -count=1 -run '^$' ./...
           go test -race -count=1 -run '^$' ./...
           go vet ./...
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 -version
       - name: Save Go caches
         uses: actions/cache/save@v4
         with:
