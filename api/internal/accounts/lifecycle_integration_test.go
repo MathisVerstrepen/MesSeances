@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"messeances/api/internal/accountmail"
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 )
 
 const testPassword = "a deliberate unique passphrase"
@@ -58,26 +58,18 @@ type lifecycleFixture struct {
 	hasher  *lifecycleHasher
 }
 
+// newLifecycleFixture runs on a fresh database with every migration applied.
 func newLifecycleFixture(t *testing.T) *lifecycleFixture {
 	t.Helper()
-	return newLifecycleFixtureWithSchema(t, database.RunMigrations)
+	loopbackTestDatabase(t)
+	return newLifecycleFixtureOn(t, dbtest.Config(t), nil)
 }
 
+// newLifecycleFixtureWithSchema migrates an isolated schema with migrate, for
+// tests of the migrations themselves.
 func newLifecycleFixtureWithSchema(t *testing.T, migrate func(context.Context, *pgxpool.Pool) error) *lifecycleFixture {
 	t.Helper()
-	raw := os.Getenv("TEST_DATABASE_URL")
-	if raw == "" {
-		t.Skip("TEST_DATABASE_URL not set; isolated account lifecycle unavailable")
-	}
-	cfg, err := pgxpool.ParseConfig(raw)
-	if err != nil {
-		t.Fatal("invalid test database configuration")
-	}
-	for _, host := range append([]string{cfg.ConnConfig.Host}, fallbackHosts(cfg)...) {
-		if host != "localhost" && !net.ParseIP(host).IsLoopback() {
-			t.Fatal("account tests require loopback database")
-		}
-	}
+	cfg := loopbackTestDatabase(t)
 	ctx := context.Background()
 	admin, err := pgxpool.NewWithConfig(ctx, cfg.Copy())
 	if err != nil {
@@ -102,18 +94,50 @@ func newLifecycleFixtureWithSchema(t *testing.T, migrate func(context.Context, *
 		}
 	})
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	return newLifecycleFixtureOn(t, cfg, func(ctx context.Context, pool *pgxpool.Pool) error {
+		var actual string
+		if err := pool.QueryRow(ctx, `SELECT current_schema()`).Scan(&actual); err != nil || actual != schema {
+			return errors.New("schema isolation failed")
+		}
+		return migrate(ctx, pool)
+	})
+}
+
+// loopbackTestDatabase returns the TEST_DATABASE_URL configuration after
+// checking that it targets a loopback server, skipping when it is unset.
+func loopbackTestDatabase(t *testing.T) *pgxpool.Config {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL not set; isolated account lifecycle unavailable")
+	}
+	cfg, err := pgxpool.ParseConfig(raw)
+	if err != nil {
+		t.Fatal("invalid test database configuration")
+	}
+	for _, host := range append([]string{cfg.ConnConfig.Host}, fallbackHosts(cfg)...) {
+		if host != "localhost" && !net.ParseIP(host).IsLoopback() {
+			t.Fatal("account tests require loopback database")
+		}
+	}
+	return cfg
+}
+
+// newLifecycleFixtureOn builds the fixture on cfg's database after running
+// prepare, when not nil, on its pool.
+func newLifecycleFixtureOn(t *testing.T, cfg *pgxpool.Config, prepare func(context.Context, *pgxpool.Pool) error) *lifecycleFixture {
+	t.Helper()
+	ctx := context.Background()
 	cfg.MaxConns = 8
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	var actual string
-	if err = pool.QueryRow(ctx, `SELECT current_schema()`).Scan(&actual); err != nil || actual != schema {
-		t.Fatal("schema isolation failed")
-	}
-	if err = migrate(ctx, pool); err != nil {
-		t.Fatal(err)
+	if prepare != nil {
+		if err := prepare(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
 	}
 	cipher, err := accountmail.NewCipher("test-key", []byte(strings.Repeat("k", 32)), nil)
 	if err != nil {

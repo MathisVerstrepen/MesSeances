@@ -16,16 +16,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 	"messeances/api/internal/schedule"
 )
 
+// newHistoryPool runs on a fresh database with every migration applied.
 func newHistoryPool(t *testing.T, tracers ...pgx.QueryTracer) *pgxpool.Pool {
 	t.Helper()
-	return newHistoryPoolWith(t, database.RunMigrations, tracers...)
+	return openHistoryPool(t, dbtest.Config(t), nil, tracers...)
 }
 
-// newHistoryPoolWith creates an isolated schema migrated by migrate.
+// newHistoryPoolWith creates an isolated schema migrated by migrate, for tests
+// of the migrations themselves.
 func newHistoryPoolWith(t *testing.T, migrate func(context.Context, *pgxpool.Pool) error, tracers ...pgx.QueryTracer) *pgxpool.Pool {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -62,6 +64,24 @@ func newHistoryPoolWith(t *testing.T, migrate func(context.Context, *pgxpool.Poo
 		t.Fatal("history pool configuration failed")
 	}
 	config.ConnConfig.RuntimeParams["search_path"] = pgx.Identifier{schema}.Sanitize()
+	return openHistoryPool(t, config, func(ctx context.Context, pool *pgxpool.Pool) error {
+		assert := func() {
+			var got string
+			if err := pool.QueryRow(context.Background(), `SELECT current_schema()`).Scan(&got); err != nil || got != schema {
+				t.Fatal("history schema assertion", err)
+			}
+		}
+		assert()
+		t.Cleanup(assert)
+		return migrate(ctx, pool)
+	}, tracers...)
+}
+
+// openHistoryPool opens the history test pool on config's database, runs
+// prepare when not nil, then processes the initial history statistics.
+func openHistoryPool(t *testing.T, config *pgxpool.Config, prepare func(context.Context, *pgxpool.Pool) error, tracers ...pgx.QueryTracer) *pgxpool.Pool {
+	t.Helper()
+	ctx := t.Context()
 	config.MaxConns = 6
 	if len(tracers) > 0 {
 		config.ConnConfig.Tracer = tracers[0]
@@ -71,16 +91,10 @@ func newHistoryPoolWith(t *testing.T, migrate func(context.Context, *pgxpool.Poo
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	assert := func() {
-		var got string
-		if err := pool.QueryRow(context.Background(), `SELECT current_schema()`).Scan(&got); err != nil || got != schema {
-			t.Fatal("history schema assertion", err)
+	if prepare != nil {
+		if err := prepare(ctx, pool); err != nil {
+			t.Fatal(err)
 		}
-	}
-	assert()
-	t.Cleanup(assert)
-	if err := migrate(ctx, pool); err != nil {
-		t.Fatal(err)
 	}
 	historyProcess(t, NewStore(pool))
 	return pool

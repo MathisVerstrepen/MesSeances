@@ -1,0 +1,31 @@
+name: Restore npm cache
+description: >-
+  Restore the npm download cache saved by the warm-up job of the CI tools cache
+  workflow. Pull request jobs only restore, for the reason given in
+  restore-go-cache. Run after installing the pinned npm.
+outputs:
+  path:
+    description: Cached directory, to pass unchanged to actions/cache/save.
+    value: ${{ steps.path.outputs.path }}
+  key:
+    description: Exact key for the current web/package-lock.json.
+    value: ${{ steps.restore.outputs.cache-primary-key }}
+  cache-hit:
+    description: Whether the exact key was restored.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Locate npm cache
+      id: path
+      shell: bash
+      run: echo "path=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore npm download cache
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.path.outputs.path }}
+        key: npm-v1-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+        restore-keys: |
+          npm-v1-${{ runner.os }}-

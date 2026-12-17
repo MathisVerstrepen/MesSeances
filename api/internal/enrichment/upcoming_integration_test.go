@@ -2,22 +2,17 @@ package enrichment
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/schedulepg"
 	"messeances/api/internal/syncschedule"
@@ -26,59 +21,7 @@ import (
 
 func upcomingIntegrationPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
-	ctx := context.Background()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal(err)
-	}
-	schema := "upcoming_test_" + hex.EncodeToString(nonce)
-	name := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, url)
-	if err != nil {
-		t.Fatal("connect disposable database failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+name); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if !strings.HasPrefix(schema, "upcoming_test_") || len(schema) != len("upcoming_test_")+16 {
-			t.Error("unsafe integration schema cleanup rejected")
-			return
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := bootstrap.Exec(ctx, "DROP SCHEMA "+name+" CASCADE"); err != nil {
-			t.Error("cleanup isolated schema failed")
-		}
-	})
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal("parse disposable database failed")
-	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = name
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal("create disposable pool failed")
-	}
-	t.Cleanup(pool.Close)
-	assertEnrichmentTestSchema(t, pool, schema)
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
-	return pool
-}
-
-func assertEnrichmentTestSchema(t *testing.T, pool *pgxpool.Pool, schema string) {
-	t.Helper()
-	var current string
-	if err := pool.QueryRow(t.Context(), `SELECT current_schema()`).Scan(&current); err != nil || current != schema || schema == "public" {
-		t.Fatal("isolated enrichment schema assertion failed", err)
-	}
+	return dbtest.Pool(t)
 }
 
 func upcomingProviderDataset(now time.Time) schedule.Dataset {

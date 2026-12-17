@@ -2,18 +2,13 @@ package shortlink
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 )
 
 func TestPostgresStoreIntegration(t *testing.T) {
@@ -23,38 +18,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate schema nonce failed")
-	}
-	schema := "movieflow_shortlink_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		_, _ = bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+identifier+" CASCADE")
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal("run migrations failed")
-	}
+	pool := dbtest.Pool(t)
 
 	first := NewPostgresStore(pool)
 	link := Link{Code: "AAAAAAAAAAAAAAAAAAAAAA", Target: "/films?sort=title&q=Am%C3%A9lie"}
@@ -114,8 +78,8 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		  ON column_metadata.attrelid = table_relation.oid
 		 AND column_metadata.attnum = index_metadata.indkey[0]
 		 AND NOT column_metadata.attisdropped
-		WHERE index_namespace.nspname = $1
-		  AND table_namespace.nspname = $1
+		WHERE index_namespace.nspname = current_schema()
+		  AND table_namespace.nspname = current_schema()
 		  AND index_relation.relname = 'short_links_retention_idx'
 		  AND index_relation.relkind = 'i'
 		  AND table_relation.relname = 'short_links'
@@ -125,7 +89,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		  AND index_metadata.indnkeyatts = 1
 		  AND index_metadata.indexprs IS NULL
 		  AND column_metadata.attname = 'created_at'
-	)`, schema).Scan(&retentionIndex); err != nil || !retentionIndex {
+	)`).Scan(&retentionIndex); err != nil || !retentionIndex {
 		t.Fatalf("retention index exists=%t err=%v", retentionIndex, err)
 	}
 	for _, invalid := range []Link{
