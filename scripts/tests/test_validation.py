@@ -7,6 +7,7 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import sys
@@ -1201,8 +1202,16 @@ class CommandContractTests(unittest.TestCase):
     def test_ci_keeps_security_and_owned_database_gates(self):
         # Real Make tests below cover dispatch; these are CI-only safety gates.
         workflow = (ROOT / ".github/workflows/go.yml").read_text()
-        for text in ("contents: read", "go vet ./...", "golang/govulncheck-action@", "golangci/golangci-lint-action@", "install-mode: none"):
+        for text in ("contents: read", "go vet ./...", "golangci/golangci-lint-action@", "install-mode: none"):
             self.assertIn(text, workflow)
+        # govulncheck must scan with the shipped toolchain, at a pinned version;
+        # the action's default latest-stable Go hid standard library findings.
+        self.assertRegex(workflow, r"run: go run golang\.org/x/vuln/cmd/govulncheck@v\d+\.\d+\.\d+ \./\.\.\.\n")
+        self.assertNotIn("govulncheck-action", workflow)
+        go_mod = (ROOT / "api/go.mod").read_text()
+        toolchain = re.search(r"^toolchain go(\d+\.\d+\.\d+)$", go_mod, re.MULTILINE)
+        self.assertIsNotNone(toolchain)
+        self.assertIn(f"FROM golang:{toolchain[1]}-alpine AS build\n", (ROOT / "deploy/Dockerfile.api").read_text())
         self.assertLess(workflow.index("uses: ./.github/actions/setup-golangci-lint"), workflow.index("- name: Lint\n"))
         self.assertNotIn("continue-on-error:", workflow)
         for target in ("test-go", "test-race", "test-integration"):

@@ -29,7 +29,7 @@ Account registration and private settings are implemented behind `ACCOUNTS_ENABL
 
 ### Requirements
 
-- Go 1.26.0
+- Go 1.26.0 or newer (CI and the production image build with Go 1.26.12, the `toolchain` line of `api/go.mod`)
 - Node.js 22.23.1 and npm 10.9.8 (verified versions)
 - Python 3.12+ and Make for contributor validation
 - Docker with Docker Compose
