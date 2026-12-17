@@ -17,11 +17,12 @@ import (
 func TestTheaterPreferencesMigrationIntegration(t *testing.T) {
 	for _, upgrade := range []bool{false, true} {
 		t.Run(fmt.Sprintf("upgrade_from_048_%t", upgrade), func(t *testing.T) {
-			migrate := database.RunMigrations
+			var f *lifecycleFixture
 			if upgrade {
-				migrate = theaterPreferencesMigrationPrefix
+				f = newLifecycleFixtureWithSchema(t, theaterPreferencesMigrationPrefix)
+			} else {
+				f = newLifecycleFixture(t)
 			}
-			f := newLifecycleFixtureWithSchema(t, migrate)
 			ctx := t.Context()
 			owner := f.complete(t, "schema@example.com", "theater_schema")
 			if err := database.RunMigrations(ctx, f.pool); err != nil {

@@ -1181,7 +1181,7 @@ class CommandContractTests(unittest.TestCase):
         args, cwd = v.check_command(ROOT, ROOT / "tmp/synthetic", "go-integration")
         self.assertEqual(cwd, ROOT / "api")
         self.assertEqual(args[args.index("--") + 1:], ["-tags=nodynamic", *v.INTEGRATION_PACKAGES, "-run", "Integration$", "-count=1"])
-        self.assertEqual(len(v.INTEGRATION_PACKAGES), 10)
+        self.assertEqual(len(v.INTEGRATION_PACKAGES), 11)
 
     def test_cli_usage_errors_no_arbitrary_execution(self):
         for args in (["run", "--check", "shell"], ["run", "--browser-accounts"], ["run", "--go-run", "Rating"], ["run", "--check", "go-integration", "--go-run", "Rating"], ["run", "--check", "go-unit", "--go-package", "./../elsewhere"], ["run", "--check", "go-unit", "--go-package", "/tmp/foo"], ["run", "--command", CANARY], ["preflight", "--disposable-database"], ["run", "--disposable-database"], ["run", "--check", "go-unit", "--disposable-database"]):
@@ -1220,6 +1220,21 @@ class CommandContractTests(unittest.TestCase):
             self.assertNotIn(forbidden, workflow)
         frontend = (ROOT / ".github/workflows/frontend.yml").read_text()
         self.assertLess(frontend.index("run typecheck"), frontend.index("run build"))
+        # Pull request caches are scoped to their merge ref, unusable by other
+        # PRs: PR jobs only restore what pushes to dev/main warm and save.
+        for pull_request_workflow in (workflow, frontend):
+            for forbidden in ("actions/cache/save", "actions/cache@", "cache: true", "cache: npm"):
+                self.assertNotIn(forbidden, pull_request_workflow)
+        self.assertEqual(workflow.count("cache: false"), workflow.count("uses: actions/setup-go@"))
+        self.assertEqual(workflow.count("uses: ./.github/actions/restore-go-cache"), workflow.count("uses: actions/setup-go@"))
+        self.assertEqual(frontend.count("uses: ./.github/actions/restore-npm-cache"), frontend.count("uses: actions/setup-node@"))
+        warm = (ROOT / ".github/workflows/ci-tools.yml").read_text()
+        self.assertIn("push:\n    branches: [dev, main]\n", warm)
+        self.assertNotIn("pull_request", warm)
+        self.assertEqual(warm.count("uses: actions/cache/save@"), 2)
+        scanner = re.search(r"go run (golang\.org/x/vuln/cmd/govulncheck@v[0-9.]+) \./\.\.\.\n", workflow)
+        self.assertIsNotNone(scanner)
+        self.assertIn(f"go run {scanner[1]} -version\n", warm)
 
     def test_make_failed_gofmt_substitution_not_hidden(self):
         with tempfile.TemporaryDirectory() as directory:

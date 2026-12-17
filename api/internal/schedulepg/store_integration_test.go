@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 	"messeances/api/internal/enrichment"
 	"messeances/api/internal/geocoding"
 	"messeances/api/internal/schedule"
@@ -100,48 +101,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate test schema nonce failed")
-	}
-	schema := "movieflow_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatalf("create integration schema %s failed", schema)
-	}
-	t.Cleanup(func() {
-		if schema == "" || !strings.HasPrefix(schema, "movieflow_test_") {
-			t.Errorf("unsafe integration schema cleanup rejected")
-			return
-		}
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, err := bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-			t.Errorf("drop integration schema %s failed", schema)
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool configuration failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	var currentSchema string
-	if err := pool.QueryRow(ctx, "SELECT current_schema()").Scan(&currentSchema); err != nil || currentSchema != schema {
-		t.Fatalf("isolated schema assertion failed for %s", schema)
-	}
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal("first migration run failed")
-	}
+	pool := dbtest.Pool(t)
 	if err := database.RunMigrations(ctx, pool); err != nil {
 		t.Fatal("repeat migration run failed")
 	}
@@ -827,48 +787,7 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate schema nonce failed")
-	}
-	schema := "movieflow_pathe_store_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		if !strings.HasPrefix(schema, "movieflow_pathe_store_test_") || len(schema) != len("movieflow_pathe_store_test_")+16 {
-			t.Error("unsafe integration schema cleanup rejected")
-			return
-		}
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, err := bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
-			t.Error("drop integration schema failed")
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	var currentSchema string
-	if err := pool.QueryRow(ctx, `SELECT current_schema()`).Scan(&currentSchema); err != nil || currentSchema != schema {
-		t.Fatal("isolated integration schema assertion failed", err)
-	}
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal("run migrations failed")
-	}
+	pool := dbtest.Pool(t)
 	store := NewStore(pool)
 
 	pathe := patheTestDataset()
@@ -1611,48 +1530,7 @@ func TestPostgresStoreRecordCountsIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate test schema nonce failed")
-	}
-	schema := "movieflow_count_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		if !strings.HasPrefix(schema, "movieflow_count_test_") || len(schema) != len("movieflow_count_test_")+16 {
-			t.Error("unsafe integration schema cleanup rejected")
-			return
-		}
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if _, err := bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-			t.Error("drop integration schema failed")
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	var currentSchema string
-	if err := pool.QueryRow(ctx, `SELECT current_schema()`).Scan(&currentSchema); err != nil || currentSchema != schema {
-		t.Fatal("isolated integration schema assertion failed", err)
-	}
-	if err := database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
+	pool := dbtest.Pool(t)
 	data := testDataset()
 	template := data.Theaters[0]
 	data.Theaters = make([]TheaterRecord, 257)

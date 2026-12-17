@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net"
 	"os"
@@ -15,10 +14,9 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sqs/types"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"messeances/api/internal/database"
+	"messeances/api/internal/dbtest"
 )
 
 func mailTestPool(t *testing.T) *pgxpool.Pool {
@@ -40,43 +38,13 @@ func mailTestPool(t *testing.T) *pgxpool.Pool {
 			t.Fatal("loopback database required")
 		}
 	}
-	ctx := context.Background()
-	admin, err := pgxpool.NewWithConfig(ctx, cfg.Copy())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var random [10]byte
-	if _, err = rand.Read(random[:]); err != nil {
-		t.Fatal(err)
-	}
-	schema := fmt.Sprintf("account_mail_%x", random)
-	quoted := pgx.Identifier{schema}.Sanitize()
-	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+quoted); err != nil {
-		admin.Close()
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		defer admin.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if _, err := admin.Exec(ctx, "DROP SCHEMA "+quoted+" CASCADE"); err != nil {
-			t.Error("schema cleanup failed")
-		}
-	})
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	cfg.MaxConns = 8
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	config := dbtest.Config(t)
+	config.MaxConns = 8
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	var actual string
-	if err = pool.QueryRow(ctx, `SELECT current_schema()`).Scan(&actual); err != nil || actual != schema {
-		t.Fatal("schema isolation failed")
-	}
-	if err = database.RunMigrations(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	return pool
 }
 
