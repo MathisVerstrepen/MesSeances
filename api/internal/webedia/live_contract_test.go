@@ -12,8 +12,11 @@ import (
 	"messeances/api/internal/syncproxy"
 )
 
-// seededSources is the migration that seeds the disabled Webedia sources.
-const seededSources = "../database/migrations/087_webedia_sources.sql"
+// seededSources are the migrations that seed the disabled Webedia sources.
+var seededSources = []string{
+	"../database/migrations/087_webedia_sources.sql",
+	"../database/migrations/102_cotecine_moved_cinemas.sql",
+}
 
 // This opt-in contract synchronizes every seeded cinema through proxies, one
 // snapshot per cinema then combined, without publishing anything.
@@ -31,13 +34,15 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 	if parseErr != nil || closeErr != nil {
 		t.Fatal("invalid proxies")
 	}
-	migration, err := os.ReadFile(seededSources)
-	if err != nil {
-		t.Fatal("seeded sources migration unavailable")
-	}
 	var sources []Source
-	for _, m := range regexp.MustCompile(`\('webedia', '([A-Z0-9]{5})', '(?:[^']|'')*', '([^']+)'`).FindAllStringSubmatch(string(migration), -1) {
-		sources = append(sources, Source{TheaterID: m[1], Origin: m[2]})
+	for _, path := range seededSources {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal("seeded sources migration unavailable")
+		}
+		for _, m := range regexp.MustCompile(`\('webedia', '([A-Z0-9]{5})', '(?:[^']|'')*', '([^']+)'`).FindAllStringSubmatch(string(migration), -1) {
+			sources = append(sources, Source{TheaterID: m[1], Origin: m[2]})
+		}
 	}
 	if len(sources) == 0 {
 		t.Fatal("no seeded cinema")
