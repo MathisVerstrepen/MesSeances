@@ -13,20 +13,42 @@ import (
 	"messeances/api/internal/syncproxy"
 )
 
-// seededSources is the migration that seeds the disabled Cotecine sources.
-const seededSources = "../database/migrations/088_cotecine_sources.sql"
+// seededSources is the migration that seeds the disabled Cotecine sources;
+// movedSources moves the cinemas that left Cotecine to another provider.
+const (
+	seededSources = "../database/migrations/088_cotecine_sources.sql"
+	movedSources  = "../database/migrations/102_cotecine_moved_cinemas.sql"
+)
 
-var seededRow = regexp.MustCompile(`\('cotecine', '([0-9]+)', '(?:[^']|'')*', '([^']+)', '[0-9]+', '((?:[^']|'')*)'::jsonb\)`)
+var (
+	seededRow = regexp.MustCompile(`\('cotecine', '([0-9]+)', '(?:[^']|'')*', '([^']+)', '[0-9]+', '((?:[^']|'')*)'::jsonb\)`)
+	movedRow  = regexp.MustCompile(`\('(?:webedia|ticketingcine)', '[A-Z0-9]+', '(?:[^']|'')*', '[^']+', '[0-9]+', '([0-9]+)'\)`)
+)
 
-// seeded reads the sources seeded by the migration.
+// seeded reads the seeded sources still served by Cotecine.
 func seeded(t *testing.T) []Source {
 	t.Helper()
 	migration, err := os.ReadFile(seededSources)
 	if err != nil {
 		t.Fatal("seeded sources migration unavailable")
 	}
+	moves, err := os.ReadFile(movedSources)
+	if err != nil {
+		t.Fatal("moved sources migration unavailable")
+	}
+	moved := map[string]bool{}
+	for _, m := range movedRow.FindAllStringSubmatch(string(moves), -1) {
+		moved[m[1]] = true
+	}
+	if len(moved) != 5 {
+		t.Fatalf("moved sources=%d", len(moved))
+	}
 	var sources []Source
 	for _, m := range seededRow.FindAllStringSubmatch(string(migration), -1) {
+		if moved[m[1]] {
+			delete(moved, m[1])
+			continue
+		}
 		var address struct {
 			Address    string `json:"address"`
 			PostalCode string `json:"postal_code"`
@@ -37,12 +59,15 @@ func seeded(t *testing.T) []Source {
 		}
 		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Address: address.Address, PostalCode: address.PostalCode, City: address.City})
 	}
+	if len(moved) != 0 {
+		t.Fatal("a moved source was never seeded")
+	}
 	return sources
 }
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 24 {
+	if len(sources) != 24-5 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
 	for i, s := range sources {
