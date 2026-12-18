@@ -987,7 +987,9 @@ test('Ciné-Movida directory chain/theater persistence, empty venue and credit s
   ).toHaveAttribute('aria-pressed', 'true')
   const empty = cinemovidaTheaters[3]
   await openPage(page, `/cinema/${empty.slug}?date=${date}`)
-  await expect(page.locator('main')).toContainText(empty.name)
+  // The heading drops the "Moissac - " prefix that repeats the venue's city.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Concorde')
+  await expect(page.locator('main')).toContainText(empty.city)
   await expect(
     page.getByRole('heading', {
       name: 'Aucune séance à cette date',

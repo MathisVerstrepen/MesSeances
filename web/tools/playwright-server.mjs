@@ -475,6 +475,24 @@ const mock = createServer((request, response) => {
         latest_id: '0',
       })
     }
+    // Complete accounts load their (empty) personal planning on the home page
+    // and in showtime details.
+    if (path === '/api/v1/account/planning') {
+      if (scenario.state !== 'complete')
+        return json(
+          response,
+          { error: { code: 'authentication_required' } },
+          401,
+        )
+      return json(response, {
+        username: scenario.username,
+        items: [],
+        blocks: [],
+        max_items: 1000,
+        max_blocks: 50,
+        default_view: 'semaine',
+      })
+    }
     if (path === '/api/v1/account/theater-follows') {
       followGets++
       return json(response, follows)

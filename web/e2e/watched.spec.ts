@@ -491,6 +491,7 @@ test('home preview stops after one public page for 2140 movies and preserves Sho
       sort: 'showtimes_desc',
       page: '1',
       page_size: '12',
+      facets: 'none',
     },
   ])
   await overflow(page)
@@ -634,6 +635,7 @@ test('planning refills hidden-only theater batch, preserves query/window and bot
   page,
   request,
 }) => {
+  await page.clock.install()
   await seed(request, {
     watchedCatalog: true,
     watchedSlugs: [movie.slug],
@@ -660,6 +662,8 @@ test('planning refills hidden-only theater batch, preserves query/window and bot
     slugs: [movie.slug],
     preferences: { planning_visibility: 'show' },
   })
+  // Focus reuses account details checked less than 30 s ago.
+  await page.clock.fastForward(31_000)
   await focus(page)
   await expect(buttons).toHaveCount(12)
   await page

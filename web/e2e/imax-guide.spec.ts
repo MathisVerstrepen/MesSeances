@@ -216,7 +216,10 @@ test('guide serves readable content and metadata without depending on a cinema r
     data: { imaxGuideOffline: true },
   })
   const response = await request.get('/articles/imax')
-  expect(response.status()).toBe(200)
+  // Any upstream 5xx during SSR answers 503 so crawlers retry; the article
+  // itself still renders in full.
+  expect(response.status()).toBe(503)
+  expect(response.headers()['retry-after']).toMatch(/^\d+$/)
   const html = await response.text()
   expect(html).toContain('IMAX, le guide complet')
   expect(html).toContain('Laser, double laser, 70 mm')

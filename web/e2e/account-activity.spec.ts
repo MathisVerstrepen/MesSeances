@@ -15,16 +15,25 @@ const complete = {
   theater_ids: [theater.id, secondTheater.id],
 }
 
+// The logo precedes the cinema link, inside a link to the film on the cinema's
+// own source when the event has one, inert otherwise.
+function cinemaLogo(cinemaLink: Locator) {
+  return cinemaLink.locator('xpath=..').locator('img')
+}
+
+// The logo is decorative unless an inert logo names a chain the cinema name omits.
 async function expectTopAlignedCinema(
   row: Locator,
   cinemaName: string,
   movieTitle = 'Film Playwright',
+  logoAlt = '',
 ) {
   const cinemaLink = row.getByRole('link', { name: cinemaName, exact: true })
-  const logo = cinemaLink.locator('img')
+  const logo = cinemaLogo(cinemaLink)
   await expect(logo).toHaveCount(1)
-  await expect(logo).toHaveAttribute('aria-hidden', 'true')
-  await expect(logo).toHaveAttribute('alt', '')
+  await expect(logo).toHaveAttribute('alt', logoAlt)
+  if (logoAlt) await expect(logo).not.toHaveAttribute('aria-hidden')
+  else await expect(logo).toHaveAttribute('aria-hidden', 'true')
   await expect
     .poll(() =>
       logo.evaluate(
@@ -57,7 +66,11 @@ async function expectTopAlignedCinema(
 async function expectCompactTitleStack(row: Locator) {
   const cinema = row.locator('a[href^="/cinema/"]')
   const title = row.locator('h3 a')
-  await expect(cinema).toHaveCSS('min-height', '0px')
+  // Text-height link without a touch-target minimum; as a flex item its unset
+  // minimum computes to auto.
+  expect(['0px', 'auto']).toContain(
+    await cinema.evaluate((element) => getComputedStyle(element).minHeight),
+  )
   await expect(title).toHaveCSS('min-height', '0px')
   const geometry = await row.evaluate(async (element) => {
     await document.fonts.ready
@@ -178,11 +191,26 @@ test('account home activity entry admits private stream with attribution, scoped
       row.getByRole('link', { name: cinema.name, exact: true }),
     ).toHaveAttribute('href', `/cinema/${cinema.slug}?view=activity`)
     const cinemaLink = row.getByRole('link', { name: cinema.name, exact: true })
-    await expect(cinemaLink.locator('img')).toHaveAttribute(
+    await expect(cinemaLogo(cinemaLink)).toHaveAttribute(
       'src',
       /ugc_logo.*\.svg/,
     )
-    await expectTopAlignedCinema(row, cinema.name)
+    const sourceLink = row.getByRole('link', {
+      name: /^Voir Film Playwright sur /,
+    })
+    if (cinema === theater)
+      await expect(sourceLink).toHaveAttribute(
+        'href',
+        `https://www.ugc.fr/film.html?id=${id}`,
+      )
+    else await expect(sourceLink).toHaveCount(0)
+    // The second cinema's logo is inert and names the chain its name omits.
+    await expectTopAlignedCinema(
+      row,
+      cinema.name,
+      undefined,
+      cinema === theater ? '' : 'UGC',
+    )
     expect(
       (await row
         .getByRole('link', { name: 'Film Playwright', exact: true })
@@ -244,23 +272,27 @@ test('account home activity entry admits private stream with attribution, scoped
   ).not.toMatch(/event_id|follows_revision|fixture-1/)
 })
 
-for (const [provider, name, asset] of [
+// These events have no source film route, so the logo is inert.
+for (const [provider, name, asset, logoAlt] of [
   [
     'ugc',
     'Cinéma des grandes salles et des rencontres internationales '
       .repeat(4)
       .trim(),
     /ugc_logo.*\.svg/,
+    'UGC',
   ],
   [
     'kinepolis',
     `Kinepolis ${'QuartierInternational'.repeat(10)}`,
     /kinepolis_logo_small/,
+    '',
   ],
   [
     'noecinemas',
     'Noé Cinémas de la très longue avenue des Lumières '.repeat(4).trim(),
     /noe_cinema_logo_small/,
+    '',
   ],
 ] as const) {
   test(`activity ${provider} logo precedes full multiline cinema name without overflow`, async ({
@@ -287,8 +319,11 @@ for (const [provider, name, asset] of [
       `/cinema/${theater.slug}?view=activity`,
     )
     await expect(cinemaLink).toContainText(name)
-    await expect(cinemaLink.locator('img')).toHaveAttribute('src', asset)
-    await expectTopAlignedCinema(row, name)
+    await expect(cinemaLogo(cinemaLink)).toHaveAttribute('src', asset)
+    await expect(row.getByRole('link', { name: /^Voir .+ sur / })).toHaveCount(
+      0,
+    )
+    await expectTopAlignedCinema(row, name, undefined, logoAlt)
     expect(await expectCompactTitleStack(row)).toBe(1)
     expect(
       await cinemaLink.evaluate(
