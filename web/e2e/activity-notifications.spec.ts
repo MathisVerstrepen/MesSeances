@@ -32,18 +32,22 @@ test('account menu dots appear for unseen activity and clear only after visiting
   await expect(page.locator('header [data-activity-notification]')).toHaveCount(
     0,
   )
+  await page.screenshot({
+    path: testInfo.outputPath('activity-notification.png'),
+    fullPage: true,
+  })
+  // The account home shows summary cards; other account pages keep the
+  // desktop sidebar, which carries the same dot.
   if (!isMobile) {
+    await openPage(page, '/compte/watchlist')
     const sidebar = page.getByRole('navigation', { name: 'Espace personnel' })
     await expect(
       sidebar
         .getByRole('link', { name: 'Activité', exact: true })
         .locator('[data-activity-notification]'),
     ).toBeVisible()
+    await openPage(page, '/compte')
   }
-  await page.screenshot({
-    path: testInfo.outputPath('activity-notification.png'),
-    fullPage: true,
-  })
   await activity.click()
   await expect(page.locator('[data-event-id]')).toHaveCount(2)
   await openPage(page, '/compte')
@@ -56,6 +60,7 @@ test('focus reconciles a visit from another device and new activity arriving aft
   page,
   request,
 }) => {
+  await page.clock.install()
   await request.post('/__playwright/scenario', { data: complete })
   await openPage(page, '/compte')
   const dot = page
@@ -83,6 +88,9 @@ test('focus reconciles a visit from another device and new activity arriving aft
       },
     }),
   )
+  // Focus reuses details checked less than 30 s ago; stay short of the 60 s
+  // poll so only focus can restore the dot.
+  await page.clock.fastForward(31_000)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(dot).toBeVisible()
 })

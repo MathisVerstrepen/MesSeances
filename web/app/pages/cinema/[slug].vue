@@ -963,7 +963,9 @@ useHead(() => ({
               >
             </p>
           </div>
-          <div class="flex items-center gap-3 self-stretch sm:self-auto">
+          <div
+            class="flex items-center gap-3 self-stretch sm:shrink-0 sm:self-auto"
+          >
             <nav
               class="grid min-w-0 flex-1 grid-cols-3 border-2 border-ink bg-surface sm:flex-none"
               aria-label="Vue de la programmation"

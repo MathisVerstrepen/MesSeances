@@ -20,14 +20,18 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   timeout: 30000,
-  reporter: [
-    ['list'],
-    ['html', { open: 'never', outputFolder: '../tmp/playwright/report' }],
-  ],
+  // CI uploads no artifacts: skip the HTML report and trace recording there
+  // (tracing every test costs 8-20% of a shard). Reproduce failures locally.
+  reporter: process.env.CI
+    ? [['list']]
+    : [
+        ['list'],
+        ['html', { open: 'never', outputFolder: '../tmp/playwright/report' }],
+      ],
   outputDir: '../tmp/playwright/results',
   use: {
     serviceWorkers: 'block',
-    trace: 'retain-on-failure',
+    trace: process.env.CI ? 'off' : 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: {
       args: ['--proxy-server=http://127.0.0.1:9'],

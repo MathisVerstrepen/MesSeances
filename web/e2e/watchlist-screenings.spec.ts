@@ -170,6 +170,7 @@ test('committed selected cinemas refresh independently of follows; initialized e
   page,
   request,
 }) => {
+  await page.clock.install()
   await request.post('/__playwright/scenario', { data: complete })
   await openPage(page, '/compte/watchlist')
   await expect(
@@ -191,6 +192,8 @@ test('committed selected cinemas refresh independently of follows; initialized e
   await expect(page.getByText('En salle', { exact: true })).toHaveCount(0)
   await expect(page.getByText('0 séances/j', { exact: true })).toHaveCount(0)
   await request.post('/__playwright/screenings', { data: { selected_ids: [] } })
+  // Focus reuses account details checked less than 30 s ago.
+  await page.clock.fastForward(31_000)
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(
     row(page, movie.slug).getByText('En salle', { exact: true }),
@@ -384,8 +387,13 @@ test('pending summaries omit factual chips and expose one screen-reader loading 
       exact: true,
     }),
   ).toBeEnabled()
-  const release = await request.post('/__playwright/release')
-  expect((await release.json()).released).toBeGreaterThan(0)
+  // The loading status renders before the held request reaches the fixture.
+  await expect
+    .poll(
+      async () =>
+        (await (await request.post('/__playwright/release')).json()).released,
+    )
+    .toBeGreaterThan(0)
   await expect(page.locator(chip)).toHaveCount(2)
 })
 

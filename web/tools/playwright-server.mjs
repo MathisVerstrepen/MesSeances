@@ -4,7 +4,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import {
   acquireBuildLock,
-  buildFixture,
+  buildFixtureInChild,
   fixtureServerEntry,
   releaseBuildLock,
   reusableBuild,
@@ -27,6 +27,7 @@ import {
   screeningCatalog,
   secondTheater,
   showtimes,
+  slotResults,
   theater,
   veoTheaters,
   veoShowtimes,
@@ -350,6 +351,9 @@ const mock = createServer((request, response) => {
       !/\/account\/|\/auth\/|\/admin\//.test(path)
     )
       publicQueries.push({ path, query: Object.fromEntries(url.searchParams) })
+    // Opt-in server answer for search scenarios that cannot use a browser route.
+    if (scenario.slotSearch && path === '/api/v1/search/slot')
+      return json(response, slotResults())
     if (path === '/api/v1/account/watched') {
       watchedGets++
       if (scenario.watchedRead === 'error')
@@ -473,6 +477,24 @@ const mock = createServer((request, response) => {
         username: scenario.username,
         unread_count: 0,
         latest_id: '0',
+      })
+    }
+    // Complete accounts load their (empty) personal planning on the home page
+    // and in showtime details.
+    if (path === '/api/v1/account/planning') {
+      if (scenario.state !== 'complete')
+        return json(
+          response,
+          { error: { code: 'authentication_required' } },
+          401,
+        )
+      return json(response, {
+        username: scenario.username,
+        items: [],
+        blocks: [],
+        max_items: 1000,
+        max_blocks: 50,
+        default_view: 'semaine',
       })
     }
     if (path === '/api/v1/account/theater-follows') {
@@ -1270,7 +1292,7 @@ try {
   if (process.env.PLAYWRIGHT_FIXTURE_PREBUILT !== '1' && !reusableBuild()) {
     acquireBuildLock()
     try {
-      await buildFixture()
+      await buildFixtureInChild()
     } finally {
       releaseBuildLock()
     }
