@@ -472,13 +472,19 @@ test('home preview stops after one public page for 2140 movies and preserves Sho
   const preview = page.getByRole('list', { name: 'Films à l’affiche' })
   await expect(preview.locator('li')).toHaveCount(6)
   await expect(preview.locator('a')).toHaveCount(6)
-  expect(
-    await preview
-      .locator('a')
-      .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
-  ).toEqual(
-    Array.from({ length: 6 }, (_, index) => `/film/film-watched-${index + 1}`),
-  )
+  // The SSR list already has six films; wait for the refill without the watched one.
+  await expect
+    .poll(() =>
+      preview
+        .locator('a')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+    )
+    .toEqual(
+      Array.from(
+        { length: 6 },
+        (_, index) => `/film/film-watched-${index + 1}`,
+      ),
+    )
   const queries = (await state(request)).publicQueries.filter(
     (entry: { path: string; query: Record<string, string> }) =>
       entry.path === '/api/v1/movies' && entry.query.page_size !== '6',
@@ -503,6 +509,8 @@ test('home preview stops after one public page for 2140 movies and preserves Sho
     { watchedPreferences: { home_visibility: 'show' } },
     { state: 'anonymous' },
   ]) {
+    // Leave the previous page first: its private reads must not mix scenarios.
+    await page.goto('about:blank')
     await seed(request, {
       watchedCatalog: true,
       watchedCatalogSize: 2140,
@@ -511,6 +519,11 @@ test('home preview stops after one public page for 2140 movies and preserves Sho
     })
     await openPage(page, '/')
     await expect(preview.locator(`a[href="${detail}"]`)).toBeVisible()
+    // Count queries once the signed-in page has applied its watched films.
+    if (!('state' in extra))
+      await expect
+        .poll(async () => (await state(request)).watchedGets)
+        .toBeGreaterThan(0)
     const publicQueries = (await state(request)).publicQueries.filter(
       (entry: { path: string }) => entry.path === '/api/v1/movies',
     )

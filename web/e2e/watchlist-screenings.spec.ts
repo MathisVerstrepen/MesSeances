@@ -387,8 +387,13 @@ test('pending summaries omit factual chips and expose one screen-reader loading 
       exact: true,
     }),
   ).toBeEnabled()
-  const release = await request.post('/__playwright/release')
-  expect((await release.json()).released).toBeGreaterThan(0)
+  // The loading status renders before the held request reaches the fixture.
+  await expect
+    .poll(
+      async () =>
+        (await (await request.post('/__playwright/release')).json()).released,
+    )
+    .toBeGreaterThan(0)
   await expect(page.locator(chip)).toHaveCount(2)
 })
 

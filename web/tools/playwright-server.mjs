@@ -27,6 +27,7 @@ import {
   screeningCatalog,
   secondTheater,
   showtimes,
+  slotResults,
   theater,
   veoTheaters,
   veoShowtimes,
@@ -350,6 +351,9 @@ const mock = createServer((request, response) => {
       !/\/account\/|\/auth\/|\/admin\//.test(path)
     )
       publicQueries.push({ path, query: Object.fromEntries(url.searchParams) })
+    // Opt-in server answer for search scenarios that cannot use a browser route.
+    if (scenario.slotSearch && path === '/api/v1/search/slot')
+      return json(response, slotResults())
     if (path === '/api/v1/account/watched') {
       watchedGets++
       if (scenario.watchedRead === 'error')

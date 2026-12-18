@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { test, expect, openPage } from './fixtures'
-import { date, movie, showtimes, theater } from './data.mjs'
+import { date, slotResults, theater } from './data.mjs'
 
 test('date controls defer calendar, keep unavailable quick dates keyboard reachable and constrain actual calendar selection', async ({
   page,
@@ -146,29 +146,27 @@ async function mockSlotSearch(page: Page, empty = false) {
   await page.route('**/api/v1/search/slot?**', async (route) => {
     const params = new URL(route.request().url()).searchParams
     queries.push(Object.fromEntries(params))
-    const showtime = showtimes().showtimes[0]!
-    await route.fulfill({
-      json: (empty
-        ? []
-        : [movie, { ...movie, slug: 'other-film', title: 'Autre film' }]
-      ).map((item, index) => ({
-        showtime: {
-          ...showtime,
-          id: `ugc-showing-${100 + index}`,
-          movie: item,
-        },
-        theater,
-        poster_url: null,
-        backdrop_url: null,
-        effective_start_time: showtime.start_time,
-        effective_end_time: showtime.end_time,
-        buffer_ads_minutes: 15,
-        slack_before_minutes: 120,
-        slack_after_minutes: 150,
-      })),
-    })
+    await route.fulfill({ json: slotResults(empty) })
   })
   return queries
+}
+
+// Fixture-served slot searches. A browser route fulfilling the search that
+// follows an in-app back navigation occasionally let an unseen duplicate of
+// the request reach the fixture, and left the page's own fetch pending.
+async function serveSlotSearch(request: APIRequestContext) {
+  const ready = await request.post('/__playwright/scenario', {
+    data: { slotSearch: true },
+  })
+  expect(ready.ok()).toBeTruthy()
+  return async () => {
+    const state: {
+      publicQueries: { path: string; query: Record<string, string> }[]
+    } = await (await request.get('/__playwright/state')).json()
+    return state.publicQueries
+      .filter((entry) => entry.path === '/api/v1/search/slot')
+      .map((entry) => entry.query)
+  }
 }
 
 async function openFilters(page: Page) {
@@ -454,6 +452,7 @@ test('cinema onboarding clears the search action bar and touch dismissal persist
 
 test('onboarding follows initial, results, scroll, filter edit and history clearance with a bounded broad request', async ({
   page,
+  request,
 }, info) => {
   const catalog = Array.from({ length: 13 }, (_, index) => ({
     ...theater,
@@ -463,7 +462,7 @@ test('onboarding follows initial, results, scroll, filter edit and history clear
   await page.route('**/api/v1/theaters', (route) =>
     route.fulfill({ json: catalog }),
   )
-  const searches = await mockSlotSearch(page)
+  const searches = await serveSlotSearch(request)
   await openPage(page, '/recherche')
   const prompt = page
     .getByRole('status')
@@ -490,8 +489,8 @@ test('onboarding follows initial, results, scroll, filter edit and history clear
   await expect(page).toHaveURL(/\/recherche$/)
   await expectInset(true)
   await submit.click()
-  await expect.poll(() => searches.length).toBe(1)
-  expect(searches[0]!.theaters).toBe(
+  await expect.poll(async () => (await searches()).length).toBe(1)
+  expect((await searches())[0]!.theaters).toBe(
     catalog
       .slice(0, 10)
       .map((item) => item.id)
@@ -526,9 +525,14 @@ test('onboarding follows initial, results, scroll, filter edit and history clear
   await expectInset(false)
   await openPage(page, '/recherche')
   await expectInset(true)
+  const before = (await searches()).length
   await page.goBack()
   await expect(page).toHaveURL(/\/recherche\?/)
   await expectInset(false)
+  // The restored results document searches again.
+  await expect
+    .poll(async () => (await searches()).length)
+    .toBeGreaterThan(before)
 })
 
 for (const mode of [

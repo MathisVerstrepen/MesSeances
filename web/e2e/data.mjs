@@ -1060,6 +1060,23 @@ export function screeningCatalog(query) {
     },
   }
 }
+// Slot search answer used by search scenarios: two films, or none.
+export function slotResults(empty = false) {
+  const showtime = showtimes().showtimes[0]
+  return (
+    empty ? [] : [movie, { ...movie, slug: 'other-film', title: 'Autre film' }]
+  ).map((item, index) => ({
+    showtime: { ...showtime, id: `ugc-showing-${100 + index}`, movie: item },
+    theater,
+    poster_url: null,
+    backdrop_url: null,
+    effective_start_time: showtime.start_time,
+    effective_end_time: showtime.end_time,
+    buffer_ads_minutes: 15,
+    slack_before_minutes: 120,
+    slack_after_minutes: 150,
+  }))
+}
 export function accountActivityItem(id, cinema = theater) {
   return {
     event_id: String(id),
