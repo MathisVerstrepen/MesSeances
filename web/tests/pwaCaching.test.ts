@@ -15,7 +15,7 @@ interface Response {
   headers: Headers
 }
 interface Context {
-  event: { path: string; headers: Headers }
+  event: { path: string; headers: Headers; cached?: boolean }
 }
 const read = (path: string) => readFile(new URL(path, import.meta.url), 'utf8')
 async function hook() {
@@ -42,6 +42,8 @@ async function hook() {
         }),
       getRequestURL: (event: Context['event']) => ({ pathname: event.path }),
       getResponseHeaders: (event: Context['event']) => event.headers,
+      getRouteRules: (event: Context['event']) =>
+        event.cached ? { cache: { maxAge: 300 } } : {},
     },
   )
   return callback
@@ -68,6 +70,13 @@ test('public HTML alone receives no-cache; mixed-case aliases removed and other 
     assert.equal(response.headers.Vary, 'Accept-Encoding')
     assert.equal(response.headers['X-Robots-Tag'], 'noindex,follow')
   }
+})
+test('route-cached renders keep no browser policy so the page cache can store them', async () => {
+  const apply = await hook()
+  const response = { headers: { 'Content-Type': 'text/html' } }
+  apply(response, { event: { path: '/cinema/x', headers: {}, cached: true } })
+  // Nitro 2.14+ skips caching no-cache responses; public-page-cache adds it after.
+  assert.equal('Cache-Control' in response.headers, false)
 })
 test('private/no-store and Set-Cookie in either rendered or event headers remain untouched', async () => {
   const apply = await hook()

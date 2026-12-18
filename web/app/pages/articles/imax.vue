@@ -22,7 +22,9 @@ import {
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { serializeJsonLd } from '~/utils/jsonLd'
 
-const api = useMesSeancesApi()
+// The guide is complete without the cinema list and film links it looks up:
+// their failure must not turn the article into a 503 for crawlers.
+const api = useMesSeancesApi({ optionalUpstream: true })
 const isInitialHydration = useNuxtApp().isHydrating
 const { data: directory } = await useAsyncData(
   'imax-guide-theaters',

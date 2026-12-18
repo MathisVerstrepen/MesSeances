@@ -12,6 +12,10 @@ export default defineNitroPlugin((nitroApp) => {
     normalized = normalized.replace(/\\/g, '/').replace(/\/{2,}/g, '/')
     if (isAccountPrivatePath(path) || /^\/admin(?:\/|$)/.test(normalized))
       return
+    // The production route cache stores this render, and Nitro 2.14+ refuses
+    // to cache a response marked no-cache: public-page-cache puts no-cache
+    // back on what browsers receive.
+    if (getRouteRules(event).cache) return
 
     const renderedHeaders = Object.entries(response.headers || {})
     const existingHeaders = Object.entries(getResponseHeaders(event))
