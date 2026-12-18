@@ -4,7 +4,7 @@ import { createServer, request as httpRequest } from 'node:http'
 import { pathToFileURL } from 'node:url'
 import {
   acquireBuildLock,
-  buildFixture,
+  buildFixtureInChild,
   fixtureServerEntry,
   releaseBuildLock,
   reusableBuild,
@@ -1270,7 +1270,7 @@ try {
   if (process.env.PLAYWRIGHT_FIXTURE_PREBUILT !== '1' && !reusableBuild()) {
     acquireBuildLock()
     try {
-      await buildFixture()
+      await buildFixtureInChild()
     } finally {
       releaseBuildLock()
     }

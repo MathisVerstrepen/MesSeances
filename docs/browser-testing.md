@@ -41,7 +41,11 @@ the system Playwright package to repair a missing project dependency.
 Global setup builds the application once in production mode under
 `web/node_modules/.cache/playwright-build/` (preset `node-listener`, fixture
 readiness plugin included); it does not rewrite the developer's `.nuxt` or
-`.output` directories. Each Playwright worker then starts its own loopback
+`.output` directories. The build runs in a child process
+(`node tools/playwright-build.mjs`): Nuxt's Vite builder leaves stdout and
+stderr wrapped by consola, whose writes drop callbacks, and Playwright's runner
+waits on one before exiting, so an in-process build made failed runs exit 0.
+Global setup fails if the runner's stdout/stderr writers were replaced. Each Playwright worker then starts its own loopback
 fixture server (`tools/playwright-server.mjs`) on ephemeral ports: a synthetic
 API plus the built Nuxt listener, which also proxies `/api` to the synthetic
 API as the dev proxy did. Scenario state is therefore per worker and tests run
