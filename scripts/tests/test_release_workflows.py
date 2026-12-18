@@ -147,6 +147,22 @@ class ReleaseWorkflowBootstrapTests(unittest.TestCase):
                         ],
                     )
 
+    def test_browser_shards_build_once_beside_the_headless_shell_install(self):
+        workflow = (ROOT / ".github/workflows/frontend.yml").read_text()
+        browser = workflow.split("    name: Frontend CI / browser\n", 1)[1]
+        script = step_scripts(browser, "Build fixture and install Chromium")[0]
+        assert_order(
+            self,
+            script,
+            "node tools/playwright-build.mjs &",
+            "build=$!",
+            "npx --no-install playwright install --with-deps --only-shell chromium",
+            'wait "$build"',
+        )
+        acceptance = browser.split("      - name: Browser acceptance\n", 1)[1]
+        self.assertIn("PLAYWRIGHT_REUSE_BUILD: '1'", acceptance)
+        self.assertNotIn("continue-on-error", browser)
+
     def test_release_test_ci_has_read_only_unfiltered_root_suite(self):
         workflow = (ROOT / ".github/workflows/release-tests.yml").read_text()
         self.assertIn("permissions:\n  contents: read", workflow)

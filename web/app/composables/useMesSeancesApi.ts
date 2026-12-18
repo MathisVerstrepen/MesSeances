@@ -135,7 +135,16 @@ function measuredFetch(
   return Object.assign(measured, fetcher)
 }
 
-export function useMesSeancesApi() {
+export interface MesSeancesApiOptions {
+  /**
+   * The page is complete without this client's data (it only enriches it):
+   * a failed call during SSR keeps the page status instead of answering 503,
+   * and only keeps the degraded render out of caches.
+   */
+  optionalUpstream?: boolean
+}
+
+export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
   const config = useRuntimeConfig()
   const apiBase = (
     import.meta.server ? config.apiBase : config.public.apiBase
@@ -169,6 +178,7 @@ export function useMesSeancesApi() {
             requestEvent,
             response.status,
             response.headers.get('retry-after'),
+            options.optionalUpstream,
           )
         },
         async onRequestError() {
@@ -176,7 +186,12 @@ export function useMesSeancesApi() {
           const { recordUpstreamFailure } = await import(
             '~~/server/utils/upstreamAvailability'
           )
-          recordUpstreamFailure(requestEvent, undefined, null)
+          recordUpstreamFailure(
+            requestEvent,
+            undefined,
+            null,
+            options.optionalUpstream,
+          )
         },
       })
     : import.meta.client

@@ -1,8 +1,13 @@
 // One production Nuxt build shared by every Playwright worker's fixture server.
 // Isolated from the developer's .nuxt/.output; reads no deployment dotenv.
+//
+// Run `node tools/playwright-build.mjs` to build; callers use buildFixtureInChild.
+// Never build in the Playwright runner: Nuxt's Vite builder leaves stdout and
+// stderr wrapped by consola, whose write drops callbacks, so the runner hung on
+// its final flush and exited 0 after failed tests.
+import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { buildNuxt, loadNuxt } from '@nuxt/kit'
 
 const root = new URL('..', import.meta.url)
 export const fixtureBuildDir = fileURLToPath(
@@ -46,7 +51,8 @@ export function releaseBuildLock() {
   }
 }
 
-export async function buildFixture() {
+async function buildFixture() {
+  const { buildNuxt, loadNuxt } = await import('@nuxt/kit')
   const nuxt = await loadNuxt({
     cwd: fileURLToPath(root),
     dev: false,
@@ -95,9 +101,22 @@ export async function buildFixture() {
     throw new Error('Playwright fixture build produced no server entry')
 }
 
+export async function buildFixtureInChild() {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url)], {
+    stdio: 'inherit',
+  })
+  const code = await new Promise((resolve, reject) => {
+    child.once('error', reject)
+    child.once('exit', (exitCode, signal) => resolve(exitCode ?? signal))
+  })
+  if (code !== 0) throw new Error(`Playwright fixture build failed (${code})`)
+}
+
 // Explicit opt-in for focused local loops; a stale build is the caller's choice.
 export function reusableBuild() {
   return (
     process.env.PLAYWRIGHT_REUSE_BUILD === '1' && existsSync(fixtureServerEntry)
   )
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await buildFixture()

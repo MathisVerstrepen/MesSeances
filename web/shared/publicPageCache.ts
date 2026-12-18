@@ -12,6 +12,7 @@ export const publicPageCacheRoutes = [
   '/cinemas',
   '/cinema/**',
   '/ville/**',
+  '/articles/**',
 ]
 
 // Bounds the in-memory page and Markdown cache (UTF-16 code units, so at

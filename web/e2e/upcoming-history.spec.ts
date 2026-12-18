@@ -233,14 +233,17 @@ test('malformed route keys normalize without English aliases or upcoming filters
   ])
 })
 
-test('SSR failures return 502; client retry preserves failed period and loading hides stale cards', async ({
+test('SSR failures return 503; client retry preserves failed period and loading hides stale cards', async ({
   page,
   request,
 }) => {
   await request.post('/__playwright/upcoming', { data: { mode: 'error' } })
   const failed = `${history}&annee=2024&mois=12`
   const ssr = await request.get(failed)
-  expect(ssr.status()).toBe(502)
+  // An upstream 5xx during SSR answers a temporary failure for crawlers.
+  expect(ssr.status()).toBe(503)
+  expect(ssr.headers()['retry-after']).toMatch(/^\d+$/)
+  expect(ssr.headers()['cache-control']).toBe('no-store')
   expect(await ssr.text()).toContain(
     'L’historique des sorties n’est pas encore disponible. Réessayez plus tard.',
   )

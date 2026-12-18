@@ -19,10 +19,15 @@ make test-browser
 npm --prefix web run test:browser -- --project=desktop e2e/cinema.spec.ts
 ```
 
-Linux CI installs browser system libraries explicitly with
-`cd web && npx --no-install playwright install --with-deps chromium`. Local
-checks do not install dependencies automatically. `Frontend CI / browser`
-runs this suite on same-repository release PRs from `dev` to `main`.
+Linux CI installs only Chromium's headless shell and its system libraries
+(`npx --no-install playwright install --with-deps --only-shell chromium` in
+`web/`) while it builds the fixture with `node tools/playwright-build.mjs` in
+parallel, then runs each shard with `PLAYWRIGHT_REUSE_BUILD=1`. Local checks do
+not install dependencies automatically. `Frontend CI / browser` runs this suite
+in four shards on same-repository release PRs from `dev` to `main`. With `CI`
+set, the suite records no traces and writes no HTML report, because CI uploads
+no artifacts (tracing every test cost 8-20% of a shard); reproduce a CI failure
+locally, where traces are kept on failure.
 
 Browser package scripts invoke the repository's local Playwright CLI directly.
 The Makefile checks that Playwright Test, Playwright and Playwright Core match
@@ -41,12 +46,17 @@ the system Playwright package to repair a missing project dependency.
 Global setup builds the application once in production mode under
 `web/node_modules/.cache/playwright-build/` (preset `node-listener`, fixture
 readiness plugin included); it does not rewrite the developer's `.nuxt` or
-`.output` directories. Each Playwright worker then starts its own loopback
+`.output` directories. The build runs in a child process
+(`node tools/playwright-build.mjs`): Nuxt's Vite builder leaves stdout and
+stderr wrapped by consola, whose writes drop callbacks, and Playwright's runner
+waits on one before exiting, so an in-process build made failed runs exit 0.
+Global setup fails if the runner's stdout/stderr writers were replaced. Each Playwright worker then starts its own loopback
 fixture server (`tools/playwright-server.mjs`) on ephemeral ports: a synthetic
 API plus the built Nuxt listener, which also proxies `/api` to the synthetic
 API as the dev proxy did. Scenario state is therefore per worker and tests run
 fully in parallel (`fullyParallel`, half the CPU cores locally, 2 workers per
-CI shard; override with `--workers`). A worker's server stops with the worker,
+CI shard; override with `--workers`). Four workers on the 4-vCPU runners saved
+only about 15% and exposed timing races, so CI keeps two. A worker's server stops with the worker,
 or when its IPC channel disconnects. A lock file next to the build directory
 makes a second concurrent suite in the same worktree fail fast instead of
 overwriting the build.

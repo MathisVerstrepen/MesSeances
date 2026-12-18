@@ -76,7 +76,15 @@ jobs:
         uses: ./.github/actions/restore-npm-cache
       - name: Install dependencies
         run: npm ci
-      - name: Install Chromium and system dependencies
-        run: npx --no-install playwright install --with-deps chromium
+      # The CPU-bound fixture build overlaps the browser download and apt
+      # install. Headless runs use only Chromium's headless shell.
+      - name: Build fixture and install Chromium
+        run: |
+          node tools/playwright-build.mjs &
+          build=$!
+          npx --no-install playwright install --with-deps --only-shell chromium
+          wait "$build"
       - name: Browser acceptance
+        env:
+          PLAYWRIGHT_REUSE_BUILD: '1'
         run: npm run test:browser -- --shard=${{ matrix.shard }}/4
