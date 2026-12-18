@@ -14,6 +14,8 @@ test('article indexing and preview metadata are available in server HTML to craw
     })
     expect(response.status()).toBe(200)
     expect(response.headers()['x-robots-tag'] ?? '').not.toContain('noindex')
+    // A complete render stays cacheable; only degraded ones are no-store.
+    expect(response.headers()['cache-control'] ?? '').not.toContain('no-store')
     // Parse the original server document without running its scripts/hydration.
     const document = await page.evaluate(
       (html) => {
@@ -216,10 +218,11 @@ test('guide serves readable content and metadata without depending on a cinema r
     data: { imaxGuideOffline: true },
   })
   const response = await request.get('/articles/imax')
-  // Any upstream 5xx during SSR answers 503 so crawlers retry; the article
-  // itself still renders in full.
-  expect(response.status()).toBe(503)
-  expect(response.headers()['retry-after']).toMatch(/^\d+$/)
+  // The guide's API data is optional: the article stays a 200 for crawlers,
+  // and only the degraded render is kept out of caches.
+  expect(response.status()).toBe(200)
+  expect(response.headers()['cache-control']).toBe('no-store')
+  expect(response.headers()['retry-after']).toBeUndefined()
   const html = await response.text()
   expect(html).toContain('IMAX, le guide complet')
   expect(html).toContain('Laser, double laser, 70 mm')

@@ -12,7 +12,9 @@ import { isAccountPrivatePath } from '../shared/accountPrivacy.ts'
 import { createBoundedMemoryDriver } from '../server/utils/boundedMemoryDriver.ts'
 import {
   DEFAULT_RETRY_AFTER_SECONDS,
+  finishUpstreamResponse,
   markResponseUnavailable,
+  optionalUpstreamFailedForEvent,
   recordUpstreamFailure,
   upstreamFailureForEvent,
   upstreamRetryAfterSeconds,
@@ -81,6 +83,43 @@ test('pages rendered after an upstream failure answer 503 without caching', () =
   }
 })
 
+test('optional failed calls keep the page status but keep it out of caches', () => {
+  const event = fakeEvent()
+  recordUpstreamFailure(event, 404, null, true)
+  assert.equal(optionalUpstreamFailedForEvent(event), false)
+  recordUpstreamFailure(event, 503, '9', true)
+  recordUpstreamFailure(event, undefined, null, true)
+  assert.equal(optionalUpstreamFailedForEvent(event), true)
+  assert.equal(upstreamFailureForEvent(event), null)
+  const response = {
+    headers: { 'cache-control': 'max-age=60', 'X-Robots-Tag': 'all' },
+  }
+  finishUpstreamResponse(event, response, 200)
+  assert.deepEqual(response, {
+    headers: { 'X-Robots-Tag': 'all', 'Cache-Control': 'no-store' },
+  })
+})
+
+test('a required failed call still answers 503 beside optional ones', () => {
+  const event = fakeEvent()
+  recordUpstreamFailure(event, 503, null, true)
+  recordUpstreamFailure(event, 429, '7')
+  const response = { statusCode: 200, headers: {} }
+  finishUpstreamResponse(event, response, 200)
+  assert.equal(response.statusCode, 503)
+  assert.deepEqual(response.headers, {
+    'Cache-Control': 'no-store',
+    'Retry-After': '7',
+  })
+  // Renders without failed calls are left as they are.
+  const untouched = { statusCode: 200, headers: { 'cache-control': 'x' } }
+  finishUpstreamResponse(fakeEvent(), untouched, 200)
+  assert.deepEqual(untouched, {
+    statusCode: 200,
+    headers: { 'cache-control': 'x' },
+  })
+})
+
 test('the SSR API client records failed calls on the request event', async () => {
   const source = await readFile(
     new URL('../app/composables/useMesSeancesApi.ts', import.meta.url),
@@ -89,14 +128,25 @@ test('the SSR API client records failed calls on the request event', async () =>
   assert.match(source, /async onResponseError\(\{ response \}\)/)
   assert.match(
     source,
-    /recordUpstreamFailure\(\s*requestEvent,\s*response\.status,\s*response\.headers\.get\('retry-after'\),\s*\)/,
+    /recordUpstreamFailure\(\s*requestEvent,\s*response\.status,\s*response\.headers\.get\('retry-after'\),\s*options\.optionalUpstream,\s*\)/,
   )
   assert.match(source, /async onRequestError\(\)/)
+  assert.match(
+    source,
+    /recordUpstreamFailure\(\s*requestEvent,\s*undefined,\s*null,\s*options\.optionalUpstream,\s*\)/,
+  )
   const plugin = await readFile(
     new URL('../server/plugins/upstream-unavailable.ts', import.meta.url),
     'utf8',
   )
   assert.match(plugin, /hook\('render:response'/)
+  assert.match(plugin, /finishUpstreamResponse\(/)
+  // The IMAX guide is complete without its cinema list and film links.
+  const guide = await readFile(
+    new URL('../app/pages/articles/imax.vue', import.meta.url),
+    'utf8',
+  )
+  assert.match(guide, /useMesSeancesApi\(\{ optionalUpstream: true \}\)/)
 })
 
 test('the bounded page cache evicts least recently used entries', () => {
