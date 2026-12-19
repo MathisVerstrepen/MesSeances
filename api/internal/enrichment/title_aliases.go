@@ -35,7 +35,9 @@ func trimSourceEventPrefix(provider, title string) string {
 		switch provider {
 		case SourceKinepolis:
 			switch label := NormalizeTitle(prefix); label {
-			case "ev", "ev ap", "silent movie ev", "ap", "halloween", "horror night", "avt 1ere direct", "seance":
+			case "ev", "ev ap", "silent movie ev", "ap", "halloween", "horror night", "avt 1ere direct", "seance",
+				// Festival Télérama: Telerama : La Gradiva, Telerama AP : Le mal est fait.
+				"telerama", "telerama ap":
 				recognized = true
 			default:
 				// Cycle Lautner : Le pacha.
