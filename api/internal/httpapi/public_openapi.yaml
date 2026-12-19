@@ -19,8 +19,8 @@ info:
 
     ## Conditions d'utilisation
 
-    L'API est gratuite et ouverte à tout site ou service, sans demande préalable, à condition
-    de respecter les règles suivantes :
+    L'API est gratuite et ouverte à tout site ou service, commercial ou non, sans demande
+    préalable, à condition de respecter les règles suivantes :
 
     - Citez MesSeances comme source des horaires, avec un lien vers https://messeances.fr.
     - Conservez les liens `booking_url` vers les sites des exploitants.
@@ -31,9 +31,17 @@ info:
       moyen de vous contacter (adresse du site ou e-mail).
     - Ne revendez pas les données, ne les republiez pas en masse sous forme brute et
       n'aspirez pas l'ensemble du catalogue.
-    - Les horaires, noms, photos et marques des cinémas appartiennent à leurs exploitants. Les
-      affiches et visuels de films proviennent principalement de The Movie Database (TMDB) :
-      si vous les affichez, créditez TMDB et respectez ses conditions.
+    - Dans un service payant ou qui génère des revenus, les films et horaires issus de l'API
+      doivent rester consultables gratuitement : ne les réservez pas à une offre payante.
+    - Les horaires, noms, photos et marques des cinémas appartiennent à leurs exploitants.
+    - Les affiches, synopsis et autres informations sur les films proviennent principalement
+      de The Movie Database (TMDB) : si vous les affichez, créditez TMDB et respectez ses
+      conditions. Elles interdisent tout usage commercial sans accord écrit avec TMDB : un
+      service commercial doit obtenir cet accord auprès de TMDB ou ne pas afficher ces éléments.
+
+    MesSeances ne détient pas de droits sur les données qu'il agrège et ne peut donc pas en
+    concéder : l'accès à l'API ne vaut pas licence sur les horaires, les photos des cinémas ni
+    les contenus TMDB, et n'est pas exclusif.
 
     L'API est fournie sans garantie de disponibilité ni d'exactitude : les horaires viennent
     des exploitants et peuvent changer ou être annulés, et l'API elle-même peut évoluer.
