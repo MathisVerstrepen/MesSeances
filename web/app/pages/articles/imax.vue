@@ -103,6 +103,10 @@ const activeChapterLabel = computed(
 )
 const mobileContents = ref<HTMLDetailsElement | null>(null)
 const headerHeight = ref(124)
+// Smooth scrolling waits for the initial hash scroll: an instant scroll during
+// the browser's smooth load-time fragment scroll does not cancel it in Chrome,
+// which then settles past the chapter.
+const smoothScroll = ref(false)
 let headerObserver: ResizeObserver | undefined
 let scrollFrame: number | undefined
 
@@ -157,6 +161,7 @@ onMounted(() => {
         block: 'start',
       })
     updateActiveChapter()
+    smoothScroll.value = true
   })
 })
 onBeforeUnmount(() => {
@@ -380,6 +385,7 @@ useHead({
 <template>
   <main
     class="imax-guide bg-[#f8f7f2] text-ink"
+    :class="{ 'imax-guide-smooth-scroll': smoothScroll }"
     :style="{ '--guide-header-height': `${headerHeight}px` }"
   >
     <header class="border-b-2 border-ink">
@@ -1430,7 +1436,7 @@ useHead({
 
 <style scoped>
 @reference "../../assets/css/main.css";
-:global(html:has(.imax-guide)) {
+:global(html:has(.imax-guide-smooth-scroll)) {
   scroll-behavior: smooth;
 }
 .guide-section {

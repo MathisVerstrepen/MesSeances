@@ -156,6 +156,23 @@ test('articles index, breadcrumbs and legacy redirects expose the new category',
   await openPage(page, '/guides/imax#formats')
   await expect(page).toHaveURL(/\/articles\/imax#formats$/)
   await expect(page.locator('#formats-title')).toBeInViewport()
+  // In-page links scroll smoothly once the initial chapter scroll is done.
+  await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'smooth')
+})
+
+test.describe('without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+
+  // The browser's load-time chapter scroll must be instant: hydration scrolls
+  // to the chapter again, and in Chrome an instant scroll during a smooth one
+  // does not cancel it, which left the page past the chapter.
+  test('a chapter link opens at its chapter without smooth scrolling', async ({
+    page,
+  }) => {
+    await page.goto('/articles/imax#formats')
+    await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto')
+    await expect(page.locator('#formats-title')).toBeInViewport()
+  })
 })
 
 test('guide film mentions use catalogue pages and the scene selector keeps its own action', async ({
