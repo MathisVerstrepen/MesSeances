@@ -1,5 +1,5 @@
 import { test, expect, openPage } from './fixtures'
-import { movie, movieSchedule, secondTheater, theater } from './data.mjs'
+import { date, movie, movieSchedule, secondTheater, theater } from './data.mjs'
 
 const bookingUrl = 'https://www.ugc.fr/reservation'
 
@@ -9,6 +9,10 @@ function theaterSection(page: import('@playwright/test').Page, id: string) {
 
 // Only the first fixture cinema sells its sessions online.
 async function openFilmWithBooking(page: import('@playwright/test').Page) {
+  // Fixture sessions start at 12:00 UTC on `date`, and the details panel drops
+  // the booking link of past sessions: fix wall time before them, without
+  // pausing application timers, so the result does not depend on the hour.
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
   await page.route('**/api/v1/movies/*/showtimes*', async (route) => {
     const payload = movieSchedule(
       movie.slug,
