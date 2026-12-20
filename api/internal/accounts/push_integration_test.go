@@ -157,13 +157,13 @@ func TestPushDeliveryIntegration(t *testing.T) {
 	a := f.complete(t, "push-delivery@example.com", "push_delivery")
 	token := a.Cookie.Token
 	fake := enablePush(f)
-	if _, err := f.service.SaveTheaterFollow(ctx, token, "push_delivery", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, token, "push_delivery", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.service.SaveWatchlist(ctx, token, "push_delivery", "0", "film-2", true); err != nil {
 		t.Fatal(err)
 	}
-	activity := notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true)
+	activity := notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)
 	activity.Push = true
 	rules, err := f.service.CreateNotificationRule(ctx, token, "push_delivery", activity)
 	if err != nil || !rules.Rules[0].Push {
@@ -171,7 +171,7 @@ func TestPushDeliveryIntegration(t *testing.T) {
 	}
 	activityRule := rules.Rules[0].ID
 	// Watchlist alert without push: inbox only.
-	if _, err = f.service.CreateNotificationRule(ctx, token, "push_delivery", notificationRule(NotificationKindWatchlist, NotificationScopeFollowed, nil, false, true)); err != nil {
+	if _, err = f.service.CreateNotificationRule(ctx, token, "push_delivery", notificationRule(NotificationKindWatchlist, NotificationScopePreferred, nil, false, true)); err != nil {
 		t.Fatal(err)
 	}
 	key, auth := pushKeys(t)
@@ -267,7 +267,7 @@ func TestPushDeliveryIntegration(t *testing.T) {
 	if _, err = f.service.SavePushSubscription(ctx, token, "push_delivery", "https://fcm.googleapis.com/fcm/send/four", key, auth, "Chrome"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.service.UpdateNotificationRule(ctx, token, "push_delivery", activityRule, notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true)); err != nil {
+	if _, err = f.service.UpdateNotificationRule(ctx, token, "push_delivery", activityRule, notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)); err != nil {
 		t.Fatal(err)
 	}
 	notificationEpisode(t, f, 11, "ugc-1", "101", "added_to_program")

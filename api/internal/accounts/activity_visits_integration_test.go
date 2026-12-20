@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"slices"
-	"strconv"
 	"sync"
 	"testing"
 )
@@ -84,10 +83,12 @@ func TestFollowedCinemaActivityVisitsShareReadingIntegration(t *testing.T) {
 	seedFollowedActivity(t, f)
 	ctx := t.Context()
 	raw := f.complete(t, "shared-visits@example.com", "shared_visits").Cookie.Token
-	for i, theater := range []string{"ugc-1", "ugc-2"} {
-		if _, err := f.service.SaveTheaterFollow(ctx, raw, "shared_visits", strconv.Itoa(i), theater, true); err != nil {
-			t.Fatal(err)
-		}
+	// ugc-3 is selected but its activity is hidden: it is not followed.
+	if _, err := f.service.SaveTheaterPreferences(ctx, raw, "shared_visits", "0", []string{"ugc-1", "ugc-2", "ugc-3"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.SaveTheaterFollows(ctx, raw, "shared_visits", "1", []string{"ugc-3"}, false); err != nil {
+		t.Fatal(err)
 	}
 	visit := func(scope, latest, previous string, theaters map[string]string) {
 		t.Helper()
@@ -128,7 +129,7 @@ func TestFollowedCinemaActivityVisitsShareReadingIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Followed ugc-1 shows 2, 4 and 5, followed ugc-2 shows 3, unfollowed ugc-3 shows 7.
+	// Followed ugc-1 shows 2, 4 and 5, followed ugc-2 shows 3, hidden ugc-3 shows 7.
 	// A followed cinema's page consults its own activity in the followed feed.
 	visit("theater:ugc-1", "4", "0", nil)
 	consulted(map[string]bool{"2": true, "3": false, "4": true, "5": false})
@@ -140,7 +141,7 @@ func TestFollowedCinemaActivityVisitsShareReadingIntegration(t *testing.T) {
 	visit("theater:ugc-1", "5", "4", nil)
 	notifies(false)
 	visit("theater:ugc-2", "3", "3", nil)
-	// An unfollowed cinema keeps its own visit, and never reaches the feed.
+	// A hidden cinema keeps its own visit, and never reaches the feed.
 	visit("theater:ugc-3", "7", "0", nil)
 	visit("followed", "5", "3", map[string]string{"ugc-1": "5"})
 	visit("followed", "5", "5", nil)

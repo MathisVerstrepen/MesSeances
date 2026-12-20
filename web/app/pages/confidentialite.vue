@@ -74,18 +74,20 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
 
       <h3>Cinémas suivis et activité privée</h3>
       <p>
-        Les identifiants des cinémas que vous suivez sont associés à votre
-        compte sur le serveur, séparément des cinémas sélectionnés pour filtrer
-        les séances. Leur activité regroupe les événements publics déjà
-        conservés, sans reconstituer les programmations antérieures ni envoyer
-        de notifications. Cette liste et ce regroupement restent privés, sans
-        stockage local ou de session, sans partage dans les liens et sans mesure
-        d’audience. Ils sont actualisés au retour sur le site et lors des
-        changements signalés par les autres onglets, sans synchronisation
-        instantanée entre appareils. La déconnexion retire ces données de la
-        mémoire du navigateur ; la suppression du compte efface les suivis sur
-        le serveur, sans supprimer le journal public des cinémas. Les
-        sauvegardes restent soumises à leur politique de conservation.
+        Les cinémas suivis sont les cinémas sélectionnés de votre compte, sauf
+        ceux dont vous masquez l’activité. La liste des cinémas masqués est
+        associée à votre compte sur le serveur ; masquer un cinéma ne le retire
+        pas de votre sélection et ne change pas vos alertes. L’activité regroupe
+        les événements publics déjà conservés, sans reconstituer les
+        programmations antérieures. Ces listes et ce regroupement restent
+        privés, sans stockage local ou de session, sans partage dans les liens
+        et sans mesure d’audience. Ils sont actualisés au retour sur le site et
+        lors des changements signalés par les autres onglets, sans
+        synchronisation instantanée entre appareils. La déconnexion retire ces
+        données de la mémoire du navigateur ; la suppression du compte efface la
+        sélection et les cinémas masqués sur le serveur, sans supprimer le
+        journal public des cinémas. Les sauvegardes restent soumises à leur
+        politique de conservation.
       </p>
 
       <h3>Watchlist privée et fiches de films publiques</h3>
@@ -340,14 +342,15 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         privée.
       </p>
       <p>
-        Sur la page Cinémas, chaque ajout ou retrait enregistré dans « Mes
-        cinémas » transmet un événement « selection_cinemas » : l’action, le
-        moyen utilisé (liste, carte ou fenêtre de choix), ce que la liste
-        affichait (tous les cinémas, une recherche, des filtres, un lieu, les
-        cinémas autour de vous) ou l’étape de la fenêtre (ville, autour de vous,
-        gestion de la sélection), une tranche du nombre de cinémas concernés et
-        une tranche de la taille de la sélection obtenue. Les cinémas eux-mêmes
-        ne sont jamais transmis.
+        Sur la page Cinémas ou la page d’un cinéma, chaque ajout ou retrait
+        enregistré dans « Mes cinémas » transmet un événement «
+        selection_cinemas » : l’action, le moyen utilisé (liste, carte, fenêtre
+        de choix ou page du cinéma), ce que la liste affichait (tous les
+        cinémas, une recherche, des filtres, un lieu, les cinémas autour de
+        vous) ou l’étape de la fenêtre (ville, autour de vous, gestion de la
+        sélection), une tranche du nombre de cinémas concernés et une tranche de
+        la taille de la sélection obtenue. Les cinémas eux-mêmes ne sont jamais
+        transmis.
       </p>
       <p>
         L’invitation « Choisissez vos cinémas » transmet un événement «
@@ -375,13 +378,12 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       </p>
       <p>
         Lorsqu’un visiteur non connecté utilise une fonction réservée aux
-        comptes (ajout à la watchlist, film vu, suivi d’un cinéma, ajout au
-        planning) ou le lien de compte de l’en-tête, et qu’il est donc invité à
-        se connecter, un événement « incitation_compte » est transmis avec cette
-        fonction et le type de page, afin de savoir quelles fonctions donnent
-        envie de créer un compte. Il n’est jamais transmis pour un visiteur
-        connecté, et la suite de la connexion ou de l’inscription n’est pas
-        mesurée.
+        comptes (ajout à la watchlist, film vu, ajout au planning) ou le lien de
+        compte de l’en-tête, et qu’il est donc invité à se connecter, un
+        événement « incitation_compte » est transmis avec cette fonction et le
+        type de page, afin de savoir quelles fonctions donnent envie de créer un
+        compte. Il n’est jamais transmis pour un visiteur connecté, et la suite
+        de la connexion ou de l’inscription n’est pas mesurée.
       </p>
       <p>
         Le bouton de partage transmet un événement « partage » à son ouverture,

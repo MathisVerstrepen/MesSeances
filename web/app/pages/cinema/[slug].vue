@@ -63,18 +63,14 @@ const route = useRoute()
 const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const api = useMesSeancesApi()
-const followAccount = useAccountSession()
-const follows = useCinemaFollows()
-const followFeedback = ref('')
+const selectionAccount = useAccountSession()
+const selection = useCinemaPreferences()
+const selectionFeedback = ref('')
 useAccountLifetime(() => {
-  followFeedback.value = ''
+  selectionFeedback.value = ''
 })
-const followNotice = computed(() =>
-  followAccount.session.value?.enabled === false
-    ? ''
-    : followAccount.errorMessage.value ||
-      follows.error.value ||
-      followFeedback.value,
+const selectionNotice = computed(
+  () => selection.syncError.value || selectionFeedback.value,
 )
 const response = ref<TheaterShowtimesResponse | null>(null)
 const pending = ref(true)
@@ -105,15 +101,15 @@ const slug = computed(() => {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
 })
 watch(
-  [slug, follows.owner, followAccount.revision],
+  [slug, selectionAccount.revision],
   () => {
-    followFeedback.value = ''
+    selectionFeedback.value = ''
   },
   { flush: 'sync' },
 )
-async function retryFollow() {
-  followFeedback.value = ''
-  await follows.retry()
+async function retrySelection() {
+  selectionFeedback.value = ''
+  await selection.retrySynchronization()
 }
 const requestedDate = computed(() =>
   calendarDate(singularQueryValue(route.query.date)),
@@ -845,9 +841,10 @@ useHead(() => ({
           <div
             class="absolute bottom-8 right-8 hidden items-center gap-2 lg:flex"
           >
-            <CinemaFollowButton
+            <CinemaSelectionButton
               :theater-id="response.theater.id"
-              @feedback="followFeedback = $event"
+              :theater-name="heroTheaterName"
+              @feedback="selectionFeedback = $event"
             />
             <NuxtLink
               :to="{ path: '/statistiques', query: { period: 'all', theater: [response.theater.id] } }"
@@ -887,9 +884,10 @@ useHead(() => ({
             </div>
           </dl>
           <div class="ml-auto flex shrink-0 items-center gap-2">
-            <CinemaFollowButton
+            <CinemaSelectionButton
               :theater-id="response.theater.id"
-              @feedback="followFeedback = $event"
+              :theater-name="heroTheaterName"
+              @feedback="selectionFeedback = $event"
             />
             <NuxtLink
               :to="{ path: '/statistiques', query: { period: 'all', theater: [response.theater.id] } }"
@@ -905,16 +903,16 @@ useHead(() => ({
       </header>
 
       <div
-        v-if="followNotice"
+        v-if="selectionNotice"
         class="mt-4 max-w-3xl border-l-2 border-primary pl-4 text-sm text-primary"
         role="alert"
       >
-        <p>{{ followNotice }}</p>
+        <p>{{ selectionNotice }}</p>
         <button
           type="button"
           class="min-h-11 font-semibold underline focus-visible:outline-2 focus-visible:outline-offset-2"
-          :disabled="follows.saving.value || followAccount.revalidating.value"
-          @click="retryFollow"
+          :disabled="selection.isSaving.value || selectionAccount.revalidating.value"
+          @click="retrySelection"
         >
           Réessayer
         </button>

@@ -9,7 +9,7 @@ export type NotificationKind =
   | 'director_screening'
   | PlanningNotificationKind
 /** `none` belongs to planning alerts only. */
-export type NotificationScope = 'followed' | 'preferred' | 'custom' | 'none'
+export type NotificationScope = 'preferred' | 'custom' | 'none'
 
 /** A planned showtime as a planning alert announced it. */
 export interface PlanningAlertShowtime {

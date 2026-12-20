@@ -296,8 +296,7 @@ async function expectHeaderLayout(
   const hero = await heroElement.boundingBox()
   const button = await statistics.boundingBox()
   const follow = header.getByRole('button', {
-    name: 'Suivre ce cinéma',
-    exact: true,
+    name: /^(Ajouter .+ à|Retirer .+ de) mes cinémas$/,
   })
   const followBox = (await follow.count()) ? await follow.boundingBox() : null
   if (followBox) {

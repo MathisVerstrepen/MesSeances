@@ -42,10 +42,9 @@ const notificationMatchSQL = `WITH ev AS MATERIALIZED (
  WHERE e.id>$1 AND e.id<=$2 AND e.superseded_by_id IS NULL AND e.kind<>'baseline'),
  rules AS MATERIALIZED (
  SELECT r.account_id,r.id,r.kind,r.include_returns,r.armed_after_event_id,r.director_id,
- CASE r.theater_scope WHEN 'custom' THEN r.theater_ids WHEN 'followed' THEN coalesce(f.theater_ids,'{}'::text[])
+ CASE r.theater_scope WHEN 'custom' THEN r.theater_ids
  ELSE coalesce(tp.theater_ids,'{}'::text[]) END theater_ids
  FROM account_notification_rules r
- LEFT JOIN account_theater_follows f ON f.account_id=r.account_id
  LEFT JOIN account_theater_preferences tp ON tp.account_id=r.account_id
  WHERE r.enabled AND r.armed_after_event_id<$2 AND ($3::bigint[] IS NULL OR r.account_id=ANY($3::bigint[])))
  SELECT r.account_id,r.id,r.kind,e.id,e.theater_id,e.movie_id FROM rules r

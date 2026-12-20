@@ -20,7 +20,7 @@ import type {
   AccountActivityResponse,
   AccountTheaterFollows,
   ActivityVisit,
-  SaveAccountTheaterFollow,
+  SaveAccountTheaterFollows,
 } from '../../app/types/cinemaFollows.ts'
 import * as errors from '../../app/utils/accountState.ts'
 import * as activity from '../../app/utils/cinemaActivity.ts'
@@ -42,8 +42,9 @@ export function snapshot(
   revision = '0',
   theater_ids: string[] = [],
   username = 'alice',
+  hidden_theater_ids: string[] = [],
 ): AccountTheaterFollows {
-  return { username, revision, theater_ids }
+  return { username, revision, theater_ids, hidden_theater_ids }
 }
 export function feed(
   revision = '0',
@@ -56,6 +57,7 @@ export function feed(
     reading: { username, manual_reading: false, last_read_event_id: '0' },
     follows_revision: revision,
     followed_theater_count: 2,
+    selected_theater_count: 2,
     generated_at: '2026-10-03T08:00:00Z',
     timezone: 'Europe/Paris',
     coverage: {
@@ -113,7 +115,7 @@ export async function fixture(client = true, restoredPages = 1) {
   const app = {
     _accountChannel: { postMessage: (value: string) => messages.push(value) },
   }
-  const posts: SaveAccountTheaterFollow[] = []
+  const posts: SaveAccountTheaterFollows[] = []
   const cursors: (string | undefined)[] = []
   const readingPosts: { path: string; input: Record<string, string> }[] = []
   const scopes: ReturnType<typeof effectScope>[] = []
@@ -161,14 +163,18 @@ export async function fixture(client = true, restoredPages = 1) {
     scope: input.scope!,
     previous_last_event_id: '0',
   })
-  let write = async (input: SaveAccountTheaterFollow) => {
+  let write = async (input: SaveAccountTheaterFollows) => {
+    const ids = input.theater_ids.split(',')
     value = snapshot(
       String(BigInt(input.expected_revision) + 1n),
-      input.followed === 'true' ? [input.theater_id] : [],
+      input.followed === 'true' ? ids : [],
       input.expected_username,
+      input.followed === 'true' ? [] : ids,
     )
     return value
   }
+  // Selection revision as useCinemaPreferences exposes it.
+  const preferenceRevision = ref<string | null>(null)
   const context = {
     ref,
     computed,
@@ -193,6 +199,7 @@ export async function fixture(client = true, restoredPages = 1) {
     },
     useNuxtApp: () => app,
     useActivityNotification: () => ({ refresh: async () => {} }),
+    useCinemaPreferences: () => ({ revision: preferenceRevision }),
     onMounted: (fn: () => void) => mounted.push(fn),
     onBeforeUnmount: (fn: () => void) => unmounted.push(fn),
     useRoute: () => ({ path: '/compte/activite' }),
@@ -204,7 +211,7 @@ export async function fixture(client = true, restoredPages = 1) {
         gets++
         return read()
       },
-      saveTheaterFollow: (input: SaveAccountTheaterFollow) => {
+      saveTheaterFollows: (input: SaveAccountTheaterFollows) => {
         posts.push(input)
         return write(input)
       },
@@ -304,6 +311,7 @@ export async function fixture(client = true, restoredPages = 1) {
     posts,
     messages,
     states,
+    preferenceRevision,
     cursors,
     readingPosts,
     visitPosts,

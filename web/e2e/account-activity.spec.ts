@@ -399,7 +399,7 @@ test('multiline movie title keeps compact natural stack and working keyboard lin
 })
 
 for (const [mode, heading] of [
-  ['no-follows', 'Aucun cinéma suivi'],
+  ['no-selection', 'Aucun cinéma sélectionné'],
   ['initializing', 'Historique en cours d’initialisation'],
   ['empty', 'Aucune nouvelle programmation détectée.'],
 ]) {
@@ -407,20 +407,23 @@ for (const [mode, heading] of [
     page,
     request,
   }) => {
+    const empty = mode === 'no-selection'
     await request.post('/__playwright/scenario', {
       data: {
         ...complete,
         feed: mode,
-        theater_ids: mode === 'no-follows' ? [] : complete.theater_ids,
+        theater_ids: empty ? [] : complete.theater_ids,
+        // Undefined keeps the fixture's default selection.
+        selected_ids: empty ? [] : undefined,
       },
     })
     await openPage(page, '/compte/activite')
     await expect(
       page.getByRole('heading', { name: heading, exact: true }),
     ).toBeVisible()
-    if (mode === 'no-follows')
+    if (mode === 'no-selection')
       await expect(
-        page.getByRole('link', { name: 'Explorer les cinémas', exact: true }),
+        page.getByRole('link', { name: 'Choisir mes cinémas', exact: true }),
       ).toHaveAttribute('href', '/cinemas')
     await expect(
       page.getByText('Historique partiel', { exact: true }),

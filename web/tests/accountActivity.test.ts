@@ -433,8 +433,11 @@ test('page preserves empty, retry and originating-theater links without partial-
     'utf8',
   )
   for (const text of [
-    'Aucun cinéma suivi',
-    'Explorer les cinémas',
+    'Aucun cinéma sélectionné',
+    'Choisir mes cinémas',
+    'Activité masquée pour tous vos cinémas',
+    'Choisir les cinémas suivis',
+    '<AccountActivityTheaters />',
     'Historique en cours d’initialisation',
     'Aucune nouvelle programmation détectée.',
     'Afficher plus',
@@ -510,7 +513,7 @@ test('newer follows arriving before first page cannot leave blank stale walk', a
     const page = await f.mountActivity()
     assert.equal(page.response.value, null)
     assert.equal(page.loading.value, false)
-    assert.match(page.error.value, /cinémas suivis ont changé/)
+    assert.match(page.error.value, /cinémas ou leur activité ont changé/)
     f.setActivity(async () => feed('2', ['new']))
     await page.refresh()
     assert.equal(page.response.value?.items[0]?.event_id, 'new')

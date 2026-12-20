@@ -235,16 +235,7 @@ test('relative times and badges stay compact', () => {
 test('rule scopes resolve their current cinema counts', () => {
   assert.equal(
     notificationRuleTheaterCount(
-      { theater_scope: 'followed', theater_ids: [] },
-      3,
-      5,
-    ),
-    3,
-  )
-  assert.equal(
-    notificationRuleTheaterCount(
       { theater_scope: 'preferred', theater_ids: [] },
-      3,
       5,
     ),
     5,
@@ -252,13 +243,15 @@ test('rule scopes resolve their current cinema counts', () => {
   assert.equal(
     notificationRuleTheaterCount(
       { theater_scope: 'custom', theater_ids: ['a', 'b'] },
-      3,
       5,
     ),
     2,
   )
-  assert.equal(notificationScopeSummary('followed', 1), '1 cinéma suivi')
-  assert.equal(notificationScopeSummary('followed', 0), 'Aucun cinéma suivi')
+  assert.equal(notificationScopeSummary('preferred', 1), '1 cinéma sélectionné')
+  assert.equal(
+    notificationScopeSummary('preferred', 0),
+    'Aucun cinéma sélectionné',
+  )
   assert.equal(
     notificationScopeSummary('preferred', 4),
     '4 cinémas sélectionnés',
@@ -268,8 +261,14 @@ test('rule scopes resolve their current cinema counts', () => {
     notificationScopeSummary('custom', 4, ['Le Méliès', 'Le Majestic']),
     'Le Méliès, Le Majestic et 2 autres',
   )
-  assert.equal(notificationScopePhrase('followed', 3), 'vos 3 cinémas suivis')
-  assert.equal(notificationScopePhrase('followed', 1), 'votre cinéma suivi')
+  assert.equal(
+    notificationScopePhrase('preferred', 3),
+    'vos 3 cinémas sélectionnés',
+  )
+  assert.equal(
+    notificationScopePhrase('preferred', 1),
+    'votre cinéma sélectionné',
+  )
   assert.equal(
     notificationScopePhrase('preferred', 0),
     'vos cinémas sélectionnés',
@@ -308,11 +307,11 @@ test('alert summaries read as a sentence with editable parts', () => {
   const sentence = notificationRuleSentence({
     kind: 'cinema_activity',
     include_returns: true,
-    cinemas: 'vos 3 cinémas suivis',
+    cinemas: 'vos 3 cinémas sélectionnés',
   })
   assert.equal(
     sentence.map((part) => part.text).join(''),
-    'On vous prévient de chaque nouveau film programmé dans vos 3 cinémas suivis, reprises incluses.',
+    'On vous prévient de chaque nouveau film programmé dans vos 3 cinémas sélectionnés, reprises incluses.',
   )
   assert.deepEqual(
     sentence.flatMap((part) => (part.step ? [part.step] : [])),
@@ -392,7 +391,6 @@ test('unavailable alert types explain why', () => {
 
 test('suggestions offer common alerts the account lacks', () => {
   const context = {
-    followedCount: 3,
     preferredCount: 4,
     reminderLeads: [15, 60],
     unavailable: [],
@@ -408,16 +406,12 @@ test('suggestions offer common alerts the account lacks', () => {
       'Programme du jour à 7h30',
     ],
   )
-  const fresh = notificationRuleSuggestions([], {
-    ...context,
-    followedCount: 0,
-  })
+  const fresh = notificationRuleSuggestions([], context)
   assert.equal(fresh[0]?.label, 'Ma watchlist dans mes cinémas sélectionnés')
   assert.equal(fresh[0]?.rule.theater_scope, 'preferred')
   assert.deepEqual(
     notificationRuleSuggestions([], {
       ...context,
-      followedCount: 0,
       preferredCount: 0,
       unavailable: [
         { kind: 'planning_change' as const, reason: 'Déjà active' },

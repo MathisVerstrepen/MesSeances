@@ -69,17 +69,15 @@ func TestFollowedActivityMergedJournalIntegration(t *testing.T) {
 		}
 		return v
 	}
-	for _, id := range []string{"ugc-2", "ugc-1", "unknown"} {
-		current, err := f.service.TheaterFollows(ctx, a.Cookie.Token)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err = f.service.SaveTheaterFollow(ctx, a.Cookie.Token, "feed_owner", current.Revision, id, true); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := f.service.SaveTheaterPreferences(ctx, a.Cookie.Token, "feed_owner", "0", []string{"ugc-2", "ugc-3", "ugc-1", "unknown"}); err != nil {
+		t.Fatal(err)
+	}
+	// Selected ugc-3 has its activity (event 7) hidden.
+	if _, err := f.service.SaveTheaterFollows(ctx, a.Cookie.Token, "feed_owner", "1", []string{"ugc-3"}, false); err != nil {
+		t.Fatal(err)
 	}
 	v := read("", 20)
-	if v.Username != "feed_owner" || v.FollowsRevision != "3" || v.FollowedTheaterCount != 3 || v.Coverage.InitializedTheaterCount != 2 || v.Coverage.Completeness != "partial" || v.Coverage.Bootstrap != "baseline" || v.Coverage.ReturnMinimumBreakDays != 28 || v.Timezone != schedule.Timezone || v.GeneratedAt.IsZero() || v.NextCursor != nil {
+	if v.Username != "feed_owner" || v.FollowsRevision != "2" || v.FollowedTheaterCount != 3 || v.SelectedTheaterCount != 4 || v.Coverage.InitializedTheaterCount != 2 || v.Coverage.Completeness != "partial" || v.Coverage.Bootstrap != "baseline" || v.Coverage.ReturnMinimumBreakDays != 28 || v.Timezone != schedule.Timezone || v.GeneratedAt.IsZero() || v.NextCursor != nil {
 		t.Fatalf("metadata %+v", v)
 	}
 	ids := []string{}
@@ -232,7 +230,7 @@ func TestFollowedActivityEmptyCoverageAndCursorFenceIntegration(t *testing.T) {
 		t.Fatal("empty snapshot", v)
 	}
 	followedActivityExec(t, f, `ALTER TABLE fixture_hidden_episodes RENAME TO cinema_activity_episodes; ALTER TABLE fixture_hidden_state RENAME TO cinema_activity_state`)
-	if _, err := f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_empty", "0", "unknown", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(t.Context(), a.Cookie.Token, "feed_empty", "0", []string{"unknown"}); err != nil {
 		t.Fatal(err)
 	}
 	v = read()
@@ -240,7 +238,7 @@ func TestFollowedActivityEmptyCoverageAndCursorFenceIntegration(t *testing.T) {
 		t.Fatal("unknown inventory widened feed")
 	}
 	seedFollowedActivity(t, f)
-	if _, err := f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_empty", "1", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(t.Context(), a.Cookie.Token, "feed_empty", "1", []string{"unknown", "ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
 	first, err := f.service.FollowedActivity(t.Context(), a.Cookie.Token, FollowedActivityQuery{Limit: 1})
@@ -251,19 +249,19 @@ func TestFollowedActivityEmptyCoverageAndCursorFenceIntegration(t *testing.T) {
 	if _, err = f.service.FollowedActivity(t.Context(), foreign.Cookie.Token, FollowedActivityQuery{Cursor: *first.NextCursor}); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal("foreign cursor accepted")
 	}
-	if _, err = f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_empty", "2", "ugc-1", false); err != nil {
+	if _, err = f.service.SaveTheaterFollows(t.Context(), a.Cookie.Token, "feed_empty", "2", []string{"ugc-1"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_empty", "3", "ugc-1", true); err != nil {
+	if _, err = f.service.SaveTheaterFollows(t.Context(), a.Cookie.Token, "feed_empty", "3", []string{"ugc-1"}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = f.service.FollowedActivity(t.Context(), a.Cookie.Token, FollowedActivityQuery{Cursor: *first.NextCursor}); !errors.Is(err, ErrTheaterFollowsChanged) {
 		t.Fatal("change-back revision reused cursor")
 	}
-	if _, err = f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_empty", "4", "ugc-1", false); err != nil {
+	if _, err = f.service.SaveTheaterFollows(t.Context(), a.Cookie.Token, "feed_empty", "4", []string{"ugc-1"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_empty", "5", "unknown", false); err != nil {
+	if _, err = f.service.SaveTheaterFollows(t.Context(), a.Cookie.Token, "feed_empty", "5", []string{"unknown"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = f.service.FollowedActivity(t.Context(), a.Cookie.Token, FollowedActivityQuery{Cursor: *first.NextCursor}); !errors.Is(err, ErrTheaterFollowsChanged) {
@@ -332,7 +330,7 @@ func TestFollowedActivityAccountLockRaceIntegration(t *testing.T) {
 			f := newLifecycleFixture(t)
 			seedFollowedActivity(t, f)
 			a := f.complete(t, "race-feed@example.com", "feed_race")
-			if _, err := f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_race", "0", "ugc-1", true); err != nil {
+			if _, err := f.service.SaveTheaterPreferences(t.Context(), a.Cookie.Token, "feed_race", "0", []string{"ugc-1"}); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -357,7 +355,7 @@ func TestFollowedActivityAccountLockRaceIntegration(t *testing.T) {
 			}()
 			switch operation {
 			case "change follows":
-				_, err = tx.Exec(ctx, `UPDATE account_theater_follows SET theater_ids=ARRAY['ugc-2'],revision=2 WHERE account_id=$1`, id)
+				_, err = tx.Exec(ctx, `UPDATE account_theater_preferences SET theater_ids=ARRAY['ugc-2'],revision=2 WHERE account_id=$1`, id)
 			case "revoke":
 				err = revoke(ctx, tx, &account{id: id, revision: 1})
 			case "delete":
@@ -385,7 +383,7 @@ func TestFollowedActivityStatementTimeoutRollbackIntegration(t *testing.T) {
 	f := newLifecycleFixture(t)
 	seedFollowedActivity(t, f)
 	a := f.complete(t, "timeout-feed@example.com", "feed_timeout")
-	if _, err := f.service.SaveTheaterFollow(t.Context(), a.Cookie.Token, "feed_timeout", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(t.Context(), a.Cookie.Token, "feed_timeout", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
 	digest, _ := TokenDigest(a.Cookie.Token)

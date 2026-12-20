@@ -17,7 +17,7 @@ import (
 )
 
 const theaterFollowPath = "/api/v1/account/theater-follows"
-const validTheaterFollow = `{"expected_username":"owner","expected_revision":"0","theater_id":"ugc-1","followed":"true"}`
+const validTheaterFollow = `{"expected_username":"owner","expected_revision":"2","theater_ids":"ugc-1","followed":"false"}`
 
 func TestTheaterFollowStrictInput(t *testing.T) {
 	for _, tc := range []struct {
@@ -25,35 +25,40 @@ func TestTheaterFollowStrictInput(t *testing.T) {
 		status     int
 	}{
 		{"valid", validTheaterFollow, 503},
-		{"unfollow", strings.Replace(validTheaterFollow, `"true"`, `"false"`, 1), 503},
-		{"max revision", strings.Replace(validTheaterFollow, `"0"`, `"9007199254740991"`, 1), 503},
+		{"show", strings.Replace(validTheaterFollow, `"false"`, `"true"`, 1), 503},
+		{"several", strings.Replace(validTheaterFollow, "ugc-1", "ugc-2,ugc-1", 1), 503},
+		{"max revision", strings.Replace(validTheaterFollow, `"2"`, `"18014398509481982"`, 1), 503},
 		{"missing all", `{}`, 400},
-		{"empty id", strings.Replace(validTheaterFollow, "ugc-1", "", 1), 400},
+		{"empty ids", strings.Replace(validTheaterFollow, "ugc-1", "", 1), 400},
+		{"empty id", strings.Replace(validTheaterFollow, "ugc-1", "ugc-1,", 1), 400},
+		{"duplicate id", strings.Replace(validTheaterFollow, "ugc-1", "ugc-1,ugc-1", 1), 400},
 		{"invalid id", strings.Replace(validTheaterFollow, "ugc-1", "ugc/1", 1), 400},
 		{"oversized id", strings.Replace(validTheaterFollow, "ugc-1", strings.Repeat("a", 129), 1), 400},
-		{"empty revision", strings.Replace(validTheaterFollow, `"0"`, `""`, 1), 400},
-		{"revision padding", strings.Replace(validTheaterFollow, `"0"`, `"00"`, 1), 400},
-		{"revision overflow", strings.Replace(validTheaterFollow, `"0"`, `"9007199254740992"`, 1), 400},
-		{"numeric revision", strings.Replace(validTheaterFollow, `"0"`, `0`, 1), 400},
-		{"boolean", strings.Replace(validTheaterFollow, `"true"`, `true`, 1), 400},
-		{"number", strings.Replace(validTheaterFollow, `"true"`, `1`, 1), 400},
-		{"null", strings.Replace(validTheaterFollow, `"true"`, `null`, 1), 400},
-		{"array", strings.Replace(validTheaterFollow, `"true"`, `[]`, 1), 400},
-		{"object", strings.Replace(validTheaterFollow, `"true"`, `{}`, 1), 400},
-		{"boolean casing", strings.Replace(validTheaterFollow, `"true"`, `"True"`, 1), 400},
-		{"boolean whitespace", strings.Replace(validTheaterFollow, `"true"`, `"true "`, 1), 400},
-		{"missing boolean", strings.Replace(validTheaterFollow, `,"followed":"true"`, "", 1), 400},
+		{"empty revision", strings.Replace(validTheaterFollow, `"2"`, `""`, 1), 400},
+		{"revision padding", strings.Replace(validTheaterFollow, `"2"`, `"02"`, 1), 400},
+		{"revision overflow", strings.Replace(validTheaterFollow, `"2"`, `"18014398509481983"`, 1), 400},
+		{"numeric revision", strings.Replace(validTheaterFollow, `"2"`, `2`, 1), 400},
+		{"array ids", strings.Replace(validTheaterFollow, `"ugc-1"`, `["ugc-1"]`, 1), 400},
+		{"boolean", strings.Replace(validTheaterFollow, `"false"`, `false`, 1), 400},
+		{"number", strings.Replace(validTheaterFollow, `"false"`, `0`, 1), 400},
+		{"null", strings.Replace(validTheaterFollow, `"false"`, `null`, 1), 400},
+		{"array", strings.Replace(validTheaterFollow, `"false"`, `[]`, 1), 400},
+		{"object", strings.Replace(validTheaterFollow, `"false"`, `{}`, 1), 400},
+		{"boolean casing", strings.Replace(validTheaterFollow, `"false"`, `"False"`, 1), 400},
+		{"boolean whitespace", strings.Replace(validTheaterFollow, `"false"`, `"false "`, 1), 400},
+		{"missing boolean", strings.Replace(validTheaterFollow, `,"followed":"false"`, "", 1), 400},
 		{"missing username", strings.Replace(validTheaterFollow, `"expected_username":"owner",`, "", 1), 400},
-		{"missing revision", strings.Replace(validTheaterFollow, `"expected_revision":"0",`, "", 1), 400},
-		{"missing id", strings.Replace(validTheaterFollow, `"theater_id":"ugc-1",`, "", 1), 400},
+		{"missing revision", strings.Replace(validTheaterFollow, `"expected_revision":"2",`, "", 1), 400},
+		{"missing ids", strings.Replace(validTheaterFollow, `"theater_ids":"ugc-1",`, "", 1), 400},
+		{"single id key", strings.Replace(validTheaterFollow, `"theater_ids"`, `"theater_id"`, 1), 400},
 		{"case key", strings.Replace(validTheaterFollow, "followed", "Followed", 1), 400},
-		{"duplicate", strings.TrimSuffix(validTheaterFollow, "}") + `,"followed":"false"}`, 400},
-		{"escaped duplicate", strings.TrimSuffix(validTheaterFollow, "}") + `,"\u0066ollowed":"false"}`, 400},
+		{"duplicate", strings.TrimSuffix(validTheaterFollow, "}") + `,"followed":"true"}`, 400},
+		{"escaped duplicate", strings.TrimSuffix(validTheaterFollow, "}") + `,"\u0066ollowed":"true"}`, 400},
 		{"extra", strings.TrimSuffix(validTheaterFollow, "}") + `,"extra":"x"}`, 400},
 		{"trailing", validTheaterFollow + ` {}`, 400},
 		{"invalid utf8", validTheaterFollow + "\xff", 400},
 		{"surrogate", strings.Replace(validTheaterFollow, "ugc-1", `\ud800`, 1), 400},
-		{"body bound", validTheaterFollow + strings.Repeat(" ", 8192), 400},
+		{"body bound", validTheaterFollow + strings.Repeat(" ", 1<<20), 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: lifecycleHTTPOptions(t)})
@@ -150,7 +155,7 @@ func TestTheaterFollowLimiter(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	accountBoundary(h.mutation(h.saveTheaterFollow, h.theaters)).ServeHTTP(w, theaterPreferenceRequest(t, "POST", theaterFollowPath, validTheaterFollow))
+	accountBoundary(h.mutation(h.saveTheaterFollows, h.theaters)).ServeHTTP(w, theaterPreferenceRequest(t, "POST", theaterFollowPath, validTheaterFollow))
 	if w.Code != 429 || w.Header().Get("Retry-After") == "" {
 		t.Fatal("follow limiter not shared")
 	}
@@ -173,9 +178,11 @@ func TestTheaterFollowLimiter(t *testing.T) {
 
 // A bounded, database-free authorization fixture proves registered routes use
 // only account cookies and serialize committed snapshots without integration setup.
+// With hidden, ugc-1 is selected (revision 1) with its activity hidden (revision 1).
 type followHTTPDatabase struct {
 	now     time.Time
 	pending bool
+	hidden  bool
 }
 
 func (db followHTTPDatabase) BeginTx(context.Context, pgx.TxOptions) (pgx.Tx, error) {
@@ -233,8 +240,11 @@ func (tx *followHTTPTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Ro
 		return followHTTPRow{values: []any{&username, &hash, false, nil, false, nil}}
 	case strings.HasPrefix(sql, "SELECT auth_revision"):
 		return followHTTPRow{values: []any{int64(1), now, now.Add(time.Hour), now, scope}}
-	case strings.Contains(sql, "FROM account_theater_follows"):
-		return followHTTPRow{err: pgx.ErrNoRows}
+	case strings.Contains(sql, "LEFT JOIN account_activity_hidden_theaters"):
+		if tx.db.hidden {
+			return followHTTPRow{values: []any{int64(1), []string{"ugc-1"}, int64(1), []string{"ugc-1"}}}
+		}
+		return followHTTPRow{values: []any{int64(0), []string{}, int64(0), []string{}}}
 	case strings.Contains(sql, "FROM account_activity_preferences"):
 		return followHTTPRow{values: []any{false, int64(0)}}
 	case sql == "SELECT transaction_timestamp()":
@@ -245,8 +255,13 @@ func (tx *followHTTPTx) QueryRow(_ context.Context, sql string, _ ...any) pgx.Ro
 }
 func followHTTPOptions(t *testing.T, pending bool) AccountOptions {
 	t.Helper()
+	return followHTTPStateOptions(t, pending, false)
+}
+
+func followHTTPStateOptions(t *testing.T, pending, hidden bool) AccountOptions {
+	t.Helper()
 	now := time.Date(2026, 10, 3, 12, 0, 0, 123456000, time.UTC)
-	s, err := accounts.NewService(accounts.NewPostgresStore(followHTTPDatabase{now: now, pending: pending}), accounts.ServiceOptions{Now: func() time.Time { return now }, Hasher: unavailableAccountHasher{}, Origin: "https://messeances.fr", AddressHMACKey: []byte(strings.Repeat("h", 32))})
+	s, err := accounts.NewService(accounts.NewPostgresStore(followHTTPDatabase{now: now, pending: pending, hidden: hidden}), accounts.ServiceOptions{Now: func() time.Time { return now }, Hasher: unavailableAccountHasher{}, Origin: "https://messeances.fr", AddressHMACKey: []byte(strings.Repeat("h", 32))})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,8 +282,8 @@ func TestTheaterFollowAccountCookieAndSnapshot(t *testing.T) {
 			assertAccountHeaders(t, w)
 		}
 		for _, pending := range []bool{false, true} {
-			h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: followHTTPOptions(t, pending)})
-			r := theaterPreferenceRequest(t, method, theaterFollowPath, strings.Replace(validTheaterFollow, `"true"`, `"false"`, 1))
+			h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: followHTTPStateOptions(t, pending, true)})
+			r := theaterPreferenceRequest(t, method, theaterFollowPath, validTheaterFollow)
 			r.Header.Set("Cookie", accountCookieName+"="+strings.Repeat("A", 43))
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
@@ -279,7 +294,7 @@ func TestTheaterFollowAccountCookieAndSnapshot(t *testing.T) {
 				}
 				continue
 			}
-			if w.Code != 200 || w.Body.String() != "{\"username\":\"owner\",\"revision\":\"0\",\"theater_ids\":[]}\n" {
+			if w.Code != 200 || w.Body.String() != "{\"username\":\"owner\",\"revision\":\"2\",\"theater_ids\":[],\"hidden_theater_ids\":[\"ugc-1\"]}\n" {
 				t.Fatal("snapshot serialization", w.Code, w.Body.String())
 			}
 		}
@@ -291,9 +306,11 @@ func TestTheaterFollowAccountCookieAndSnapshot(t *testing.T) {
 		code   string
 	}{
 		{strings.Replace(validTheaterFollow, "owner", "foreign", 1), 401, "authentication_required"},
-		{strings.Replace(validTheaterFollow, `"0"`, `"1"`, 1), 409, "theater_follows_changed"},
+		{strings.Replace(validTheaterFollow, `"2"`, `"1"`, 1), 409, "theater_follows_changed"},
+		// Only selected cinemas can be shown or hidden.
+		{strings.Replace(validTheaterFollow, "ugc-1", "ugc-2", 1), 400, "invalid_input"},
 	} {
-		h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: followHTTPOptions(t, false)})
+		h := NewHandlerWithOptions(nil, "https://messeances.fr", HandlerOptions{Accounts: followHTTPStateOptions(t, false, true)})
 		r := theaterPreferenceRequest(t, "POST", theaterFollowPath, tc.body)
 		r.Header.Set("Cookie", accountCookieName+"="+strings.Repeat("A", 43))
 		w := httptest.NewRecorder()
@@ -313,8 +330,7 @@ func TestTheaterFollowErrorMapping(t *testing.T) {
 		{accounts.ErrInvalidInput, 400, "invalid_input", "Requête invalide."},
 		{accounts.ErrUnauthorized, 401, "authentication_required", "Connectez-vous pour continuer."},
 		{accounts.ErrPending, 403, "onboarding_required", "Terminez votre inscription."},
-		{accounts.ErrTheaterFollowsChanged, 409, "theater_follows_changed", "Vos cinémas suivis ont changé. Vérifiez leur état avant de recommencer."},
-		{accounts.ErrTheaterFollowLimit, 409, "theater_follow_limit_reached", "Vous suivez déjà le nombre maximal de cinémas. Arrêtez de suivre un cinéma avant de réessayer."},
+		{accounts.ErrTheaterFollowsChanged, 409, "theater_follows_changed", "Vos cinémas ou leur activité ont changé. Vérifiez leur état avant de recommencer."},
 		{&accounts.RateLimitError{RetryAfter: 3}, 429, "rate_limited", "Trop de requêtes. Réessayez plus tard."},
 		{accounts.ErrUnavailable, 503, "accounts_unavailable", ""},
 		{errors.New("secret SQL details"), 503, "accounts_unavailable", ""},

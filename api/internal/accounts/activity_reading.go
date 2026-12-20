@@ -118,13 +118,16 @@ func (s *Service) SaveActivityRead(ctx context.Context, rawSession, expectedUser
 		if !reading.ManualReading {
 			return ErrInvalidInput
 		}
+		follows, err := readTheaterFollows(ctx, tx, a)
+		if err != nil {
+			return err
+		}
 		// Limit writes to real, currently followed activity, including older
 		// events made new again. Baselines and superseded events are excluded.
 		result, err := tx.Exec(ctx, `INSERT INTO account_activity_reads(account_id,event_id,consulted)
 		 SELECT $1,e.id,$3 FROM cinema_activity_episodes e
-		 JOIN account_theater_follows f ON f.account_id=$1 AND e.theater_id=ANY(f.theater_ids)
-		 WHERE e.id=$2 AND e.kind<>'baseline' AND e.superseded_by_id IS NULL
-		 ON CONFLICT(account_id,event_id) DO UPDATE SET consulted=excluded.consulted`, a.id, id, consulted)
+		 WHERE e.id=$2 AND e.theater_id=ANY($4::text[]) AND e.kind<>'baseline' AND e.superseded_by_id IS NULL
+		 ON CONFLICT(account_id,event_id) DO UPDATE SET consulted=excluded.consulted`, a.id, id, consulted, follows.view.TheaterIDs)
 		if err != nil {
 			return ErrUnavailable
 		}
