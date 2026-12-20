@@ -204,6 +204,7 @@ const selectionEventValues = {
     'autour',
     'ville',
     'gestion',
+    'proximite',
   ],
   nombre: ['1', '2-5', '>5'],
   total: ['0', '1', '2-3', '4-6', '7-10', '>10'],
