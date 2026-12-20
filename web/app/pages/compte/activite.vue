@@ -143,6 +143,7 @@ onBeforeUnmount(() => {
   <AccountShell
     title="Activité"
     account-area
+    bare-title
     back-to-account
     hide-explore
     hide-logout
