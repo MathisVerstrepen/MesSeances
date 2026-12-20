@@ -249,12 +249,30 @@ export interface CatalogMovie extends Movie {
   genres: string[]
   /** TMDB directors; omitted when unknown or without a confirmed TMDB film. */
   directors?: MovieDirector[]
+  live_show?: LiveShow | null
   showtime_count?: number
 }
 
 export interface MovieDirector {
   id: number
   name: string
+}
+
+export type LiveShowKind = 'opera' | 'ballet' | 'theatre' | 'concert' | 'show'
+
+export type LiveShowInstitution =
+  | 'comedie-francaise'
+  | 'opera-de-paris'
+  | 'royal-ballet-opera'
+  | 'metropolitan-opera'
+  | 'bolshoi'
+  | 'glyndebourne'
+  | 'national-theatre'
+
+/** Broadcast of a stage performance; null for a film. */
+export interface LiveShow {
+  kind: LiveShowKind
+  institution: LiveShowInstitution | null
 }
 
 export interface CatalogDirector extends MovieDirector {

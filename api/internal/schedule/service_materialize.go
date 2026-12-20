@@ -115,7 +115,7 @@ func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalo
 }
 
 func materializePublicMovie(record PublicMovieRecord) MovieCatalogItem {
-	item := MovieCatalogItem{Slug: publicMovieIDSlug(record.ID), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, UpdatedAt: record.UpdatedAt, Genres: append([]string{}, record.Genres...)}
+	item := MovieCatalogItem{Slug: publicMovieIDSlug(record.ID), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, UpdatedAt: record.UpdatedAt, Genres: append([]string{}, record.Genres...), LiveShow: materializeLiveShow(record)}
 	if title := strings.TrimSpace(record.OriginalTitle); record.TMDBID > 0 && title != "" {
 		item.OriginalTitle = &title
 	}
