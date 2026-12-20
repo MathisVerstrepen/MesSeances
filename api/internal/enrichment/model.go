@@ -100,6 +100,8 @@ type Movie struct {
 	ProviderID     string
 	Title          string
 	RuntimeMinutes int
+	// Genres are the provider genres; stage genres mark a live show.
+	Genres         []string
 	FirstShowingAt time.Time
 	// LastShowingAt orders a matcher run: a movie whose showings end first may
 	// be gone from the next sync, which then never offers it to the matcher.

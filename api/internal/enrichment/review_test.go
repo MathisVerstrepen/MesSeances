@@ -32,6 +32,8 @@ type reviewStoreStub struct {
 	correctedToken  time.Time
 	correctedAt     time.Time
 	correctedError  error
+	unmatchedToken  time.Time
+	unmatchedAt     time.Time
 }
 
 func (s *reviewStoreStub) PendingMatches(_ context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
@@ -56,6 +58,10 @@ func (s *reviewStoreStub) CorrectionSource(_ context.Context, _, _ string, repla
 }
 func (s *reviewStoreStub) CorrectReview(_ context.Context, _, _ string, replacementID int64, expectedUpdatedAt time.Time, metadata Metadata, fallbackRuntime int, now time.Time) error {
 	s.correctedID, s.correctedToken, s.corrected, s.fallbackRuntime, s.correctedAt = replacementID, expectedUpdatedAt, metadata, fallbackRuntime, now
+	return s.correctedError
+}
+func (s *reviewStoreStub) UnmatchReview(_ context.Context, _, _ string, expectedUpdatedAt, now time.Time) error {
+	s.unmatchedToken, s.unmatchedAt = expectedUpdatedAt, now
 	return s.correctedError
 }
 
@@ -340,5 +346,25 @@ func TestValidCGRSourcePosterURL(t *testing.T) {
 		if validSourcePosterURL(SourceCGR, raw) {
 			t.Fatalf("unsafe CGR poster accepted: %q", raw)
 		}
+	}
+}
+
+func TestReviewServiceUnmatchPassesTokenAndUTCNow(t *testing.T) {
+	store := &reviewStoreStub{}
+	local := time.Date(2026, 12, 20, 15, 0, 0, 0, time.FixedZone("CET", 3600))
+	token := time.Date(2026, 12, 1, 8, 0, 0, 123456789, time.UTC)
+	service := NewReviewService(store, nil, func() time.Time { return local })
+	if err := service.Unmatch(context.Background(), SourceUGC, "18001", token); err != nil {
+		t.Fatal(err)
+	}
+	if !store.unmatchedToken.Equal(token) || !store.unmatchedAt.Equal(local) || store.unmatchedAt.Location() != time.UTC {
+		t.Fatalf("token=%v at=%v", store.unmatchedToken, store.unmatchedAt)
+	}
+	if err := service.Unmatch(context.Background(), SourceUGC, "18001", time.Time{}); err == nil {
+		t.Fatal("missing token accepted")
+	}
+	store.correctedError = ErrReviewConflict
+	if err := service.Unmatch(context.Background(), SourceUGC, "18001", token); !errors.Is(err, ErrReviewConflict) {
+		t.Fatalf("err=%v", err)
 	}
 }

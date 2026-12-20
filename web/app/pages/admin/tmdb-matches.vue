@@ -156,7 +156,7 @@ const selectedSources = ref<Record<string, AdminPendingMatch>>({})
 const primarySourceKey = ref('')
 const activeMutation = ref('')
 const activeMutationKind = ref<
-  'candidate' | 'manual' | 'reject' | 'correction' | ''
+  'candidate' | 'manual' | 'reject' | 'correction' | 'unmatch' | ''
 >('')
 const mergePending = ref(false)
 const addMembersPending = ref('')
@@ -165,6 +165,7 @@ const rerunPending = ref(false)
 const metadataRefreshPending = ref(false)
 const rejectConfirmation = ref('')
 const correctionConfirmation = ref('')
+const unmatchConfirmation = ref('')
 const unmergeConfirmation = ref('')
 const matchesPosterVersion = ref(0)
 const groupsPosterVersion = ref(0)
@@ -442,6 +443,7 @@ async function loadMatchedMatches(background = false) {
   if (!background) matchedPending.value = true
   matchedError.value = ''
   correctionConfirmation.value = ''
+  unmatchConfirmation.value = ''
   replacementTmdbIds.value = {}
   try {
     const response = await api.adminPendingMatches(
@@ -1206,6 +1208,28 @@ async function correctMatch(match: AdminPendingMatch) {
     await loadMatchedMatches(true)
   } catch (error) {
     if (getApiErrorStatus(error) === 409) clearCorrection(match)
+    await handleMutationError(error)
+  } finally {
+    activeMutation.value = ''
+    activeMutationKind.value = ''
+  }
+}
+
+async function unmatchMatch(match: AdminPendingMatch) {
+  if (anyMutation.value || match.status !== 'matched' || !match.updated_at)
+    return
+  const key = sourceKey(match)
+  activeMutation.value = key
+  activeMutationKind.value = 'unmatch'
+  errorMessage.value = ''
+  try {
+    await api.adminUnmatchMatch(match.source_provider, match.source_movie_id, {
+      expected_updated_at: match.updated_at,
+    })
+    unmatchConfirmation.value = ''
+    await refreshAfterDecision()
+  } catch (error) {
+    if (getApiErrorStatus(error) === 409) unmatchConfirmation.value = ''
     await handleMutationError(error)
   } finally {
     activeMutation.value = ''
@@ -2618,6 +2642,48 @@ useHead({ title: 'Identités des films - MesSeances' })
                           Annuler
                         </button>
                       </div>
+                    </div>
+                    <div
+                      v-if="unmatchConfirmation === sourceKey(match)"
+                      class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end"
+                      role="group"
+                      :aria-label="`Confirmer le passage en Non-TMDB pour ${match.source_title}`"
+                    >
+                      <span class="text-sm font-semibold text-primary"
+                        >Détacher l’ID TMDB {{ match.current_match.id }} et
+                        marquer ce film comme Non-TMDB ?</span
+                      ><button
+                        type="button"
+                        class="editorial-button-danger"
+                        :disabled="anyMutation"
+                        @click="unmatchMatch(match)"
+                      >
+                        <LoaderCircle
+                          v-if="activeMutation === sourceKey(match) && activeMutationKind === 'unmatch'"
+                          :size="17"
+                          class="animate-spin"
+                          aria-hidden="true"
+                        />Confirmer
+                      </button><button
+                        type="button"
+                        class="editorial-button-outline"
+                        :disabled="anyMutation"
+                        @click="unmatchConfirmation = ''"
+                      >
+                        Annuler
+                      </button>
+                    </div>
+                    <div v-else class="mt-3 flex justify-end">
+                      <button
+                        type="button"
+                        class="editorial-button-danger"
+                        :disabled="!match.updated_at || anyMutation"
+                        title="Mauvaise fiche TMDB (autre production, homonyme) : la source garde sa propre page, à regrouper ensuite."
+                        @click="unmatchConfirmation = sourceKey(match)"
+                      >
+                        <X :size="16" aria-hidden="true" />
+                        Marquer Non-TMDB
+                      </button>
                     </div>
                   </div>
                 </li>

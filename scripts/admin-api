@@ -25,6 +25,8 @@ TMDB matches
   reject <provider> <source_id>            Mark as non-TMDB
   correct <provider> <source_id> <tmdb_id> <expected_updated_at>
                                            Replace an existing match
+  unmatch <provider> <source_id> <expected_updated_at>
+                                           Mark an existing match as non-TMDB
 
 Generic
   session                                  Check that the token is accepted
@@ -136,6 +138,10 @@ correct)
 	[[ $# -eq 4 ]] || usage
 	positive_int "$3"
 	request POST "/tmdb-matches/$(seg "$1")/$(seg "$2")/correct" "{\"tmdb_id\":$3,\"expected_updated_at\":$(json_string "$4")}"
+	;;
+unmatch)
+	[[ $# -eq 3 ]] || usage
+	request POST "/tmdb-matches/$(seg "$1")/$(seg "$2")/unmatch" "{\"expected_updated_at\":$(json_string "$3")}"
 	;;
 get)
 	[[ $# -ge 1 ]] || usage
