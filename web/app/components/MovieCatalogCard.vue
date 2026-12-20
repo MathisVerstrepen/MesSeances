@@ -2,6 +2,7 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { CatalogMovie } from '~/types/api'
 import { formatRuntime, formatShowtimeCount } from '~/utils/formats'
+import { liveShowKindLabel } from '~/utils/liveShow'
 
 const props = withDefaults(
   defineProps<{
@@ -38,6 +39,12 @@ const props = withDefaults(
         :fallback-icon-size="32"
       />
       <WatchedBadge :slug="movie.slug" />
+      <span
+        v-if="liveShowKindLabel(movie.live_show)"
+        class="pointer-events-none absolute top-2 right-2 border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-white shadow-[2px_2px_0_#27272a]"
+      >
+        {{ liveShowKindLabel(movie.live_show) }}
+      </span>
       <span
         v-if="presale"
         class="pointer-events-none absolute bottom-2 left-2 border-2 border-ink bg-[#ffcf3f] px-2 py-1 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-ink shadow-[2px_2px_0_#27272a]"

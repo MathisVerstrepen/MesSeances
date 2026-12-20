@@ -106,6 +106,7 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		theaterRank:         make([]int, len(data.Theaters)),
 		theaterCity:         make([]int, len(data.Theaters)),
 	}
+	classifyLiveShows(&view.data)
 	view.readiness = newSnapshotReadiness(view.data)
 	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {

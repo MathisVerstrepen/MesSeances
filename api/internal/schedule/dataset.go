@@ -77,6 +77,10 @@ type PublicMovieRecord struct {
 	MetacriticID           string
 	OriginalLanguage       string
 	UpdatedAt              time.Time
+	// LiveShowKind and LiveShowInstitution are derived from the sources when
+	// the snapshot view is built.
+	LiveShowKind        string
+	LiveShowInstitution string
 }
 
 type PublicMovieSourceRecord struct {

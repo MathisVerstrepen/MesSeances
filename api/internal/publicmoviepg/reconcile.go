@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"messeances/api/internal/liveshow"
 )
 
 const scheduleWriterLockID int64 = 6211428337968315
@@ -31,6 +33,13 @@ type source struct {
 	localGroupID  int64
 	localPrimary  bool
 	confirmedTMDB int64
+	// tmdbByAdmin marks a TMDB match an administrator decided.
+	tmdbByAdmin bool
+	// firstSeen and lastSeen bound the syncs that listed the source.
+	firstSeen, lastSeen time.Time
+	// show is the live show the source broadcasts, when live.
+	show liveshow.Show
+	live bool
 }
 
 type publicMovie struct {
@@ -82,6 +91,8 @@ type component struct {
 	metadata     metadata
 	publicID     int64
 	allocated    bool
+	// event marks a live show grouped by its institution and work.
+	event bool
 }
 
 type metadataOverride struct {
@@ -124,11 +135,11 @@ func Reconcile(ctx context.Context, tx pgx.Tx) error {
 			source.localGroupID = groupID
 			source.localPrimary = primaries[groupID] == key
 		}
-		if tmdbID := matches[key]; tmdbID > 0 {
+		if match := matches[key]; match.id > 0 {
 			if source.localGroupID > 0 {
 				return fmt.Errorf("public movie identity evidence overlaps")
 			}
-			source.confirmedTMDB = tmdbID
+			source.confirmedTMDB, source.tmdbByAdmin = match.id, match.byAdmin
 		}
 	}
 	components := buildComponents(sources)
@@ -266,7 +277,7 @@ WHERE snapshot.singleton=true AND movie.generation_id=snapshot.version
 
 func loadSources(ctx context.Context, tx pgx.Tx) (map[sourceKey]*source, error) {
 	rows, err := tx.Query(ctx, `SELECT source_provider, source_movie_id, public_movie_id, source_slug, title,
-       runtime_minutes, poster_url, overview, release_date, genres
+       runtime_minutes, poster_url, overview, release_date, genres, first_seen_at, last_seen_at
 FROM public_movie_sources ORDER BY source_provider, source_movie_id`)
 	if err != nil {
 		return nil, fmt.Errorf("read public movie sources failed")
@@ -275,9 +286,10 @@ FROM public_movie_sources ORDER BY source_provider, source_movie_id`)
 	result := make(map[sourceKey]*source)
 	for rows.Next() {
 		item := &source{}
-		if err := rows.Scan(&item.key.provider, &item.key.id, &item.publicID, &item.slug, &item.title, &item.runtime, &item.poster, &item.overview, &item.releaseDate, &item.genres); err != nil {
+		if err := rows.Scan(&item.key.provider, &item.key.id, &item.publicID, &item.slug, &item.title, &item.runtime, &item.poster, &item.overview, &item.releaseDate, &item.genres, &item.firstSeen, &item.lastSeen); err != nil {
 			return nil, fmt.Errorf("read public movie sources failed")
 		}
+		item.show, item.live = liveshow.Parse(item.key.provider, item.title, item.genres)
 		result[item.key] = item
 	}
 	if rows.Err() != nil {
@@ -335,64 +347,35 @@ ORDER BY member.local_movie_id, member.source_provider, member.source_movie_id`)
 	return groups, primaries, nil
 }
 
-func loadTMDBEvidence(ctx context.Context, tx pgx.Tx) (map[sourceKey]int64, error) {
-	rows, err := tx.Query(ctx, `SELECT source_provider, source_movie_id, metadata_movie_id
+type tmdbEvidence struct {
+	id      int64
+	byAdmin bool
+}
+
+func loadTMDBEvidence(ctx context.Context, tx pgx.Tx) (map[sourceKey]tmdbEvidence, error) {
+	// decision_origin (migration 100) is read through to_jsonb so publication
+	// still works on the older schemas migration tests publish under.
+	rows, err := tx.Query(ctx, `SELECT source_provider, source_movie_id, metadata_movie_id,
+       COALESCE(to_jsonb(movie_matches)->>'decision_origin','')='admin'
 FROM movie_matches WHERE metadata_provider='tmdb' AND status='matched'
 ORDER BY source_provider, source_movie_id`)
 	if err != nil {
 		return nil, fmt.Errorf("read confirmed TMDB evidence failed")
 	}
 	defer rows.Close()
-	result := make(map[sourceKey]int64)
+	result := make(map[sourceKey]tmdbEvidence)
 	for rows.Next() {
 		var key sourceKey
-		var id int64
-		if err := rows.Scan(&key.provider, &key.id, &id); err != nil || id <= 0 {
+		var item tmdbEvidence
+		if err := rows.Scan(&key.provider, &key.id, &item.id, &item.byAdmin); err != nil || item.id <= 0 {
 			return nil, fmt.Errorf("read confirmed TMDB evidence failed")
 		}
-		result[key] = id
+		result[key] = item
 	}
 	if rows.Err() != nil {
 		return nil, fmt.Errorf("read confirmed TMDB evidence failed")
 	}
 	return result, nil
-}
-
-func buildComponents(sources map[sourceKey]*source) []*component {
-	byKey := make(map[string]*component)
-	keys := make([]sourceKey, 0, len(sources))
-	for key := range sources {
-		keys = append(keys, key)
-	}
-	sort.Slice(keys, func(i, j int) bool { return lessSourceKey(keys[i], keys[j]) })
-	for _, key := range keys {
-		item := sources[key]
-		componentKey := "source:" + key.provider + ":" + key.id
-		if item.localGroupID > 0 {
-			componentKey = fmt.Sprintf("local:%020d", item.localGroupID)
-		} else if item.confirmedTMDB > 0 {
-			componentKey = fmt.Sprintf("tmdb:%020d", item.confirmedTMDB)
-		}
-		group := byKey[componentKey]
-		if group == nil {
-			group = &component{localGroupID: item.localGroupID, tmdbID: item.confirmedTMDB}
-			byKey[componentKey] = group
-		}
-		if item.localPrimary {
-			group.primary = item.key
-		}
-		group.members = append(group.members, item)
-	}
-	componentKeys := make([]string, 0, len(byKey))
-	for key := range byKey {
-		componentKeys = append(componentKeys, key)
-	}
-	sort.Strings(componentKeys)
-	result := make([]*component, 0, len(componentKeys))
-	for _, key := range componentKeys {
-		result = append(result, byKey[key])
-	}
-	return result
 }
 
 func loadTMDBMetadata(ctx context.Context, tx pgx.Tx, components []*component) (map[int64]tmdbMetadata, error) {
@@ -467,7 +450,11 @@ func chooseMetadata(component *component, tmdb tmdbMetadata) metadata {
 		result.genres = append([]string{}, tmdb.genres...)
 	}
 	if result.title == "" {
-		result.title = sourceTitle(ordered)
+		if component.event && component.localGroupID == 0 {
+			result.title = eventTitle(ordered)
+		} else {
+			result.title = sourceTitle(ordered)
+		}
 	}
 	for _, item := range ordered {
 		if result.poster == nil {

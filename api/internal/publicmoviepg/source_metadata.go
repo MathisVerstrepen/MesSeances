@@ -32,6 +32,32 @@ func sourceTitle(ordered []*source) string {
 	return best
 }
 
+// eventTitle names a live show grouped by its institution and work, without
+// an administrator's primary source: the words most sources use, spelled as
+// sourceTitle does. Le Cid (Comédie-Française) wins over UGC's capitals and
+// Kinepolis' Comédie Française 2027 : Le Cid - Rediffusion.
+func eventTitle(ordered []*source) string {
+	byWords := make(map[string][]*source)
+	words := make([]string, 0)
+	for _, item := range ordered {
+		key := titleWords(item.title)
+		if key == "" {
+			continue
+		}
+		if byWords[key] == nil {
+			words = append(words, key)
+		}
+		byWords[key] = append(byWords[key], item)
+	}
+	best := ""
+	for _, key := range words {
+		if best == "" || len(byWords[key]) > len(byWords[best]) {
+			best = key
+		}
+	}
+	return sourceTitle(byWords[best])
+}
+
 // collapseSpaceRuns trims a title and turns each run of several spaces into
 // one: La Bayadère  (Opéra de Paris). A single no-break space, as French
 // typography puts before a colon, stays.

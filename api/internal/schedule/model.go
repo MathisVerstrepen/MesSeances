@@ -210,6 +210,7 @@ type MovieCatalogItem struct {
 	ReleaseDate            *string        `json:"release_date"`
 	Genres                 []string       `json:"genres"`
 	Directors              []Director     `json:"directors,omitempty"`
+	LiveShow               *LiveShow      `json:"live_show"`
 }
 
 // Director is a TMDB person credited as director of a confirmed TMDB movie.
