@@ -12,6 +12,7 @@ import {
   type FrenchDepartment,
   type FrenchRegion,
 } from './frenchTerritories.ts'
+import { sortTheatersByDistance } from './theaterDistance.ts'
 import { theaterDisplayName } from './theaterDisplayName.ts'
 
 export const DIRECTORY_RADIUS_OPTIONS = [5, 10, 25, 50, 100] as const
@@ -313,6 +314,51 @@ export function matchesDirectoryFilters(
   if (technologies.length === 0) return true
   const available = theaterTechnologies(theater)
   return technologies.some((technology) => available.includes(technology))
+}
+
+// "Autour de <ville>" on a city of the directory: the located cinemas of other
+// places nearest to the centre of the city's located cinemas, within a radius
+// so an isolated city does not suggest cinemas a long drive away.
+export const CITY_SURROUNDINGS_LIMIT = 10
+export const CITY_SURROUNDINGS_RADIUS_KM = 50
+
+export interface CitySurroundingRow {
+  theater: Theater
+  distanceKm: number
+}
+
+// Some sources name a cinema of Paris, Lyon or Marseille after its
+// arrondissement ("Paris 5e arrondissement"): it is not around the city.
+const ARRONDISSEMENT_CITY_SUFFIX = /^-\d{1,2}(?:er|e)-arrondissement$/
+
+function theaterInCity(theater: Theater, slug: string): boolean {
+  const theaterSlug = theater.city_slug ?? ''
+  return (
+    theaterSlug === slug ||
+    (theaterSlug.startsWith(slug) &&
+      ARRONDISSEMENT_CITY_SUFFIX.test(theaterSlug.slice(slug.length)))
+  )
+}
+
+export function citySurroundingTheaters(
+  theaters: readonly Theater[],
+  city: DirectoryCity,
+): CitySurroundingRow[] {
+  if (city.latitude === null || city.longitude === null) return []
+  const rows: CitySurroundingRow[] = []
+  for (const row of sortTheatersByDistance(
+    theaters.filter((theater) => !theaterInCity(theater, city.slug)),
+    { latitude: city.latitude, longitude: city.longitude },
+  )) {
+    if (
+      row.distanceKm === null ||
+      row.distanceKm > CITY_SURROUNDINGS_RADIUS_KM ||
+      rows.length === CITY_SURROUNDINGS_LIMIT
+    )
+      break
+    rows.push({ theater: row.theater, distanceKm: row.distanceKm })
+  }
+  return rows
 }
 
 export interface DirectoryFacet<T extends string> {

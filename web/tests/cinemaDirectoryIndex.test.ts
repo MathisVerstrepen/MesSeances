@@ -3,7 +3,10 @@ import test from 'node:test'
 import type { Provider, Theater } from '../app/types/api.ts'
 import {
   buildCinemaDirectoryIndex,
+  CITY_SURROUNDINGS_LIMIT,
+  CITY_SURROUNDINGS_RADIUS_KM,
   cinemaDirectorySuggestions,
+  citySurroundingTheaters,
   directoryFacets,
   matchesDirectoryFilters,
   matchesDirectorySearch,
@@ -180,6 +183,126 @@ test('places filter by arrondissement, city slug, department and region', () => 
   ])
   assert.deepEqual(ids({ kind: 'region', slug: 'outre-mer' }), ['saint-denis'])
   assert.deepEqual(ids({ kind: 'region', slug: 'corse' }), [])
+})
+
+test('city surroundings list the nearest located cinemas of other places around the centre of the city', () => {
+  const lille = (id: string, latitude: number, longitude: number) =>
+    theater(id, {
+      city: 'Lille',
+      city_slug: 'lille',
+      postal_code: '59000',
+      latitude,
+      longitude,
+    })
+  // About 1.1 km north of the centre of the Lille cinemas per step.
+  const neighbours = Array.from({ length: 12 }, (_, step) =>
+    theater(`voisin-${step + 1}`, {
+      city: `Voisine ${step + 1}`,
+      city_slug: `voisine-${step + 1}`,
+      postal_code: '59100',
+      latitude: 50.635 + (step + 1) * 0.01,
+      longitude: 3.065,
+    }),
+  )
+  const theaters = [
+    lille('lille-a', 50.63, 3.06),
+    neighbours[3]!,
+    theater('sans-position', {
+      city: 'Roubaix',
+      city_slug: 'roubaix',
+      latitude: null,
+      longitude: null,
+    }),
+    theater('paris', {
+      city: 'Paris',
+      city_slug: 'paris',
+      latitude: 48.8534,
+      longitude: 2.3691,
+    }),
+    ...neighbours.filter((_, step) => step !== 3).reverse(),
+    lille('lille-b', 50.64, 3.07),
+  ]
+  const city = buildCinemaDirectoryIndex(theaters).citiesBySlug.get('lille')!
+  assert.ok(Math.abs(city.latitude! - 50.635) < 1e-9)
+  assert.ok(Math.abs(city.longitude! - 3.065) < 1e-9)
+
+  const rows = citySurroundingTheaters(theaters, city)
+  assert.equal(CITY_SURROUNDINGS_LIMIT, 10)
+  assert.deepEqual(
+    rows.map((row) => row.theater.id),
+    neighbours.slice(0, 10).map((neighbour) => neighbour.id),
+  )
+  assert.ok(Math.abs(rows[0]!.distanceKm - 1.112) < 0.01)
+  for (const [position, row] of rows.entries())
+    assert.ok(position === 0 || row.distanceKm > rows[position - 1]!.distanceKm)
+  assert.equal(rows[2]!.theater, neighbours[2])
+
+  // Paris lies beyond the radius; the city itself and unlocated cinemas never count.
+  const nearby = theaters.filter(
+    (item) => !item.id.startsWith('voisin-') || item.id === 'voisin-1',
+  )
+  assert.deepEqual(
+    citySurroundingTheaters(nearby, city).map((row) => row.theater.id),
+    ['voisin-1'],
+  )
+  assert.equal(CITY_SURROUNDINGS_RADIUS_KM, 50)
+  assert.deepEqual(
+    citySurroundingTheaters(
+      theaters.filter((item) => item.city_slug === 'lille'),
+      city,
+    ),
+    [],
+  )
+  assert.deepEqual(
+    citySurroundingTheaters(directory, index.citiesBySlug.get('saint-denis')!),
+    [],
+  )
+
+  // A cinema named after its arrondissement stays in its city.
+  const paris = [
+    theater('paris-1', {
+      city: 'Paris',
+      city_slug: 'paris',
+      latitude: 48.86,
+      longitude: 2.34,
+    }),
+    ...['5e', '1er', '12e'].map((number) =>
+      theater(`paris-${number}`, {
+        city: `Paris ${number} arrondissement`,
+        city_slug: `paris-${number}-arrondissement`,
+        latitude: 48.85,
+        longitude: 2.35,
+      }),
+    ),
+    theater('paris-la-defense', {
+      city: 'Paris-la-Defense',
+      city_slug: 'paris-la-defense',
+      latitude: 48.89,
+      longitude: 2.24,
+    }),
+    theater('montreuil', {
+      city: 'Montreuil',
+      city_slug: 'montreuil',
+      latitude: 48.86,
+      longitude: 2.44,
+    }),
+  ]
+  const parisCity = buildCinemaDirectoryIndex(paris).citiesBySlug.get('paris')!
+  assert.deepEqual(
+    citySurroundingTheaters(paris, parisCity).map((row) => row.theater.id),
+    ['montreuil', 'paris-la-defense'],
+  )
+  assert.deepEqual(
+    citySurroundingTheaters(
+      paris,
+      buildCinemaDirectoryIndex(paris).citiesBySlug.get(
+        'paris-5e-arrondissement',
+      )!,
+    )
+      .map((row) => row.theater.id)
+      .sort(),
+    ['montreuil', 'paris-1', 'paris-12e', 'paris-1er', 'paris-la-defense'],
+  )
 })
 
 test('search matches every word across display name, city and postal code', () => {

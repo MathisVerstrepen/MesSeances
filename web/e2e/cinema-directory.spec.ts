@@ -229,6 +229,58 @@ test('result rows toggle a cinema in my cinemas from any territory', async ({
   ).toHaveCount(1)
 })
 
+test('a city lists the nearest cinemas of other places with the same filters', async ({
+  page,
+}, info) => {
+  await openPage(page, '/cinemas?ville=lille')
+  await expect(results(page)).toHaveCount(1)
+  const surroundings = page.getByRole('region', {
+    name: 'Autour de Lille',
+    exact: true,
+  })
+  await expect(
+    surroundings.getByText('1 cinéma à moins de 50 km', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    surroundings.getByText(
+      'Distances à vol d’oiseau depuis le centre de Lille.',
+    ),
+  ).toBeVisible()
+  const links = surroundings.getByRole('link', { name: /^Voir les séances/ })
+  await expect(links).toHaveCount(1)
+  await expect(links).toHaveAccessibleName(
+    'Voir les séances : Cinéma Seconde Salle',
+  )
+  await expect(surroundings.getByText('9 km', { exact: true })).toBeVisible()
+  await page.screenshot({
+    path: info.outputPath('city-surroundings.png'),
+    fullPage: true,
+  })
+  expect(await noHorizontalScroll(page)).toBe(true)
+
+  await surroundings
+    .getByRole('button', { name: 'Ajouter Cinéma Seconde Salle à mes cinémas' })
+    .click()
+  await expect(
+    surroundings.getByRole('button', {
+      name: 'Retirer Cinéma Seconde Salle de mes cinémas',
+    }),
+  ).toHaveAttribute('aria-pressed', 'true')
+
+  // The chain filter of the city list applies around it too.
+  await openPage(page, '/cinemas?ville=roubaix')
+  await expect(
+    page
+      .getByRole('region', { name: 'Autour de Roubaix', exact: true })
+      .getByRole('link', { name: 'Voir les séances : Cinéma Playwright' }),
+  ).toBeVisible()
+  await openPage(page, '/cinemas?ville=roubaix&chains=cgr')
+  await expect(results(page)).toHaveCount(1)
+  await expect(
+    page.getByRole('region', { name: 'Autour de Roubaix', exact: true }),
+  ).toHaveCount(0)
+})
+
 test('picker lists the cinemas of a city that has no coordinates yet', async ({
   page,
 }) => {

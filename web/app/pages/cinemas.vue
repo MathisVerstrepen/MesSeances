@@ -16,6 +16,9 @@ import {
 import type { CinemaChain, Theater } from '~/types/api'
 import {
   buildCinemaDirectoryIndex,
+  CITY_SURROUNDINGS_LIMIT,
+  CITY_SURROUNDINGS_RADIUS_KM,
+  citySurroundingTheaters,
   directoryFacets,
   DIRECTORY_RADIUS_OPTIONS,
   matchesDirectoryFilters,
@@ -174,11 +177,14 @@ function measureSelection(
     })
 }
 
-async function toggleTheater(id: string, moyen: 'liste' | 'carte') {
+async function toggleTheater(
+  id: string,
+  moyen: 'liste' | 'carte',
+  contexte: SelectionChange['contexte'] = directoryContext(),
+) {
   const theater = directoryTheaters.value.find((item) => item.id === id)
   if (!theater) return
   const adding = !selectedIds.value.has(id)
-  const contexte = directoryContext()
   const saved = await applyDraftSelection(
     updateTheaterSelection(draftFavoriteTheaterIds.value, [theater], adding),
   )
@@ -508,13 +514,41 @@ const heading = computed<{ title: string; crumbs: Crumb[] }>(() => {
   return { title: 'Tous les cinémas', crumbs: [] }
 })
 
-const cityPage = computed(() => {
+const currentCity = computed(() => {
   const current = place.value
-  if (current?.kind !== 'city') return null
-  const city = index.value.citiesBySlug.get(current.slug)
+  return current?.kind === 'city'
+    ? (index.value.citiesBySlug.get(current.slug) ?? null)
+    : null
+})
+
+const cityPage = computed(() => {
+  const city = currentCity.value
   return city
     ? { name: city.name, to: `/ville/${encodeURIComponent(city.slug)}/cinemas` }
     : null
+})
+
+// Cinemas of neighbouring places, with the chain and format filters of the
+// city list, nearest to the centre of the city's cinemas first.
+const surroundings = computed(() => {
+  const city = currentCity.value
+  if (!city) return null
+  const { chains, technologies } = routeState.value
+  const rows = citySurroundingTheaters(
+    directoryTheaters.value.filter((theater) =>
+      matchesDirectoryFilters(theater, chains, technologies),
+    ),
+    city,
+  )
+  if (rows.length === 0) return null
+  return {
+    city,
+    rows,
+    summary:
+      rows.length === CITY_SURROUNDINGS_LIMIT
+        ? `Les ${rows.length} cinémas les plus proches`
+        : `${countLabel(rows.length)} à moins de ${CITY_SURROUNDINGS_RADIUS_KM} km`,
+  }
 })
 
 const drill = computed(() => {
@@ -1290,6 +1324,46 @@ useHead(() => ({
               </template>
             </NuxtErrorBoundary>
           </template>
+        </section>
+
+        <!-- Autour de la ville -->
+        <section
+          v-if="surroundings"
+          id="cinema-surroundings"
+          class="mt-14"
+          aria-labelledby="cinema-surroundings-title"
+        >
+          <h2
+            id="cinema-surroundings-title"
+            class="editorial-title text-[clamp(1.75rem,4vw,2.75rem)] [overflow-wrap:anywhere]"
+          >
+            Autour de {{ surroundings.city.name
+            }}<span class="text-primary" aria-hidden="true">.</span>
+          </h2>
+          <p
+            class="mt-2.5 font-mono text-[0.68rem] font-black tracking-[0.12em] uppercase"
+          >
+            {{ surroundings.summary }}
+          </p>
+          <p class="mt-1.5 text-sm font-semibold text-muted">
+            Distances à vol d’oiseau depuis le centre de
+            {{ surroundings.city.name }}.
+          </p>
+          <div
+            class="mt-6 border-2 border-ink bg-surface shadow-[6px_6px_0_#27272a]"
+          >
+            <ul aria-labelledby="cinema-surroundings-title">
+              <CinemaDirectoryRow
+                v-for="row in surroundings.rows"
+                :key="row.theater.id"
+                :theater="row.theater"
+                :distance-km="row.distanceKm"
+                :selected="selectedIds.has(row.theater.id)"
+                :disabled="selectionDisabled"
+                @toggle="toggleTheater(row.theater.id, 'liste', 'proximite')"
+              />
+            </ul>
+          </div>
         </section>
       </div>
     </div>
