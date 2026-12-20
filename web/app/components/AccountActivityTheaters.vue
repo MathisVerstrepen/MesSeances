@@ -67,13 +67,13 @@ async function save(ids: string[], value: boolean, done: string) {
   if (message) error.value = message
   else status.value = done
 }
-function toggle(row: { id: string; name: string }, value: boolean) {
+function toggle(row: { id: string; displayName: string }, value: boolean) {
   void save(
     [row.id],
     value,
     value
-      ? `Activité de ${row.name} affichée.`
-      : `Activité de ${row.name} masquée.`,
+      ? `Activité de ${row.displayName} affichée.`
+      : `Activité de ${row.displayName} masquée.`,
   )
 }
 function setAll(value: boolean) {
@@ -215,17 +215,16 @@ const allHidden = computed(() => rows.value.every((row) => !followed(row)))
               <NuxtLink
                 :to="`/cinema/${encodeURIComponent(row.slug)}`"
                 class="font-bold [overflow-wrap:anywhere] hover:underline hover:underline-offset-4"
-                >{{
-                  row.name
-                }}</NuxtLink
               >
+                <TheaterName :name="row.displayName" :provider="row.provider" />
+              </NuxtLink>
               <span v-if="!followed(row)" class="block text-sm text-muted">
                 Activité masquée
               </span>
             </span>
             <ToggleSwitch
               :model-value="followed(row)"
-              :label="`Afficher l’activité de ${row.name}`"
+              :label="`Afficher l’activité de ${row.displayName}`"
               :disabled="disabled"
               @update:model-value="toggle(row, $event)"
             />
