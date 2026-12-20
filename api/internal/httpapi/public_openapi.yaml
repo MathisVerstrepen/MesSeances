@@ -778,7 +778,7 @@ components:
           type: [string, "null"]
     MovieCatalogItem:
       type: object
-      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres]
+      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show]
       properties:
         original_title:
           type: [string, "null"]
@@ -840,6 +840,22 @@ components:
           description: Réalisateurs TMDB, présents seulement pour un film à l’identité TMDB confirmée.
           items:
             $ref: "#/components/schemas/Director"
+        live_show:
+          description: Retransmission d’un spectacle (opéra, ballet, théâtre, concert), null pour un film.
+          oneOf:
+            - $ref: "#/components/schemas/LiveShow"
+            - type: "null"
+    LiveShow:
+      type: object
+      required: [kind, institution]
+      properties:
+        kind:
+          type: string
+          enum: [opera, ballet, theatre, concert, show]
+        institution:
+          type: [string, "null"]
+          enum: [comedie-francaise, opera-de-paris, royal-ballet-opera, metropolitan-opera, bolshoi, glyndebourne, national-theatre, null]
+          description: Maison qui joue le spectacle, null quand aucune source ne la nomme.
     Director:
       type: object
       required: [id, name]

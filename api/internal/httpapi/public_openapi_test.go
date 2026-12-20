@@ -56,6 +56,7 @@ var publicOpenAPISchemaTypes = map[string]reflect.Type{
 	"MovieCatalogItem":         reflect.TypeFor[schedule.MovieCatalogItem](),
 	"MovieScreeningWindow":     reflect.TypeFor[schedule.MovieScreeningWindow](),
 	"Director":                 reflect.TypeFor[schedule.Director](),
+	"LiveShow":                 reflect.TypeFor[schedule.LiveShow](),
 	"MovieCatalogDirector":     reflect.TypeFor[schedule.MovieCatalogDirector](),
 	"MovieCatalog":             reflect.TypeFor[schedule.MovieCatalog](),
 	"UpcomingWindow":           reflect.TypeFor[schedule.Window](),
