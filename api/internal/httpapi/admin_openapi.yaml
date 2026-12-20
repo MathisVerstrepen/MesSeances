@@ -122,7 +122,7 @@ paths:
       description: |
         `unresolved` (default) returns `review_required` and `unmatched` items to decide.
         `rejected` returns items marked non-TMDB. `matched` returns current matches
-        (with `current_match` and `updated_at`, needed by `correct`) and supports `search`.
+        (with `current_match` and `updated_at`, needed by `correct` and `unmatch`) and supports `search`.
       parameters:
         - name: status
           in: query
@@ -234,6 +234,44 @@ paths:
         "409": { $ref: "#/components/responses/ReviewConflict" }
         "502": { $ref: "#/components/responses/ReviewFailed" }
         "503": { $ref: "#/components/responses/ReviewUnavailable" }
+  /tmdb-matches/{sourceProvider}/{sourceMovieID}/unmatch:
+    post:
+      tags: [tmdb-matches]
+      operationId: unmatchTMDBMatch
+      x-risk: review
+      summary: Mark an already matched source movie as non-TMDB (wrong production, unrelated homonym).
+      description: |
+        The source leaves its TMDB page and gets a page of its own, which a local movie group
+        can then merge. Optimistic concurrency: send the item's `updated_at` from
+        `GET /tmdb-matches?status=matched` verbatim. 409 means the item changed or is locally
+        merged: re-read before deciding again.
+      parameters:
+        - $ref: "#/components/parameters/SourceProvider"
+        - $ref: "#/components/parameters/SourceMovieID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_updated_at]
+              properties:
+                expected_updated_at: { type: string, format: date-time, description: "RFC 3339 with nanoseconds, as returned." }
+      responses:
+        "200":
+          description: Marked non-TMDB.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: rejected }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/ReviewNotFound" }
+        "409": { $ref: "#/components/responses/ReviewConflict" }
+        "502": { $ref: "#/components/responses/ReviewFailed" }
   /tmdb-search:
     get:
       tags: [tmdb-matches]
@@ -1251,7 +1289,7 @@ components:
         status: { type: string, enum: [review_required, unmatched, rejected, matched] }
         candidates: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Candidate" } }
         evaluated_at: { type: string, format: date-time }
-        updated_at: { type: string, format: date-time, description: "Present for matched items; pass to `correct`." }
+        updated_at: { type: string, format: date-time, description: "Present for matched items; pass to `correct` or `unmatch`." }
         current_match: { $ref: "#/components/schemas/Candidate" }
     TMDBSearchItem:
       type: object

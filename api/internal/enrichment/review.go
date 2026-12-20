@@ -29,6 +29,7 @@ type ReviewStore interface {
 	RejectReview(context.Context, string, string, time.Time) error
 	CorrectionSource(context.Context, string, string, int64, time.Time) (int, error)
 	CorrectReview(context.Context, string, string, int64, time.Time, Metadata, int, time.Time) error
+	UnmatchReview(context.Context, string, string, time.Time, time.Time) error
 }
 
 type ReviewService struct {
@@ -284,4 +285,13 @@ func (s *ReviewService) Correct(ctx context.Context, sourceProvider, sourceMovie
 	}
 	metadata.RefreshAfter = now.Add(reviewMetadataTTL)
 	return s.store.CorrectReview(ctx, sourceProvider, sourceMovieID, replacementID, expectedUpdatedAt, metadata, fallbackRuntime, now)
+}
+
+// Unmatch marks an already matched source movie as non-TMDB. expectedUpdatedAt
+// is the item's updated_at, so a decision taken on a stale page conflicts.
+func (s *ReviewService) Unmatch(ctx context.Context, sourceProvider, sourceMovieID string, expectedUpdatedAt time.Time) error {
+	if s == nil || s.store == nil || expectedUpdatedAt.IsZero() {
+		return fmt.Errorf("review service unavailable")
+	}
+	return s.store.UnmatchReview(ctx, sourceProvider, sourceMovieID, expectedUpdatedAt, s.now().UTC())
 }

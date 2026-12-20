@@ -176,6 +176,54 @@ WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider='tmdb'`, s
 	})
 }
 
+// UnmatchReview marks an already matched source movie as non-TMDB, such as a
+// live show matched to an older production. Like any rejection, the
+// administrator's decision sticks while the source title and runtime last.
+func (s *PostgresStore) UnmatchReview(ctx context.Context, sourceProvider, sourceMovieID string, expectedUpdatedAt, now time.Time) error {
+	if expectedUpdatedAt.IsZero() || now.IsZero() {
+		return fmt.Errorf("invalid review unmatch")
+	}
+	return s.withWriteTransaction(ctx, "begin review unmatch failed", func(ctx context.Context, tx pgx.Tx, _ int64) (*writeFinalization, error) {
+		if merged, err := isLocallyMerged(ctx, tx, sourceProvider, sourceMovieID); err != nil {
+			return nil, err
+		} else if merged {
+			return nil, ErrReviewConflict
+		}
+		var status, normalizedTitle, currentTitle string
+		var sourceRuntime, currentRuntime int
+		var updatedAt time.Time
+		err := tx.QueryRow(ctx, `SELECT mm.status, mm.normalized_source_title, mm.source_runtime_minutes, mm.updated_at, m.title, m.runtime_minutes
+FROM movie_matches mm JOIN movies m ON m.provider=mm.source_provider AND m.provider_id=mm.source_movie_id
+JOIN schedule_snapshot ss ON ss.singleton=true AND m.generation_id=ss.version
+WHERE mm.source_provider=$1 AND mm.source_movie_id=$2 AND mm.metadata_provider='tmdb' FOR UPDATE OF mm, m`, sourceProvider, sourceMovieID).Scan(&status, &normalizedTitle, &sourceRuntime, &updatedAt, &currentTitle, &currentRuntime)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrReviewNotFound
+		}
+		if err != nil {
+			return nil, fmt.Errorf("lock unmatched source failed")
+		}
+		if !validUnmatchSource(status, normalizedTitle, sourceRuntime, updatedAt, currentTitle, currentRuntime, expectedUpdatedAt) {
+			return nil, ErrReviewConflict
+		}
+		if _, err := tx.Exec(ctx, `UPDATE movie_matches SET status='rejected', metadata_movie_id=NULL, score=NULL, evaluated_at=$3, retry_after=$3, updated_at=$3, decision_origin='admin'
+WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider='tmdb'`, sourceProvider, sourceMovieID, now); err != nil {
+			return nil, fmt.Errorf("write unmatched source failed")
+		}
+		return &writeFinalization{
+			reconcileError: "reconcile public movies after review unmatch",
+			advanceVersion: true,
+			mapCommitError: func(error) error { return fmt.Errorf("commit reviewed match failed") },
+		}, nil
+	})
+}
+
+func validUnmatchSource(status, normalizedTitle string, sourceRuntime int, updatedAt time.Time, currentTitle string, currentRuntime int, expectedUpdatedAt time.Time) bool {
+	return status == StatusMatched &&
+		NormalizeTitle(currentTitle) == normalizedTitle &&
+		currentRuntime == sourceRuntime &&
+		updatedAt.Equal(expectedUpdatedAt)
+}
+
 func (s *PostgresStore) ReviewCandidate(ctx context.Context, sourceProvider, sourceMovieID string, candidateID int64) (Candidate, int, error) {
 	merged, err := s.IsLocallyMerged(ctx, sourceProvider, sourceMovieID)
 	if err != nil {

@@ -278,7 +278,8 @@ func TestMatcherControlledTMDBCandidateWrappers(t *testing.T) {
 				candidate.Title, candidate.OriginalTitle = "Other", test.candidate
 			}
 			store := newMemoryStore()
-			provider := &fakeProvider{search: []tmdb.Candidate{candidate}, details: map[int64]tmdb.Details{42: {ID: 42, Title: "Canonical metadata", OriginalTitle: "Canonical metadata", Runtime: 90, Genres: []string{}}}}
+			// A live show needs a production dated close to its broadcast.
+			provider := &fakeProvider{search: []tmdb.Candidate{candidate}, details: map[int64]tmdb.Details{42: {ID: 42, Title: "Canonical metadata", OriginalTitle: "Canonical metadata", ReleaseDate: "2026-06-01", Runtime: 90, Genres: []string{}}}}
 			summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{{ProviderID: "10", Title: test.source, RuntimeMinutes: 90}})
 			match := store.matches["10"]
 			if err != nil || summary.Matched != 1 || provider.detailCalls != 1 || match.Status != StatusMatched || len(match.Candidates) != 1 || match.Candidates[0].Title != candidate.Title || match.Candidates[0].OriginalTitle != candidate.OriginalTitle {
@@ -341,7 +342,8 @@ func TestMatcherConfirmedCrossProviderReuse(t *testing.T) {
 			store := newMemoryStore()
 			store.matches["10"] = Match{SourceProvider: SourceUGC, SourceMovieID: "10", MetadataProvider: ProviderTMDB, Status: StatusUnmatched, NormalizedSourceTitle: NormalizeTitle("Film (THE ROYAL OPERA)"), SourceRuntimeMinutes: 100, Candidates: []Candidate{}, EvaluatedAt: matcherNow, RetryAfter: matcherNow.Add(decisionTTL)}
 			store.reusable = []ReusableMetadataMatch{{SourceProvider: SourceKinepolis, NormalizedSourceTitle: "Avant Première Film", SourceRuntimeMinutes: 100 + delta, MetadataMovieID: 42, Score: .97}, {SourceProvider: SourceKinepolis, NormalizedSourceTitle: "Film", SourceRuntimeMinutes: 100 + delta, MetadataMovieID: 42, Score: .99}}
-			store.metadata[42] = Metadata{Provider: ProviderTMDB, ProviderMovieID: 42, Locale: LocaleFrench, ProviderTitle: "Film", LocalizedTitle: "Film", RuntimeMinutes: 100, Genres: []string{}, FetchedAt: matcherNow, RefreshAfter: matcherNow.Add(time.Hour)}
+			// The broadcast label makes it a live show: the reused production is dated close to it.
+			store.metadata[42] = Metadata{Provider: ProviderTMDB, ProviderMovieID: 42, Locale: LocaleFrench, ProviderTitle: "Film", LocalizedTitle: "Film", ReleaseDate: "2026-06-01", RuntimeMinutes: 100, Genres: []string{}, FetchedAt: matcherNow, RefreshAfter: matcherNow.Add(time.Hour)}
 			provider := &fakeProvider{searchErr: errors.New("search must not run")}
 			summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{{SourceProvider: SourceUGC, ProviderID: "10", Title: "Film (THE ROYAL OPERA)", RuntimeMinutes: 100}})
 			match := store.matches["10"]

@@ -36,6 +36,9 @@ func (adminReviewStore) CorrectionSource(context.Context, string, string, int64,
 func (adminReviewStore) CorrectReview(context.Context, string, string, int64, time.Time, enrichment.Metadata, int, time.Time) error {
 	return nil
 }
+func (adminReviewStore) UnmatchReview(context.Context, string, string, time.Time, time.Time) error {
+	return nil
+}
 
 type adminProvider struct{}
 
@@ -86,6 +89,12 @@ func (s adminReviewErrorStore) CorrectionSource(context.Context, string, string,
 	return 100, s.preflightErr
 }
 func (s adminReviewErrorStore) CorrectReview(context.Context, string, string, int64, time.Time, enrichment.Metadata, int, time.Time) error {
+	return s.approvalErr
+}
+func (s adminReviewErrorStore) UnmatchReview(context.Context, string, string, time.Time, time.Time) error {
+	if s.preflightErr != nil {
+		return s.preflightErr
+	}
 	return s.approvalErr
 }
 
@@ -356,6 +365,56 @@ func TestAdminCorrectionErrorMappings(t *testing.T) {
 			handler := testHandlerWithAdmin(t, AdminOptions{Password: "password", SessionSecret: "test-session-secret", Reviews: reviews})
 			cookie := loginAdmin(t, handler, "password")
 			response := adminRequest(handler, http.MethodPost, "/api/v1/admin/tmdb-matches/ugc/200/correct", `{"tmdb_id":99,"expected_updated_at":"2026-08-16T12:00:00Z"}`, "http://localhost:3000", cookie)
+			if response.Code != test.wantStatus || !strings.Contains(response.Body.String(), `"code":"`+test.wantCode+`"`) {
+				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestAdminUnmatchContract(t *testing.T) {
+	handler := configuredAdminHandler(t, "password", time.Now)
+	cookie := loginAdmin(t, handler, "password")
+	path := "/api/v1/admin/tmdb-matches/ugc/200/unmatch"
+	body := `{"expected_updated_at":"2026-08-16T12:00:00.123456789Z"}`
+	response := adminRequest(handler, http.MethodPost, path, body, "http://localhost:3000", cookie)
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != `{"status":"rejected"}` || response.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status=%d headers=%v body=%s", response.Code, response.Header(), response.Body.String())
+	}
+	unauthorized := adminRequest(handler, http.MethodPost, path, body, "http://localhost:3000", nil)
+	assertAPIError(t, unauthorized, http.StatusUnauthorized, "unauthorized", "Authentification requise.")
+	wrongOrigin := adminRequest(handler, http.MethodPost, path, body, "https://evil.example", cookie)
+	assertAPIError(t, wrongOrigin, http.StatusForbidden, "origin_forbidden", "Origine non autorisée.")
+	for _, invalid := range []string{
+		"",
+		`{}`,
+		`{"expected_updated_at":""}`,
+		`{"expected_updated_at":"not-a-time"}`,
+		`{"expected_updated_at":"2026-08-16T12:00:00Z","tmdb_id":1}`,
+		`{"expected_updated_at":"2026-08-16T12:00:00Z"} {}`,
+	} {
+		response := adminRequest(handler, http.MethodPost, path, invalid, "http://localhost:3000", cookie)
+		assertAPIError(t, response, http.StatusBadRequest, "invalid_request", "Requête invalide.")
+	}
+}
+
+func TestAdminUnmatchErrorMappings(t *testing.T) {
+	tests := []struct {
+		name       string
+		store      enrichment.ReviewStore
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "missing", store: adminReviewErrorStore{preflightErr: enrichment.ErrReviewNotFound}, wantStatus: http.StatusNotFound, wantCode: "not_found"},
+		{name: "conflict", store: adminReviewErrorStore{preflightErr: enrichment.ErrReviewConflict}, wantStatus: http.StatusConflict, wantCode: "review_conflict"},
+		{name: "persistence", store: adminReviewErrorStore{approvalErr: errors.New("database failed")}, wantStatus: http.StatusBadGateway, wantCode: "review_failed"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			reviews := enrichment.NewReviewService(test.store, nil, time.Now)
+			handler := testHandlerWithAdmin(t, AdminOptions{Password: "password", SessionSecret: "test-session-secret", Reviews: reviews})
+			cookie := loginAdmin(t, handler, "password")
+			response := adminRequest(handler, http.MethodPost, "/api/v1/admin/tmdb-matches/ugc/200/unmatch", `{"expected_updated_at":"2026-08-16T12:00:00Z"}`, "http://localhost:3000", cookie)
 			if response.Code != test.wantStatus || !strings.Contains(response.Body.String(), `"code":"`+test.wantCode+`"`) {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
