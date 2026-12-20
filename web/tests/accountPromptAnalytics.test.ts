@@ -28,7 +28,7 @@ test('account prompts are measured only for anonymous visitors with accounts ena
   // Accounts disabled, or a visitor already signed in or finishing sign-up.
   measureAccountPrompt('entete', session(false, 'anonymous'))
   measureAccountPrompt('planning', session(true, 'pending_email'))
-  measureAccountPrompt('suivre_cinema', session(true, 'complete'))
+  measureAccountPrompt('watchlist', session(true, 'complete'))
   assert.deepEqual(tracked, [
     { name: 'incitation_compte', data: { action: 'watchlist' } },
     { name: 'incitation_compte', data: { action: 'vu' } },

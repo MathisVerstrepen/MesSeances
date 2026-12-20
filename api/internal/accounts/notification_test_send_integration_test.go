@@ -60,10 +60,10 @@ func TestSendTestNotificationIntegration(t *testing.T) {
 	}
 
 	// Email: a preview with the latest inbox entries, no unsubscribe header.
-	if _, err := f.service.SaveTheaterFollow(ctx, token, "alert_checker", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, token, "alert_checker", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.CreateNotificationRule(ctx, token, "alert_checker", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true)); err != nil {
+	if _, err := f.service.CreateNotificationRule(ctx, token, "alert_checker", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)); err != nil {
 		t.Fatal(err)
 	}
 	sweepNotifications(t, f)

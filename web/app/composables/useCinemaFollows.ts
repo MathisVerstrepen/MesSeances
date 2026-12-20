@@ -7,6 +7,7 @@ declare module '#app' {
   }
 }
 
+// Followed cinemas are the selected cinemas whose activity is not hidden.
 // App-owned private memory. Never serialized or persisted on this device.
 export function useCinemaFollows() {
   const app = useNuxtApp()
@@ -17,6 +18,7 @@ function createCinemaFollows() {
   const app = useNuxtApp()
   const account = useAccountSession()
   const api = useAccountApi()
+  const preferences = useCinemaPreferences()
   const snapshot = ref<AccountTheaterFollows | null>(null)
   const error = ref('')
   const loading = ref(false)
@@ -43,6 +45,9 @@ function createCinemaFollows() {
     () => account.writesBlocked.value || !ready.value || saving.value,
   )
   const ids = computed(() => new Set(snapshot.value?.theater_ids ?? []))
+  const hiddenIds = computed(
+    () => new Set(snapshot.value?.hidden_theater_ids ?? []),
+  )
   const revision = computed(() => snapshot.value?.revision ?? null)
 
   function capture() {
@@ -114,8 +119,18 @@ function createCinemaFollows() {
       if (token.inScope() && current === request) loading.value = false
     }
   }
-  async function save(theaterId: string, followed: boolean): Promise<string> {
-    if (!import.meta.client || writesBlocked.value || !snapshot.value) return ''
+  // Shows (followed) or hides the activity of selected cinemas.
+  async function save(
+    theaterIds: readonly string[],
+    followed: boolean,
+  ): Promise<string> {
+    if (
+      !import.meta.client ||
+      writesBlocked.value ||
+      !snapshot.value ||
+      !theaterIds.length
+    )
+      return ''
     const token = capture()
     const expectedRevision = snapshot.value.revision
     saving.value = true
@@ -124,11 +139,11 @@ function createCinemaFollows() {
     controller = new AbortController()
     savingPromise = (async () => {
       try {
-        const value = await api.saveTheaterFollow(
+        const value = await api.saveTheaterFollows(
           {
             expected_username: token.expectedOwner,
             expected_revision: expectedRevision,
-            theater_id: theaterId,
+            theater_ids: [...new Set(theaterIds)].sort().join(','),
             followed: followed ? 'true' : 'false',
           },
           controller?.signal,
@@ -206,6 +221,19 @@ function createCinemaFollows() {
         reset()
         if (owner.value) void readSnapshot()
       })
+      // A selection saved in this tab changes the followed cinemas too. Other
+      // tabs and devices go through account revalidation instead.
+      watch(preferences.revision, (value, previous) => {
+        if (
+          value !== null &&
+          previous !== null &&
+          value !== previous &&
+          owner.value &&
+          !saving.value &&
+          !account.revalidating.value
+        )
+          void readSnapshot()
+      })
       watch(
         [owner, account.writesBlocked],
         () => {
@@ -230,6 +258,7 @@ function createCinemaFollows() {
     ready,
     writesBlocked,
     ids,
+    hiddenIds,
     revision,
     error: readonly(error),
     loading: readonly(loading),

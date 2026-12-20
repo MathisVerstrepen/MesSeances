@@ -42,6 +42,7 @@ type FollowedActivityView struct {
 	Username             string                   `json:"username"`
 	FollowsRevision      string                   `json:"follows_revision"`
 	FollowedTheaterCount int                      `json:"followed_theater_count"`
+	SelectedTheaterCount int                      `json:"selected_theater_count"` // hidden ones included
 	GeneratedAt          time.Time                `json:"generated_at"`
 	Timezone             string                   `json:"timezone"`
 	Coverage             FollowedActivityCoverage `json:"coverage"`
@@ -90,11 +91,13 @@ func (s *Service) FollowedActivity(ctx context.Context, rawSession string, query
 		if err != nil {
 			return err
 		}
-		follows, _, err := readTheaterFollows(ctx, tx, a)
+		state, err := readTheaterFollows(ctx, tx, a)
 		if err != nil {
 			return err
 		}
+		follows := state.view
 		result.Username, result.FollowsRevision, result.FollowedTheaterCount = follows.Username, follows.Revision, len(follows.TheaterIDs)
+		result.SelectedTheaterCount = len(follows.TheaterIDs) + len(follows.HiddenTheaterIDs)
 		var upper, lastID int64
 		var lastAt *time.Time
 		if query.Cursor != "" {

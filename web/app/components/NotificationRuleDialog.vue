@@ -57,7 +57,6 @@ const props = defineProps<{
   error?: string
   username: string
   theaters: readonly { id: string; name: string; city: string }[]
-  followedTheaterIds: readonly string[]
   preferredTheaterIds: readonly string[]
   maxCustomTheaters: number
   /** Types that cannot be created now, and why. */
@@ -119,11 +118,6 @@ const firstFreeLead =
   ) ??
   props.reminderLeads.find((lead) => !props.usedReminderLeads.includes(lead)) ??
   60
-const defaultScope: CinemaScope = props.followedTheaterIds.length
-  ? 'followed'
-  : props.preferredTheaterIds.length
-    ? 'preferred'
-    : 'followed'
 
 const kind = ref<NotificationKind | null>(initial?.kind ?? null)
 const step = ref<NotificationRuleStep>(initial?.kind ? 'channels' : 'type')
@@ -136,7 +130,7 @@ const leadChosen = ref(!!initial?.lead_minutes)
 const scope = ref<CinemaScope>(
   initial?.theater_scope && initial.theater_scope !== 'none'
     ? initial.theater_scope
-    : defaultScope,
+    : 'preferred',
 )
 const custom = ref<string[]>([...(initial?.theater_ids ?? [])])
 const includeReturns = ref(initial?.include_returns ?? false)
@@ -288,18 +282,6 @@ function namesOf(ids: readonly string[]) {
 }
 const scopeOptions = computed(() => [
   {
-    value: 'followed' as const,
-    label: 'Mes cinémas suivis',
-    count: props.followedTheaterIds.length,
-    detail: props.followedTheaterIds.length
-      ? nameList(
-          namesOf(props.followedTheaterIds),
-          props.followedTheaterIds.length,
-          3,
-        )
-      : 'Aucun cinéma suivi pour l’instant.',
-  },
-  {
     value: 'preferred' as const,
     label: 'Mes cinémas sélectionnés',
     count: props.preferredTheaterIds.length,
@@ -333,13 +315,10 @@ const customFull = computed(
   () => custom.value.length >= props.maxCustomTheaters,
 )
 const scopeCount = computed(() => {
-  if (scope.value === 'followed') return props.followedTheaterIds.length
   if (scope.value === 'preferred') return props.preferredTheaterIds.length
   return custom.value.length
 })
 const scopeWarning = computed(() => {
-  if (scope.value === 'followed' && !props.followedTheaterIds.length)
-    return 'Vous ne suivez encore aucun cinéma : cette alerte ne se déclenchera pas tant que vous n’en suivez pas.'
   if (scope.value === 'preferred' && !props.preferredTheaterIds.length)
     return 'Aucun cinéma n’est sélectionné : cette alerte ne se déclenchera pas tant que votre sélection est vide.'
   return ''

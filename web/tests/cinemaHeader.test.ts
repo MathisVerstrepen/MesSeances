@@ -325,7 +325,7 @@ test('header source guards full-width photo/illustrated fallback, responsive add
   assert.ok(statisticsLinks[1]!.index! > mobileStripStart)
   assert.match(statisticsLinks[1]![0], /inline-flex size-11 shrink-0/)
   assert.match(headerMarkup, /ml-auto flex shrink-0 items-center gap-2/)
-  assert.equal((headerMarkup.match(/<CinemaFollowButton/g) || []).length, 2)
+  assert.equal((headerMarkup.match(/<CinemaSelectionButton/g) || []).length, 2)
   assert.match(headerMarkup, /lg:pr-28/)
   for (const link of statisticsLinks) {
     assert.ok(

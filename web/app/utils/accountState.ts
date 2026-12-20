@@ -64,9 +64,7 @@ export function accountErrorMessage(cause: unknown): string {
   if (cause.status === 429)
     return 'Trop de tentatives. Patientez un instant avant de réessayer.'
   if (cause.code === 'theater_follows_changed')
-    return 'Vos cinémas suivis ont changé. Vérifiez leur état avant de recommencer.'
-  if (cause.code === 'theater_follow_limit_reached')
-    return 'Vous suivez déjà le nombre maximal de cinémas. Arrêtez de suivre un cinéma avant de réessayer.'
+    return 'Vos cinémas ou leur activité ont changé. Vérifiez leur état avant de recommencer.'
   if (cause.code === 'notification_rule_not_found')
     return 'Cette alerte n’existe plus. Vérifiez la liste actualisée avant de recommencer.'
   if (cause.code === 'notification_rule_limit_reached')

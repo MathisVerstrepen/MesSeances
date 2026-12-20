@@ -109,7 +109,7 @@ func TestFollowedActivityCursor(t *testing.T) {
 		strings.Replace(string(base), `"last_id":"9"`, `"last_id":9`, 1),
 		strings.Replace(string(base), `"upper_id":"10"`, `"upper_id":null`, 1),
 		strings.Replace(string(base), `"follows_revision":"4"`, `"follows_revision":"04"`, 1),
-		strings.Replace(string(base), `"follows_revision":"4"`, `"follows_revision":"9007199254740992"`, 1),
+		strings.Replace(string(base), `"follows_revision":"4"`, `"follows_revision":"18014398509481983"`, 1),
 		strings.Replace(string(base), `"upper_id":"10"`, `"upper_id":"0"`, 1),
 		strings.Replace(string(base), `"upper_id":"10"`, `"upper_id":"9223372036854775808"`, 1),
 		strings.Replace(string(base), `"last_id":"9"`, `"last_id":"11"`, 1),

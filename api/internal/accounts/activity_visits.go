@@ -63,7 +63,11 @@ func (s *Service) visitActivity(ctx context.Context, rawSession, expectedUsernam
 			if err != nil {
 				return err
 			}
-			if view.PreviousTheaterLastEventIDs, err = followedTheaterVisits(ctx, tx, a, previous); err != nil {
+			follows, err := readTheaterFollows(ctx, tx, a)
+			if err != nil {
+				return err
+			}
+			if view.PreviousTheaterLastEventIDs, err = followedTheaterVisits(ctx, tx, a, follows.view.TheaterIDs, previous); err != nil {
 				return err
 			}
 			// Enforce manual mode on the server too: a stale automatic tab must
@@ -79,11 +83,11 @@ func (s *Service) visitActivity(ctx context.Context, rawSession, expectedUsernam
 			// activity seen in the feed is not new here, and visiting this page
 			// marks its activity seen in the feed, in automatic mode only.
 			theaterID := strings.TrimPrefix(scope, "theater:")
-			var followed bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_theater_follows WHERE account_id=$1 AND $2=ANY(theater_ids))`, a.id, theaterID).Scan(&followed); err != nil {
-				return ErrUnavailable
+			follows, err := readTheaterFollows(ctx, tx, a)
+			if err != nil {
+				return err
 			}
-			if followed {
+			if follows.followed(theaterID) {
 				reading, err := readActivityReading(ctx, tx, a)
 				if err != nil {
 					return err
@@ -115,10 +119,13 @@ func (s *Service) visitActivity(ctx context.Context, rawSession, expectedUsernam
 
 // The caller holds the account lock. Lists followed cinemas whose page visit
 // reaches past the followed feed's previous visit.
-func followedTheaterVisits(ctx context.Context, tx pgx.Tx, a account, previous int64) (map[string]string, error) {
-	rows, err := tx.Query(ctx, `SELECT t.id,v.last_event_id FROM account_theater_follows f CROSS JOIN unnest(f.theater_ids) t(id)
-	 JOIN account_activity_visits v ON v.account_id=f.account_id AND v.scope='theater:'||t.id
-	 WHERE f.account_id=$1 AND v.last_event_id>$2`, a.id, previous)
+func followedTheaterVisits(ctx context.Context, tx pgx.Tx, a account, followed []string, previous int64) (map[string]string, error) {
+	if len(followed) == 0 {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT t.id,v.last_event_id FROM unnest($2::text[]) t(id)
+	 JOIN account_activity_visits v ON v.account_id=$1 AND v.scope='theater:'||t.id
+	 WHERE v.last_event_id>$3`, a.id, followed, previous)
 	if err != nil {
 		return nil, ErrUnavailable
 	}

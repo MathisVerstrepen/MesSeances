@@ -88,7 +88,7 @@ func (s *Service) decodeFollowedActivityCursor(raw string, owner int64) (followe
 	if err != nil || closing != json.Delim('}') || len(seen) != 5 || d.Decode(&extra) != io.EOF || json.Unmarshal(payload, &p) != nil {
 		return p, ErrInvalidInput
 	}
-	_, revisionErr := theaterRevision(p.FollowsRevision)
+	_, revisionErr := followsRevision(p.FollowsRevision)
 	upper, upperErr := schedule.ActivityID(p.UpperID)
 	last, lastErr := schedule.ActivityID(p.LastID)
 	at, timeErr := time.Parse(time.RFC3339Nano, p.LastDetectedAt)

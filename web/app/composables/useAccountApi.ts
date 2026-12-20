@@ -31,7 +31,7 @@ import type {
 } from '~/types/watched'
 import type {
   AccountTheaterFollows,
-  SaveAccountTheaterFollow,
+  SaveAccountTheaterFollows,
   AccountActivityResponse,
   ActivityVisit,
   ActivityNotification,
@@ -212,8 +212,8 @@ export function useAccountApi() {
         'GET',
         signal,
       ),
-    saveTheaterFollow: (
-      input: SaveAccountTheaterFollow,
+    saveTheaterFollows: (
+      input: SaveAccountTheaterFollows,
       signal?: AbortSignal,
     ) =>
       request<AccountTheaterFollows>(

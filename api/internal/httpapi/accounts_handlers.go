@@ -67,7 +67,7 @@ func registerAccountLifecycle(router chi.Router, options AccountOptions, unavail
 	get("/account/theaters", h.theaterPreferences)
 	post("/account/theaters", h.saveTheaterPreferences, h.theaters)
 	get("/account/theater-follows", h.theaterFollows)
-	post("/account/theater-follows", h.saveTheaterFollow, h.theaters)
+	post("/account/theater-follows", h.saveTheaterFollows, h.theaters)
 	router.Get("/api/v1/account/activity", h.followedActivity)
 	get("/account/activity/notification", h.activityNotification)
 	post("/account/activity/visit", h.visitActivity, h.theaters)

@@ -18,7 +18,7 @@ func TestActivityNotificationIntegration(t *testing.T) {
 		}
 	}
 	assertStatus(a.Cookie.Token, "notification_owner", "0", false)
-	if _, err := f.service.SaveTheaterFollow(ctx, a.Cookie.Token, "notification_owner", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, a.Cookie.Token, "notification_owner", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
 	assertStatus(a.Cookie.Token, "notification_owner", "1", true)
@@ -42,15 +42,16 @@ func TestActivityNotificationIntegration(t *testing.T) {
 	}
 	assertStatus(device.Cookie.Token, "notification_owner", "1", false)
 	other := f.complete(t, "notification-other@example.com", "notification_other")
-	if _, err := f.service.SaveTheaterFollow(ctx, other.Cookie.Token, "notification_other", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, other.Cookie.Token, "notification_other", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
 	assertStatus(other.Cookie.Token, "notification_other", "1", true)
-	if _, err := f.service.SaveTheaterFollow(ctx, a.Cookie.Token, "notification_owner", "1", "ugc-3", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, a.Cookie.Token, "notification_owner", "1", []string{"ugc-1", "ugc-3"}); err != nil {
 		t.Fatal(err)
 	}
 	assertStatus(a.Cookie.Token, "notification_owner", "2", true)
-	if _, err := f.service.SaveTheaterFollow(ctx, a.Cookie.Token, "notification_owner", "2", "ugc-3", false); err != nil {
+	// Hiding a selected cinema's activity removes its dot.
+	if _, err := f.service.SaveTheaterFollows(ctx, a.Cookie.Token, "notification_owner", "2", []string{"ugc-3"}, false); err != nil {
 		t.Fatal(err)
 	}
 	assertStatus(a.Cookie.Token, "notification_owner", "3", false)

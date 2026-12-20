@@ -191,11 +191,11 @@ const catalogEventValues = {
 } as const
 type CatalogEventValues = typeof catalogEventValues
 
-// One saved change of the cinema selection on /cinemas: how it was made and
-// the selection size bucket; never the cinemas themselves.
+// One saved change of the cinema selection on /cinemas or a cinema page: how
+// it was made and the selection size bucket; never the cinemas themselves.
 const selectionEventValues = {
   action: ['ajout', 'retrait'],
-  moyen: ['liste', 'carte', 'fenetre'],
+  moyen: ['liste', 'carte', 'fenetre', 'page_cinema'],
   contexte: [
     'tous',
     'recherche',
@@ -205,6 +205,7 @@ const selectionEventValues = {
     'ville',
     'gestion',
     'proximite',
+    'cinema',
   ],
   nombre: ['1', '2-5', '>5'],
   total: ['0', '1', '2-3', '4-6', '7-10', '>10'],
@@ -251,7 +252,7 @@ type LoadEventValues = typeof loadEventValues
 
 // An anonymous visitor sent to sign in by a feature that needs an account.
 const accountPromptEventValues = {
-  action: ['watchlist', 'vu', 'suivre_cinema', 'planning', 'entete'],
+  action: ['watchlist', 'vu', 'planning', 'entete'],
   page: pageCategories,
 } as const
 type AccountPromptEventValues = typeof accountPromptEventValues
@@ -619,7 +620,7 @@ export function catalogEventData(change: CatalogChange): CatalogEventData {
   }
 }
 
-/** A saved change of the cinema selection, as /cinemas knows it. */
+/** A saved change of the cinema selection, as /cinemas or a cinema page knows it. */
 export type SelectionChange = {
   action: SelectionEventData['action']
   moyen: SelectionEventData['moyen']

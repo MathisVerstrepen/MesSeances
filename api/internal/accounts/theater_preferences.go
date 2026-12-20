@@ -125,6 +125,9 @@ func (s *Service) SaveTheaterPreferences(ctx context.Context, rawSession, expect
 		if err != nil {
 			return ErrUnavailable
 		}
+		if err := pruneHiddenTheaters(ctx, tx, a, ids); err != nil {
+			return err
+		}
 		view = TheaterPreferencesView{Username: *a.username, Revision: strconv.FormatInt(stored+1, 10), TheaterIDs: ids}
 		return nil
 	})

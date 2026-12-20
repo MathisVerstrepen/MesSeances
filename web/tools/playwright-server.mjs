@@ -80,8 +80,15 @@ let scenario = {
   username: 'fixture_alice',
   feed: 'populated',
 }
-let follows = { username: scenario.username, revision: '0', theater_ids: [] }
+// Followed cinemas are the selected ones whose activity is not hidden.
+let follows = {
+  username: scenario.username,
+  revision: '0',
+  theater_ids: [],
+  hidden_theater_ids: [],
+}
 let followPosts = 0
+let selectionPosts = 0
 let followGets = 0
 let activityGets = 0
 let activityNotificationGets = 0
@@ -157,6 +164,7 @@ function activityPage(cursor) {
     reading: activityReading(),
     follows_revision: follows.revision,
     followed_theater_count: ids.size,
+    selected_theater_count: ids.size + follows.hidden_theater_ids.length,
     generated_at: generatedAt,
     timezone: 'Europe/Paris',
     coverage: {
@@ -1030,15 +1038,64 @@ const mock = createServer((request, response) => {
           },
           409,
         )
-      const ids = new Set(follows.theater_ids)
-      if (input.followed === 'true') ids.add(input.theater_id)
-      else ids.delete(input.theater_id)
+      const ids = String(input.theater_ids || '')
+        .split(',')
+        .filter(Boolean)
+      if (!ids.length || ids.some((id) => !selected.theater_ids.includes(id)))
+        return json(
+          response,
+          { error: { code: 'invalid_input', message: 'Requête invalide' } },
+          400,
+        )
+      const hidden = new Set(follows.hidden_theater_ids)
+      for (const id of ids)
+        if (input.followed === 'true') hidden.delete(id)
+        else hidden.add(id)
       follows = {
         username: scenario.username,
         revision: String(BigInt(follows.revision) + 1n),
-        theater_ids: [...ids].sort(),
+        theater_ids: selected.theater_ids.filter((id) => !hidden.has(id)),
+        hidden_theater_ids: [...hidden].sort(),
       }
       return json(response, follows)
+    })
+    return
+  }
+  if (request.method === 'POST' && path === '/api/v1/account/theaters') {
+    let body = ''
+    request.on('data', (chunk) => {
+      body += chunk
+    })
+    request.on('end', () => {
+      const input = JSON.parse(body)
+      selectionPosts++
+      if (input.expected_username !== scenario.username)
+        return json(
+          response,
+          { error: { code: 'authentication_required' } },
+          401,
+        )
+      if (input.expected_revision !== selected.revision)
+        return json(
+          response,
+          { error: { code: 'theater_selection_changed' } },
+          409,
+        )
+      const ids = input.theater_ids ? input.theater_ids.split(',').sort() : []
+      // Deselected cinemas leave the hidden list: selected again, followed.
+      const hidden = follows.hidden_theater_ids.filter((id) => ids.includes(id))
+      selected = {
+        username: scenario.username,
+        revision: String(BigInt(selected.revision) + 1n),
+        theater_ids: ids,
+      }
+      follows = {
+        username: scenario.username,
+        revision: String(BigInt(follows.revision) + 1n),
+        theater_ids: ids.filter((id) => !hidden.includes(id)),
+        hidden_theater_ids: hidden,
+      }
+      return json(response, selected)
     })
     return
   }
@@ -1121,6 +1178,7 @@ try {
         follows,
         followPosts,
         followGets,
+        selectionPosts,
         activityGets,
         activityNotificationGets,
         screeningQueries,
@@ -1149,15 +1207,24 @@ try {
           feed: 'populated',
           ...input,
         }
-        follows = {
-          username: scenario.username,
-          revision: input.revision || '0',
-          theater_ids: input.theater_ids || [],
-        }
+        // theater_ids are the followed cinemas; selected cinemas default to
+        // them plus the second cinema, whose activity is then hidden.
+        const followed = input.theater_ids || []
+        const selection = input.selected_ids ?? [
+          ...new Set([secondTheater.id, ...followed]),
+        ]
         selected = {
           username: scenario.username,
           revision: '1',
-          theater_ids: input.selected_ids ?? [secondTheater.id],
+          theater_ids: [...selection].sort(),
+        }
+        follows = {
+          username: scenario.username,
+          revision: input.revision || '0',
+          theater_ids: followed,
+          hidden_theater_ids: selection
+            .filter((id) => !followed.includes(id))
+            .sort(),
         }
         watchlist = syntheticWatchlist(scenario.username, !!input.watchlist)
         watched = syntheticWatched(
@@ -1174,6 +1241,7 @@ try {
         screeningQueries.length = 0
         upcomingQueries.length = 0
         followPosts = 0
+        selectionPosts = 0
         followGets = 0
         activityGets = 0
         activityNotificationGets = 0

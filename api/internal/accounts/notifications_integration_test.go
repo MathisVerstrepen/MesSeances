@@ -56,10 +56,11 @@ func TestNotificationRulesIntegration(t *testing.T) {
 		t.Fatalf("initial %+v %v", view, err)
 	}
 	for name, input := range map[string]NotificationRuleInput{
-		"kind":              notificationRule("other", NotificationScopeFollowed, nil, false, true),
+		"kind":              notificationRule("other", NotificationScopePreferred, nil, false, true),
 		"scope":             notificationRule(NotificationKindActivity, "everywhere", nil, false, true),
-		"watchlist returns": notificationRule(NotificationKindWatchlist, NotificationScopeFollowed, nil, true, true),
-		"followed ids":      notificationRule(NotificationKindActivity, NotificationScopeFollowed, []string{"ugc-1"}, false, true),
+		"watchlist returns": notificationRule(NotificationKindWatchlist, NotificationScopePreferred, nil, true, true),
+		"preferred ids":     notificationRule(NotificationKindActivity, NotificationScopePreferred, []string{"ugc-1"}, false, true),
+		"followed":          notificationRule(NotificationKindActivity, "followed", nil, false, true),
 		"custom empty":      notificationRule(NotificationKindActivity, NotificationScopeCustom, nil, false, true),
 		"custom invalid":    notificationRule(NotificationKindActivity, NotificationScopeCustom, []string{"ugc/1"}, false, true),
 		"custom duplicate":  notificationRule(NotificationKindActivity, NotificationScopeCustom, []string{"ugc-1", "ugc-1"}, false, true),
@@ -75,7 +76,7 @@ func TestNotificationRulesIntegration(t *testing.T) {
 	if _, err := f.service.CreateNotificationRule(ctx, one.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopeCustom, tooMany, false, true)); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal("custom scope above limit accepted", err)
 	}
-	if _, err := f.service.CreateNotificationRule(ctx, two.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, true, true)); !errors.Is(err, ErrUnauthorized) {
+	if _, err := f.service.CreateNotificationRule(ctx, two.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, true, true)); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("client chose owner", err)
 	}
 	view, err = f.service.CreateNotificationRule(ctx, one.Cookie.Token, "rules_one", notificationRule(NotificationKindWatchlist, NotificationScopeCustom, []string{"ugc-2", "ugc-1"}, false, true))
@@ -83,10 +84,10 @@ func TestNotificationRulesIntegration(t *testing.T) {
 		t.Fatalf("create %+v %v", view, err)
 	}
 	id := view.Rules[0].ID
-	if _, err := f.service.UpdateNotificationRule(ctx, one.Cookie.Token, "rules_one", id, notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true)); !errors.Is(err, ErrInvalidInput) {
+	if _, err := f.service.UpdateNotificationRule(ctx, one.Cookie.Token, "rules_one", id, notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)); !errors.Is(err, ErrInvalidInput) {
 		t.Fatal("kind changed", err)
 	}
-	if _, err := f.service.UpdateNotificationRule(ctx, two.Cookie.Token, "rules_two", id, notificationRule(NotificationKindWatchlist, NotificationScopeFollowed, nil, false, true)); !errors.Is(err, ErrNotificationRuleNotFound) {
+	if _, err := f.service.UpdateNotificationRule(ctx, two.Cookie.Token, "rules_two", id, notificationRule(NotificationKindWatchlist, NotificationScopePreferred, nil, false, true)); !errors.Is(err, ErrNotificationRuleNotFound) {
 		t.Fatal("foreign rule updated", err)
 	}
 	if _, err := f.service.DeleteNotificationRule(ctx, two.Cookie.Token, "rules_two", id); !errors.Is(err, ErrNotificationRuleNotFound) {
@@ -102,11 +103,11 @@ func TestNotificationRulesIntegration(t *testing.T) {
 		t.Fatalf("update %+v %v", view, err)
 	}
 	for range 19 {
-		if _, err = f.service.CreateNotificationRule(ctx, one.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, true, true)); err != nil {
+		if _, err = f.service.CreateNotificationRule(ctx, one.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, true, true)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err = f.service.CreateNotificationRule(ctx, one.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, true, true)); !errors.Is(err, ErrNotificationRuleLimit) {
+	if _, err = f.service.CreateNotificationRule(ctx, one.Cookie.Token, "rules_one", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, true, true)); !errors.Is(err, ErrNotificationRuleLimit) {
 		t.Fatal("rule limit", err)
 	}
 	if view, err = f.service.DeleteNotificationRule(ctx, one.Cookie.Token, "rules_one", id); err != nil || len(view.Rules) != 19 {
@@ -128,24 +129,21 @@ func TestNotificationSweepIntegration(t *testing.T) {
 	a := f.complete(t, "inbox@example.com", "inbox_owner")
 	b := f.complete(t, "inbox-other@example.com", "inbox_other")
 	token := a.Cookie.Token
-	if _, err := f.service.SaveTheaterFollow(ctx, token, "inbox_owner", "0", "ugc-1", true); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.service.SaveTheaterPreferences(ctx, token, "inbox_owner", "0", []string{"ugc-2"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.service.SaveWatchlist(ctx, token, "inbox_owner", "0", "film-2", true); err != nil {
 		t.Fatal(err)
 	}
-	// B follows the same cinema without any rule: following alone never notifies.
-	if _, err := f.service.SaveTheaterFollow(ctx, b.Cookie.Token, "inbox_other", "0", "ugc-1", true); err != nil {
+	// B selects the same cinema without any rule: selecting alone never notifies.
+	if _, err := f.service.SaveTheaterPreferences(ctx, b.Cookie.Token, "inbox_other", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
-	rules, err := f.service.CreateNotificationRule(ctx, token, "inbox_owner", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, true, true))
+	rules, err := f.service.CreateNotificationRule(ctx, token, "inbox_owner", notificationRule(NotificationKindActivity, NotificationScopeCustom, []string{"ugc-1"}, true, true))
 	if err != nil {
 		t.Fatal(err)
 	}
-	followedRule := rules.Rules[0].ID
+	activityRule := rules.Rules[0].ID
 	if rules, err = f.service.CreateNotificationRule(ctx, token, "inbox_owner", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)); err != nil {
 		t.Fatal(err)
 	}
@@ -181,12 +179,12 @@ func TestNotificationSweepIntegration(t *testing.T) {
 		}
 		byRule[*item.RuleID] = item
 	}
-	followed := byRule[followedRule]
+	activity := byRule[activityRule]
 	// The redirected source and canonical source collapse to one current film.
-	if followed.Kind != NotificationKindActivity || followed.EventCount != 2 || followed.MovieCount != 1 || followed.TheaterCount != 1 ||
-		len(followed.Movies) != 1 || followed.Movies[0].Slug != "film-2" || followed.Movies[0].Title != "Current override" ||
-		len(followed.Theaters) != 1 || followed.Theaters[0].ID != "ugc-1" || followed.Theaters[0].Name != "Active 1" {
-		t.Fatalf("followed %+v", followed)
+	if activity.Kind != NotificationKindActivity || activity.EventCount != 2 || activity.MovieCount != 1 || activity.TheaterCount != 1 ||
+		len(activity.Movies) != 1 || activity.Movies[0].Slug != "film-2" || activity.Movies[0].Title != "Current override" ||
+		len(activity.Theaters) != 1 || activity.Theaters[0].ID != "ugc-1" || activity.Theaters[0].Name != "Active 1" {
+		t.Fatalf("activity %+v", activity)
 	}
 	if p := byRule[preferredRule]; p.EventCount != 1 || p.Theaters[0].ID != "ugc-2" || p.Theaters[0].Name != "Retained 2" {
 		t.Fatalf("preferred %+v", p)
@@ -205,7 +203,7 @@ func TestNotificationSweepIntegration(t *testing.T) {
 		t.Fatalf("merge %+v", r)
 	}
 	inbox, err = f.service.Notifications(ctx, token, 0, "")
-	if err != nil || len(inbox.Items) != 3 || inbox.UnreadCount != 3 || *inbox.Items[0].RuleID != followedRule || inbox.Items[0].EventCount != 3 || inbox.Items[0].ID == followed.ID {
+	if err != nil || len(inbox.Items) != 3 || inbox.UnreadCount != 3 || *inbox.Items[0].RuleID != activityRule || inbox.Items[0].EventCount != 3 || inbox.Items[0].ID == activity.ID {
 		t.Fatalf("merged %+v %v", inbox, err)
 	}
 	merged := inbox.Items[0].ID
@@ -238,13 +236,13 @@ func TestNotificationSweepIntegration(t *testing.T) {
 	}
 
 	// Disabled rules skip events; re-enabling never replays them.
-	if _, err = f.service.UpdateNotificationRule(ctx, token, "inbox_owner", followedRule, notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, true, false)); err != nil {
+	if _, err = f.service.UpdateNotificationRule(ctx, token, "inbox_owner", activityRule, notificationRule(NotificationKindActivity, NotificationScopeCustom, []string{"ugc-1"}, true, false)); err != nil {
 		t.Fatal(err)
 	}
 	notificationEpisode(t, f, 18, "ugc-1", "102", "added_to_program")
 	sweepNotifications(t, f)
 	notificationEpisode(t, f, 19, "ugc-1", "102", "added_to_program")
-	if _, err = f.service.UpdateNotificationRule(ctx, token, "inbox_owner", followedRule, notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, true, true)); err != nil {
+	if _, err = f.service.UpdateNotificationRule(ctx, token, "inbox_owner", activityRule, notificationRule(NotificationKindActivity, NotificationScopeCustom, []string{"ugc-1"}, true, true)); err != nil {
 		t.Fatal(err)
 	}
 	if r := sweepNotifications(t, f); r.Notifications != 0 {
@@ -302,10 +300,10 @@ func TestNotificationInboxCapIntegration(t *testing.T) {
 	seedFollowedActivity(t, f)
 	ctx := context.Background()
 	a := f.complete(t, "cap@example.com", "cap_owner")
-	if _, err := f.service.SaveTheaterFollow(ctx, a.Cookie.Token, "cap_owner", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, a.Cookie.Token, "cap_owner", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
-	rules, err := f.service.CreateNotificationRule(ctx, a.Cookie.Token, "cap_owner", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true))
+	rules, err := f.service.CreateNotificationRule(ctx, a.Cookie.Token, "cap_owner", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true))
 	if err != nil {
 		t.Fatal(err)
 	}
