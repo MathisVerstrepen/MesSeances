@@ -59,7 +59,7 @@ func TestNotificationDigestIntegration(t *testing.T) {
 	f.clock.Store(time.Date(2026, 11, 26, 6, 0, 0, 0, time.UTC).UnixNano())
 	a := f.complete(t, "digest@example.com", "digest_owner")
 	token := a.Cookie.Token
-	if _, err := f.service.SaveTheaterFollow(ctx, token, "digest_owner", "0", "ugc-1", true); err != nil {
+	if _, err := f.service.SaveTheaterPreferences(ctx, token, "digest_owner", "0", []string{"ugc-1"}); err != nil {
 		t.Fatal(err)
 	}
 	view, err := f.service.NotificationDigest(ctx, token)
@@ -72,7 +72,7 @@ func TestNotificationDigestIntegration(t *testing.T) {
 	if _, err = f.service.SaveNotificationDigest(ctx, token, "other", DigestDaily); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("client chose owner", err)
 	}
-	mailed := notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true)
+	mailed := notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)
 	mailed.Email = true
 	rules, err := f.service.CreateNotificationRule(ctx, token, "digest_owner", mailed)
 	if err != nil || !rules.Rules[0].Email {

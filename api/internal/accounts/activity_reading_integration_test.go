@@ -10,7 +10,11 @@ func TestActivityManualReadingIntegration(t *testing.T) {
 	seedFollowedActivity(t, f)
 	ctx := t.Context()
 	a := f.complete(t, "reading@example.com", "reading_owner")
-	if _, err := f.service.SaveTheaterFollow(ctx, a.Cookie.Token, "reading_owner", "0", "ugc-1", true); err != nil {
+	// ugc-2 is selected with its activity hidden: its event 3 is not followed.
+	if _, err := f.service.SaveTheaterPreferences(ctx, a.Cookie.Token, "reading_owner", "0", []string{"ugc-1", "ugc-2"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.SaveTheaterFollows(ctx, a.Cookie.Token, "reading_owner", "1", []string{"ugc-2"}, false); err != nil {
 		t.Fatal(err)
 	}
 	read := func(raw string) ActivityReadingSnapshot {
@@ -69,7 +73,7 @@ func TestActivityManualReadingIntegration(t *testing.T) {
 	assertStates(read(a.Cookie.Token), true, "0", false, false, false)
 	for _, id := range []string{"0", "01", "9223372036854775808", "1", "3", "6", "7", "999"} {
 		if _, err := f.service.SaveActivityRead(ctx, a.Cookie.Token, "reading_owner", id, true); !errors.Is(err, ErrInvalidInput) {
-			t.Fatalf("invalid/unfollowed/baseline/superseded ID %s accepted: %v", id, err)
+			t.Fatalf("invalid/hidden/unselected/baseline/superseded ID %s accepted: %v", id, err)
 		}
 	}
 	if _, err := f.service.SaveActivityReading(ctx, a.Cookie.Token, "someone_else", false); !errors.Is(err, ErrUnauthorized) {

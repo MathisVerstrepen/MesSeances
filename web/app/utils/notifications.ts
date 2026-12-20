@@ -387,16 +387,12 @@ export function nameList(
   return `${listed.slice(0, -1).join(', ')} et ${listed.at(-1)}`
 }
 
-/** "3 cinémas suivis", or the names of a custom selection. */
+/** "3 cinémas sélectionnés", or the names of a custom selection. */
 export function notificationScopeSummary(
   scope: NotificationScope,
   count: number,
   names: readonly string[] = [],
 ): string {
-  if (scope === 'followed')
-    return count
-      ? `${count} ${plural(count, 'cinéma suivi', 'cinémas suivis')}`
-      : 'Aucun cinéma suivi'
   if (scope === 'preferred')
     return count
       ? `${count} ${plural(count, 'cinéma sélectionné', 'cinémas sélectionnés')}`
@@ -405,16 +401,12 @@ export function notificationScopeSummary(
   return `${count} ${plural(count, 'cinéma choisi', 'cinémas choisis')}`
 }
 
-/** The cinemas of an alert inside a sentence: "vos 3 cinémas suivis". */
+/** The cinemas of an alert inside a sentence: "vos 3 cinémas sélectionnés". */
 export function notificationScopePhrase(
   scope: NotificationScope,
   count: number,
   names: readonly string[] = [],
 ): string {
-  if (scope === 'followed')
-    return count === 1
-      ? 'votre cinéma suivi'
-      : `vos ${count ? `${count} ` : ''}cinémas suivis`
   if (scope === 'preferred')
     return count === 1
       ? 'votre cinéma sélectionné'
@@ -425,10 +417,8 @@ export function notificationScopePhrase(
 
 export function notificationRuleTheaterCount(
   rule: Pick<NotificationRule, 'theater_scope' | 'theater_ids'>,
-  followedCount: number,
   preferredCount: number,
 ): number {
-  if (rule.theater_scope === 'followed') return followedCount
   if (rule.theater_scope === 'preferred') return preferredCount
   return rule.theater_ids.length
 }
@@ -585,7 +575,6 @@ export interface NotificationRuleSuggestion {
 export function notificationRuleSuggestions(
   rules: readonly Pick<NotificationRule, 'kind'>[],
   context: {
-    followedCount: number
     preferredCount: number
     reminderLeads: readonly number[]
     unavailable: readonly UnavailableNotificationKind[]
@@ -594,13 +583,8 @@ export function notificationRuleSuggestions(
 ): NotificationRuleSuggestion[] {
   const has = (kind: NotificationKind) =>
     rules.some((rule) => rule.kind === kind)
-  const scope = context.followedCount
-    ? 'followed'
-    : context.preferredCount
-      ? 'preferred'
-      : null
-  const cinemas =
-    scope === 'followed' ? 'mes cinémas suivis' : 'mes cinémas sélectionnés'
+  const scope = context.preferredCount ? 'preferred' : null
+  const cinemas = 'mes cinémas sélectionnés'
   const candidates: NotificationRuleSuggestion[] = []
   if (scope && !has('watchlist_screening'))
     candidates.push({

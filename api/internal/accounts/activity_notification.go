@@ -32,10 +32,11 @@ func (s *Service) ActivityNotification(ctx context.Context, rawSession string) (
 		if err != nil {
 			return err
 		}
-		follows, _, err := readTheaterFollows(ctx, tx, a)
+		state, err := readTheaterFollows(ctx, tx, a)
 		if err != nil {
 			return err
 		}
+		follows := state.view
 		view.Username, view.FollowsRevision = follows.Username, follows.Revision
 		if len(follows.TheaterIDs) == 0 {
 			return nil

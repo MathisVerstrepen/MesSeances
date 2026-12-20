@@ -9,6 +9,7 @@ import type {
   AdminAddLocalMovieMembersResponse,
   AdminCreateLocalMovieGroupRequest,
   AdminCorrectMatchRequest,
+  AdminUnmatchMatchRequest,
   AdminLocalMovieGroup,
   AdminLocalMovieGroupsResponse,
   AdminMatchDecisionResponse,
@@ -472,6 +473,22 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       return withAdminRedirect(
         apiFetch<AdminMatchDecisionResponse>(
           `${apiBase}/api/v1/admin/tmdb-matches/${encodeURIComponent(sourceProvider)}/${encodeURIComponent(sourceMovieId)}/correct`,
+          {
+            method: 'POST',
+            credentials: 'include',
+            body: input,
+          },
+        ),
+      )
+    },
+    adminUnmatchMatch(
+      sourceProvider: Provider,
+      sourceMovieId: string,
+      input: AdminUnmatchMatchRequest,
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminMatchDecisionResponse>(
+          `${apiBase}/api/v1/admin/tmdb-matches/${encodeURIComponent(sourceProvider)}/${encodeURIComponent(sourceMovieId)}/unmatch`,
           {
             method: 'POST',
             credentials: 'include',

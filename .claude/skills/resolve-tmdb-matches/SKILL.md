@@ -5,7 +5,7 @@ description: Resolve MesSeances production TMDB correspondences (admin "Correspo
 
 # Resolve TMDB Matches in Production
 
-You act on **production** (`https://messeances.fr`) through `scripts/admin-api`. Every approve, reject and correct is immediately visible on the public site. Run this skill only when the user explicitly asks for it.
+You act on **production** (`https://messeances.fr`) through `scripts/admin-api`. Every approve, reject, correct and unmatch is immediately visible on the public site. Run this skill only when the user explicitly asks for it.
 
 ## Preconditions
 
@@ -29,6 +29,7 @@ scripts/admin-api tmdb <tmdb_id>            # runtime, release date, original ti
 scripts/admin-api approve <provider> <source_id> <tmdb_id>
 scripts/admin-api reject <provider> <source_id>
 scripts/admin-api correct <provider> <source_id> <tmdb_id> <updated_at>
+scripts/admin-api unmatch <provider> <source_id> <updated_at>
 scripts/admin-api get <path> | post|put|patch|delete <path> [json]   # other /api/v1/admin routes
 ```
 
@@ -48,7 +49,7 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
    - **approve**: one TMDB film clearly matches. Works with a listed candidate or with a manual TMDB ID found via `search`.
    - **reject**: the source is not a film in TMDB (events, opera/ballet broadcasts, concert, marathon/bundle sessions, avant-premières surprise, short-film programs, conferences).
    - **leave unresolved and report** anything ambiguous: two plausible films, same-title remakes, missing runtime and no other signal, unclear event vs film.
-4. Use `correct` only for `matched` items the user asked to fix. Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
+4. Use `correct` only for `matched` items the user asked to fix, and `unmatch` for `matched` items the user asked to mark non-TMDB (a live show matched to an older production, an unrelated homonym). Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
 5. Do not batch more than ~25 mutations without a progress line to the user. Stop on repeated `5xx`/`502 tmdb_failed`/`503`.
 
 ## Error codes

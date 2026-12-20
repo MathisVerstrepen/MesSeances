@@ -126,11 +126,11 @@ func TestNormalizePlanningRules(t *testing.T) {
 		{Kind: NotificationKindPlanningReminder, TheaterScope: NotificationScopeNone},
 		{Kind: NotificationKindPlanningReminder, TheaterScope: NotificationScopeNone, LeadMinutes: 45},
 		{Kind: NotificationKindPlanningChange, TheaterScope: NotificationScopeNone, LeadMinutes: 60},
-		{Kind: NotificationKindPlanningSummary, TheaterScope: NotificationScopeFollowed},
+		{Kind: NotificationKindPlanningSummary, TheaterScope: NotificationScopePreferred},
 		{Kind: NotificationKindPlanningChange, TheaterScope: NotificationScopeNone, TheaterIDs: []string{"ugc-1"}},
 		{Kind: NotificationKindPlanningChange, TheaterScope: NotificationScopeNone, IncludeReturns: true},
 		{Kind: NotificationKindActivity, TheaterScope: NotificationScopeNone},
-		{Kind: NotificationKindActivity, TheaterScope: NotificationScopeFollowed, LeadMinutes: 60},
+		{Kind: NotificationKindActivity, TheaterScope: NotificationScopePreferred, LeadMinutes: 60},
 	}
 	for _, input := range invalid {
 		if _, err := normalizeNotificationRule(input); err == nil {

@@ -47,7 +47,6 @@ const center = useNotificationCenter()
 const rules = useNotificationRules()
 const push = useWebPush()
 const digest = useNotificationDigest()
-const follows = useCinemaFollows()
 const preferences = useCinemaPreferences()
 
 // Account pages strip URL fragments; the tab lives in the query instead.
@@ -76,7 +75,6 @@ const highlighted = ref<string | null>(null)
 const pendingToggles = ref<Record<string, boolean>>({})
 let highlightTimer: ReturnType<typeof setTimeout> | undefined
 
-const followedIds = computed(() => [...follows.ids.value])
 const preferredIds = computed(() => preferences.favoriteTheaterIds.value)
 const catalog = computed(() => preferences.theaters.value)
 const theaterNames = computed(
@@ -129,7 +127,6 @@ const allKindsAtLimit = computed(
 )
 const suggestions = computed(() =>
   notificationRuleSuggestions(rules.rules.value, {
-    followedCount: followedIds.value.length,
     preferredCount: preferredIds.value.length,
     reminderLeads: reminderLeads.value,
     unavailable: unavailableKinds.value,
@@ -179,11 +176,7 @@ function ruleDetail(rule: NotificationRule) {
     return planningRuleDescription(rule.kind)
   const scope = notificationScopeSummary(
     rule.theater_scope,
-    notificationRuleTheaterCount(
-      rule,
-      followedIds.value.length,
-      preferredIds.value.length,
-    ),
+    notificationRuleTheaterCount(rule, preferredIds.value.length),
     rule.theater_scope === 'custom'
       ? rule.theater_ids.map((id) => theaterNames.value.get(id) ?? id)
       : [],
@@ -658,7 +651,6 @@ watch(center.owner, (owner) => {
         :error="dialogError"
         :username="username"
         :theaters="catalog"
-        :followed-theater-ids="followedIds"
         :preferred-theater-ids="preferredIds"
         :max-custom-theaters="rules.snapshot.value.max_custom_theaters"
         :unavailable-kinds="unavailableKinds"

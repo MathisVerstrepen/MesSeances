@@ -85,7 +85,7 @@ func TestAccountActivityRoutesAndCookie(t *testing.T) {
 			t.Fatal("empty feed", w.Code, w.Body.String())
 		}
 		var v map[string]any
-		if json.Unmarshal(w.Body.Bytes(), &v) != nil || len(v) != 10 || v["username"] != "owner" || v["follows_revision"] != "0" || v["timezone"] != "Europe/Paris" || v["generated_at"] != "2026-10-03T12:00:00.123456Z" || v["next_cursor"] != nil || len(v["items"].([]any)) != 0 {
+		if json.Unmarshal(w.Body.Bytes(), &v) != nil || len(v) != 11 || v["username"] != "owner" || v["follows_revision"] != "0" || v["selected_theater_count"] != float64(0) || v["timezone"] != "Europe/Paris" || v["generated_at"] != "2026-10-03T12:00:00.123456Z" || v["next_cursor"] != nil || len(v["items"].([]any)) != 0 {
 			t.Fatal("empty DTO", w.Body.String())
 		}
 	}

@@ -26,9 +26,9 @@ func TestDirectorNotificationsIntegration(t *testing.T) {
 		"missing director":   directorRule(NotificationScopeCustom, []string{"ugc-1"}, 0, "Denis Villeneuve"),
 		"blank name":         directorRule(NotificationScopeCustom, []string{"ugc-1"}, 137427, "  "),
 		"control name":       directorRule(NotificationScopeCustom, []string{"ugc-1"}, 137427, "Denis\x00"),
-		"returns":            {Kind: NotificationKindDirector, TheaterScope: NotificationScopeFollowed, Enabled: true, IncludeReturns: true, DirectorID: 1, DirectorName: "A"},
-		"activity director":  {Kind: NotificationKindActivity, TheaterScope: NotificationScopeFollowed, Enabled: true, DirectorID: 1, DirectorName: "A"},
-		"watchlist director": {Kind: NotificationKindWatchlist, TheaterScope: NotificationScopeFollowed, Enabled: true, DirectorID: 1, DirectorName: "A"},
+		"returns":            {Kind: NotificationKindDirector, TheaterScope: NotificationScopePreferred, Enabled: true, IncludeReturns: true, DirectorID: 1, DirectorName: "A"},
+		"activity director":  {Kind: NotificationKindActivity, TheaterScope: NotificationScopePreferred, Enabled: true, DirectorID: 1, DirectorName: "A"},
+		"watchlist director": {Kind: NotificationKindWatchlist, TheaterScope: NotificationScopePreferred, Enabled: true, DirectorID: 1, DirectorName: "A"},
 	} {
 		if _, err := f.service.CreateNotificationRule(ctx, token, "director_owner", input); !errors.Is(err, ErrInvalidInput) {
 			t.Fatalf("%s accepted: %v", name, err)
@@ -39,7 +39,7 @@ func TestDirectorNotificationsIntegration(t *testing.T) {
 		t.Fatalf("create %+v %v", view, err)
 	}
 	ruleID := view.Rules[0].ID
-	if _, err := f.service.CreateNotificationRule(ctx, token, "director_owner", directorRule(NotificationScopeFollowed, nil, 137427, "Denis Villeneuve")); !errors.Is(err, ErrNotificationRuleExists) {
+	if _, err := f.service.CreateNotificationRule(ctx, token, "director_owner", directorRule(NotificationScopePreferred, nil, 137427, "Denis Villeneuve")); !errors.Is(err, ErrNotificationRuleExists) {
 		t.Fatal("duplicate director rule", err)
 	}
 	if _, err := f.service.UpdateNotificationRule(ctx, token, "director_owner", ruleID, directorRule(NotificationScopeCustom, []string{"ugc-1"}, 525, "Christopher Nolan")); !errors.Is(err, ErrInvalidInput) {
@@ -50,7 +50,7 @@ func TestDirectorNotificationsIntegration(t *testing.T) {
 	}
 	// Director alerts do not consume the general alert budget.
 	for range maxNotificationRules {
-		if _, err := f.service.CreateNotificationRule(ctx, token, "director_owner", notificationRule(NotificationKindActivity, NotificationScopeFollowed, nil, false, true)); err != nil {
+		if _, err := f.service.CreateNotificationRule(ctx, token, "director_owner", notificationRule(NotificationKindActivity, NotificationScopePreferred, nil, false, true)); err != nil {
 			t.Fatal(err)
 		}
 	}

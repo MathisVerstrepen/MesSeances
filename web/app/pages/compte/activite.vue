@@ -4,7 +4,24 @@ import { latestActivityEventID } from '~/utils/activityVisit'
 
 definePageMeta({ middleware: 'account-auth' })
 useHead({ title: 'Activité - MesSeances' })
+type Tab = 'activity' | 'cinemas'
+const route = useRoute()
 const account = useAccountSession()
+// Account pages strip URL fragments; the tab lives in the query instead.
+const tab = computed<Tab>(() =>
+  route.query.onglet === 'cinemas' ? 'cinemas' : 'activity',
+)
+const tabs = [
+  { key: 'activity' as const, label: 'Activité' },
+  { key: 'cinemas' as const, label: 'Cinémas' },
+]
+function selectTab(next: Tab) {
+  if (next === tab.value) return
+  void navigateTo(
+    { query: next === 'cinemas' ? { onglet: 'cinemas' } : {} },
+    { replace: true },
+  )
+}
 const {
   response,
   loading,
@@ -23,10 +40,12 @@ const {
   toggleConsulted,
   markAllConsulted,
 } = useAccountActivity()
+// Only a visible feed is a visit: the cinemas tab marks nothing as seen.
 const visit = useActivityVisit(
   'followed',
   () => response.value?.items ?? [],
   () =>
+    tab.value === 'activity' &&
     !!response.value &&
     !loading.value &&
     !error.value &&
@@ -124,12 +143,14 @@ onBeforeUnmount(() => {
   <AccountShell
     title="Activité"
     account-area
+    bare-title
     back-to-account
     hide-explore
     hide-logout
   >
     <template #title-actions>
       <button
+        v-if="tab === 'activity'"
         ref="settingsTrigger"
         type="button"
         class="flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface hover:bg-highlight disabled:cursor-not-allowed disabled:opacity-50"
@@ -209,133 +230,177 @@ onBeforeUnmount(() => {
         </p>
       </div>
     </dialog>
-    <div
-      id="account-activity"
-      :aria-busy="loading || morePending"
-      :style="departingHeight ? { minHeight: `${departingHeight}px` } : undefined"
+    <AccountTabs
+      id="activity"
+      label="Sections de l’activité"
+      :selected="tab"
+      :tabs="tabs"
+      @select="selectTab"
+    />
+    <section
+      v-show="tab === 'cinemas'"
+      id="activity-panel-cinemas"
+      role="tabpanel"
+      aria-labelledby="activity-tab-cinemas"
     >
-      <div v-if="loading">
-        <p role="status" class="sr-only">Chargement de l’activité…</p>
-        <ActivityTimelineSkeleton />
-      </div>
-      <div v-else-if="error" class="space-y-4">
-        <p role="alert" class="account-alert">
-          <AlertTriangle
-            :size="20"
-            class="mr-2 inline"
-            aria-hidden="true"
-          />Impossible de charger l’activité. {{ error }}
-        </p>
-        <button
-          type="button"
-          class="account-secondary"
-          :disabled="account.writesBlocked.value"
-          @click="refresh"
-        >
-          Réessayer
-        </button>
-      </div>
-      <template v-else-if="response">
-        <p
-          v-if="readingError && !settingsOpen"
-          role="alert"
-          class="account-alert mb-6"
-        >
-          {{ readingError }}
-        </p>
-        <div
-          v-if="newActivityAvailable"
-          role="status"
-          class="pointer-events-none fixed inset-x-4 bottom-24 z-40 flex justify-center"
-        >
+      <AccountActivityTheaters />
+    </section>
+    <div
+      v-show="tab === 'activity'"
+      id="activity-panel-activity"
+      role="tabpanel"
+      aria-labelledby="activity-tab-activity"
+    >
+      <div
+        id="account-activity"
+        :aria-busy="loading || morePending"
+        :style="departingHeight ? { minHeight: `${departingHeight}px` } : undefined"
+      >
+        <div v-if="loading">
+          <p role="status" class="sr-only">Chargement de l’activité…</p>
+          <ActivityTimelineSkeleton />
+        </div>
+        <div v-else-if="error" class="space-y-4">
+          <p role="alert" class="account-alert">
+            <AlertTriangle
+              :size="20"
+              class="mr-2 inline"
+              aria-hidden="true"
+            />Impossible de charger l’activité. {{ error }}
+          </p>
           <button
             type="button"
-            class="account-primary pointer-events-auto shadow-lg"
+            class="account-secondary"
             :disabled="account.writesBlocked.value"
             @click="refresh"
           >
-            Nouvelle activité disponible
+            Réessayer
           </button>
         </div>
-        <div v-if="response.followed_theater_count === 0" class="space-y-4">
-          <h2 class="account-heading">Aucun cinéma suivi</h2>
-          <NuxtLink to="/cinemas" class="account-primary"
-            >Explorer les cinémas</NuxtLink
+        <template v-else-if="response">
+          <p
+            v-if="readingError && !settingsOpen"
+            role="alert"
+            class="account-alert mb-6"
           >
-        </div>
-        <template v-else>
+            {{ readingError }}
+          </p>
           <div
-            v-if="response.coverage.initialized_theater_count === 0"
-            class="space-y-3"
+            v-if="newActivityAvailable"
+            role="status"
+            class="pointer-events-none fixed inset-x-4 bottom-24 z-40 flex justify-center"
+          >
+            <button
+              type="button"
+              class="account-primary pointer-events-auto shadow-lg"
+              :disabled="account.writesBlocked.value"
+              @click="refresh"
+            >
+              Nouvelle activité disponible
+            </button>
+          </div>
+          <div
+            v-if="response.followed_theater_count === 0 && response.selected_theater_count === 0"
+            class="space-y-4"
+          >
+            <h2 class="account-heading">Aucun cinéma sélectionné</h2>
+            <p class="max-w-prose text-sm">
+              Les nouveautés de la programmation des cinémas que vous
+              sélectionnez apparaissent ici.
+            </p>
+            <NuxtLink to="/cinemas" class="account-primary"
+              >Choisir mes cinémas</NuxtLink
+            >
+          </div>
+          <div
+            v-else-if="response.followed_theater_count === 0"
+            class="space-y-4"
           >
             <h2 class="account-heading">
-              Historique en cours d’initialisation
+              Activité masquée pour tous vos cinémas
             </h2>
-            <p class="max-w-prose text-sm">
-              L’activité apparaîtra après les prochaines synchronisations des
-              cinémas suivis.
-            </p>
-          </div>
-          <h2 v-else-if="response.items.length === 0" class="account-heading">
-            Aucune nouvelle programmation détectée.
-          </h2>
-          <ActivityTimeline
-            v-else
-            :groups="groups"
-            :date-heading-level="2"
-            :previous-last-event-id="visit.previousLastEventID.value"
-            :previous-theater-last-event-ids="visit.previousTheaterLastEventIDs.value"
-            :manual-reading="response.reading.manual_reading"
-            :reading-disabled="!!readingPending || morePending || account.writesBlocked.value"
-            :reading-pending="readingPending"
-            label="Activité des cinémas suivis"
-            @toggle-consulted="toggleConsulted"
-          />
-          <ActivityVisitStatus
-            v-if="response.items.length && !response.reading.manual_reading"
-            :failed="visit.error.value"
-            shared="account"
-            @retry="visit.retry"
-          />
-          <div v-if="revalidationError" class="mt-8 space-y-4">
-            <p role="alert" class="account-alert">
-              Impossible d’actualiser l’activité. {{ revalidationError }}
-            </p>
             <button
               type="button"
-              class="account-secondary"
-              :disabled="account.writesBlocked.value"
-              @click="account.revalidate()"
+              class="account-primary"
+              @click="selectTab('cinemas')"
             >
-              Réessayer l’actualisation
+              Choisir les cinémas suivis
             </button>
           </div>
-          <div v-if="response.next_cursor" class="mt-8 space-y-4">
-            <p v-if="moreError" role="alert" class="account-alert">
-              Impossible de charger la suite. {{ moreError }}
-            </p>
-            <button
-              type="button"
-              class="account-secondary"
-              :disabled="morePending || !!readingPending || account.writesBlocked.value"
-              @click="loadMore"
+          <template v-else>
+            <div
+              v-if="response.coverage.initialized_theater_count === 0"
+              class="space-y-3"
             >
-              <LoaderCircle
-                v-if="morePending"
-                :size="17"
-                class="motion-safe:animate-spin"
-                aria-hidden="true"
-              />
-              {{
-                morePending ? 'Chargement…' : moreError ? 'Réessayer' : 'Afficher plus'
-              }}
-            </button>
-            <p role="status" aria-live="polite" class="sr-only">
-              {{ morePending ? 'Chargement de la suite de l’activité…' : '' }}
-            </p>
-          </div>
+              <h2 class="account-heading">
+                Historique en cours d’initialisation
+              </h2>
+              <p class="max-w-prose text-sm">
+                L’activité apparaîtra après les prochaines synchronisations des
+                cinémas suivis.
+              </p>
+            </div>
+            <h2 v-else-if="response.items.length === 0" class="account-heading">
+              Aucune nouvelle programmation détectée.
+            </h2>
+            <ActivityTimeline
+              v-else
+              :groups="groups"
+              :date-heading-level="2"
+              :previous-last-event-id="visit.previousLastEventID.value"
+              :previous-theater-last-event-ids="visit.previousTheaterLastEventIDs.value"
+              :manual-reading="response.reading.manual_reading"
+              :reading-disabled="!!readingPending || morePending || account.writesBlocked.value"
+              :reading-pending="readingPending"
+              label="Activité des cinémas suivis"
+              @toggle-consulted="toggleConsulted"
+            />
+            <ActivityVisitStatus
+              v-if="response.items.length && !response.reading.manual_reading"
+              :failed="visit.error.value"
+              shared="account"
+              @retry="visit.retry"
+            />
+            <div v-if="revalidationError" class="mt-8 space-y-4">
+              <p role="alert" class="account-alert">
+                Impossible d’actualiser l’activité. {{ revalidationError }}
+              </p>
+              <button
+                type="button"
+                class="account-secondary"
+                :disabled="account.writesBlocked.value"
+                @click="account.revalidate()"
+              >
+                Réessayer l’actualisation
+              </button>
+            </div>
+            <div v-if="response.next_cursor" class="mt-8 space-y-4">
+              <p v-if="moreError" role="alert" class="account-alert">
+                Impossible de charger la suite. {{ moreError }}
+              </p>
+              <button
+                type="button"
+                class="account-secondary"
+                :disabled="morePending || !!readingPending || account.writesBlocked.value"
+                @click="loadMore"
+              >
+                <LoaderCircle
+                  v-if="morePending"
+                  :size="17"
+                  class="motion-safe:animate-spin"
+                  aria-hidden="true"
+                />
+                {{
+                  morePending ? 'Chargement…' : moreError ? 'Réessayer' : 'Afficher plus'
+                }}
+              </button>
+              <p role="status" aria-live="polite" class="sr-only">
+                {{ morePending ? 'Chargement de la suite de l’activité…' : '' }}
+              </p>
+            </div>
+          </template>
         </template>
-      </template>
+      </div>
     </div>
   </AccountShell>
 </template>

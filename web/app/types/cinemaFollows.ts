@@ -31,16 +31,20 @@ export interface ActivityReadingSnapshot {
   items: ActivityRead[]
 }
 
+// Followed cinemas are the selected cinemas whose activity is not hidden. The
+// revision moves whenever the selection or the hidden cinemas change.
 export interface AccountTheaterFollows {
   username: string
   revision: string
   theater_ids: string[]
+  hidden_theater_ids: string[]
 }
 
-export interface SaveAccountTheaterFollow {
+export interface SaveAccountTheaterFollows {
   expected_username: string
   expected_revision: string
-  theater_id: string
+  // Comma-separated selected cinemas to show ('true') or hide ('false').
+  theater_ids: string
   followed: 'true' | 'false'
 }
 
@@ -56,6 +60,8 @@ export interface AccountActivityResponse {
   username: string
   follows_revision: string
   followed_theater_count: number
+  // Selected cinemas, hidden ones included.
+  selected_theater_count: number
   generated_at: string
   timezone: 'Europe/Paris'
   coverage: {

@@ -96,6 +96,10 @@ function createCinemaPreferences() {
       needsReconciliation.value,
   )
   const isLoading = computed(() => !error.value && !isInitialized.value)
+  // Account selection revision; null for guests or before the first read.
+  const revision = computed(() =>
+    owner.value ? (snapshot.value?.revision ?? null) : null,
+  )
   const hasSavedTheaterSelection = computed<boolean | null>(() => {
     if (!isInitialized.value || account.status.value !== 'ready') return null
     if (owner.value) {
@@ -442,6 +446,7 @@ function createCinemaPreferences() {
     error,
     syncError: readonly(syncError),
     isSaving: readonly(isSaving),
+    revision,
     writesBlocked,
     selectionScopeKey: readonly(selectionScopeKey),
     initialize,

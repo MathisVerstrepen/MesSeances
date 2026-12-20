@@ -182,6 +182,8 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		return false, err
 	}
 	queries, exactTitles := searchQueries(movie.Title, provider)
+	showing := showingDate(movie, now)
+	liveShow := isLiveShow(provider, movie.Title, movie.Genres)
 	upcoming := evidence.homonyms.lookup(exactTitles)
 	unknownRuntime := movie.RuntimeMinutes == 0
 	var peer *ReusableMetadataMatch
@@ -229,6 +231,14 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	if !unknownRuntime {
 		if reusable, err = m.reusableMatch(ctx, movie, provider); err != nil {
 			return false, err
+		}
+	}
+	if reusable != nil && liveShow {
+		// Another provider's match of a live show may name an older production.
+		if dated, err := m.datedForLiveShow(ctx, reusable.MetadataMovieID, showing); err != nil {
+			return false, err
+		} else if !dated {
+			reusable = nil
 		}
 	}
 	if reusable != nil && !hasOtherHomonym(upcoming, reusable.MetadataMovieID) {
@@ -329,7 +339,6 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		records[index] = stored
 		scores = append(scores, scoredCandidate{candidate: stored, details: details, release: release, upcoming: pinned[candidate.ID]})
 	}
-	showing := showingDate(movie, now)
 	if len(scores) == 1 {
 		lone := &scores[0]
 		switch {
@@ -344,6 +353,9 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		}
 	}
 	penalizeStaleReleases(scores, showing)
+	if liveShow {
+		capUndatedLiveShowCandidates(scores, showing)
+	}
 	for _, scored := range scores {
 		for index := range records {
 			if records[index].ID == scored.candidate.ID {

@@ -80,9 +80,7 @@ func accountError(w http.ResponseWriter, err error) {
 	case errors.Is(err, accounts.ErrTheaterSelectionChanged):
 		status, code, message = 409, "theater_selection_changed", "Vos cinémas ont changé sur un autre appareil. Vérifiez la sélection avant de recommencer."
 	case errors.Is(err, accounts.ErrTheaterFollowsChanged):
-		status, code, message = 409, "theater_follows_changed", "Vos cinémas suivis ont changé. Vérifiez leur état avant de recommencer."
-	case errors.Is(err, accounts.ErrTheaterFollowLimit):
-		status, code, message = 409, "theater_follow_limit_reached", "Vous suivez déjà le nombre maximal de cinémas. Arrêtez de suivre un cinéma avant de réessayer."
+		status, code, message = 409, "theater_follows_changed", "Vos cinémas ou leur activité ont changé. Vérifiez leur état avant de recommencer."
 	case errors.Is(err, accounts.ErrNotificationRuleNotFound):
 		status, code, message = 404, "notification_rule_not_found", "Cette alerte n’existe plus. Rechargez la liste."
 	case errors.Is(err, accounts.ErrNotificationRuleExists):

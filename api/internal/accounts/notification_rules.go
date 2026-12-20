@@ -23,7 +23,6 @@ const (
 	NotificationKindPlanningChange   = "planning_change"
 	NotificationKindPlanningSummary  = "planning_summary"
 
-	NotificationScopeFollowed  = "followed"
 	NotificationScopePreferred = "preferred"
 	NotificationScopeCustom    = "custom"
 	NotificationScopeNone      = "none"
@@ -142,7 +141,7 @@ func normalizeNotificationRule(in NotificationRuleInput) (NotificationRuleInput,
 		return in, ErrInvalidInput
 	}
 	switch in.TheaterScope {
-	case NotificationScopeFollowed, NotificationScopePreferred:
+	case NotificationScopePreferred:
 		if len(in.TheaterIDs) != 0 {
 			return in, ErrInvalidInput
 		}
