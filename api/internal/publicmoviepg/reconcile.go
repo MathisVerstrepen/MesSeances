@@ -459,18 +459,17 @@ func chooseMetadata(component *component, tmdb tmdbMetadata) metadata {
 	}
 	if tmdb.runtime > 0 {
 		result.runtime = tmdb.runtime
+	} else {
+		result.runtime = commonSourceRuntime(ordered)
 	}
 	result.imdbID, result.poster, result.backdrop, result.trailerVFYouTubeKey, result.trailerVOYouTubeKey, result.overview, result.releaseDate = tmdb.imdbID, tmdb.poster, tmdb.backdrop, tmdb.trailerVFYouTubeKey, tmdb.trailerVOYouTubeKey, nonblank(tmdb.overview), tmdb.releaseDate
 	if len(tmdb.genres) > 0 {
 		result.genres = append([]string{}, tmdb.genres...)
 	}
+	if result.title == "" {
+		result.title = sourceTitle(ordered)
+	}
 	for _, item := range ordered {
-		if result.title == "" && strings.TrimSpace(item.title) != "" {
-			result.title = item.title
-		}
-		if result.runtime == 0 && item.runtime > 0 {
-			result.runtime = item.runtime
-		}
 		if result.poster == nil {
 			result.poster = item.poster
 		}
