@@ -626,6 +626,10 @@ export interface AdminCorrectMatchRequest {
   expected_updated_at: string
 }
 
+export interface AdminUnmatchMatchRequest {
+  expected_updated_at: string
+}
+
 export interface AdminTMDBRerunSummary {
   processed: number
   reused: number

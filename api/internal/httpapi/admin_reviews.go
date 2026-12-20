@@ -121,6 +121,27 @@ func (a *adminAPI) correctMatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": enrichment.StatusMatched})
 }
 
+func (a *adminAPI) unmatchMatch(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		ExpectedUpdatedAt string `json:"expected_updated_at"`
+	}
+	if err := decodeAdminJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
+		return
+	}
+	expectedUpdatedAt, err := time.Parse(time.RFC3339Nano, input.ExpectedUpdatedAt)
+	if err != nil || expectedUpdatedAt.IsZero() {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
+		return
+	}
+	err = a.reviews.Unmatch(r.Context(), chi.URLParam(r, "sourceProvider"), chi.URLParam(r, "sourceMovieID"), expectedUpdatedAt)
+	if err != nil {
+		a.writeReviewError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": enrichment.StatusRejected})
+}
+
 func (a *adminAPI) writeReviewError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, enrichment.ErrReviewNotFound):

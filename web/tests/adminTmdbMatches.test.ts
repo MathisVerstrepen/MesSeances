@@ -582,3 +582,29 @@ test('presents rerun states and refreshes partial results once after success or 
     )
   }
 })
+
+test('posts a matched unmatch with credentials, encoded identity, and optimistic token', async () => {
+  const calls: Array<{ url: string; options: AdminFetchOptions }> = []
+  const input = { expected_updated_at: '2026-08-30T12:34:56.123456Z' }
+  Object.assign(globalThis, {
+    useRuntimeConfig: () => ({ public: { apiBase: 'http://localhost:8080/' } }),
+    $fetch: (url: string, options: AdminFetchOptions) => {
+      calls.push({ url, options })
+      return Promise.resolve({ status: 'rejected' })
+    },
+  })
+
+  const response = await useMesSeancesApi().adminUnmatchMatch(
+    'pathe',
+    'film/123',
+    input,
+  )
+
+  assert.deepEqual(response, { status: 'rejected' })
+  assert.deepEqual(calls, [
+    {
+      url: 'http://localhost:8080/api/v1/admin/tmdb-matches/pathe/film%2F123/unmatch',
+      options: { method: 'POST', credentials: 'include', body: input },
+    },
+  ])
+})

@@ -64,6 +64,7 @@ func (a *adminAPI) routes(router chi.Router) {
 		router.With(a.requireOrigin).Post("/tmdb-matches/{sourceProvider}/{sourceMovieID}/approve", a.approveMatch)
 		router.With(a.requireOrigin).Post("/tmdb-matches/{sourceProvider}/{sourceMovieID}/reject", a.rejectMatch)
 		router.With(a.requireOrigin).Post("/tmdb-matches/{sourceProvider}/{sourceMovieID}/correct", a.correctMatch)
+		router.With(a.requireOrigin).Post("/tmdb-matches/{sourceProvider}/{sourceMovieID}/unmatch", a.unmatchMatch)
 	})
 }
 
