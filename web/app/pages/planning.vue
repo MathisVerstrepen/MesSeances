@@ -342,20 +342,24 @@ async function refreshPlanningDay() {
   today.value = currentDay
   await applyRoute()
 }
-const hidesShowtimes = computed(
-  () =>
-    discovery.hide.value || displayPreferences.hiddenElsewhere.value.size > 0,
+// Hidden films or session types can empty the loaded cinemas: more are loaded.
+const emptiedByChoices = computed(() =>
+  discovery.hide.value
+    ? showtimeCount.value === 0
+    : rawShowtimeCount.value === 0 &&
+      !!timeline.value?.theaters.some(
+        (theater) => theater.showtimes.length > 0,
+      ),
 )
 watch(
-  [discovery.key, hidesShowtimes, pending, appendPending, formatFilter],
+  [discovery.key, emptiedByChoices, pending, appendPending, formatFilter],
   () => {
     if (
-      hidesShowtimes.value &&
+      emptiedByChoices.value &&
       !discovery.blocked.value &&
       !pending.value &&
       !appendPending.value &&
       !appendError.value &&
-      showtimeCount.value === 0 &&
       hasMoreTheaters.value
     )
       void loadMore()

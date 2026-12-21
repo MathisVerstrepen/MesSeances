@@ -216,12 +216,21 @@ function filmHref(filmSlug: string, theaterId: string): string {
 }
 
 const displayPreferences = useDisplayPreferences()
+// The day's sessions without the types kept to cinema pages or hidden.
+const visibleTheaters = computed(() =>
+  (success.value?.timeline?.theaters ?? []).map((theater) => ({
+    ...theater,
+    showtimes: theater.showtimes.filter(
+      (showtime) => !displayPreferences.hidesElsewhere(showtime.movie),
+    ),
+  })),
+)
 // Page theaters in directory order, with their sessions grouped by film.
 const theaterSections = computed(() => {
   const current = success.value
   if (!current) return []
   const timeline = new Map(
-    current.timeline?.theaters.map((theater) => [theater.id, theater]) ?? [],
+    visibleTheaters.value.map((theater) => [theater.id, theater]),
   )
   return cityDayTheaters(current.detail.theaters, current.page).map(
     (theater) => {
@@ -236,9 +245,7 @@ const theaterSections = computed(() => {
       return {
         theater,
         movies: groupShowtimesByMovie(
-          (timeline.get(theater.id)?.showtimes ?? []).filter(
-            (showtime) => !displayPreferences.hidesElsewhere(showtime.movie),
-          ),
+          timeline.get(theater.id)?.showtimes ?? [],
         ).map((group) => {
           const media = current.timeline?.media[group.movie.slug]
           const movieUrl =
@@ -316,7 +323,7 @@ const pageDescription = computed(() =>
     ? cityShowtimesDescription(
         cityName.value,
         success.value.detail.theaters.length,
-        titlesByShowtimeCount(success.value.timeline?.theaters ?? []),
+        titlesByShowtimeCount(visibleTheaters.value),
       )
     : 'Les séances de cinéma du jour, ville par ville.',
 )

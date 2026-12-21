@@ -6,6 +6,7 @@ import type {
 } from '~/types/account'
 import { AccountApiError, accountErrorMessage } from '~/utils/accountState'
 import {
+  defaultReducedTypes,
   hiddenSession,
   hideableSessionTypes,
   isHideableSessionType,
@@ -18,7 +19,8 @@ declare module '#app' {
 }
 
 // Session types (activities, talks…) the account hides everywhere, or reduces
-// to each cinema's own page.
+// to each cinema's own page. Visitors, and accounts until their choices load,
+// get the defaults, so public pages render the same for everyone.
 // App-owned private memory, read on the client only: never serialized,
 // persisted on this device or sent with a public page.
 export function useDisplayPreferences() {
@@ -56,7 +58,7 @@ function createDisplayPreferences() {
     () => snapshot.value?.hidden_non_film_categories ?? [],
   )
   const reduced = computed(
-    () => snapshot.value?.reduced_non_film_categories ?? [],
+    () => snapshot.value?.reduced_non_film_categories ?? defaultReducedTypes,
   )
   /** Types absent from a cinema's own page. */
   const hiddenOnCinemaPages = computed(

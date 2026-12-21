@@ -8,7 +8,10 @@ import type { LocationQuery } from 'vue-router'
 import type { TimelineQuery, TimelineResponse } from '../app/types/api.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
 import * as filters from '../app/utils/showtimeFilters.ts'
-import { withoutHiddenSessions } from '../app/utils/nonFilm.ts'
+import {
+  defaultReducedTypes,
+  withoutHiddenSessions,
+} from '../app/utils/nonFilm.ts'
 
 const TODAY = '2027-06-27'
 const TOMORROW = '2027-06-28'
@@ -132,7 +135,9 @@ function harness(
       blocked: ref(false),
       hide: ref(false),
     }),
-    useDisplayPreferences: () => ({ hiddenElsewhere: ref(new Set()) }),
+    useDisplayPreferences: () => ({
+      hiddenElsewhere: ref(new Set(defaultReducedTypes)),
+    }),
     withoutHiddenSessions,
     ...routeQuery,
     ...filters,
@@ -457,6 +462,30 @@ test('format, mode, zoom and unrelated query changes remain local after scope re
   assert.equal(JSON.stringify(h.page.timeline.value), before)
   assert.equal(h.page.showtimeCount.value, 0)
   assert.equal(h.page.queriedTheaterCount.value, 20)
+})
+
+test('cinemas left empty by reduced session types load the next ones, a format filter does not', async (t) => {
+  // The first batch only holds activities, reduced by default.
+  const h = harness([], async (query) => {
+    const value = response(query)
+    if (query.theaters?.split(',').includes('cinema-1'))
+      for (const theater of value.theaters)
+        for (const showtime of theater.showtimes)
+          Object.assign(showtime.movie, {
+            non_film: { category: 'activity', kind: 'game' },
+          })
+    return value
+  })
+  t.after(h.close)
+  await h.page.applyRoute()
+  await settle()
+  assert.equal(h.calls.length, 2)
+  assert.equal(h.page.queriedTheaterCount.value, 20)
+  assert.equal(h.page.rawShowtimeCount.value, 10)
+  h.route.query = { format: 'IMAX' }
+  await settle()
+  assert.equal(h.page.showtimeCount.value, 0)
+  assert.equal(h.calls.length, 2)
 })
 
 for (const stage of ['initial', 'append']) {

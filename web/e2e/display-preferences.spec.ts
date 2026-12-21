@@ -132,7 +132,7 @@ test('each session type is shown, reduced or hidden with a segmented selector sa
   await expect(choice('Conférences', 'Réduire')).toBeChecked()
 })
 
-test('a reduced type leaves the planning and the film catalog', async ({
+test('the planning reduces activities by default, and any type the account picks', async ({
   page,
   request,
 }) => {
@@ -162,6 +162,9 @@ test('a reduced type leaves the planning and the film catalog', async ({
             showtimes: [
               session('Film ordinaire', {}),
               session('Séance mystère', { special_screening: 'surprise' }),
+              session('Grand quiz', {
+                non_film: { category: 'activity', kind: 'game' },
+              }),
             ],
           },
         ],
@@ -172,14 +175,17 @@ test('a reduced type leaves the planning and the film catalog', async ({
   const sessions = page.getByRole('region', { name: 'Horaires des séances' })
   const film = sessions.getByRole('button', { name: /^Film ordinaire,/ })
   const surprise = sessions.getByRole('button', { name: /^Séance mystère,/ })
+  const activity = sessions.getByRole('button', { name: /^Grand quiz,/ })
   await expect(film).toBeVisible()
   await expect(surprise).toBeVisible()
+  await expect(activity).toHaveCount(0)
 
   await mockPreferences(page, request, {
     reduced_non_film_categories: ['surprise'],
   })
   await openPage(page, '/planning')
   await expect(film).toBeVisible()
+  await expect(activity).toBeVisible()
   await expect(surprise).toHaveCount(0)
 
   const filtered = page.waitForRequest((sent) => {

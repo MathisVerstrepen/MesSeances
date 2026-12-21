@@ -75,7 +75,7 @@ export type SessionVisibility = 'show' | 'reduce' | 'hide'
 
 export type SessionVisibilities = Record<HideableSessionType, SessionVisibility>
 
-/** Session types the account hides or reduces; the others are shown. */
+/** Session types the account hides or reduces, or the defaults until it chooses. */
 export interface AccountDisplayPreferences {
   username: string
   hidden_non_film_categories: HideableSessionType[]

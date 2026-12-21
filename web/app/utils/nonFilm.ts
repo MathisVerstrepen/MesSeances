@@ -79,6 +79,12 @@ export const hideableSessionTypes: ReadonlyArray<{
   },
 ]
 
+/**
+ * Types reduced until an account chooses, and for visitors without one. The
+ * API answers the same default to accounts (accounts/display_preferences.go).
+ */
+export const defaultReducedTypes: readonly HideableSessionType[] = ['activity']
+
 export function isHideableSessionType(
   value: string,
 ): value is HideableSessionType {

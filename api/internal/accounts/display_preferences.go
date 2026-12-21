@@ -18,6 +18,13 @@ func HideableNonFilmCategories() []string {
 		string(nonfilm.KindFilmLecture), string(nonfilm.KindSurprise)}
 }
 
+// defaultReducedNonFilmCategories lists the page types reduced until the
+// account chooses. The website applies the same default to visitors without an
+// account (defaultReducedTypes in web/app/utils/nonFilm.ts).
+func defaultReducedNonFilmCategories() []string {
+	return []string{string(nonfilm.CategoryActivity)}
+}
+
 // DisplayPreferencesView tells which page types an account removes from its
 // views: hidden ones everywhere, reduced ones everywhere but on each cinema's
 // own page. The types in neither list are shown.
@@ -53,7 +60,8 @@ func canonicalNonFilmCategories(values []string) []string {
 }
 
 func readDisplayPreferences(ctx context.Context, tx pgx.Tx, a account) (DisplayPreferencesView, error) {
-	var hidden, reduced []string
+	var hidden []string
+	reduced := defaultReducedNonFilmCategories()
 	err := tx.QueryRow(ctx, `SELECT hidden_non_film_categories,reduced_non_film_categories FROM account_display_preferences WHERE account_id=$1`, a.id).Scan(&hidden, &reduced)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return DisplayPreferencesView{}, ErrUnavailable
@@ -65,7 +73,8 @@ func readDisplayPreferences(ctx context.Context, tx pgx.Tx, a account) (DisplayP
 	}, nil
 }
 
-// DisplayPreferences reads the page types the account hides or reduces.
+// DisplayPreferences reads the page types the account hides or reduces, or the
+// defaults until it chooses.
 func (s *Service) DisplayPreferences(ctx context.Context, rawSession string) (DisplayPreferencesView, error) {
 	var view DisplayPreferencesView
 	err := s.store.withTransaction(ctx, func(tx pgx.Tx) error {

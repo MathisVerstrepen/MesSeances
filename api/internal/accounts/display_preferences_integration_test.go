@@ -14,7 +14,7 @@ func TestDisplayPreferencesIntegration(t *testing.T) {
 
 	view, err := f.service.DisplayPreferences(ctx, one.Cookie.Token)
 	if err != nil || view.Username != "display_one" || view.HiddenNonFilmCategories == nil || len(view.HiddenNonFilmCategories) != 0 ||
-		view.ReducedNonFilmCategories == nil || len(view.ReducedNonFilmCategories) != 0 {
+		!slices.Equal(view.ReducedNonFilmCategories, []string{"activity"}) {
 		t.Fatalf("default view %+v: %v", view, err)
 	}
 	for _, invalid := range [][]string{{"hidden"}, {"screening"}, {"activity", "activity"}, {""}} {
@@ -39,7 +39,7 @@ func TestDisplayPreferencesIntegration(t *testing.T) {
 		!slices.Equal(view.HiddenNonFilmCategories, []string{"activity"}) || !slices.Equal(view.ReducedNonFilmCategories, []string{"talk", "surprise"}) {
 		t.Fatalf("read back %+v: %v", view, err)
 	}
-	if other, err := f.service.DisplayPreferences(ctx, two.Cookie.Token); err != nil || len(other.HiddenNonFilmCategories) != 0 || len(other.ReducedNonFilmCategories) != 0 {
+	if other, err := f.service.DisplayPreferences(ctx, two.Cookie.Token); err != nil || len(other.HiddenNonFilmCategories) != 0 || !slices.Equal(other.ReducedNonFilmCategories, []string{"activity"}) {
 		t.Fatal("preference leaked across accounts", other, err)
 	}
 	all := HideableNonFilmCategories()
@@ -53,5 +53,9 @@ func TestDisplayPreferencesIntegration(t *testing.T) {
 	}
 	if view, err = f.service.SaveDisplayPreferences(ctx, one.Cookie.Token, "display_one", []string{}, []string{}); err != nil || len(view.HiddenNonFilmCategories) != 0 || len(view.ReducedNonFilmCategories) != 0 {
 		t.Fatalf("show every type again %+v: %v", view, err)
+	}
+	// Showing everything is a choice: the defaults do not come back.
+	if view, err = f.service.DisplayPreferences(ctx, one.Cookie.Token); err != nil || view.ReducedNonFilmCategories == nil || len(view.ReducedNonFilmCategories) != 0 {
+		t.Fatalf("read back every type shown %+v: %v", view, err)
 	}
 }

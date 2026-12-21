@@ -18,6 +18,10 @@ import {
   formatParisUpdate,
 } from '../../app/utils/date.ts'
 import { formatLabel, formatRuntime } from '../../app/utils/formats.ts'
+import {
+  defaultReducedTypes,
+  withoutHiddenSessions,
+} from '../../app/utils/nonFilm.ts'
 import { safePosterUrl } from '../../app/utils/safeImageUrl.ts'
 import { resolveShowtimeEnd } from '../../app/utils/showtimeEnd.ts'
 import { languageLabel } from '../../app/utils/showtimeFilters.ts'
@@ -401,8 +405,11 @@ export function renderCityMarkdown(
     ...otherDates(siteUrl, view.date, view.dates, (date) => request(date)),
   )
 
+  // Like the page itself, without the types kept to cinema pages by default.
+  const programme =
+    timeline && withoutHiddenSessions(timeline, new Set(defaultReducedTypes))
   const sessions = new Map(
-    timeline?.theaters.map((theater) => [theater.id, theater.showtimes]) ?? [],
+    programme?.theaters.map((theater) => [theater.id, theater.showtimes]) ?? [],
   )
   const theaters = cityDayTheaters(orderCityTheaters(detail), view.page)
   if (theaters.length === 0)

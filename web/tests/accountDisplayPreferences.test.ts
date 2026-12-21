@@ -31,7 +31,10 @@ const shown: SessionVisibilities = {
   surprise: 'show',
 }
 
-function preferencesFixture(stored: Partial<AccountDisplayPreferences> = {}) {
+function preferencesFixture(
+  stored: Partial<AccountDisplayPreferences> = {},
+  signedIn = true,
+) {
   const status = ref('ready')
   const revision = ref(0)
   const writes: SaveAccountDisplayPreferences[] = []
@@ -65,8 +68,8 @@ function preferencesFixture(stored: Partial<AccountDisplayPreferences> = {}) {
         errorMessage: ref(''),
         session: ref({
           enabled: true,
-          state: 'complete',
-          account: { username: 'alice' },
+          state: signedIn ? 'complete' : 'anonymous',
+          account: signedIn ? { username: 'alice' } : null,
         }),
         onRevalidate: () => {},
         clear: () => {},
@@ -167,6 +170,28 @@ test('a reduced type stays on cinema pages, a hidden one leaves every listing', 
       [false, false],
     ],
   )
+})
+
+test('activities are reduced for visitors and until an account chooses to show them', async (t) => {
+  const quiz = { non_film: { category: 'activity', kind: 'game' } } as const
+  const talk = { non_film: { category: 'talk', kind: 'lecture' } } as const
+  const visitor = preferencesFixture({}, false)
+  t.after(visitor.stop)
+  const account = preferencesFixture()
+  t.after(account.stop)
+  for (const { preferences } of [visitor, account]) {
+    assert.deepEqual(preferences.visibilities.value, {
+      ...shown,
+      activity: 'reduce',
+    })
+    assert.equal(preferences.hidesOnCinemaPage(quiz), false)
+    assert.equal(preferences.hidesElsewhere(quiz), true)
+    assert.equal(preferences.hidesElsewhere(talk), false)
+  }
+  await nextTick()
+  // This account stored « Afficher » for every type.
+  assert.equal(account.preferences.hidesElsewhere(quiz), false)
+  assert.equal(visitor.preferences.hidesElsewhere(quiz), true)
 })
 
 test('a choice is stored at once, with each type in one list at most', async (t) => {

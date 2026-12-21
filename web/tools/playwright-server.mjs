@@ -505,8 +505,8 @@ const mock = createServer((request, response) => {
         default_view: 'semaine',
       })
     }
-    // Complete accounts load which session types they hide or reduce (none
-    // here) on every page that lists films or sessions.
+    // Complete accounts load which session types they hide or reduce (the
+    // defaults here) on every page that lists films or sessions.
     if (path === '/api/v1/account/display-preferences') {
       if (scenario.state !== 'complete')
         return json(
@@ -517,7 +517,7 @@ const mock = createServer((request, response) => {
       return json(response, {
         username: scenario.username,
         hidden_non_film_categories: [],
-        reduced_non_film_categories: [],
+        reduced_non_film_categories: ['activity'],
       })
     }
     if (path === '/api/v1/account/theater-follows') {
