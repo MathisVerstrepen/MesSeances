@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"messeances/api/internal/moviesearch"
+	"messeances/api/internal/nonfilm"
 )
 
 const movieCatalogWarningWindow = 20 * time.Minute
@@ -62,6 +63,9 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 	if err := validateMovieCatalogDuration(query.Duration); err != nil {
 		return MovieCatalog{}, err
 	}
+	if err := validateExcludedScreenings(query.ExcludedScreenings); err != nil {
+		return MovieCatalog{}, err
+	}
 	now := s.now()
 	result.CatalogRevision = catalogRevisionAt(view, now, s.location)
 	if query.ScreeningSummary && (query.Date != nil || query.DateTo != nil) {
@@ -99,6 +103,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 	}
 	search := moviesearch.Compile(query.Search)
 	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded, dateWindow, screeningEnd, week)
+	grouped = excludeSpecialScreenings(grouped, query.ExcludedScreenings)
 	if !query.OmitGenreFacet {
 		result.AvailableGenres = availableMovieCatalogGenres(grouped)
 	}
@@ -303,6 +308,24 @@ func validateMovieCatalogGenres(genres []string) ([]string, error) {
 		}
 	}
 	return result, nil
+}
+
+func validateExcludedScreenings(excluded []string) error {
+	for _, value := range excluded {
+		if value != string(nonfilm.KindFilmLecture) && value != string(nonfilm.KindSurprise) {
+			return invalid("Le paramètre exclude_special_screenings doit être une liste parmi film_lecture et surprise.")
+		}
+	}
+	return nil
+}
+
+func excludeSpecialScreenings(movies []catalogGroupedMovie, excluded []string) []catalogGroupedMovie {
+	if len(excluded) == 0 {
+		return movies
+	}
+	return slices.DeleteFunc(movies, func(movie catalogGroupedMovie) bool {
+		return movie.item.SpecialScreening != nil && slices.Contains(excluded, string(*movie.item.SpecialScreening))
+	})
 }
 
 func validateMovieCatalogDuration(duration *MovieCatalogDuration) error {

@@ -14,6 +14,7 @@ import {
   watch,
   type Ref,
 } from 'vue'
+import { compileComponent } from './helpers/renderVue.ts'
 import { watchedSections } from '../app/types/watched.ts'
 import type {
   WatchedPreferences,
@@ -25,6 +26,7 @@ const source = await readFile(
   'utf8',
 )
 const { descriptor } = parse(source)
+const segmentedChoice = await compileComponent('components/SegmentedChoice.vue')
 const defaults: WatchedPreferences = {
   default_visibility: 'hide',
   search_visibility: 'inherit',
@@ -58,7 +60,7 @@ function fixture() {
   scope.run(() =>
     runInNewContext(
       ts.transpileModule(
-        `${descriptor.scriptSetup!.content}\nexports.state = { draft, dirty, saved, watched, sections, edit, submit };`,
+        `${descriptor.scriptSetup!.content}\nexports.state = { draft, dirty, saved, watched, sections, defaultChoices, sectionChoices, edit, submit };`,
         { compilerOptions: { module: ts.ModuleKind.CommonJS } },
       ).outputText,
       {
@@ -93,10 +95,8 @@ function fixture() {
       renderToString(
         createSSRApp({
           setup: () => state,
-          render: compile(
-            descriptor.template!.content.replaceAll(' as const', ''),
-          ),
-        }),
+          render: compile(descriptor.template!.content),
+        }).component('SegmentedChoice', segmentedChoice),
       ),
   }
 }

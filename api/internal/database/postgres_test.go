@@ -165,6 +165,7 @@ func TestEmbeddedMigrations(t *testing.T) {
 		{104, "104_non_film_sessions.sql"},
 		{105, "105_non_film_overrides.sql"},
 		{106, "106_special_page_types.sql"},
+		{107, "107_reduced_session_types.sql"},
 	}
 
 	items, err := embeddedMigrations()

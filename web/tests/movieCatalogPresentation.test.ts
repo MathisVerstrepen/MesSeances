@@ -583,7 +583,7 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
   // Watched films and the session types the account hides leave every film row.
   assert.match(
     cinema,
-    /function visibleMovies\(movies: readonly CatalogMovie\[\]\) \{\s*return discovery\s*\.filter\(movies, \(movie\) => movie\.slug\)\s*\.filter\(\(movie\) => !displayPreferences\.hides\(movie\)\)/,
+    /function visibleMovies\(movies: readonly CatalogMovie\[\]\) \{\s*return discovery\s*\.filter\(movies, \(movie\) => movie\.slug\)\s*\.filter\(\(movie\) => !displayPreferences\.hidesOnCinemaPage\(movie\)\)/,
   )
   assert.match(
     cinema,

@@ -5,6 +5,7 @@ import type {
   UpcomingMoviesResponse,
 } from '~/types/api'
 import type { WatchedSection } from '~/types/watched'
+import { catalogSessionTypes } from '~/utils/nonFilm'
 import {
   collectMoviePreview,
   collectPublicPages,
@@ -16,7 +17,27 @@ import {
 // Scope-local public collection. Private projection never enters a Nuxt payload/cache.
 export function useWatchedCatalog(section: WatchedSection) {
   const discovery = useWatchedDiscovery(section)
+  const displayPreferences = useDisplayPreferences()
   const api = useMesSeancesApi()
+  // Special screenings the account hides or reduces, which the API leaves out
+  // of the catalog. Upcoming releases list none.
+  const excluded = computed(() =>
+    discovery.personal.value && section !== 'upcoming'
+      ? catalogSessionTypes
+          .filter((type) => displayPreferences.hiddenElsewhere.value.has(type))
+          .join(',')
+      : '',
+  )
+  const key = computed(() =>
+    excluded.value
+      ? `${discovery.key.value}:${excluded.value}`
+      : discovery.key.value,
+  )
+  function personalQuery<T extends MoviesQuery>(query: T): T {
+    return excluded.value
+      ? { ...query, exclude_special_screenings: excluded.value }
+      : query
+  }
   let cache:
     | { kind: 'movies'; key: string; value: MoviesResponse }
     | { kind: 'upcoming'; key: string; value: UpcomingMoviesResponse }
@@ -49,7 +70,8 @@ export function useWatchedCatalog(section: WatchedSection) {
     }
     if (discovery.blocked.value) throw new Error('Watched state unavailable')
   }
-  async function movies(query: MoviesQuery): Promise<MoviesResponse> {
+  async function movies(publicQuery: MoviesQuery): Promise<MoviesResponse> {
+    const query = personalQuery(publicQuery)
     cancel()
     const current = generation
     controller = new AbortController()
@@ -83,9 +105,10 @@ export function useWatchedCatalog(section: WatchedSection) {
     )
   }
   async function moviePreview(
-    query: Omit<MoviesQuery, 'page' | 'page_size'>,
+    publicQuery: Omit<MoviesQuery, 'page' | 'page_size'>,
     size: number,
   ): Promise<MoviePreview> {
+    const query = personalQuery(publicQuery)
     cancel()
     const current = generation
     controller = new AbortController()
@@ -147,6 +170,7 @@ export function useWatchedCatalog(section: WatchedSection) {
   }
   return {
     ...discovery,
+    key,
     movies,
     moviePreview,
     upcoming,

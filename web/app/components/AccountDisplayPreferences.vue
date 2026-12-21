@@ -1,26 +1,55 @@
 <script setup lang="ts">
+import type { SessionVisibilities, SessionVisibility } from '~/types/account'
 import type { HideableSessionType } from '~/types/api'
 import { hideableSessionTypes } from '~/utils/nonFilm'
 
-// Session types the account removes from cinema programmes.
+// Where the account sees each type of session that is not an ordinary film.
 const preferences = useDisplayPreferences()
+const visibilities = [
+  { value: 'show', label: 'Afficher' },
+  { value: 'reduce', label: 'Réduire' },
+  { value: 'hide', label: 'Masquer' },
+] as const
+// Choices not stored yet. The selectors stay usable meanwhile: moving through
+// them with the arrow keys makes several choices in a row.
+const draft = ref<SessionVisibilities | null>(null)
+const choices = computed(() => draft.value ?? preferences.visibilities.value)
 const feedback = ref('')
-const pendingCategory = ref<HideableSessionType | null>(null)
-
-async function toggle(category: HideableSessionType, hidden: boolean) {
+const saved = ref(false)
+const saving = ref(false)
+watch(preferences.owner, () => {
+  draft.value = null
   feedback.value = ''
-  pendingCategory.value = category
-  const next = new Set(preferences.hiddenCategories.value)
-  if (hidden) next.add(category)
-  else next.delete(category)
+  saved.value = false
+})
+
+async function choose(
+  type: HideableSessionType,
+  visibility: SessionVisibility,
+) {
+  feedback.value = ''
+  saved.value = false
+  draft.value = { ...choices.value, [type]: visibility }
+  // The running save sends this choice next.
+  if (saving.value) return
+  saving.value = true
   try {
-    feedback.value = await preferences.save(
-      hideableSessionTypes
-        .map((item) => item.value)
-        .filter((value) => next.has(value)),
-    )
+    let sent: SessionVisibilities | null = null
+    while (draft.value && draft.value !== sent && !feedback.value) {
+      sent = draft.value
+      feedback.value = await preferences.save(sent)
+    }
+    // A save cut short by an account change stores nothing and says nothing.
+    saved.value =
+      !!sent &&
+      preferences.ready.value &&
+      hideableSessionTypes.every(
+        ({ value }) => preferences.visibilities.value[value] === sent?.[value],
+      )
   } finally {
-    pendingCategory.value = null
+    // Back to what the account stores, whether or not the choice was accepted.
+    draft.value = null
+    saving.value = false
   }
 }
 </script>
@@ -29,50 +58,52 @@ async function toggle(category: HideableSessionType, hidden: boolean) {
   <section aria-labelledby="account-display" class="space-y-4">
     <h2 id="account-display" class="account-heading">Affichage</h2>
     <div
-      class="min-w-0 space-y-3"
-      :aria-busy="preferences.loading.value || preferences.saving.value"
+      class="min-w-0 space-y-5"
+      :aria-busy="preferences.loading.value || saving"
     >
-      <p class="text-sm text-muted">
-        Les cinémas proposent aussi autre chose que des films ordinaires.
-        Choisissez ce qui disparaît des programmes des cinémas.
-      </p>
-      <label
-        v-for="category in hideableSessionTypes"
-        :key="category.value"
-        class="flex min-h-11 cursor-pointer items-start gap-3"
+      <div class="space-y-1 text-sm text-muted">
+        <p>
+          Les cinémas proposent aussi autre chose que des films ordinaires.
+          Choisissez où ces séances apparaissent.
+        </p>
+        <p>
+          <strong class="text-ink">Réduire</strong>
+          les garde seulement sur la page de chaque cinéma.
+          <strong class="text-ink">Masquer</strong>
+          les retire aussi de cette page.
+        </p>
+      </div>
+      <fieldset
+        :disabled="!preferences.editable.value"
+        class="min-w-0 space-y-3"
       >
-        <input
-          type="checkbox"
-          class="mt-0.5 size-5 shrink-0 accent-ink"
-          :checked="preferences.hiddenCategories.value.has(category.value)"
-          :disabled="preferences.writesBlocked.value"
-          @change="toggle(category.value, ($event.target as HTMLInputElement).checked)"
-        >
-        <span class="min-w-0">
-          <span class="block font-semibold"
-            >Masquer les {{ category.label.toLowerCase() }}</span
-          >
-          <span class="block text-sm text-muted">{{
-            category.description
-          }}</span>
-        </span>
-      </label>
-      <p v-if="pendingCategory" role="status" class="text-sm">
-        Enregistrement…
-      </p>
-      <p
-        v-if="preferences.loading.value && !preferences.ready.value"
-        role="status"
-        class="text-sm"
-      >
-        Chargement…
-      </p>
+        <legend class="sr-only">Visibilité des séances</legend>
+        <SegmentedChoice
+          v-for="type in hideableSessionTypes"
+          :key="type.value"
+          :model-value="choices[type.value]"
+          :name="`display-${type.value}`"
+          :label="type.label"
+          :description="type.description"
+          :options="visibilities"
+          class="border-t border-ink/20 pt-3"
+          @update:model-value="choose(type.value, $event)"
+        />
+      </fieldset>
       <p
         v-if="feedback || preferences.error.value"
         role="alert"
         class="account-alert"
       >
         {{ feedback || preferences.error.value }}
+      </p>
+      <p v-else aria-live="polite" class="min-h-5 text-sm text-muted">
+        <template v-if="saving">Enregistrement…</template>
+        <template v-else-if="saved">Préférences enregistrées.</template>
+        <template
+          v-else-if="preferences.loading.value && !preferences.ready.value"
+          >Chargement…</template
+        >
       </p>
     </div>
   </section>

@@ -93,14 +93,22 @@ These routes require a complete session and the usual strict account JSON, Origi
 
 ### Display preferences
 
-**Affichage** on `/compte/parametres` removes page types from the account's cinema programmes, each on its own: `activity` (games, quiz, virtual reality, workshops, visits…), `talk` (lectures, encounters), `stage` (shows performed on site), `film_lecture` (Connaissance du Monde, Altaïr) and `surprise` (surprise films). The last two are screenings: hidden from programmes, they stay in the film catalog and slot search.
+**Affichage** on `/compte/parametres` sets where the account sees each type of session that is not an ordinary film: `activity` (games, quiz, virtual reality, workshops, visits…), `talk` (lectures, encounters), `stage` (shows performed on site), `film_lecture` (Connaissance du Monde, Altaïr) and `surprise` (surprise films). Each type has one of three values:
+
+| Choice | Cinema's own page (programme and film rows) | Planning, city pages, search, film catalog, home |
+| --- | --- | --- |
+| **Afficher** (default) | Shown | Shown |
+| **Réduire** | Shown | Removed |
+| **Masquer** | Removed | Removed |
+
+Only the last two types are ever listed in the catalog, search and home. A removed page stays reachable by its link, and cinema activity (the « Activité » tab, `/compte/activite`, notifications) ignores this preference.
 
 | Endpoint | Request | Successful response |
 | --- | --- | --- |
-| `GET /api/v1/account/display-preferences` | No query parameters | `{username, hidden_non_film_categories}`; an empty array until the account chooses |
-| `POST /api/v1/account/display-preferences` | `{expected_username, hidden_non_film_categories}`; comma-separated distinct types among the five above, empty to hide nothing | Same view |
+| `GET /api/v1/account/display-preferences` | No query parameters | `{username, hidden_non_film_categories, reduced_non_film_categories}`; empty arrays until the account chooses |
+| `POST /api/v1/account/display-preferences` | `{expected_username, hidden_non_film_categories, reduced_non_film_categories}`; both required, comma-separated types among the five above, each type at most once across both lists | Same view |
 
-These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Public pages stay identical for everyone: the client hides these sessions from cinema pages, the planning timeline and city day programmes after reading the preference. It lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
+These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Public pages stay identical for everyone: after reading the preference, the client filters sessions itself and requests the film catalog with the public `exclude_special_screenings` parameter. The preference lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
 
 ### Browser push
 

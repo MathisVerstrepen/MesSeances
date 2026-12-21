@@ -68,7 +68,7 @@ const displayedTimeline = computed(() =>
               discovery.watched.slugs.value,
             )
           : orderedTimeline.value,
-        displayPreferences.hiddenCategories.value,
+        displayPreferences.hiddenElsewhere.value,
       ),
 )
 const pending = ref(true)
@@ -342,18 +342,25 @@ async function refreshPlanningDay() {
   today.value = currentDay
   await applyRoute()
 }
-watch([discovery.key, pending, appendPending, formatFilter], () => {
-  if (
-    discovery.hide.value &&
-    !discovery.blocked.value &&
-    !pending.value &&
-    !appendPending.value &&
-    !appendError.value &&
-    showtimeCount.value === 0 &&
-    hasMoreTheaters.value
-  )
-    void loadMore()
-})
+const hidesShowtimes = computed(
+  () =>
+    discovery.hide.value || displayPreferences.hiddenElsewhere.value.size > 0,
+)
+watch(
+  [discovery.key, hidesShowtimes, pending, appendPending, formatFilter],
+  () => {
+    if (
+      hidesShowtimes.value &&
+      !discovery.blocked.value &&
+      !pending.value &&
+      !appendPending.value &&
+      !appendError.value &&
+      showtimeCount.value === 0 &&
+      hasMoreTheaters.value
+    )
+      void loadMore()
+  },
+)
 
 function scheduleDayCheck() {
   if (dayCheckTimer) window.clearTimeout(dayCheckTimer)

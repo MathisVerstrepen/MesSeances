@@ -86,7 +86,7 @@ onBeforeUnmount(() => moviesController?.abort())
 function visibleMovies(movies: readonly CatalogMovie[]) {
   return discovery
     .filter(movies, (movie) => movie.slug)
-    .filter((movie) => !displayPreferences.hides(movie))
+    .filter((movie) => !displayPreferences.hidesOnCinemaPage(movie))
 }
 const discoveryMovies = computed(() =>
   visibleMovies(response.value?.discovery.movies ?? []),
@@ -435,7 +435,9 @@ const normalizedResults = computed(() =>
       response.value ? toTheaterShowtimeResults(response.value) : [],
       (item) => item.movieSlug,
     )
-    .filter((item) => !displayPreferences.hides(item.movieSessionType)),
+    .filter(
+      (item) => !displayPreferences.hidesOnCinemaPage(item.movieSessionType),
+    ),
 )
 const movieGroups = computed(() =>
   groupShowtimeResults(sortShowtimeResults(normalizedResults.value), 'title'),

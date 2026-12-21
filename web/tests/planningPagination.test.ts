@@ -132,7 +132,7 @@ function harness(
       blocked: ref(false),
       hide: ref(false),
     }),
-    useDisplayPreferences: () => ({ hiddenCategories: ref(new Set()) }),
+    useDisplayPreferences: () => ({ hiddenElsewhere: ref(new Set()) }),
     withoutHiddenSessions,
     ...routeQuery,
     ...filters,

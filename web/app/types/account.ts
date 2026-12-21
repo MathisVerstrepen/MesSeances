@@ -67,14 +67,24 @@ export type GoogleStart =
   | { mode: 'link'; grant: string }
   | { mode: 'reauth'; action: AccountAction; target?: string }
 
-/** Session types the account removes from cinema programmes. */
+/**
+ * Where an account sees a type of session: everywhere, only on each cinema's
+ * own page, or nowhere.
+ */
+export type SessionVisibility = 'show' | 'reduce' | 'hide'
+
+export type SessionVisibilities = Record<HideableSessionType, SessionVisibility>
+
+/** Session types the account hides or reduces; the others are shown. */
 export interface AccountDisplayPreferences {
   username: string
   hidden_non_film_categories: HideableSessionType[]
+  reduced_non_film_categories: HideableSessionType[]
 }
 
 export interface SaveAccountDisplayPreferences {
   expected_username: string
-  /** Comma-separated categories, empty to hide nothing. */
+  /** Comma-separated types, each in one list at most. */
   hidden_non_film_categories: string
+  reduced_non_film_categories: string
 }

@@ -43,7 +43,7 @@ export function sessionTypeLabel(
   return ''
 }
 
-/** Session types an account can remove from its views, in display order. */
+/** Session types an account can hide or reduce, in display order. */
 export const hideableSessionTypes: ReadonlyArray<{
   value: HideableSessionType
   label: string
@@ -70,13 +70,12 @@ export const hideableSessionTypes: ReadonlyArray<{
     value: 'film_lecture',
     label: 'Ciné-conférences',
     description:
-      'Films de voyage commentés sur scène, comme Connaissance du Monde. Ils restent dans le catalogue des films.',
+      'Films de voyage commentés sur scène, comme Connaissance du Monde.',
   },
   {
     value: 'surprise',
     label: 'Films surprise',
-    description:
-      'Films dévoilés à la séance. Ils restent dans le catalogue des films.',
+    description: 'Films dont le titre est dévoilé à la séance.',
   },
 ]
 
@@ -86,7 +85,13 @@ export function isHideableSessionType(
   return hideableSessionTypes.some((type) => type.value === value)
 }
 
-/** Whether the account hides this type of session. */
+/** Hideable types that the film catalog lists with films. */
+export const catalogSessionTypes = [
+  'film_lecture',
+  'surprise',
+] as const satisfies readonly SpecialScreening[]
+
+/** Whether this session is of one of the hidden types. */
 export function hiddenSession(
   session: SessionType | null | undefined,
   hidden: ReadonlySet<HideableSessionType>,

@@ -1212,6 +1212,8 @@ export interface MoviesQuery {
   genres?: string
   directors?: string
   duration?: MovieDurationFilter
+  /** Comma-separated special screenings left out of the catalog. */
+  exclude_special_screenings?: string
   date?: string
   date_to?: string
   sort?: MovieSort

@@ -237,7 +237,7 @@ const theaterSections = computed(() => {
         theater,
         movies: groupShowtimesByMovie(
           (timeline.get(theater.id)?.showtimes ?? []).filter(
-            (showtime) => !displayPreferences.hides(showtime.movie),
+            (showtime) => !displayPreferences.hidesElsewhere(showtime.movie),
           ),
         ).map((group) => {
           const media = current.timeline?.media[group.movie.slug]
