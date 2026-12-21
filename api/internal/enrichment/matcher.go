@@ -45,8 +45,8 @@ const (
 
 type Store interface {
 	IsLocallyMerged(context.Context, string, string) (bool, error)
-	// SourceNonFilm tells whether a source's public page is a room rental,
-	// closure or activity; known is false for a source without a page yet.
+	// SourceNonFilm tells whether a source's public page is anything but an
+	// ordinary film (package nonfilm); known is false for a source without a page yet.
 	SourceNonFilm(context.Context, string, string) (nonFilm, known bool, err error)
 	Match(context.Context, string, string, string) (Match, bool, error)
 	ConfirmedMatches(context.Context, string, string, int, int) ([]ReusableMetadataMatch, error)
@@ -185,10 +185,11 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	if err != nil {
 		return false, err
 	}
-	// Room rentals, closures and activities (LOCATION, Kinepolis Play) are
-	// not films: they are neither searched on TMDB nor offered for review.
-	// The page's class decides, an administrator's correction included; a
-	// source without a page yet is classified from its title. Like a reused
+	// TMDB knows nothing of room rentals, activities, talks, on-site shows,
+	// travel film lectures and surprise films (LOCATION, Kinepolis Play,
+	// Connaissance du Monde): they are neither searched there nor offered for
+	// review. The page's class decides, an administrator's correction
+	// included; a source without a page yet is classified on its own. Like a reused
 	// decision, they cost no TMDB request. An administrator's TMDB decision
 	// still applies.
 	nonFilm, known, err := m.store.SourceNonFilm(ctx, provider, movie.ProviderID)
@@ -196,7 +197,7 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		return false, err
 	}
 	if !known {
-		nonFilm = !nonfilm.Classify(movie.Title).IsFilm()
+		nonFilm = !nonfilm.Classify(nonfilm.Source{Provider: provider, Title: movie.Title, Genres: movie.Genres}).IsFilm()
 	}
 	if nonFilm && (!found || existing.DecisionOrigin != DecisionOriginAdmin) {
 		summary.Reused++

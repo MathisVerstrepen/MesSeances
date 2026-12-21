@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -93,7 +94,7 @@ type AdminMovieQuery struct {
 	Genre           string
 	OverrideStatus  string
 	OverrideField   AdminMovieField
-	// NonFilm filters on the effective class: film, hidden or activity.
+	// NonFilm filters on the effective class: film or a nonfilm category.
 	NonFilm   string
 	Sort      string
 	Direction string
@@ -218,7 +219,7 @@ func validAdminMovieQuery(query AdminMovieQuery) bool {
 	if query.OverrideField != "" && !ValidAdminMovieField(query.OverrideField) || query.OverrideStatus == "automatic" && query.OverrideField != "" {
 		return false
 	}
-	if query.NonFilm != "" && query.NonFilm != "film" && query.NonFilm != string(nonfilm.CategoryHidden) && query.NonFilm != string(nonfilm.CategoryActivity) {
+	if !ValidAdminMovieNonFilmFilter(query.NonFilm) {
 		return false
 	}
 	if query.Sort != "title" && query.Sort != "runtime_minutes" && query.Sort != "release_date" && query.Sort != "updated_at" && query.Sort != "id" && query.Sort != "showtime_count" {
@@ -279,6 +280,11 @@ func normalizeAdminMoviePatch(patch *AdminMoviePatch) bool {
 		return false
 	}
 	return true
+}
+
+// ValidAdminMovieNonFilmFilter accepts no filter, film or a class category.
+func ValidAdminMovieNonFilmFilter(value string) bool {
+	return value == "" || value == "film" || slices.Contains(nonfilm.Categories(), nonfilm.Category(value))
 }
 
 // validAdminMovieNonFilm accepts a non-film class token; null forces a film.

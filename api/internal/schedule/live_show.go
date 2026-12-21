@@ -96,6 +96,11 @@ func classifyLiveShows(data *Dataset) {
 	}
 	for index := range data.PublicMovies {
 		movie := &data.PublicMovies[index]
+		// A show performed on site is not a broadcast.
+		if !movie.nonFilm().IsFilm() {
+			movie.LiveShowKind, movie.LiveShowInstitution = "", ""
+			continue
+		}
 		movie.LiveShowKind, movie.LiveShowInstitution = classifyLiveShow(*movie, byMovie[movie.ID])
 	}
 }

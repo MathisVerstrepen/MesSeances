@@ -8,7 +8,7 @@ import type { LocationQuery } from 'vue-router'
 import type { TimelineQuery, TimelineResponse } from '../app/types/api.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
 import * as filters from '../app/utils/showtimeFilters.ts'
-import { withoutHiddenNonFilm } from '../app/utils/nonFilm.ts'
+import { withoutHiddenSessions } from '../app/utils/nonFilm.ts'
 
 const TODAY = '2027-06-27'
 const TOMORROW = '2027-06-28'
@@ -133,7 +133,7 @@ function harness(
       hide: ref(false),
     }),
     useDisplayPreferences: () => ({ hiddenCategories: ref(new Set()) }),
-    withoutHiddenNonFilm,
+    withoutHiddenSessions,
     ...routeQuery,
     ...filters,
     ref,

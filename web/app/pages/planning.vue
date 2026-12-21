@@ -12,7 +12,7 @@ import {
 import { queryFormatValues, queryLanguageValues } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { projectTimeline } from '~/utils/watchedDiscovery'
-import { withoutHiddenNonFilm } from '~/utils/nonFilm'
+import { withoutHiddenSessions } from '~/utils/nonFilm'
 
 type TimelineMode = 'theater' | 'movie'
 type TimelineZoom = 15 | 30 | 60
@@ -61,7 +61,7 @@ const displayPreferences = useDisplayPreferences()
 const displayedTimeline = computed(() =>
   !orderedTimeline.value || discovery.blocked.value
     ? null
-    : withoutHiddenNonFilm(
+    : withoutHiddenSessions(
         discovery.hide.value
           ? projectTimeline(
               orderedTimeline.value,

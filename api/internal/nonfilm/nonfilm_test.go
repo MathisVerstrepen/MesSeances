@@ -45,9 +45,45 @@ func TestClassifyRecognizesNonFilmSessions(t *testing.T) {
 		"VISITE":                                                          {CategoryActivity, KindVisit},
 		"RESTIT BUDGET PARTICIPATIF":                                      {CategoryActivity, KindMeeting},
 		"ASSO LOCALE":                                                     {CategoryActivity, KindMeeting},
+
+		"CONFERENCE LAICITE":                                    {CategoryTalk, KindLecture},
+		"Conférence : écrans et enfants":                        {CategoryTalk, KindLecture},
+		"TABLE RONDE : DES MEDIAS SOUS INFLUENCES ?":            {CategoryTalk, KindLecture},
+		"Rencontre Littéraire : Axel Auriant":                   {CategoryTalk, KindEncounter},
+		"Les Rencontres Littéraires : Olivier Assayas":          {CategoryTalk, KindEncounter},
+		"MASTERCLASS CALI BERTHET":                              {CategoryTalk, KindEncounter},
+		"Masterclass Affichistes de Cinéma":                     {CategoryTalk, KindEncounter},
+		"Hypnose au cinéma avec Alex":                           {CategoryStage, KindHypnosis},
+		"Kinepolis Live : Hypnose au cinéma":                    {CategoryStage, KindHypnosis},
+		"ALEX L'HYPNOTISEUR":                                    {CategoryStage, KindHypnosis},
+		"Spectacle Mentalisme et Hypnose":                       {CategoryStage, KindHypnosis},
+		"Soirée Mentalisme & Hypnose by Allane":                 {CategoryStage, KindHypnosis},
+		"COMEDY CLUB AU MEGARAMA : DU STAND UP DANS TON CINEMA": {CategoryStage, KindComedy},
+		"La Soirée Stand-Up":                                    {CategoryStage, KindComedy},
+		"Les Habités font leur match d'impro":                   {CategoryStage, KindComedy},
+		"Impro Les ELLES : STORY":                               {CategoryStage, KindComedy},
+		"Théâtre comédie : Mars & Vénus":                        {CategoryStage, KindComedy},
+		"SPECTACLE DE NOEL":                                     {CategoryStage, KindShow},
+		"8 FEMMES | PIECE DE THEATRE":                           {CategoryStage, KindShow},
+		"Connaissance du monde : Bolivie, Les rêves du désert":  {CategoryScreening, KindFilmLecture},
+		"CONNAISSANCES DU MONDE - AUSTRALIE":                    {CategoryScreening, KindFilmLecture},
+		"ALTAÏR conférences - Cuba Hasta Siempre":               {CategoryScreening, KindFilmLecture},
+		"ALTAR conférences - Maroc Version Vanlife":             {CategoryScreening, KindFilmLecture},
+		"CONFERENCE ALTAIR CUBA":                                {CategoryScreening, KindFilmLecture},
+		"ALTAIR - CANADA":                                       {CategoryScreening, KindFilmLecture},
+		"CDM TERRE NEUVE \"AU LARGE DU CANADA\"":                {CategoryScreening, KindFilmLecture},
+		"2026-2027 : CDM - Asie centrale":                       {CategoryScreening, KindFilmLecture},
+		"JAPON CDM 2026":                                        {CategoryScreening, KindFilmLecture},
+		"RSM - PEROU":                                           {CategoryScreening, KindFilmLecture},
+		"Le Cercle des Voyageurs":                               {CategoryScreening, KindFilmLecture},
+		"2027 01 COUP DE COEUR SURPRISE AFCAE 3":                {CategoryScreening, KindSurprise},
+		"Coup de cœur surprise 1 AFCAE Janvier 2027":            {CategoryScreening, KindSurprise},
+		"FILM SURPRISE 05 DEC.":                                 {CategoryScreening, KindSurprise},
+		"La Séance Surprise":                                    {CategoryScreening, KindSurprise},
+		"AVANT-PREMIERE SURPRISE JANViER 2026":                  {CategoryScreening, KindSurprise},
 	}
 	for title, want := range tests {
-		if got := Classify(title); got != want {
+		if got := Classify(Source{Provider: "ticketingcine", Title: title}); got != want {
 			t.Errorf("Classify(%q) = %+v, want %+v", title, got, want)
 		}
 		if !want.Valid() {
@@ -77,13 +113,51 @@ func TestClassifyKeepsFilmsWithSimilarWords(t *testing.T) {
 		"Faut-il avoir peur des jeux vidéo ?",
 		"Le Tournoi",
 		"Quiz Show",
-		"Masterclass Affichistes de Cinéma",
+		"MasterClass : Dune : Troisième partie",
+		"Rencontre avec Joe Black",
+		"RENCONTRE AVEC MON AGRESSEUR",
+		"Une surprise pour Noël",
+		"Surprise!",
+		"La Conférence",
+		"Ciné Débat : Soudain",
+		"L'Hypnose",
+		"Nimrods, a Green Day Comedy",
+		"Que le spectacle commence",
+		"Michel Sardou - Bercy 98 au cinéma",
+		"Le Cid (Comédie-Française)",
+		"FINALE CDM 2026",
+		"Le Roi Arthur et les chevaliers de la table ronde",
 		"Ma mini-séance : Peppa fête Noël",
 		"",
 	}
 	for _, title := range films {
-		if got := Classify(title); !got.IsFilm() {
+		if got := Classify(Source{Provider: "ticketingcine", Title: title}); !got.IsFilm() {
 			t.Errorf("Classify(%q) = %+v, want a film", title, got)
+		}
+	}
+}
+
+func TestClassifyInstituteTalks(t *testing.T) {
+	lecture := Class{CategoryTalk, KindLecture}
+	tests := []struct {
+		name   string
+		source Source
+		want   Class
+	}{
+		{"theme", Source{"mk2", "Peut-on vivre sa pensée ?", []string{"Philosophie"}}, lecture},
+		{"family lecture", Source{"mk2", "Les dragons : Dracarys ! Le pouvoir du feu", []string{"Famille", "Histoire"}}, lecture},
+		{"accented themes", Source{"mk2", "Faire de la santé un enjeu politique", []string{"Santé", "Politique"}}, lecture},
+		{"film", Source{"mk2", "Camembert", []string{"Comédie"}}, Class{}},
+		{"family film", Source{"mk2", "L'équipe de secours", []string{"Animation", "Famille"}}, Class{}},
+		{"family alone", Source{"mk2", "Un film", []string{"Famille"}}, Class{}},
+		{"documentary on society", Source{"mk2", "Un film", []string{"Documentaire", "Société"}}, Class{}},
+		{"film club", Source{"mk2", "Mousecast Ciné-Club: Le dernier Samaritain", []string{"Discussion"}}, Class{}},
+		{"no genre", Source{"mk2", "Un film", nil}, Class{}},
+		{"another chain", Source{"pathe", "Un film", []string{"Histoire"}}, Class{}},
+	}
+	for _, test := range tests {
+		if got := Classify(test.source); got != test.want {
+			t.Errorf("%s: Classify = %+v, want %+v", test.name, got, test.want)
 		}
 	}
 }
@@ -118,7 +192,9 @@ func TestClassValid(t *testing.T) {
 		{CategoryHidden, KindGame},
 		{CategoryActivity, KindRental},
 		{CategoryActivity, KindNone},
-		{"talk", KindNone},
+		{CategoryTalk, KindNone},
+		{CategoryScreening, KindLecture},
+		{"meeting", KindMeeting},
 	}
 	for _, class := range invalid {
 		if class.Valid() {
@@ -130,6 +206,22 @@ func TestClassValid(t *testing.T) {
 	}
 }
 
+func TestListedWithFilms(t *testing.T) {
+	for class, want := range map[Class]bool{
+		{}:                                   true,
+		{CategoryScreening, KindFilmLecture}: true,
+		{CategoryScreening, KindSurprise}:    true,
+		{CategoryHidden, KindRental}:         false,
+		{CategoryActivity, KindGame}:         false,
+		{CategoryTalk, KindLecture}:          false,
+		{CategoryStage, KindComedy}:          false,
+	} {
+		if got := class.ListedWithFilms(); got != want {
+			t.Errorf("%+v listed with films = %v, want %v", class, got, want)
+		}
+	}
+}
+
 func TestTokens(t *testing.T) {
 	for _, token := range Tokens() {
 		class, ok := ParseToken(token)
@@ -137,7 +229,7 @@ func TestTokens(t *testing.T) {
 			t.Errorf("token %q parses to %+v %v", token, class, ok)
 		}
 	}
-	if len(Tokens()) != 9 || Tokens()[0] != "hidden:rental" || Tokens()[3] != "activity:game" {
+	if len(Tokens()) != 16 || Tokens()[0] != "hidden:rental" || Tokens()[3] != "activity:game" || Tokens()[15] != "screening:surprise" {
 		t.Errorf("tokens=%v", Tokens())
 	}
 	for _, invalid := range []string{"", "film", "activity", "activity:", ":game", "activity:rental", "talk:game", "activity:game:x"} {

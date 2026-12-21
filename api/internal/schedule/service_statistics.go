@@ -83,8 +83,8 @@ func (s *Service) Statistics(ctx context.Context, query StatisticsQuery) (Statis
 		if canonical, ok := view.movieAlias[slug]; ok {
 			slug = canonical
 		}
-		// Statistics count film screenings, not activities.
-		if view.isActivity(slug) {
+		// Statistics count screenings, not activities, talks or on-site shows.
+		if view.isNonFilm(slug) {
 			continue
 		}
 		movie, ok := movies[slug]

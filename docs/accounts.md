@@ -93,14 +93,14 @@ These routes require a complete session and the usual strict account JSON, Origi
 
 ### Display preferences
 
-**Affichage** on `/compte/parametres` removes categories of non-film sessions from the account's cinema programmes. Only activities (games, quiz, virtual reality, workshops, visits…, marked « Activité · Jeu » and the like) can be hidden for now; talks and on-site shows may follow.
+**Affichage** on `/compte/parametres` removes page types from the account's cinema programmes, each on its own: `activity` (games, quiz, virtual reality, workshops, visits…), `talk` (lectures, encounters), `stage` (shows performed on site), `film_lecture` (Connaissance du Monde, Altaïr) and `surprise` (surprise films). The last two are screenings: hidden from programmes, they stay in the film catalog and slot search.
 
 | Endpoint | Request | Successful response |
 | --- | --- | --- |
 | `GET /api/v1/account/display-preferences` | No query parameters | `{username, hidden_non_film_categories}`; an empty array until the account chooses |
-| `POST /api/v1/account/display-preferences` | `{expected_username, hidden_non_film_categories}`; comma-separated distinct categories, only `activity` for now, empty to hide nothing | Same view |
+| `POST /api/v1/account/display-preferences` | `{expected_username, hidden_non_film_categories}`; comma-separated distinct types among the five above, empty to hide nothing | Same view |
 
-These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Public pages stay identical for everyone: the client hides the activity sessions of cinema pages, the planning timeline and city day programmes after reading the preference. It lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
+These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Public pages stay identical for everyone: the client hides these sessions from cinema pages, the planning timeline and city day programmes after reading the preference. It lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
 
 ### Browser push
 

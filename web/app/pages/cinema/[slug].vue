@@ -78,13 +78,18 @@ const errorMessage = ref('')
 const notFound = ref(false)
 const cinemaMovies = ref<CatalogMovie[]>([])
 const discovery = useWatchedCatalog('cinema_city')
+const displayPreferences = useDisplayPreferences()
 let moviesController: AbortController | undefined
 onBeforeUnmount(() => moviesController?.abort())
+// This cinema's films without watched films or the session types the account
+// hides.
+function visibleMovies(movies: readonly CatalogMovie[]) {
+  return discovery
+    .filter(movies, (movie) => movie.slug)
+    .filter((movie) => !displayPreferences.hides(movie))
+}
 const discoveryMovies = computed(() =>
-  discovery.filter(
-    response.value?.discovery.movies ?? [],
-    (movie) => movie.slug,
-  ),
+  visibleMovies(response.value?.discovery.movies ?? []),
 )
 const moviesPending = ref(false)
 const moviesErrorMessage = ref('')
@@ -137,7 +142,7 @@ const filmSort = computed<MovieSort>(() =>
 )
 const displayedCinemaMovies = computed(() =>
   filterAndSortCatalogMovies(
-    discovery.filter(cinemaMovies.value, (movie) => movie.slug),
+    visibleMovies(cinemaMovies.value),
     filmSearch.value,
     filmSort.value,
   ),
@@ -424,16 +429,13 @@ watch(
 )
 onMounted(() => void applyFilmsRoute())
 
-const displayPreferences = useDisplayPreferences()
 const normalizedResults = computed(() =>
   discovery
     .filter(
       response.value ? toTheaterShowtimeResults(response.value) : [],
       (item) => item.movieSlug,
     )
-    .filter(
-      (item) => !displayPreferences.hides({ non_film: item.movieNonFilm }),
-    ),
+    .filter((item) => !displayPreferences.hides(item.movieSessionType)),
 )
 const movieGroups = computed(() =>
   groupShowtimeResults(sortShowtimeResults(normalizedResults.value), 'title'),

@@ -14,7 +14,8 @@ func TestDisplayPreferencesStrictInput(t *testing.T) {
 		// 503: valid input reaches the account service, unavailable here.
 		{"hide activities", `{"expected_username":"owner","hidden_non_film_categories":"activity"}`, 503},
 		{"hide nothing", `{"expected_username":"owner","hidden_non_film_categories":""}`, 503},
-		{"unknown category", `{"expected_username":"owner","hidden_non_film_categories":"talk"}`, 400},
+		{"hide every type", `{"expected_username":"owner","hidden_non_film_categories":"activity,talk,stage,film_lecture,surprise"}`, 503},
+		{"unknown category", `{"expected_username":"owner","hidden_non_film_categories":"screening"}`, 400},
 		{"duplicate", `{"expected_username":"owner","hidden_non_film_categories":"activity,activity"}`, 400},
 		{"trailing comma", `{"expected_username":"owner","hidden_non_film_categories":"activity,"}`, 400},
 		{"array", `{"expected_username":"owner","hidden_non_film_categories":["activity"]}`, 400},
