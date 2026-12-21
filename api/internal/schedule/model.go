@@ -339,10 +339,12 @@ type MovieCatalogQuery struct {
 	Genres            []string
 	Directors         []string
 	Duration          *MovieCatalogDuration
-	Date              *string
-	DateTo            *string
-	Page              int
-	PageSize          int
+	// ExcludedScreenings removes special screenings: film_lecture, surprise.
+	ExcludedScreenings []string
+	Date               *string
+	DateTo             *string
+	Page               int
+	PageSize           int
 	// Facets the caller does not display, returned empty. Directors are by far
 	// the largest part of a catalog page.
 	OmitGenreFacet    bool

@@ -3,6 +3,8 @@ package schedule
 import (
 	"errors"
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -194,6 +196,23 @@ func TestTalksAndStagesLeaveListingsButSpecialScreeningsStay(t *testing.T) {
 	}
 	if want := map[string]string{"film-1": "", "film-3": "film_lecture", "film-4": "surprise"}; !maps.Equal(special, want) {
 		t.Fatalf("catalog=%v", special)
+	}
+	for excluded, want := range map[string][]string{"film_lecture": {"film-1", "film-4"}, "surprise": {"film-1", "film-3"}, "film_lecture,surprise": {"film-1"}} {
+		page, err := service.Movies(MovieCatalogQuery{IncludeEnded: true, ExcludedScreenings: strings.Split(excluded, ",")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slugs := []string{}
+		for _, item := range page.Items {
+			slugs = append(slugs, item.Slug)
+		}
+		slices.Sort(slugs)
+		if !slices.Equal(slugs, want) || page.Total != len(want) {
+			t.Fatalf("without %s: %v, total %d", excluded, slugs, page.Total)
+		}
+	}
+	if _, err := service.Movies(MovieCatalogQuery{ExcludedScreenings: []string{"activity"}}); err == nil {
+		t.Fatal("a type that is not a special screening was accepted")
 	}
 	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll, TheaterIDs: []string{"ugc-25", "ugc-26"}})
 	if err != nil {

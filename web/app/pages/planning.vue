@@ -68,7 +68,7 @@ const displayedTimeline = computed(() =>
               discovery.watched.slugs.value,
             )
           : orderedTimeline.value,
-        displayPreferences.hiddenCategories.value,
+        displayPreferences.hiddenElsewhere.value,
       ),
 )
 const pending = ref(true)
@@ -342,18 +342,29 @@ async function refreshPlanningDay() {
   today.value = currentDay
   await applyRoute()
 }
-watch([discovery.key, pending, appendPending, formatFilter], () => {
-  if (
-    discovery.hide.value &&
-    !discovery.blocked.value &&
-    !pending.value &&
-    !appendPending.value &&
-    !appendError.value &&
-    showtimeCount.value === 0 &&
-    hasMoreTheaters.value
-  )
-    void loadMore()
-})
+// Hidden films or session types can empty the loaded cinemas: more are loaded.
+const emptiedByChoices = computed(() =>
+  discovery.hide.value
+    ? showtimeCount.value === 0
+    : rawShowtimeCount.value === 0 &&
+      !!timeline.value?.theaters.some(
+        (theater) => theater.showtimes.length > 0,
+      ),
+)
+watch(
+  [discovery.key, emptiedByChoices, pending, appendPending, formatFilter],
+  () => {
+    if (
+      emptiedByChoices.value &&
+      !discovery.blocked.value &&
+      !pending.value &&
+      !appendPending.value &&
+      !appendError.value &&
+      hasMoreTheaters.value
+    )
+      void loadMore()
+  },
+)
 
 function scheduleDayCheck() {
   if (dayCheckTimer) window.clearTimeout(dayCheckTimer)

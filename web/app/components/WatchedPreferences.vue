@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import type { WatchedPreferences, WatchedSection } from '~/types/watched'
 const watched = useWatched()
+const defaultChoices = [
+  { value: 'hide', label: 'Masquer' },
+  { value: 'show', label: 'Afficher' },
+] as const
+const sectionChoices = [
+  { value: 'inherit', label: 'Par défaut' },
+  { value: 'show', label: 'Afficher' },
+  { value: 'hide', label: 'Masquer' },
+] as const
 const draft = ref<WatchedPreferences | null>(null)
 const dirty = ref(false)
 const saved = ref(false)
@@ -48,76 +57,21 @@ async function submit() {
   >
     <fieldset :disabled="watched.writesBlocked.value" class="space-y-5">
       <legend class="account-heading mb-4">Visibilité des films vus</legend>
-      <fieldset class="min-w-0">
-        <legend class="sr-only">Par défaut dans l’application</legend>
-        <div
-          class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-        >
-          <span aria-hidden="true" class="font-semibold"
-            >Par défaut dans l’application</span
-          >
-          <div
-            class="grid grid-cols-2 justify-self-start divide-x divide-ink border-2 border-ink bg-surface sm:justify-self-end"
-          >
-            <label
-              v-for="choice in (['hide', 'show'] as const)"
-              :key="choice"
-              class="relative cursor-pointer"
-            >
-              <input
-                v-model="draft.default_visibility"
-                type="radio"
-                name="watched-default"
-                :value="choice"
-                class="peer absolute inset-0 z-20 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-              >
-              <span
-                class="flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
-                >{{
-                  choice === 'hide' ? 'Masquer' : 'Afficher'
-                }}</span
-              >
-            </label>
-          </div>
-        </div>
-      </fieldset>
-      <fieldset
+      <SegmentedChoice
+        v-model="draft.default_visibility"
+        name="watched-default"
+        label="Par défaut dans l’application"
+        :options="defaultChoices"
+      />
+      <SegmentedChoice
         v-for="section in sections"
         :key="section.key"
-        class="min-w-0 border-t border-ink/20 pt-3"
-      >
-        <legend class="sr-only">{{ section.label }}</legend>
-        <div
-          class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
-        >
-          <span aria-hidden="true" class="font-semibold">{{
-            section.label
-          }}</span>
-          <div
-            class="grid grid-cols-3 justify-self-start divide-x divide-ink border-2 border-ink bg-surface sm:justify-self-end"
-          >
-            <label
-              v-for="choice in (['inherit', 'show', 'hide'] as const)"
-              :key="choice"
-              class="relative cursor-pointer"
-            >
-              <input
-                v-model="draft[`${section.key}_visibility`]"
-                type="radio"
-                :name="`watched-${section.key}`"
-                :value="choice"
-                class="peer absolute inset-0 z-20 m-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
-              >
-              <span
-                class="flex min-h-11 min-w-11 items-center justify-center px-3 text-sm font-semibold peer-checked:bg-ink peer-checked:text-white peer-focus-visible:relative peer-focus-visible:z-10 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-disabled:cursor-not-allowed peer-disabled:opacity-55"
-                >{{
-                  choice === 'inherit' ? 'Par défaut' : choice === 'show' ? 'Afficher' : 'Masquer'
-                }}</span
-              >
-            </label>
-          </div>
-        </div>
-      </fieldset>
+        v-model="draft[`${section.key}_visibility`]"
+        :name="`watched-${section.key}`"
+        :label="section.label"
+        :options="sectionChoices"
+        class="border-t border-ink/20 pt-3"
+      />
       <label
         class="flex min-h-11 cursor-pointer items-center gap-3 border-t border-ink/20 pt-4 font-semibold"
       >

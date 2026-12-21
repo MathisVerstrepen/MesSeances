@@ -243,6 +243,11 @@ paths:
           schema:
             type: string
             enum: [short, medium, long]
+        - name: exclude_special_screenings
+          in: query
+          description: Projections particulières à retirer du catalogue, séparées par des virgules parmi `film_lecture` (ciné-conférences) et `surprise` (films surprise).
+          schema:
+            type: string
         - name: date
           in: query
           description: Début de la période de séances considérée.

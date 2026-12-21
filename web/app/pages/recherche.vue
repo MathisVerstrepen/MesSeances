@@ -97,6 +97,7 @@ const showtimeInspector = provideShowtimeInspector()
 const router = useRouter()
 const watchlist = useWatchlist()
 const discovery = useWatchedDiscovery('search')
+const displayPreferences = useDisplayPreferences()
 const watchlistOnly = ref(false)
 watch(
   watchlist.scopeKey,
@@ -246,7 +247,11 @@ const resultFilmTheaterIds = computed(() => {
     : ids
 })
 const policyResults = computed(() =>
-  discovery.filter(normalizedResults.value, (item) => item.movieSlug),
+  discovery
+    .filter(normalizedResults.value, (item) => item.movieSlug)
+    .filter(
+      (item) => !displayPreferences.hidesElsewhere(item.movieSessionType),
+    ),
 )
 const routeSelectedShowtimeKeys = computed(() =>
   parseShowtimeSelection(singularQueryValue(route.query.selected)),

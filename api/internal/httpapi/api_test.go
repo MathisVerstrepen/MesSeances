@@ -1105,6 +1105,9 @@ func TestMoviesTransportFacetsSelection(t *testing.T) {
 			t.Fatalf("%s status=%d body=%s", test.target, response.Code, response.Body.String())
 		}
 	}
+	for _, value := range []string{"", "activity", "surprise,"} {
+		assertAPIError(t, performRequest(t, handler, "/api/v1/movies?exclude_special_screenings="+value), http.StatusBadRequest, "invalid_query", "Le paramètre exclude_special_screenings doit être une liste parmi film_lecture et surprise.")
+	}
 	for _, value := range []string{"", "none,genres", "actors", "genres,"} {
 		assertAPIError(t, performRequest(t, handler, "/api/v1/movies?facets="+value), http.StatusBadRequest, "invalid_query", "Le paramètre facets doit valoir none ou une liste parmi genres et directors.")
 	}

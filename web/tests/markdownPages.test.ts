@@ -603,6 +603,35 @@ test('Markdown page requests accept a page for cities but not for cinemas', () =
   )
 })
 
+test('city Markdown leaves activities to the cinema pages, like the page itself', () => {
+  const timeline = cityTimeline()
+  const [talk, activity] = timeline.theaters[0]!.showtimes
+  Object.assign(talk!, {
+    movie: {
+      ...talk!.movie,
+      slug: 'film-talk',
+      title: 'La conférence',
+      non_film: { category: 'talk', kind: 'lecture' },
+    },
+  })
+  Object.assign(activity!, {
+    movie: {
+      ...activity!.movie,
+      slug: 'film-game',
+      title: 'Le quiz',
+      non_film: { category: 'activity', kind: 'game' },
+    },
+  })
+  const body = renderCityMarkdown(site, cityDetail(), timeline, {
+    date: '2026-08-29',
+    dates: ['2026-08-29'],
+    page: 1,
+    pageCount: 1,
+  })
+  assert.match(body, /La conférence/)
+  assert.doesNotMatch(body, /Le quiz/)
+})
+
 test('city Markdown lists each cinema with its films and paginates', () => {
   const body = renderCityMarkdown(site, cityDetail(12), cityTimeline(), {
     date: '2026-08-29',

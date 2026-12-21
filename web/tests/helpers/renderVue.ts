@@ -32,22 +32,31 @@ export function executeModule<Exports>(
   return exports as Exports
 }
 
-export async function renderVue(
+/** A component compiled as shipped, its auto-imports bound to Vue. */
+export async function compileComponent(
   path: string,
-  props: Parameters<typeof vue.createSSRApp>[1] = {},
   imports = {},
-) {
+  globals = {},
+): Promise<vue.Component> {
   const source = await readFile(
     new URL(`../../app/${path}`, import.meta.url),
     'utf8',
   )
   const { descriptor } = parse(source)
   const script = compileScript(descriptor, { id: path, inlineTemplate: true })
-  const component = executeModule<{ default: vue.Component }>(
+  return executeModule<{ default: vue.Component }>(
     script.content,
-    vue,
+    { ...vue, ...globals },
     imports,
   ).default
+}
+
+export async function renderVue(
+  path: string,
+  props: Parameters<typeof vue.createSSRApp>[1] = {},
+  imports = {},
+) {
+  const component = await compileComponent(path, imports)
   const app = vue.createSSRApp(component, props)
   app.component('BrandedText', {
     props: ['text', 'decorative'],
