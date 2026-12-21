@@ -35,6 +35,29 @@ test('current films stay indexable without evergreen metadata', () => {
   assert.equal(isIndexableMovie(current, true), true)
 })
 
+test('activities and surprise films are never indexable', () => {
+  for (const generic of [
+    movie({ non_film: { category: 'activity', kind: 'animation' } }),
+    movie({ special_screening: 'surprise' }),
+  ]) {
+    assert.equal(isIndexableMovie(generic, true), false)
+    assert.equal(isIndexableMovie(generic, false), false)
+  }
+})
+
+test('talks, on-site shows and film lectures follow the film rule', () => {
+  for (const subject of [
+    { non_film: { category: 'talk', kind: 'lecture' } },
+    { non_film: { category: 'stage', kind: 'comedy' } },
+    { special_screening: 'film_lecture' },
+  ] satisfies Partial<CatalogMovie>[]) {
+    assert.equal(isIndexableMovie(movie(subject), false), true)
+    const thin = movie({ ...subject, overview: null })
+    assert.equal(isIndexableMovie(thin, true), true)
+    assert.equal(isIndexableMovie(thin, false), false)
+  }
+})
+
 test('ended films require every core metadata field and one identity signal', () => {
   assert.equal(hasSubstantialEvergreenMovieMetadata(movie()), true)
   assert.equal(isIndexableMovie(movie(), false), true)

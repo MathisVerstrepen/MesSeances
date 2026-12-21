@@ -1,7 +1,16 @@
-import type { Movie, NonFilmCategory } from '~/types/api'
-import type { AccountDisplayPreferences } from '~/types/account'
+import type { HideableSessionType, SessionType } from '~/types/api'
+import type {
+  AccountDisplayPreferences,
+  SessionVisibilities,
+  SessionVisibility,
+} from '~/types/account'
 import { AccountApiError, accountErrorMessage } from '~/utils/accountState'
-import { hiddenNonFilm, isNonFilmCategory } from '~/utils/nonFilm'
+import {
+  defaultReducedTypes,
+  hiddenSession,
+  hideableSessionTypes,
+  isHideableSessionType,
+} from '~/utils/nonFilm'
 
 declare module '#app' {
   interface NuxtApp {
@@ -9,7 +18,9 @@ declare module '#app' {
   }
 }
 
-// Non-film sessions (activities…) the account removes from its views.
+// Session types (activities, talks…) the account hides everywhere, or reduces
+// to each cinema's own page. Visitors, and accounts until their choices load,
+// get the defaults, so public pages render the same for everyone.
 // App-owned private memory, read on the client only: never serialized,
 // persisted on this device or sent with a public page.
 export function useDisplayPreferences() {
@@ -41,17 +52,37 @@ function createDisplayPreferences() {
   const ready = computed(
     () => !!owner.value && !!snapshot.value && !loading.value,
   )
-  const writesBlocked = computed(
-    () => account.writesBlocked.value || !ready.value || saving.value,
+  /** Whether choices can be made, a running save included. */
+  const editable = computed(() => !account.writesBlocked.value && ready.value)
+  const hidden = computed(
+    () => snapshot.value?.hidden_non_film_categories ?? [],
   )
-  const hiddenCategories = computed(
+  const reduced = computed(
+    () => snapshot.value?.reduced_non_film_categories ?? defaultReducedTypes,
+  )
+  /** Types absent from a cinema's own page. */
+  const hiddenOnCinemaPages = computed(
     () =>
-      new Set<NonFilmCategory>(
-        (snapshot.value?.hidden_non_film_categories ?? []).filter(
-          isNonFilmCategory,
-        ),
+      new Set<HideableSessionType>(hidden.value.filter(isHideableSessionType)),
+  )
+  /** Types absent from every other listing: planning, cities, catalog… */
+  const hiddenElsewhere = computed(
+    () =>
+      new Set<HideableSessionType>(
+        [...hidden.value, ...reduced.value].filter(isHideableSessionType),
       ),
   )
+  function visibility(type: HideableSessionType): SessionVisibility {
+    if (hiddenOnCinemaPages.value.has(type)) return 'hide'
+    return hiddenElsewhere.value.has(type) ? 'reduce' : 'show'
+  }
+  const visibilities = computed<SessionVisibilities>(() => ({
+    activity: visibility('activity'),
+    talk: visibility('talk'),
+    stage: visibility('stage'),
+    film_lecture: visibility('film_lecture'),
+    surprise: visibility('surprise'),
+  }))
 
   function capture() {
     const expectedOwner = owner.value
@@ -110,10 +141,15 @@ function createDisplayPreferences() {
       if (token.inScope() && current === request) loading.value = false
     }
   }
-  // Replaces the hidden categories. Resolves to an error message, '' on success.
-  async function save(categories: readonly NonFilmCategory[]): Promise<string> {
-    if (!import.meta.client || writesBlocked.value) return ''
+  // Replaces every choice. Resolves to an error message, '' on success.
+  async function save(choices: SessionVisibilities): Promise<string> {
+    if (!import.meta.client || !editable.value || saving.value) return ''
     const token = capture()
+    const chosen = (visibility: SessionVisibility) =>
+      hideableSessionTypes
+        .map((type) => type.value)
+        .filter((type) => choices[type] === visibility)
+        .join(',')
     saving.value = true
     const current = ++request
     controller?.abort()
@@ -122,7 +158,8 @@ function createDisplayPreferences() {
       const value = await api.saveDisplayPreferences(
         {
           expected_username: token.expectedOwner,
-          hidden_non_film_categories: [...new Set(categories)].join(','),
+          hidden_non_film_categories: chosen('hide'),
+          reduced_non_film_categories: chosen('reduce'),
         },
         controller.signal,
       )
@@ -197,20 +234,25 @@ function createDisplayPreferences() {
       )
     })
   }
-  /** Whether the account removes this film's kind of session from its views. */
-  function hides(movie: Pick<Movie, 'non_film'> | null | undefined): boolean {
-    return hiddenNonFilm(movie, hiddenCategories.value)
+  /** Whether the account removes this session from a cinema's own page. */
+  function hidesOnCinemaPage(session: SessionType | null | undefined): boolean {
+    return hiddenSession(session, hiddenOnCinemaPages.value)
+  }
+  /** Whether the account removes this session from any other listing. */
+  function hidesElsewhere(session: SessionType | null | undefined): boolean {
+    return hiddenSession(session, hiddenElsewhere.value)
   }
   return {
     owner,
     ready,
-    writesBlocked,
-    hiddenCategories,
+    editable,
+    visibilities,
+    hiddenElsewhere,
     error: readonly(error),
     loading: readonly(loading),
-    saving: readonly(saving),
     save,
-    hides,
+    hidesOnCinemaPage,
+    hidesElsewhere,
     retry: readSnapshot,
     startSynchronization,
   }

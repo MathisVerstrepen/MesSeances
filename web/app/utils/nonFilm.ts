@@ -1,35 +1,51 @@
 import type {
-  Movie,
-  NonFilm,
-  NonFilmCategory,
+  HideableSessionType,
   NonFilmKind,
+  SessionType,
+  SpecialScreening,
   TimelineResponse,
 } from '~/types/api'
 
-const categoryLabels = {
-  activity: 'Activité',
-} satisfies Record<NonFilmCategory, string>
-
-const kindLabels = {
-  game: 'Jeu',
-  workshop: 'Atelier',
-  animation: 'Animation',
-  exhibition: 'Exposition',
-  visit: 'Visite',
-  meeting: 'Réunion',
+const nonFilmLabels = {
+  game: 'Activité · Jeu',
+  workshop: 'Activité · Atelier',
+  animation: 'Activité · Animation',
+  exhibition: 'Activité · Exposition',
+  visit: 'Activité · Visite',
+  meeting: 'Activité · Réunion',
+  lecture: 'Conférence',
+  encounter: 'Rencontre',
+  show: 'Spectacle sur place',
+  comedy: 'Spectacle sur place · Humour',
+  hypnosis: 'Spectacle sur place · Hypnose',
 } satisfies Record<NonFilmKind, string>
 
-/** Category and kind of a non-film session: « Activité · Jeu ». */
-export function nonFilmLabel(value: NonFilm | null | undefined): string {
-  if (!value) return ''
-  const category = categoryLabels[value.category] ?? ''
-  const kind = kindLabels[value.kind]
-  return category && kind ? `${category} · ${kind}` : category
+const specialScreeningLabels = {
+  film_lecture: 'Ciné-conférence',
+  surprise: 'Film surprise',
+} satisfies Record<SpecialScreening, string>
+
+/** Only what sets a page apart from an ordinary film; null for a film. */
+export function sessionType(movie: SessionType): SessionType | null {
+  if (movie.non_film) return { non_film: movie.non_film }
+  if (movie.special_screening)
+    return { special_screening: movie.special_screening }
+  return null
 }
 
-/** Categories an account can remove from its views, in display order. */
-export const hideableNonFilmCategories: ReadonlyArray<{
-  value: NonFilmCategory
+/** Badge of a page: « Activité · Jeu », « Ciné-conférence »; '' for a film. */
+export function sessionTypeLabel(
+  session: SessionType | null | undefined,
+): string {
+  if (session?.non_film) return nonFilmLabels[session.non_film.kind] ?? ''
+  if (session?.special_screening)
+    return specialScreeningLabels[session.special_screening] ?? ''
+  return ''
+}
+
+/** Session types an account can hide or reduce, in display order. */
+export const hideableSessionTypes: ReadonlyArray<{
+  value: HideableSessionType
   label: string
   description: string
 }> = [
@@ -39,25 +55,61 @@ export const hideableNonFilmCategories: ReadonlyArray<{
     description:
       'Jeux, quiz, réalité virtuelle, ateliers, visites et autres activités proposées par les cinémas.',
   },
+  {
+    value: 'talk',
+    label: 'Conférences',
+    description: 'Conférences, masterclass et rencontres sans projection.',
+  },
+  {
+    value: 'stage',
+    label: 'Spectacles sur place',
+    description:
+      'Humour, hypnose et spectacles joués dans la salle. Les opéras, ballets et pièces retransmis restent affichés.',
+  },
+  {
+    value: 'film_lecture',
+    label: 'Ciné-conférences',
+    description:
+      'Films de voyage commentés sur scène, comme Connaissance du Monde.',
+  },
+  {
+    value: 'surprise',
+    label: 'Films surprise',
+    description: 'Films dont le titre est dévoilé à la séance.',
+  },
 ]
 
-export function isNonFilmCategory(value: string): value is NonFilmCategory {
-  return hideableNonFilmCategories.some((category) => category.value === value)
+/**
+ * Types reduced until an account chooses, and for visitors without one. The
+ * API answers the same default to accounts (accounts/display_preferences.go).
+ */
+export const defaultReducedTypes: readonly HideableSessionType[] = ['activity']
+
+export function isHideableSessionType(
+  value: string,
+): value is HideableSessionType {
+  return hideableSessionTypes.some((type) => type.value === value)
 }
 
-/** Whether the account hides this film's kind of non-film session. */
-export function hiddenNonFilm(
-  movie: Pick<Movie, 'non_film'> | null | undefined,
-  hidden: ReadonlySet<NonFilmCategory>,
+/** Hideable types that the film catalog lists with films. */
+export const catalogSessionTypes = [
+  'film_lecture',
+  'surprise',
+] as const satisfies readonly SpecialScreening[]
+
+/** Whether this session is of one of the hidden types. */
+export function hiddenSession(
+  session: SessionType | null | undefined,
+  hidden: ReadonlySet<HideableSessionType>,
 ): boolean {
-  const category = movie?.non_film?.category
-  return !!category && hidden.has(category)
+  const type = session?.non_film?.category ?? session?.special_screening
+  return !!type && hidden.has(type)
 }
 
-/** A timeline without the sessions of the hidden non-film categories. */
-export function withoutHiddenNonFilm(
+/** A timeline without the sessions of the hidden types. */
+export function withoutHiddenSessions(
   value: TimelineResponse,
-  hidden: ReadonlySet<NonFilmCategory>,
+  hidden: ReadonlySet<HideableSessionType>,
 ): TimelineResponse {
   if (hidden.size === 0) return value
   return {
@@ -66,7 +118,7 @@ export function withoutHiddenNonFilm(
       .map((theater) => ({
         ...theater,
         showtimes: theater.showtimes.filter(
-          (showtime) => !hiddenNonFilm(showtime.movie, hidden),
+          (showtime) => !hiddenSession(showtime.movie, hidden),
         ),
       }))
       .filter((theater) => theater.showtimes.length > 0),
@@ -84,6 +136,13 @@ export const nonFilmTokenOptions: ReadonlyArray<{
   { value: 'activity:exhibition', label: 'Activité · Exposition' },
   { value: 'activity:visit', label: 'Activité · Visite' },
   { value: 'activity:meeting', label: 'Activité · Réunion' },
+  { value: 'talk:lecture', label: 'Conférence' },
+  { value: 'talk:encounter', label: 'Rencontre' },
+  { value: 'stage:show', label: 'Spectacle sur place' },
+  { value: 'stage:comedy', label: 'Spectacle sur place · Humour' },
+  { value: 'stage:hypnosis', label: 'Spectacle sur place · Hypnose' },
+  { value: 'screening:film_lecture', label: 'Ciné-conférence' },
+  { value: 'screening:surprise', label: 'Film surprise' },
   { value: 'hidden:rental', label: 'Hors programme · Location, privatisation' },
   { value: 'hidden:closure', label: 'Hors programme · Salle fermée' },
   { value: 'hidden:technical', label: 'Hors programme · Entrée technique' },

@@ -12,6 +12,7 @@ import {
   showWatched,
   withoutWatched,
 } from '../app/utils/watchedDiscovery.ts'
+import { catalogSessionTypes } from '../app/utils/nonFilm.ts'
 import { watchedSections } from '../app/types/watched.ts'
 import type {
   WatchedPreferences,
@@ -291,7 +292,9 @@ test('scope-local full-query cache reprojects hide/show/membership without refet
       watch,
       AbortController,
       onBeforeUnmount() {},
+      computed,
       useWatchedDiscovery: () => discovery,
+      useDisplayPreferences: () => ({ hiddenElsewhere: ref(new Set()) }),
       useMesSeancesApi: () => ({
         movies: async (query: { page: number }) => {
           calls.push(query.page)
@@ -302,6 +305,7 @@ test('scope-local full-query cache reprojects hide/show/membership without refet
         },
       }),
       require: () => ({
+        catalogSessionTypes,
         collectPublicPages,
         localMoviePage,
         localUpcomingPage,
@@ -353,6 +357,8 @@ test('guest scope resets cannot cancel an in-flight public catalog request', asy
         blocked: ref(false),
         watched: { scopeKey },
       }),
+      computed,
+      useDisplayPreferences: () => ({ hiddenElsewhere: ref(new Set()) }),
       useMesSeancesApi: () => ({
         movies: (_query: MoviesQuery, requestSignal: AbortSignal) => {
           signal = requestSignal
@@ -360,6 +366,7 @@ test('guest scope resets cannot cancel an in-flight public catalog request', asy
         },
       }),
       require: () => ({
+        catalogSessionTypes,
         collectPublicPages,
         localMoviePage,
         localUpcomingPage,

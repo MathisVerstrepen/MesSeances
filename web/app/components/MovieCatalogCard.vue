@@ -3,6 +3,7 @@ import type { RouteLocationRaw } from 'vue-router'
 import type { CatalogMovie } from '~/types/api'
 import { formatRuntime, formatShowtimeCount } from '~/utils/formats'
 import { liveShowKindLabel } from '~/utils/liveShow'
+import { sessionTypeLabel } from '~/utils/nonFilm'
 
 const props = withDefaults(
   defineProps<{
@@ -15,6 +16,11 @@ const props = withDefaults(
     posterResetKey: undefined,
     presale: false,
   },
+)
+// « Opéra », « Ciné-conférence »… for anything but an ordinary film.
+const kindLabel = computed(
+  () =>
+    liveShowKindLabel(props.movie.live_show) || sessionTypeLabel(props.movie),
 )
 </script>
 
@@ -40,10 +46,10 @@ const props = withDefaults(
       />
       <WatchedBadge :slug="movie.slug" />
       <span
-        v-if="liveShowKindLabel(movie.live_show)"
+        v-if="kindLabel"
         class="pointer-events-none absolute top-2 right-2 border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-white shadow-[2px_2px_0_#27272a]"
       >
-        {{ liveShowKindLabel(movie.live_show) }}
+        {{ kindLabel }}
       </span>
       <span
         v-if="presale"

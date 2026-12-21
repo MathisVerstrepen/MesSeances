@@ -223,11 +223,22 @@ export interface Movie {
   original_language: string | null
   runtime_minutes: number
   updated_at: string
-  /** Activity held in the cinema rather than a screening; null or omitted for a film. */
+  /** Activity, talk or on-site show rather than a screening; null or omitted for a film. */
   non_film?: NonFilm | null
+  /** Screening without an ordinary film's identity; null or omitted for a film. */
+  special_screening?: SpecialScreening | null
 }
 
-export type NonFilmCategory = 'activity'
+/** Travel film commented on stage, or film revealed at the screening. */
+export type SpecialScreening = 'film_lecture' | 'surprise'
+
+/** What sets a public page apart from an ordinary film. */
+export type SessionType = Pick<Movie, 'non_film' | 'special_screening'>
+
+export type NonFilmCategory = 'activity' | 'talk' | 'stage'
+
+/** Session types an account can remove from cinema programmes. */
+export type HideableSessionType = NonFilmCategory | SpecialScreening
 
 export type NonFilmKind =
   | 'game'
@@ -236,8 +247,13 @@ export type NonFilmKind =
   | 'exhibition'
   | 'visit'
   | 'meeting'
+  | 'lecture'
+  | 'encounter'
+  | 'show'
+  | 'comedy'
+  | 'hypnosis'
 
-/** Public activity of a cinema (game, workshop, visit…), not a screening. */
+/** Public activity, talk or on-site show of a cinema, not a screening. */
 export interface NonFilm {
   category: NonFilmCategory
   kind: NonFilmKind
@@ -486,7 +502,11 @@ export interface AdminMoviesQuery {
 }
 
 /** Effective session class filter of the admin movie list. */
-export type AdminMovieNonFilmFilter = 'film' | 'hidden' | 'activity'
+export type AdminMovieNonFilmFilter =
+  | 'film'
+  | 'hidden'
+  | 'screening'
+  | NonFilmCategory
 
 export type AdminMovieOverrideValues = Partial<AdminMovieMetadata>
 
@@ -1192,6 +1212,8 @@ export interface MoviesQuery {
   genres?: string
   directors?: string
   duration?: MovieDurationFilter
+  /** Comma-separated special screenings left out of the catalog. */
+  exclude_special_screenings?: string
   date?: string
   date_to?: string
   sort?: MovieSort

@@ -10,22 +10,34 @@ import (
 	"messeances/api/internal/nonfilm"
 )
 
-// HideableNonFilmCategories lists, in display order, the categories of
-// non-film sessions an account can remove from its views. Only activities
-// for now; talks and on-site shows may follow.
+// HideableNonFilmCategories lists, in display order, the page types an account
+// can hide or reduce: the non-film categories, and each kind of special
+// screening on its own.
 func HideableNonFilmCategories() []string {
+	return []string{string(nonfilm.CategoryActivity), string(nonfilm.CategoryTalk), string(nonfilm.CategoryStage),
+		string(nonfilm.KindFilmLecture), string(nonfilm.KindSurprise)}
+}
+
+// defaultReducedNonFilmCategories lists the page types reduced until the
+// account chooses. The website applies the same default to visitors without an
+// account (defaultReducedTypes in web/app/utils/nonFilm.ts).
+func defaultReducedNonFilmCategories() []string {
 	return []string{string(nonfilm.CategoryActivity)}
 }
 
-// DisplayPreferencesView tells which non-film sessions an account removes
-// from its views.
+// DisplayPreferencesView tells which page types an account removes from its
+// views: hidden ones everywhere, reduced ones everywhere but on each cinema's
+// own page. The types in neither list are shown.
 type DisplayPreferencesView struct {
-	Username                string   `json:"username"`
-	HiddenNonFilmCategories []string `json:"hidden_non_film_categories"`
+	Username                 string   `json:"username"`
+	HiddenNonFilmCategories  []string `json:"hidden_non_film_categories"`
+	ReducedNonFilmCategories []string `json:"reduced_non_film_categories"`
 }
 
-// ValidHiddenNonFilmCategories accepts distinct hideable categories.
-func ValidHiddenNonFilmCategories(values []string) bool {
+// ValidDisplayPreferences accepts hideable categories, each listed at most
+// once across both lists.
+func ValidDisplayPreferences(hidden, reduced []string) bool {
+	values := slices.Concat(hidden, reduced)
 	seen := make(map[string]bool, len(values))
 	for _, value := range values {
 		if seen[value] || !slices.Contains(HideableNonFilmCategories(), value) {
@@ -48,20 +60,21 @@ func canonicalNonFilmCategories(values []string) []string {
 }
 
 func readDisplayPreferences(ctx context.Context, tx pgx.Tx, a account) (DisplayPreferencesView, error) {
-	view := DisplayPreferencesView{Username: *a.username, HiddenNonFilmCategories: []string{}}
 	var hidden []string
-	err := tx.QueryRow(ctx, `SELECT hidden_non_film_categories FROM account_display_preferences WHERE account_id=$1`, a.id).Scan(&hidden)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return view, nil
-	}
-	if err != nil {
+	reduced := defaultReducedNonFilmCategories()
+	err := tx.QueryRow(ctx, `SELECT hidden_non_film_categories,reduced_non_film_categories FROM account_display_preferences WHERE account_id=$1`, a.id).Scan(&hidden, &reduced)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return DisplayPreferencesView{}, ErrUnavailable
 	}
-	view.HiddenNonFilmCategories = canonicalNonFilmCategories(hidden)
-	return view, nil
+	return DisplayPreferencesView{
+		Username:                 *a.username,
+		HiddenNonFilmCategories:  canonicalNonFilmCategories(hidden),
+		ReducedNonFilmCategories: canonicalNonFilmCategories(reduced),
+	}, nil
 }
 
-// DisplayPreferences reads the non-film sessions the account hides.
+// DisplayPreferences reads the page types the account hides or reduces, or the
+// defaults until it chooses.
 func (s *Service) DisplayPreferences(ctx context.Context, rawSession string) (DisplayPreferencesView, error) {
 	var view DisplayPreferencesView
 	err := s.store.withTransaction(ctx, func(tx pgx.Tx) error {
@@ -78,10 +91,9 @@ func (s *Service) DisplayPreferences(ctx context.Context, rawSession string) (Di
 	return view, nil
 }
 
-// SaveDisplayPreferences replaces the categories of non-film sessions the
-// account hides.
-func (s *Service) SaveDisplayPreferences(ctx context.Context, rawSession, expectedUsername string, hidden []string) (DisplayPreferencesView, error) {
-	if !ValidHiddenNonFilmCategories(hidden) {
+// SaveDisplayPreferences replaces the page types the account hides and reduces.
+func (s *Service) SaveDisplayPreferences(ctx context.Context, rawSession, expectedUsername string, hidden, reduced []string) (DisplayPreferencesView, error) {
+	if !ValidDisplayPreferences(hidden, reduced) {
 		return DisplayPreferencesView{}, ErrInvalidInput
 	}
 	var view DisplayPreferencesView
@@ -93,9 +105,10 @@ func (s *Service) SaveDisplayPreferences(ctx context.Context, rawSession, expect
 		if *a.username != expectedUsername {
 			return ErrUnauthorized
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO account_display_preferences(account_id,hidden_non_film_categories,updated_at) VALUES($1,$2,$3)
- ON CONFLICT (account_id) DO UPDATE SET hidden_non_film_categories=EXCLUDED.hidden_non_film_categories,updated_at=EXCLUDED.updated_at`,
-			a.id, canonicalNonFilmCategories(hidden), s.now().UTC()); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO account_display_preferences(account_id,hidden_non_film_categories,reduced_non_film_categories,updated_at) VALUES($1,$2,$3,$4)
+ ON CONFLICT (account_id) DO UPDATE SET hidden_non_film_categories=EXCLUDED.hidden_non_film_categories,
+  reduced_non_film_categories=EXCLUDED.reduced_non_film_categories,updated_at=EXCLUDED.updated_at`,
+			a.id, canonicalNonFilmCategories(hidden), canonicalNonFilmCategories(reduced), s.now().UTC()); err != nil {
 			return ErrUnavailable
 		}
 		view, err = readDisplayPreferences(ctx, tx, a)

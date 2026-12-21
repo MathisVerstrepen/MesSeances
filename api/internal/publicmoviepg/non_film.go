@@ -9,13 +9,13 @@ import (
 	"messeances/api/internal/nonfilm"
 )
 
-// classifyNonFilm tells whether a reconciled page is a room rental, a closure
-// or an activity rather than a film, from its source titles. A confirmed TMDB
-// movie is a film.
+// classifyNonFilm tells from its sources whether a reconciled page is anything
+// but an ordinary film: a room rental, an activity, a talk, a surprise film…
+// A confirmed TMDB movie is a film.
 func classifyNonFilm(item *component) nonfilm.Class {
 	sources := make([]nonfilm.Source, 0, len(item.members))
 	for _, member := range item.members {
-		sources = append(sources, nonfilm.Source{Title: member.title})
+		sources = append(sources, nonfilm.Source{Provider: member.key.provider, Title: member.title, Genres: member.genres})
 	}
 	return nonfilm.ClassifyPage(item.metadata.tmdbID, sources)
 }

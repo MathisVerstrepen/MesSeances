@@ -63,8 +63,10 @@ type Movie struct {
 	Title            string    `json:"title"`
 	RuntimeMinutes   int       `json:"runtime_minutes"`
 	UpdatedAt        time.Time `json:"updated_at"`
-	// NonFilm is set when the session is an activity rather than a screening.
+	// NonFilm is set when the session is not a screening.
 	NonFilm *NonFilm `json:"non_film,omitempty"`
+	// SpecialScreening is set for a travel film lecture or a surprise film.
+	SpecialScreening *SpecialScreening `json:"special_screening,omitempty"`
 }
 
 type Showtime struct {
@@ -190,30 +192,31 @@ type TheaterShowtimes struct {
 }
 
 type MovieCatalogItem struct {
-	OriginalTitle          *string        `json:"original_title"`
-	OriginalLanguage       *string        `json:"original_language"`
-	FrenchReleaseDate      *string        `json:"french_release_date"`
-	Slug                   string         `json:"slug"`
-	Title                  string         `json:"title"`
-	RuntimeMinutes         int            `json:"runtime_minutes"`
-	UpdatedAt              time.Time      `json:"updated_at"`
-	ShowtimeCount          int            `json:"showtime_count,omitempty"`
-	RemainingShowtimeCount *int           `json:"remaining_showtime_count,omitempty"`
-	Next7DaysShowtimeCount *int           `json:"next_7_days_showtime_count,omitempty"`
-	WeekShowtimeCount      *int           `json:"week_showtime_count,omitempty"`
-	PosterURL              *string        `json:"poster_url"`
-	TMDBID                 *int64         `json:"tmdb_id"`
-	IMDBID                 *string        `json:"imdb_id"`
-	MetacriticID           *string        `json:"metacritic_id"`
-	Trailer                *trailer.Media `json:"trailer"`
-	TrailerVFYouTubeKey    *string        `json:"trailer_vf_youtube_key"`
-	TrailerVOYouTubeKey    *string        `json:"trailer_vo_youtube_key"`
-	Overview               *string        `json:"overview"`
-	ReleaseDate            *string        `json:"release_date"`
-	Genres                 []string       `json:"genres"`
-	Directors              []Director     `json:"directors,omitempty"`
-	LiveShow               *LiveShow      `json:"live_show"`
-	NonFilm                *NonFilm       `json:"non_film"`
+	OriginalTitle          *string           `json:"original_title"`
+	OriginalLanguage       *string           `json:"original_language"`
+	FrenchReleaseDate      *string           `json:"french_release_date"`
+	Slug                   string            `json:"slug"`
+	Title                  string            `json:"title"`
+	RuntimeMinutes         int               `json:"runtime_minutes"`
+	UpdatedAt              time.Time         `json:"updated_at"`
+	ShowtimeCount          int               `json:"showtime_count,omitempty"`
+	RemainingShowtimeCount *int              `json:"remaining_showtime_count,omitempty"`
+	Next7DaysShowtimeCount *int              `json:"next_7_days_showtime_count,omitempty"`
+	WeekShowtimeCount      *int              `json:"week_showtime_count,omitempty"`
+	PosterURL              *string           `json:"poster_url"`
+	TMDBID                 *int64            `json:"tmdb_id"`
+	IMDBID                 *string           `json:"imdb_id"`
+	MetacriticID           *string           `json:"metacritic_id"`
+	Trailer                *trailer.Media    `json:"trailer"`
+	TrailerVFYouTubeKey    *string           `json:"trailer_vf_youtube_key"`
+	TrailerVOYouTubeKey    *string           `json:"trailer_vo_youtube_key"`
+	Overview               *string           `json:"overview"`
+	ReleaseDate            *string           `json:"release_date"`
+	Genres                 []string          `json:"genres"`
+	Directors              []Director        `json:"directors,omitempty"`
+	LiveShow               *LiveShow         `json:"live_show"`
+	NonFilm                *NonFilm          `json:"non_film"`
+	SpecialScreening       *SpecialScreening `json:"special_screening"`
 }
 
 // Director is a TMDB person credited as director of a confirmed TMDB movie.
@@ -336,10 +339,12 @@ type MovieCatalogQuery struct {
 	Genres            []string
 	Directors         []string
 	Duration          *MovieCatalogDuration
-	Date              *string
-	DateTo            *string
-	Page              int
-	PageSize          int
+	// ExcludedScreenings removes special screenings: film_lecture, surprise.
+	ExcludedScreenings []string
+	Date               *string
+	DateTo             *string
+	Page               int
+	PageSize           int
 	// Facets the caller does not display, returned empty. Directors are by far
 	// the largest part of a catalog page.
 	OmitGenreFacet    bool

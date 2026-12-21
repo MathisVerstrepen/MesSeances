@@ -26,6 +26,9 @@ VALUES (1,1,'combined','all_cinemas',$1,'Europe/Paris','2026-12-22','2026-12-23'
 INSERT INTO movies (generation_id,provider,provider_id,slug,title,runtime_minutes,source_genres) VALUES
     (1,'pathe','location-de-salle','pathe-film-location-de-salle','LOCATION DE SALLE',5,ARRAY['Divers']),
     (1,'kinepolis','HO7337','kinepolis-film-HO7337','Kinepolis Play',120,ARRAY['Animation']),
+    (1,'mk2','aristote','mk2-film-aristote','Aristote et le bonheur',90,ARRAY['philosophie']),
+    (1,'ticketingcine','cdm','ticketingcine-film-cdm','Connaissance du Monde : L''Islande',90,ARRAY['Documentaire']),
+    (1,'cgr','surprise','cgr-film-surprise','Film surprise',100,ARRAY[]::text[]),
     (1,'ugc','2','ugc-film-2','Visite d''équipe : Karma',140,ARRAY[]::text[]);`, pgx.QueryExecModeSimpleProtocol, now); err != nil {
 		t.Fatalf("insert fixtures failed: %v", err)
 	}
@@ -63,6 +66,10 @@ FROM public_movie_sources s JOIN public_movies p ON p.id=s.public_movie_id JOIN 
 	reconcile()
 	if got := classes(); got["pathe"] != "hidden/rental" || got["kinepolis"] != "activity/game" || got["ugc"] != "/" {
 		t.Fatalf("classes=%v", got)
+	}
+	// mk2 names its talks by genre only, not by title.
+	if got := classes(); got["mk2"] != "talk/lecture" || got["ticketingcine"] != "screening/film_lecture" || got["cgr"] != "screening/surprise" {
+		t.Fatalf("page types=%v", got)
 	}
 
 	// A chain renaming its session reclassifies the page at the next publication.

@@ -214,21 +214,22 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := api.schedule.Movies(schedule.MovieCatalogQuery{
-		CurrentlyScreened: currentlyScreened,
-		ScreeningSummary:  screeningSummary,
-		IncludeEnded:      includeEnded,
-		Search:            query.Get("search"),
-		Sort:              schedule.MovieCatalogSort(query.Get("sort")),
-		TheaterIDs:        parseCSVQuery(query, "theaters"),
-		Genres:            parseCSVQuery(query, "genres"),
-		Directors:         parseCSVQuery(query, "directors"),
-		Duration:          duration,
-		Date:              date,
-		DateTo:            dateTo,
-		Page:              page,
-		PageSize:          pageSize,
-		OmitGenreFacet:    omitGenres,
-		OmitDirectorFacet: omitDirectors,
+		CurrentlyScreened:  currentlyScreened,
+		ScreeningSummary:   screeningSummary,
+		IncludeEnded:       includeEnded,
+		Search:             query.Get("search"),
+		Sort:               schedule.MovieCatalogSort(query.Get("sort")),
+		TheaterIDs:         parseCSVQuery(query, "theaters"),
+		Genres:             parseCSVQuery(query, "genres"),
+		Directors:          parseCSVQuery(query, "directors"),
+		ExcludedScreenings: parseCSVQuery(query, "exclude_special_screenings"),
+		Duration:           duration,
+		Date:               date,
+		DateTo:             dateTo,
+		Page:               page,
+		PageSize:           pageSize,
+		OmitGenreFacet:     omitGenres,
+		OmitDirectorFacet:  omitDirectors,
 	})
 	if errors.Is(err, schedule.ErrNoCompleteSnapshot) {
 		w.Header().Set("Cache-Control", "no-store")

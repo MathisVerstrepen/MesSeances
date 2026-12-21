@@ -8,8 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
-
-	"messeances/api/internal/nonfilm"
 )
 
 const maxScheduleAge = 24 * time.Hour
@@ -61,9 +59,9 @@ type SnapshotView struct {
 	theaterTechnologies [][]Format
 	movieBySlug         map[string]movieIndex
 	movieAlias          map[string]string
-	// activityMovies holds the canonical slugs of activity pages, which stay
-	// on cinema programmes but leave film listings.
-	activityMovies   map[string]bool
+	// nonFilmMovies holds the canonical slugs of activity, talk and on-site
+	// show pages, which stay on cinema programmes but leave film listings.
+	nonFilmMovies    map[string]bool
 	publicMovieByID  map[int64]int
 	movieOrder       []string
 	allMovieOrder    []string
@@ -103,7 +101,7 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		theaterTechnologies: make([][]Format, len(data.Theaters)),
 		movieBySlug:         make(map[string]movieIndex),
 		movieAlias:          make(map[string]string),
-		activityMovies:      make(map[string]bool),
+		nonFilmMovies:       make(map[string]bool),
 		publicMovieByID:     make(map[int64]int),
 		movieDate:           make(map[movieDateKey][]int),
 		movieDates:          make(map[string][]string),
@@ -131,8 +129,8 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		slug := publicMovieIDSlug(movie.ID)
 		view.movieBySlug[slug] = movieIndex{firstShowtime: -1, publicMovie: position}
 		view.allMovieOrder = append(view.allMovieOrder, slug)
-		if movie.nonFilm().Category == nonfilm.CategoryActivity {
-			view.activityMovies[slug] = true
+		if !movie.nonFilm().ListedWithFilms() {
+			view.nonFilmMovies[slug] = true
 		}
 	}
 	for _, movie := range view.data.PublicMovies {
@@ -209,7 +207,7 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		if theaterPosition, exists := view.theaterByID[showing.TheaterID]; exists {
 			formats[theaterPosition][showing.Format] = true
 			view.theaterShowtimes[theaterPosition] = append(view.theaterShowtimes[theaterPosition], position)
-			if !view.activityMovies[slug] {
+			if !view.nonFilmMovies[slug] {
 				cityMovies[view.theaterCity[theaterPosition]][slug] = true
 			}
 		}

@@ -243,6 +243,11 @@ paths:
           schema:
             type: string
             enum: [short, medium, long]
+        - name: exclude_special_screenings
+          in: query
+          description: Projections particulières à retirer du catalogue, séparées par des virgules parmi `film_lecture` (ciné-conférences) et `surprise` (films surprise).
+          schema:
+            type: string
         - name: date
           in: query
           description: Début de la période de séances considérée.
@@ -763,8 +768,15 @@ components:
           type: string
           format: date-time
         non_film:
-          description: Présent quand la séance est une activité (jeu, atelier, visite…) et non une projection.
+          description: Présent quand la séance est une activité (jeu, atelier, visite…), une conférence ou un spectacle sur place, et non une projection.
           $ref: "#/components/schemas/NonFilm"
+        special_screening:
+          type: string
+          enum: [film_lecture, surprise]
+          description: |
+            Présent pour une projection particulière, sans fiche TMDB.
+            `film_lecture` : film de voyage commenté sur scène (Connaissance du Monde, Altaïr).
+            `surprise` : film dévoilé à la séance.
     Trailer:
       type: object
       required: [type, url, source, language]
@@ -781,7 +793,7 @@ components:
           type: [string, "null"]
     MovieCatalogItem:
       type: object
-      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show, non_film]
+      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show, non_film, special_screening]
       properties:
         original_title:
           type: [string, "null"]
@@ -849,21 +861,32 @@ components:
             - $ref: "#/components/schemas/LiveShow"
             - type: "null"
         non_film:
-          description: Activité proposée par le cinéma (jeu, atelier, visite…) plutôt qu’une projection, null pour un film. Les activités n’apparaissent ni dans le catalogue, ni dans la recherche par créneau, ni dans les statistiques.
+          description: Activité (jeu, atelier, visite…), conférence ou spectacle joué sur place plutôt qu’une projection, null pour un film. Ces séances n’apparaissent ni dans le catalogue, ni dans la recherche par créneau, ni dans les statistiques.
           oneOf:
             - $ref: "#/components/schemas/NonFilm"
             - type: "null"
+        special_screening:
+          type: [string, "null"]
+          enum: [film_lecture, surprise, null]
+          description: |
+            Projection particulière, sans fiche TMDB, null pour un film ordinaire. Elle reste dans le catalogue.
+            `film_lecture` : film de voyage commenté sur scène (Connaissance du Monde, Altaïr).
+            `surprise` : film dévoilé à la séance.
     NonFilm:
       type: object
       required: [category, kind]
       properties:
         category:
           type: string
-          enum: [activity]
+          enum: [activity, talk, stage]
+          description: Activité, conférence ou spectacle sur place.
         kind:
           type: string
-          enum: [game, workshop, animation, exhibition, visit, meeting]
-          description: Jeu, atelier, animation, exposition, visite ou réunion.
+          enum: [game, workshop, animation, exhibition, visit, meeting, lecture, encounter, show, comedy, hypnosis]
+          description: |
+            `activity` : jeu, atelier, animation, exposition, visite ou réunion.
+            `talk` : conférence (`lecture`) ou rencontre (`encounter`).
+            `stage` : spectacle (`show`), humour (`comedy`) ou hypnose (`hypnosis`).
     LiveShow:
       type: object
       required: [kind, institution]

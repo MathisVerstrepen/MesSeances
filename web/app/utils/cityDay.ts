@@ -25,7 +25,12 @@ export type CityDayShowtime = Pick<
 > & {
   movie: Pick<
     Movie,
-    'slug' | 'title' | 'runtime_minutes' | 'original_language' | 'non_film'
+    | 'slug'
+    | 'title'
+    | 'runtime_minutes'
+    | 'original_language'
+    | 'non_film'
+    | 'special_screening'
   >
 }
 
@@ -110,8 +115,10 @@ export function compactCityShowtime(
       original_language: showtime.movie.original_language,
     },
   }
-  // Kept only for activities: films stay as compact as before.
+  // Kept only where set: ordinary films stay as compact as before.
   if (showtime.movie.non_film) compact.movie.non_film = showtime.movie.non_film
+  if (showtime.movie.special_screening)
+    compact.movie.special_screening = showtime.movie.special_screening
   return compact
 }
 

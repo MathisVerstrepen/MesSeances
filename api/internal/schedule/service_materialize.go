@@ -50,7 +50,7 @@ func materializeShowtime(view *SnapshotView, record ShowtimeRecord, adsMinutes i
 	booking := record.BookingURL
 	provider := recordProvider(record.Provider, record.ID)
 	movie := materializeCatalogMovie(view, record.Movie)
-	showtime := Showtime{Provider: provider, ID: record.ID, Movie: Movie{Slug: movie.Slug, Title: movie.Title, OriginalTitle: movie.OriginalTitle, RuntimeMinutes: movie.RuntimeMinutes, UpdatedAt: movie.UpdatedAt, OriginalLanguage: movie.OriginalLanguage, NonFilm: movie.NonFilm}, StartTime: record.StartTime.UTC(), EndTime: effectiveRecordEnd(view, record).UTC(), Language: record.Language, Format: record.Format, Room: record.Room, BookingURL: &booking}
+	showtime := Showtime{Provider: provider, ID: record.ID, Movie: Movie{Slug: movie.Slug, Title: movie.Title, OriginalTitle: movie.OriginalTitle, RuntimeMinutes: movie.RuntimeMinutes, UpdatedAt: movie.UpdatedAt, OriginalLanguage: movie.OriginalLanguage, NonFilm: movie.NonFilm, SpecialScreening: movie.SpecialScreening}, StartTime: record.StartTime.UTC(), EndTime: effectiveRecordEnd(view, record).UTC(), Language: record.Language, Format: record.Format, Room: record.Room, BookingURL: &booking}
 	if provider == ProviderOcine && booking == "" {
 		showtime.BookingURL = nil
 	}
@@ -115,7 +115,7 @@ func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalo
 }
 
 func materializePublicMovie(record PublicMovieRecord) MovieCatalogItem {
-	item := MovieCatalogItem{Slug: publicMovieIDSlug(record.ID), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, UpdatedAt: record.UpdatedAt, Genres: append([]string{}, record.Genres...), LiveShow: materializeLiveShow(record), NonFilm: materializeNonFilm(record)}
+	item := MovieCatalogItem{Slug: publicMovieIDSlug(record.ID), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, UpdatedAt: record.UpdatedAt, Genres: append([]string{}, record.Genres...), LiveShow: materializeLiveShow(record), NonFilm: materializeNonFilm(record), SpecialScreening: materializeSpecialScreening(record)}
 	if title := strings.TrimSpace(record.OriginalTitle); record.TMDBID > 0 && title != "" {
 		item.OriginalTitle = &title
 	}

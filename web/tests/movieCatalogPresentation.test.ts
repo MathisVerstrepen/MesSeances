@@ -580,9 +580,14 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
   )
   assert.match(cinema, /q: search \|\| undefined/)
   assert.match(cinema, /await collectPublicPages/)
+  // Watched films and the session types the account hides leave every film row.
   assert.match(
     cinema,
-    /filterAndSortCatalogMovies\(\s*discovery\.filter\(cinemaMovies\.value, \(?movie\)? => movie\.slug\),\s*filmSearch\.value,\s*filmSort\.value,?\s*\)/,
+    /function visibleMovies\(movies: readonly CatalogMovie\[\]\) \{\s*return discovery\s*\.filter\(movies, \(movie\) => movie\.slug\)\s*\.filter\(\(movie\) => !displayPreferences\.hidesOnCinemaPage\(movie\)\)/,
+  )
+  assert.match(
+    cinema,
+    /filterAndSortCatalogMovies\(\s*visibleMovies\(cinemaMovies\.value\),\s*filmSearch\.value,\s*filmSort\.value,?\s*\)/,
   )
   assert.match(cinema, /<MovieCatalogControls[^>]+compact/)
   assert.match(cinema, /v-for="movie in displayedCinemaMovies"/)

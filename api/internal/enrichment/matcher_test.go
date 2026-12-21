@@ -952,9 +952,12 @@ func TestMatcherSkipsNonFilmSessions(t *testing.T) {
 	movies := []Movie{
 		{SourceProvider: SourceKinepolis, ProviderID: "HO00007337", Title: "Kinepolis Play", RuntimeMinutes: 120},
 		{SourceProvider: SourceUGC, ProviderID: "11", Title: "LOCATION DE SALLE", RuntimeMinutes: 5},
+		{SourceProvider: SourceMK2, ProviderID: "talk", Title: "Aristote et le bonheur", RuntimeMinutes: 90, Genres: []string{"philosophie"}},
+		{SourceProvider: "ticketingcine", ProviderID: "cdm", Title: "Connaissance du Monde : L'Islande", RuntimeMinutes: 90},
+		{SourceProvider: "ticketingcine", ProviderID: "surprise", Title: "Film surprise", RuntimeMinutes: 100},
 	}
 	summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), movies)
-	if err != nil || summary.Reused != 2 || provider.searches != 0 || provider.detailCalls != 0 || store.decisions != 0 || store.publications != 0 {
+	if err != nil || summary.Reused != 5 || provider.searches != 0 || provider.detailCalls != 0 || store.decisions != 0 || store.publications != 0 {
 		t.Fatalf("summary=%+v provider=%+v decisions=%d publications=%d error=%v", summary, provider, store.decisions, store.publications, err)
 	}
 }

@@ -2,6 +2,9 @@ package schedule
 
 import (
 	"errors"
+	"maps"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -157,5 +160,78 @@ func TestNonFilmClassificationValidation(t *testing.T) {
 	data.PublicMovies[0].NonFilmCategory, data.PublicMovies[0].NonFilmKind = "", "game"
 	if err := ValidateDataset(data, true); err == nil {
 		t.Fatal("a film has no non-film kind")
+	}
+}
+
+// Talks and on-site shows leave the film listings like activities, whereas
+// special screenings stay listed and carry their own field.
+func TestTalksAndStagesLeaveListingsButSpecialScreeningsStay(t *testing.T) {
+	data := nonFilmDataset()
+	classes := map[int64][2]string{2: {"stage", "comedy"}, 3: {"screening", "film_lecture"}, 4: {"screening", "surprise"}}
+	for index := range data.PublicMovies {
+		if class, ok := classes[data.PublicMovies[index].ID]; ok {
+			data.PublicMovies[index].NonFilmCategory, data.PublicMovies[index].NonFilmKind = class[0], class[1]
+		}
+	}
+	if err := ValidateDataset(data, true); err != nil {
+		t.Fatal(err)
+	}
+	service, err := NewService(newTestSource(data), ServiceOptions{Now: testServiceNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := service.Movies(MovieCatalogQuery{IncludeEnded: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	special := map[string]string{}
+	for _, item := range catalog.Items {
+		if item.NonFilm != nil {
+			t.Fatalf("catalog lists %s as %+v", item.Slug, item.NonFilm)
+		}
+		special[item.Slug] = ""
+		if item.SpecialScreening != nil {
+			special[item.Slug] = string(*item.SpecialScreening)
+		}
+	}
+	if want := map[string]string{"film-1": "", "film-3": "film_lecture", "film-4": "surprise"}; !maps.Equal(special, want) {
+		t.Fatalf("catalog=%v", special)
+	}
+	for excluded, want := range map[string][]string{"film_lecture": {"film-1", "film-4"}, "surprise": {"film-1", "film-3"}, "film_lecture,surprise": {"film-1"}} {
+		page, err := service.Movies(MovieCatalogQuery{IncludeEnded: true, ExcludedScreenings: strings.Split(excluded, ",")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slugs := []string{}
+		for _, item := range page.Items {
+			slugs = append(slugs, item.Slug)
+		}
+		slices.Sort(slugs)
+		if !slices.Equal(slugs, want) || page.Total != len(want) {
+			t.Fatalf("without %s: %v, total %d", excluded, slugs, page.Total)
+		}
+	}
+	if _, err := service.Movies(MovieCatalogQuery{ExcludedScreenings: []string{"activity"}}); err == nil {
+		t.Fatal("a type that is not a special screening was accepted")
+	}
+	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll, TheaterIDs: []string{"ugc-25", "ugc-26"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, theater := range timeline.Theaters {
+		for _, showing := range theater.Showtimes {
+			movie := showing.Movie
+			seen[movie.Slug] = true
+			if movie.Slug == "film-2" && (movie.NonFilm == nil || *movie.NonFilm != (NonFilm{Category: "stage", Kind: "comedy"}) || movie.SpecialScreening != nil) {
+				t.Fatalf("on-site show=%+v", movie)
+			}
+			if movie.Slug == "film-3" && (movie.NonFilm != nil || movie.SpecialScreening == nil || *movie.SpecialScreening != "film_lecture") {
+				t.Fatalf("film lecture=%+v", movie)
+			}
+		}
+	}
+	if !seen["film-2"] || !seen["film-3"] {
+		t.Fatalf("timeline=%v", seen)
 	}
 }

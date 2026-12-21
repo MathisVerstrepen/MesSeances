@@ -181,6 +181,7 @@ function harness(
       hide: ref(false),
       filter: <T>(items: T[]) => items,
     }),
+    useDisplayPreferences: () => ({ hidesElsewhere: () => false }),
     isBroadTheaterSelection,
     ...date,
     ...routeQuery,

@@ -33,7 +33,8 @@ import {
 import { titlesByShowtimeCount } from '~/utils/cityDay'
 import { serializeJsonLd, type JsonLdNode } from '~/utils/jsonLd'
 import {
-  screeningEventDetails,
+  movieNodeId,
+  sessionEvent,
   theaterPostalAddress,
 } from '~/utils/screeningJsonLd'
 import {
@@ -49,7 +50,6 @@ import {
 } from '~/utils/routeQuery'
 import { safePosterUrl } from '~/utils/safeImageUrl'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
-import { hasCanonicalShowtimeEnd } from '~/utils/showtimeEnd'
 import {
   groupShowtimeResults,
   resultGroupingOptions,
@@ -78,13 +78,18 @@ const errorMessage = ref('')
 const notFound = ref(false)
 const cinemaMovies = ref<CatalogMovie[]>([])
 const discovery = useWatchedCatalog('cinema_city')
+const displayPreferences = useDisplayPreferences()
 let moviesController: AbortController | undefined
 onBeforeUnmount(() => moviesController?.abort())
+// This cinema's films without watched films or the session types the account
+// hides.
+function visibleMovies(movies: readonly CatalogMovie[]) {
+  return discovery
+    .filter(movies, (movie) => movie.slug)
+    .filter((movie) => !displayPreferences.hidesOnCinemaPage(movie))
+}
 const discoveryMovies = computed(() =>
-  discovery.filter(
-    response.value?.discovery.movies ?? [],
-    (movie) => movie.slug,
-  ),
+  visibleMovies(response.value?.discovery.movies ?? []),
 )
 const moviesPending = ref(false)
 const moviesErrorMessage = ref('')
@@ -137,7 +142,7 @@ const filmSort = computed<MovieSort>(() =>
 )
 const displayedCinemaMovies = computed(() =>
   filterAndSortCatalogMovies(
-    discovery.filter(cinemaMovies.value, (movie) => movie.slug),
+    visibleMovies(cinemaMovies.value),
     filmSearch.value,
     filmSort.value,
   ),
@@ -424,7 +429,6 @@ watch(
 )
 onMounted(() => void applyFilmsRoute())
 
-const displayPreferences = useDisplayPreferences()
 const normalizedResults = computed(() =>
   discovery
     .filter(
@@ -432,7 +436,7 @@ const normalizedResults = computed(() =>
       (item) => item.movieSlug,
     )
     .filter(
-      (item) => !displayPreferences.hides({ non_film: item.movieNonFilm }),
+      (item) => !displayPreferences.hidesOnCinemaPage(item.movieSessionType),
     ),
 )
 const movieGroups = computed(() =>
@@ -579,7 +583,7 @@ const cinemaJsonLd = computed(() => {
       ],
     },
   ]
-  const movieIds = new Map<string, string>()
+  const movieUrls = new Map<string, string>()
   for (const group of movieGroups.value) {
     const movie = group.results[0]
     if (!movie) continue
@@ -587,11 +591,12 @@ const cinemaJsonLd = computed(() => {
       config.public.siteUrl,
       `/film/${encodeURIComponent(movie.movieSlug)}`,
     )
-    const movieId = `${movieUrl}#movie`
-    movieIds.set(movie.movieSlug, movieId)
+    movieUrls.set(movie.movieSlug, movieUrl)
+    // Activities, talks and on-site shows are events, not films.
+    if (movie.movieSessionType?.non_film) continue
     graph.push({
       '@type': 'Movie',
-      '@id': movieId,
+      '@id': movieNodeId(movieUrl),
       name: movie.movieTitle,
       url: movieUrl,
     })
@@ -599,14 +604,14 @@ const cinemaJsonLd = computed(() => {
   const seen = new Set<string>()
   for (const showtime of current.showtimes) {
     const id = showtime.id.trim()
-    const movieId = movieIds.get(showtime.movie.slug)
+    const movieUrl = movieUrls.get(showtime.movie.slug)
     const start = Date.parse(showtime.start_time)
     const end = Date.parse(showtime.end_time)
     const unknownEnd = end === start
     if (
       !id ||
       seen.has(id) ||
-      !movieId ||
+      !movieUrl ||
       !showtime.movie.title.trim() ||
       !Number.isFinite(start) ||
       !Number.isFinite(end) ||
@@ -614,22 +619,17 @@ const cinemaJsonLd = computed(() => {
     )
       continue
     seen.add(id)
-    const event: JsonLdNode = {
-      '@type': 'ScreeningEvent',
+    graph.push({
       '@id': `${theaterUrl}#screening-${encodeURIComponent(id)}`,
-      ...screeningEventDetails(showtime, {
+      ...sessionEvent(showtime, {
         theaterId: current.theater.id,
         theaterName: current.theater.name,
         originalLanguage: showtime.movie.original_language,
         image: safePosterUrl(showtime.poster_url),
+        theaterNodeId: theaterId,
+        movieUrl,
       }),
-      startDate: showtime.start_time,
-      location: { '@id': theaterId },
-      workPresented: { '@id': movieId },
-    }
-    if (hasCanonicalShowtimeEnd(showtime.start_time, showtime.end_time))
-      event.endDate = showtime.end_time
-    graph.push(event)
+    })
   }
   return serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph })
 })

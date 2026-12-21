@@ -138,6 +138,12 @@ test('city cinemas order by programme size and drop unused fields', () => {
     'title',
   ])
   assert.equal(Object.hasOwn(compact, 'poster_url'), false)
+  const surprise = session('y', 'film-2', '2026-11-28T14:00:00Z')
+  surprise.movie.special_screening = 'surprise'
+  assert.equal(
+    compactCityShowtime(surprise).movie.special_screening,
+    'surprise',
+  )
 })
 
 test('city film artwork is kept once per film, first safe URL wins', () => {
