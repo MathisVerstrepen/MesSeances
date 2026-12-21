@@ -600,7 +600,7 @@ paths:
         - { name: release_date_to, in: query, schema: { type: string, format: date } }
         - { name: override_status, in: query, schema: { type: string, enum: [all, overridden, automatic], default: all } }
         - { name: override_field, in: query, description: "Not with `override_status=automatic`.", schema: { $ref: "#/components/schemas/MovieField" } }
-        - { name: non_film, in: query, description: "Effective session class: films, hidden pages or activities.", schema: { type: string, enum: [film, hidden, activity] } }
+        - { name: non_film, in: query, description: "Effective session class: ordinary films, or a class category.", schema: { type: string, enum: [film, hidden, activity, talk, stage, screening] } }
         - { name: sort, in: query, schema: { type: string, enum: [title, runtime_minutes, release_date, updated_at, id, showtime_count], default: title } }
         - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
@@ -1390,11 +1390,14 @@ components:
     NonFilmClass:
       type: [string, "null"]
       description: |
-        Session class of the page. null is a film (screening). `hidden:*` pages (room rentals,
-        closures, box-office entries) never reach the public site; `activity:*` pages stay on
-        cinema programmes with an « Activité · … » badge but leave film listings, slot search,
-        statistics and cinema activity. Neither is searched on TMDB nor offered for review.
-      enum: [hidden:rental, hidden:closure, hidden:technical, activity:game, activity:workshop, activity:animation, activity:exhibition, activity:visit, activity:meeting, null]
+        Session class of the page. null is an ordinary film. `hidden:*` pages (room rentals,
+        closures, box-office entries) never reach the public site. `activity:*`, `talk:*`
+        (lectures, encounters) and `stage:*` (shows performed on site) pages stay on cinema
+        programmes with a badge but leave film listings, slot search, statistics and cinema
+        activity. `screening:film_lecture` (Connaissance du Monde, Altaïr) and
+        `screening:surprise` pages stay listed with films, with a badge. No class but null is
+        searched on TMDB or offered for review.
+      enum: [hidden:rental, hidden:closure, hidden:technical, activity:game, activity:workshop, activity:animation, activity:exhibition, activity:visit, activity:meeting, talk:lecture, talk:encounter, stage:show, stage:comedy, stage:hypnosis, screening:film_lecture, screening:surprise, null]
     AdminMovie:
       type: object
       properties:

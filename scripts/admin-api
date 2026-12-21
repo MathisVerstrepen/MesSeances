@@ -28,13 +28,13 @@ TMDB matches
   unmatch <provider> <source_id> <expected_updated_at>
                                            Mark an existing match as non-TMDB
 
-Session class (film, room rental, activity)
+Session class (film, room rental, activity, talk, on-site show...)
   movie-search <title> [limit]             Find published pages (id, updated_at, class)
-  movies-by-class <film|hidden|activity> [limit] [offset]
+  movies-by-class <film|hidden|activity|talk|stage|screening> [limit] [offset]
                                            Pages by effective session class
   non-film <movie_id> <class|film|auto> <expected_updated_at>
                                            Correct a page's class: activity:game,
-                                           hidden:rental... (see `spec`), film forces
+                                           talk:lecture... (see `spec`), film forces
                                            a film, auto restores the automatic class
 
 Generic
@@ -166,7 +166,7 @@ non-film)
 	case "$2" in
 	auto) body="{\"expected_updated_at\":$(json_string "$3"),\"restore\":[\"non_film\"]}" ;;
 	film) body="{\"expected_updated_at\":$(json_string "$3"),\"overrides\":{\"non_film\":null}}" ;;
-	hidden:* | activity:*) body="{\"expected_updated_at\":$(json_string "$3"),\"overrides\":{\"non_film\":$(json_string "$2")}}" ;;
+	hidden:* | activity:* | talk:* | stage:* | screening:*) body="{\"expected_updated_at\":$(json_string "$3"),\"overrides\":{\"non_film\":$(json_string "$2")}}" ;;
 	*) usage ;;
 	esac
 	request PATCH "/movies/$1" "$body"

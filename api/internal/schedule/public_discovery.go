@@ -125,8 +125,9 @@ func buildProgrammeAggregate(view *SnapshotView, now time.Time) programmeAggrega
 			continue
 		}
 		slug := view.publicMovieSlug(record.Movie)
-		// Discovery counts films: activities stay on the cinema programme only.
-		if view.isActivity(slug) {
+		// Discovery counts films: activities, talks and on-site shows stay on the
+		// cinema programme only.
+		if view.isNonFilm(slug) {
 			continue
 		}
 		if a.theaterMovies[position] == nil {

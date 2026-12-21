@@ -443,3 +443,19 @@ func TestActivityLeavesOutNonFilmSessionsIntegration(t *testing.T) {
 		}
 	}
 }
+
+func TestActivityAnnouncesSpecialScreeningsIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	s := NewStore(pool)
+	historyPublish(t, s, activityDataset(""))
+	surprise := activityDataset("300")
+	surprise.Showtimes[0].Movie.Title = "Film surprise"
+	historyPublish(t, s, surprise)
+	if activityCount(t, pool, "public_movies WHERE non_film_category='screening' AND non_film_kind='surprise'") != 1 {
+		t.Fatal("the surprise film is not classified")
+	}
+	// It stays listed with films, so the cinema announces it like one.
+	if items := activityRead(t, s, 0, "").Items; len(items) != 1 || items[0].Movie.Title != "Film surprise" {
+		t.Fatalf("items=%+v", items)
+	}
+}

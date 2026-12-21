@@ -10,15 +10,16 @@ import (
 	"messeances/api/internal/nonfilm"
 )
 
-// HideableNonFilmCategories lists, in display order, the categories of
-// non-film sessions an account can remove from its views. Only activities
-// for now; talks and on-site shows may follow.
+// HideableNonFilmCategories lists, in display order, the page types an account
+// can remove from its cinema programmes: the non-film categories, and each
+// kind of special screening on its own.
 func HideableNonFilmCategories() []string {
-	return []string{string(nonfilm.CategoryActivity)}
+	return []string{string(nonfilm.CategoryActivity), string(nonfilm.CategoryTalk), string(nonfilm.CategoryStage),
+		string(nonfilm.KindFilmLecture), string(nonfilm.KindSurprise)}
 }
 
-// DisplayPreferencesView tells which non-film sessions an account removes
-// from its views.
+// DisplayPreferencesView tells which page types an account removes from its
+// cinema programmes.
 type DisplayPreferencesView struct {
 	Username                string   `json:"username"`
 	HiddenNonFilmCategories []string `json:"hidden_non_film_categories"`

@@ -562,7 +562,7 @@ test('corrects, forces and restores the session class', () => {
     { expected_updated_at: corrected.updated_at, restore: ['non_film'] },
   )
   assert.equal(
-    parseAdminMovieRouteQuery({ non_film: 'talk' }).non_film,
+    parseAdminMovieRouteQuery({ non_film: 'lecture' }).non_film,
     undefined,
   )
   assert.equal(
@@ -572,4 +572,9 @@ test('corrects, forces and restores the session class', () => {
     ).non_film,
     'hidden',
   )
+  for (const filter of ['talk', 'stage', 'screening'])
+    assert.equal(
+      parseAdminMovieRouteQuery({ non_film: filter }).non_film,
+      filter,
+    )
 })

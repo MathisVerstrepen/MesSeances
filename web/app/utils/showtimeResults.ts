@@ -7,6 +7,7 @@ import type {
   ShowtimeResultViewModel,
 } from '../types/showtimeResults'
 import { compareMovieTitles } from './movieTitleOrder.ts'
+import { sessionType } from './nonFilm.ts'
 import { resolveShowtimeEnd } from './showtimeEnd.ts'
 import { theaterDisplayName } from './theaterDisplayName.ts'
 import { isValidMk2ShowingId } from './mk2.ts'
@@ -45,6 +46,7 @@ export function toSlotShowtimeResults(
     movieTitle: result.showtime.movie.title,
     movieOriginalLanguage: result.showtime.movie.original_language,
     movieRuntimeMinutes: result.showtime.movie.runtime_minutes,
+    movieSessionType: sessionType(result.showtime.movie),
     theaterName: theaterDisplayName(result.theater),
     theaterId: result.theater.id,
     theaterSlug: result.theater.slug,
@@ -76,7 +78,7 @@ export function toTheaterShowtimeResults(
     movieTitle: showtime.movie.title,
     movieOriginalLanguage: showtime.movie.original_language,
     movieRuntimeMinutes: showtime.movie.runtime_minutes,
-    movieNonFilm: showtime.movie.non_film ?? null,
+    movieSessionType: sessionType(showtime.movie),
     theaterName: theaterDisplayName(response.theater),
     theaterId: response.theater.id,
     theaterSlug: response.theater.slug,

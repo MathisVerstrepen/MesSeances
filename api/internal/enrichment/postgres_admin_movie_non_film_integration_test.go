@@ -117,3 +117,50 @@ INSERT INTO public_movie_sources (source_provider,source_movie_id,public_movie_i
 		t.Fatalf("invalid class accepted: %v", err)
 	}
 }
+
+func TestPendingMatchesLeaveOutClassifiedPagesIntegration(t *testing.T) {
+	if strings.TrimSpace(os.Getenv("TEST_DATABASE_URL")) == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool := dbtest.Pool(t)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO schedule_snapshot (version,schema_version,provider,scope,generated_at,timezone,window_from,window_through)
+VALUES (1,1,'combined','all_cinemas','2026-12-21T12:00:00Z','Europe/Paris','2026-12-22','2026-12-23');
+INSERT INTO movies (generation_id,provider,provider_id,slug,title,runtime_minutes) VALUES
+    (1,'ugc','1','ugc-film-1','Karma',100), (1,'ugc','2','ugc-film-2','Conférence',90),
+    (1,'ugc','3','ugc-film-3','Hypnose',90), (1,'ugc','4','ugc-film-4','Film surprise',100);
+INSERT INTO public_movies (id,identity_anchor_provider,identity_anchor_source_movie_id,title,runtime_minutes,non_film_category,non_film_kind)
+OVERRIDING SYSTEM VALUE VALUES
+    (1,'ugc','1','Karma',100,NULL,NULL), (2,'ugc','2','Conférence',90,'talk','lecture'),
+    (3,'ugc','3','Hypnose',90,'stage','hypnosis'), (4,'ugc','4','Film surprise',100,'screening','surprise');
+INSERT INTO public_movie_sources (source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes)
+SELECT 'ugc',provider_id,provider_id::bigint,slug,title,runtime_minutes FROM movies;`); err != nil {
+		t.Fatalf("seed fixtures failed: %v", err)
+	}
+	store := NewPostgresStore(pool)
+	pending := func() []string {
+		t.Helper()
+		items, err := store.PendingMatches(ctx, PendingMatchFilterUnresolved, "", 50, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, item := range items {
+			ids = append(ids, item.SourceMovieID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	if got := pending(); !slices.Equal(got, []string{"1"}) {
+		t.Fatalf("pending=%v", got)
+	}
+	// The surprise film turns out to be known: an administrator makes it a film.
+	if _, err := pool.Exec(ctx, `INSERT INTO public_movie_metadata_overrides (public_movie_id,non_film_overridden) VALUES (4,true)`); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(); !slices.Equal(got, []string{"1", "4"}) {
+		t.Fatalf("pending after correction=%v", got)
+	}
+}

@@ -43,7 +43,7 @@ import {
 } from '~/utils/filmInitialSchedule'
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { liveShowLabel } from '~/utils/liveShow'
-import { nonFilmLabel } from '~/utils/nonFilm'
+import { sessionTypeLabel } from '~/utils/nonFilm'
 import { isIndexableMovie } from '~/utils/movieIndexability'
 import { buildMovieExternalLinks } from '~/utils/movieExternalLinks'
 import { movieOriginalTitleSubtitle } from '~/utils/movieCatalogPresentation'
@@ -85,11 +85,12 @@ const preferences = nearby.selection
 const today = ref(todayInParis())
 const schedule = ref<MovieShowtimesResponse | null>(null)
 const movieDirectors = computed(() => schedule.value?.movie.directors ?? [])
-// « Opéra · Opéra de Paris » for a live show, « Activité · Jeu » for an activity.
+// « Opéra · Opéra de Paris » for a live show, else « Activité · Jeu »,
+// « Ciné-conférence »… for anything but an ordinary film.
 const kindBadge = computed(
   () =>
     liveShowLabel(schedule.value?.movie.live_show) ||
-    nonFilmLabel(schedule.value?.movie.non_film),
+    sessionTypeLabel(schedule.value?.movie),
 )
 function directorSeparator(index: number) {
   const remaining = movieDirectors.value.length - index - 1

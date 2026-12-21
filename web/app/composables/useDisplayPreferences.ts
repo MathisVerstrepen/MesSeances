@@ -1,7 +1,7 @@
-import type { Movie, NonFilmCategory } from '~/types/api'
+import type { HideableSessionType, SessionType } from '~/types/api'
 import type { AccountDisplayPreferences } from '~/types/account'
 import { AccountApiError, accountErrorMessage } from '~/utils/accountState'
-import { hiddenNonFilm, isNonFilmCategory } from '~/utils/nonFilm'
+import { hiddenSession, isHideableSessionType } from '~/utils/nonFilm'
 
 declare module '#app' {
   interface NuxtApp {
@@ -9,7 +9,7 @@ declare module '#app' {
   }
 }
 
-// Non-film sessions (activities…) the account removes from its views.
+// Session types (activities, talks…) the account removes from its views.
 // App-owned private memory, read on the client only: never serialized,
 // persisted on this device or sent with a public page.
 export function useDisplayPreferences() {
@@ -46,9 +46,9 @@ function createDisplayPreferences() {
   )
   const hiddenCategories = computed(
     () =>
-      new Set<NonFilmCategory>(
+      new Set<HideableSessionType>(
         (snapshot.value?.hidden_non_film_categories ?? []).filter(
-          isNonFilmCategory,
+          isHideableSessionType,
         ),
       ),
   )
@@ -111,7 +111,9 @@ function createDisplayPreferences() {
     }
   }
   // Replaces the hidden categories. Resolves to an error message, '' on success.
-  async function save(categories: readonly NonFilmCategory[]): Promise<string> {
+  async function save(
+    categories: readonly HideableSessionType[],
+  ): Promise<string> {
     if (!import.meta.client || writesBlocked.value) return ''
     const token = capture()
     saving.value = true
@@ -197,9 +199,9 @@ function createDisplayPreferences() {
       )
     })
   }
-  /** Whether the account removes this film's kind of session from its views. */
-  function hides(movie: Pick<Movie, 'non_film'> | null | undefined): boolean {
-    return hiddenNonFilm(movie, hiddenCategories.value)
+  /** Whether the account removes this type of session from its views. */
+  function hides(session: SessionType | null | undefined): boolean {
+    return hiddenSession(session, hiddenCategories.value)
   }
   return {
     owner,

@@ -72,6 +72,7 @@ test('adapts slot results without mutation and preserves effective time, raw end
     movieTitle: 'Film 1',
     movieOriginalLanguage: null,
     movieRuntimeMinutes: 101,
+    movieSessionType: null,
     theaterName: 'UGC Lille',
     theaterId: 'ugc-1',
     theaterSlug: 'ugc-lille',
@@ -134,6 +135,17 @@ test('adapts theater showtimes without mutation and injects theater while mappin
   const [result] = toTheaterShowtimeResults(source)
 
   assert.deepEqual(source, before)
+  assert.equal(result?.movieSessionType, null)
+  const [talk] = toTheaterShowtimeResults({
+    ...source,
+    showtimes: source.showtimes.map((showtime) => ({
+      ...showtime,
+      movie: { ...movie, special_screening: 'film_lecture' },
+    })),
+  })
+  assert.deepEqual(talk?.movieSessionType, {
+    special_screening: 'film_lecture',
+  })
   assert.equal(result?.theaterName, 'Kinepolis Lille')
   assert.equal(result?.theaterId, 'k-1')
   assert.equal(result?.theaterSlug, 'kinepolis-lille')

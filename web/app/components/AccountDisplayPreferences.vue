@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import type { NonFilmCategory } from '~/types/api'
-import { hideableNonFilmCategories } from '~/utils/nonFilm'
+import type { HideableSessionType } from '~/types/api'
+import { hideableSessionTypes } from '~/utils/nonFilm'
 
-// Categories of non-film sessions the account removes from cinema
-// programmes. Only activities for now; talks and on-site shows may follow.
+// Session types the account removes from cinema programmes.
 const preferences = useDisplayPreferences()
 const feedback = ref('')
-const pendingCategory = ref<NonFilmCategory | null>(null)
+const pendingCategory = ref<HideableSessionType | null>(null)
 
-async function toggle(category: NonFilmCategory, hidden: boolean) {
+async function toggle(category: HideableSessionType, hidden: boolean) {
   feedback.value = ''
   pendingCategory.value = category
   const next = new Set(preferences.hiddenCategories.value)
@@ -16,7 +15,7 @@ async function toggle(category: NonFilmCategory, hidden: boolean) {
   else next.delete(category)
   try {
     feedback.value = await preferences.save(
-      hideableNonFilmCategories
+      hideableSessionTypes
         .map((item) => item.value)
         .filter((value) => next.has(value)),
     )
@@ -34,11 +33,11 @@ async function toggle(category: NonFilmCategory, hidden: boolean) {
       :aria-busy="preferences.loading.value || preferences.saving.value"
     >
       <p class="text-sm text-muted">
-        Les cinémas proposent aussi des séances qui ne sont pas des films.
-        Masquez-les des programmes des cinémas.
+        Les cinémas proposent aussi autre chose que des films ordinaires.
+        Choisissez ce qui disparaît des programmes des cinémas.
       </p>
       <label
-        v-for="category in hideableNonFilmCategories"
+        v-for="category in hideableSessionTypes"
         :key="category.value"
         class="flex min-h-11 cursor-pointer items-start gap-3"
       >

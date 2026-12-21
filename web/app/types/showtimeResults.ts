@@ -1,4 +1,9 @@
-import type { NonFilm, Provider, ShowtimeFormat, ShowtimeLanguage } from './api'
+import type {
+  Provider,
+  SessionType,
+  ShowtimeFormat,
+  ShowtimeLanguage,
+} from './api'
 import type { ResolvedShowtimeEnd } from '../utils/showtimeEnd'
 
 export type ResultGrouping = 'movie' | 'chronological'
@@ -16,8 +21,8 @@ export interface ShowtimeResultViewModel {
   movieTitle: string
   movieOriginalLanguage: string | null
   movieRuntimeMinutes: number
-  /** Set when the session is an activity (game, workshop…), not a screening. */
-  movieNonFilm?: NonFilm | null
+  /** Activity, talk, on-site show or special screening; null for a film. */
+  movieSessionType?: SessionType | null
   theaterName: string
   theaterId: string
   theaterSlug: string

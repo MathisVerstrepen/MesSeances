@@ -1,46 +1,68 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { NonFilm, TimelineResponse } from '../app/types/api.ts'
+import type { SessionType, TimelineResponse } from '../app/types/api.ts'
 import {
-  hiddenNonFilm,
-  hideableNonFilmCategories,
-  isNonFilmCategory,
-  nonFilmLabel,
-  withoutHiddenNonFilm,
+  hiddenSession,
+  hideableSessionTypes,
+  isHideableSessionType,
+  sessionType,
+  sessionTypeLabel,
+  withoutHiddenSessions,
 } from '../app/utils/nonFilm.ts'
 
-test('labels an activity by category and kind', () => {
-  assert.equal(
-    nonFilmLabel({ category: 'activity', kind: 'game' }),
-    'Activité · Jeu',
-  )
-  assert.equal(
-    nonFilmLabel({ category: 'activity', kind: 'visit' }),
-    'Activité · Visite',
-  )
-  assert.equal(nonFilmLabel(null), '')
-  assert.equal(nonFilmLabel(undefined), '')
+test('labels everything but an ordinary film', () => {
+  const labels: Array<[SessionType, string]> = [
+    [{ non_film: { category: 'activity', kind: 'game' } }, 'Activité · Jeu'],
+    [{ non_film: { category: 'talk', kind: 'lecture' } }, 'Conférence'],
+    [{ non_film: { category: 'talk', kind: 'encounter' } }, 'Rencontre'],
+    [{ non_film: { category: 'stage', kind: 'show' } }, 'Spectacle sur place'],
+    [
+      { non_film: { category: 'stage', kind: 'comedy' } },
+      'Spectacle sur place · Humour',
+    ],
+    [{ special_screening: 'film_lecture' }, 'Ciné-conférence'],
+    [{ special_screening: 'surprise' }, 'Film surprise'],
+    [{ non_film: null, special_screening: null }, ''],
+    [{}, ''],
+  ]
+  for (const [session, label] of labels)
+    assert.equal(sessionTypeLabel(session), label)
+  assert.equal(sessionTypeLabel(null), '')
+  assert.equal(sessionTypeLabel(undefined), '')
 })
 
-test('hides only the categories the account removes', () => {
-  const activity = {
+test('keeps only what sets a page apart from an ordinary film', () => {
+  assert.equal(sessionType({ non_film: null, special_screening: null }), null)
+  assert.deepEqual(sessionType({ special_screening: 'surprise' }), {
+    special_screening: 'surprise',
+  })
+  const talk = { category: 'talk', kind: 'lecture' } as const
+  assert.deepEqual(sessionType({ non_film: talk }), { non_film: talk })
+})
+
+test('hides only the session types the account removes', () => {
+  const activity: SessionType = {
     non_film: { category: 'activity', kind: 'workshop' },
-  } as const
-  assert.equal(hiddenNonFilm(activity, new Set(['activity'])), true)
-  assert.equal(hiddenNonFilm(activity, new Set()), false)
-  assert.equal(hiddenNonFilm({ non_film: null }, new Set(['activity'])), false)
-  assert.equal(hiddenNonFilm({}, new Set(['activity'])), false)
+  }
+  const lecture: SessionType = { special_screening: 'film_lecture' }
+  assert.equal(hiddenSession(activity, new Set(['activity'])), true)
+  assert.equal(hiddenSession(activity, new Set(['talk', 'stage'])), false)
+  assert.equal(hiddenSession(activity, new Set()), false)
+  assert.equal(hiddenSession(lecture, new Set(['film_lecture'])), true)
+  assert.equal(hiddenSession(lecture, new Set(['surprise', 'talk'])), false)
+  assert.equal(hiddenSession({ non_film: null }, new Set(['activity'])), false)
+  assert.equal(hiddenSession(undefined, new Set(['activity'])), false)
   assert.deepEqual(
-    hideableNonFilmCategories.map((category) => category.value),
-    ['activity'],
+    hideableSessionTypes.map((type) => type.value),
+    ['activity', 'talk', 'stage', 'film_lecture', 'surprise'],
   )
-  assert.equal(isNonFilmCategory('activity'), true)
-  assert.equal(isNonFilmCategory('talk'), false)
+  assert.equal(isHideableSessionType('surprise'), true)
+  assert.equal(isHideableSessionType('hidden'), false)
 })
 
 function session(
   slug: string,
-  nonFilm: NonFilm | null,
+  type: SessionType,
 ): TimelineResponse['theaters'][number]['showtimes'][number] {
   return {
     id: `${slug}-session`,
@@ -51,7 +73,7 @@ function session(
       original_language: null,
       runtime_minutes: 90,
       updated_at: '2026-12-21T00:00:00Z',
-      non_film: nonFilm,
+      ...type,
     },
     start_time: '2026-12-21T16:00:00Z',
     end_time: '2026-12-21T17:30:00Z',
@@ -85,20 +107,30 @@ function theater(
   }
 }
 
-test('removes hidden activities from a timeline without touching films', () => {
-  const game: NonFilm = { category: 'activity', kind: 'game' }
+test('removes hidden sessions from a timeline without touching films', () => {
+  const game: SessionType = {
+    non_film: { category: 'activity', kind: 'game' },
+  }
+  const surprise: SessionType = { special_screening: 'surprise' }
   const timeline: TimelineResponse = {
     date: '2026-12-21',
     timezone: 'Europe/Paris',
     window_start_time: '2026-12-21T07:00:00Z',
     window_end_time: '2026-12-22T01:00:00Z',
     theaters: [
-      theater('a', [session('film-1', null), session('film-2', game)]),
+      theater('a', [
+        session('film-1', {}),
+        session('film-2', game),
+        session('film-3', surprise),
+      ]),
       theater('b', [session('film-2', game)]),
     ],
   }
-  assert.equal(withoutHiddenNonFilm(timeline, new Set()), timeline)
-  const projected = withoutHiddenNonFilm(timeline, new Set(['activity']))
+  assert.equal(withoutHiddenSessions(timeline, new Set()), timeline)
+  const projected = withoutHiddenSessions(
+    timeline,
+    new Set(['activity', 'surprise']),
+  )
   assert.deepEqual(
     projected.theaters.map((item) => [
       item.id,
@@ -106,5 +138,5 @@ test('removes hidden activities from a timeline without touching films', () => {
     ]),
     [['a', ['film-1']]],
   )
-  assert.equal(timeline.theaters[0]?.showtimes.length, 2)
+  assert.equal(timeline.theaters[0]?.showtimes.length, 3)
 })

@@ -13,7 +13,7 @@ import {
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
-import { nonFilmLabel } from '~/utils/nonFilm'
+import { sessionTypeLabel } from '~/utils/nonFilm'
 
 const props = withDefaults(
   defineProps<{
@@ -83,8 +83,10 @@ const displayedStartTime = computed(() =>
     : props.result.advertisedStartTime,
 )
 const isChronological = computed(() => props.showMovie)
-// « Activité · Jeu » when the session is not a screening.
-const kindLabel = computed(() => nonFilmLabel(props.result.movieNonFilm))
+// « Activité · Jeu », « Ciné-conférence »… for anything but an ordinary film.
+const kindLabel = computed(() =>
+  sessionTypeLabel(props.result.movieSessionType),
+)
 const selectionLabel = computed(
   () =>
     `${props.selected ? 'Retirer' : 'Ajouter'} la séance de ${props.result.movieTitle} à ${formatParisTime(displayedStartTime.value)} au cinéma ${props.result.theaterName}`,

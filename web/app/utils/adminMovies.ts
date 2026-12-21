@@ -44,10 +44,20 @@ export const adminMovieFieldLabels = {
 export const adminMovieNonFilmFilterLabels = {
   film: 'Films',
   activity: 'Activités',
+  talk: 'Conférences',
+  stage: 'Spectacles sur place',
+  screening: 'Ciné-conférences et films surprise',
   hidden: 'Hors programme',
 } satisfies Record<AdminMovieNonFilmFilter, string>
 
-const adminMovieNonFilmFilters = ['film', 'activity', 'hidden'] as const
+const adminMovieNonFilmFilters = [
+  'film',
+  'activity',
+  'talk',
+  'stage',
+  'screening',
+  'hidden',
+] as const
 
 /** Display value of a metadata field; « Film » for a page without class. */
 export function formatAdminMovieNonFilm(value: AdminMovieDraftValue): string {
