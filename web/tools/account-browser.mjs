@@ -100,6 +100,9 @@ async function launch() {
     process.env.CHROME_BIN || 'google-chrome',
     [
       '--headless=new',
+      // Keep navigator.webdriver false: the analytics plugin ignores automated
+      // browsers, and these scenarios verify the real tracker.
+      '--disable-blink-features=AutomationControlled',
       '--no-sandbox',
       '--disable-gpu',
       '--disable-background-networking',

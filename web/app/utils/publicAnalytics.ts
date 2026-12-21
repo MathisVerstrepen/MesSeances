@@ -45,6 +45,14 @@ export function publicAnalyticsPage(path: string, matched = true) {
   return null
 }
 
+// Browsers driven by automation (WebDriver, Puppeteer, Playwright, headless
+// Chrome) report navigator.webdriver; real visitors never do. Production
+// request logs showed such browsers sending ordinary-looking analytics, so
+// they are never measured.
+export function isAutomatedBrowser(nav: { webdriver?: boolean }): boolean {
+  return nav.webdriver === true
+}
+
 export function publicAnalyticsReferrer(raw: string, origin: string): string {
   try {
     const url = new URL(raw)
