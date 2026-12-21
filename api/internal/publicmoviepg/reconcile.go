@@ -104,7 +104,7 @@ type metadataOverride struct {
 	overviewSet, posterSet, backdropSet                     bool
 	trailerVFSet, trailerVOSet                              bool
 	// nonFilmCategory and nonFilmKind are an administrator's class, both nil
-	// for a forced film (migration 104).
+	// for a forced film (migration 105).
 	nonFilmCategory, nonFilmKind *string
 	nonFilmSet                   bool
 }
@@ -715,7 +715,7 @@ func persistMetadataOverride(ctx context.Context, tx pgx.Tx, id int64, item meta
 		item.overview, item.overviewSet, item.poster, item.posterSet,
 		item.backdrop, item.backdropSet, item.trailerVF, item.trailerVFSet,
 		item.trailerVO, item.trailerVOSet}
-	// Only migration 104 schemas hold a class, so only they are written one.
+	// Only migration 105 schemas hold a class, so only they are written one.
 	// An unset class stays as stored.
 	if item.nonFilmSet {
 		columns += ", non_film_category, non_film_kind, non_film_overridden"

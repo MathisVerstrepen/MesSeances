@@ -375,7 +375,7 @@ ORDER BY m.provider, m.provider_id`, version)
 // loadPublicMovieCatalog reads cached TMDB directors and the non-film
 // classification through the rows' JSON form so that a schema predating
 // migration 093 loads with no directors, and one predating 104 with films only.
-// An administrator's non-film class wins over reconciliation's.
+// An administrator's non-film class (migration 105) wins over reconciliation's.
 func loadPublicMovieCatalog(ctx context.Context, tx pgx.Tx) ([]schedule.PublicMovieRecord, []schedule.PublicMovieSourceRecord, []schedule.MovieSlugAliasRecord, error) {
 	movies := []schedule.PublicMovieRecord{}
 	rows, err := tx.Query(ctx, `SELECT movie.id, COALESCE(movie.redirect_to_id,0), COALESCE(movie.identity_anchor_provider,''), COALESCE(movie.identity_anchor_source_movie_id,''),

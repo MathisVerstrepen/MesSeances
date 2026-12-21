@@ -18,9 +18,9 @@ func (s *PostgresStore) IsLocallyMerged(ctx context.Context, sourceProvider, sou
 }
 
 // SourceNonFilm reads the class of a source's canonical public page, an
-// administrator's correction winning. The columns of migration 104 are read
-// through the rows' JSON form, so older schemas, which migration tests publish
-// under, read films.
+// administrator's correction winning. The columns of migrations 104 and 105
+// are read through the rows' JSON form, so older schemas, which migration
+// tests publish under, read films.
 func (s *PostgresStore) SourceNonFilm(ctx context.Context, sourceProvider, sourceMovieID string) (nonFilm, known bool, err error) {
 	if !validSourceIdentity(sourceProvider, sourceMovieID) {
 		return false, false, ErrLocalMovieInvalid

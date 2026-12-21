@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [104_non_film_sessions.sql](104_non_film_sessions.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [105_non_film_overrides.sql](105_non_film_overrides.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -467,7 +467,7 @@ Primary key: `id`. Public identities survive schedule generations and can redire
 
 Exactly one anchor shape is required: both provider/source fields nonnull and TMDB anchor null, or both provider/source fields null and a positive nonnull TMDB anchor. The anchor provider references `providers` and its source ID matches `^[A-Za-z0-9_-]+$`. Partial unique indexes enforce unique confirmed TMDB IDs, source anchors, and TMDB anchors among nonredirected rows only. The self-FK prevents dangling redirects and the check prevents direct self-redirection, but neither prevents longer cycles. Timestamp defaults do not automatically update existing rows.
 
-Public movie reconciliation classifies every page from its source titles (package `nonfilm`) and rewrites `non_film_category`/`non_film_kind` when they change, bumping `updated_at`; a page with a confirmed TMDB movie is always a film. These columns stay the automatic class: an administrator's correction lives in `public_movie_metadata_overrides` (`non_film_overridden`) and wins wherever the class is read (snapshot load, the matcher, `schedule.FilmPageSQL` and `schedule.FilmActivityEpisodeSQL`); reconciliation reads it through `to_jsonb` and carries it to the surviving page of a merge like the other overrides. Migration 104 adds the columns without classifying existing rows: the next reconciliation does. Hidden pages (room rentals, closures, box-office entries) never reach the public snapshot; activity pages stay on cinema programmes but leave film listings. Cinema activity reads, activity notifications, history statistics and the unresolved TMDB review queue leave out every non-film page. Schemas before 104 skip the classification write, so migration tests can still publish.
+Public movie reconciliation classifies every page from its source titles (package `nonfilm`) and rewrites `non_film_category`/`non_film_kind` when they change, bumping `updated_at`; a page with a confirmed TMDB movie is always a film. These columns stay the automatic class: an administrator's correction lives in `public_movie_metadata_overrides` (`non_film_overridden`, migration 105) and wins wherever the class is read (snapshot load, the matcher, `schedule.FilmPageSQL` and `schedule.FilmActivityEpisodeSQL`); reconciliation reads it through `to_jsonb` and carries it to the surviving page of a merge like the other overrides. Migration 104 adds the columns without classifying existing rows: the next reconciliation does. Hidden pages (room rentals, closures, box-office entries) never reach the public snapshot; activity pages stay on cinema programmes but leave film listings. Cinema activity reads, activity notifications, history statistics and the unresolved TMDB review queue leave out every non-film page. Schemas before 104 skip the classification write, so migration tests can still publish.
 
 ### `tmdb_upcoming_movies` and `tmdb_upcoming_state`
 
@@ -543,7 +543,7 @@ Each value below is nullable and has a companion `<column>_overridden boolean NO
 | `overview` | `varchar(10000)` | Null permitted |
 | `poster_url`, `backdrop_url` | `varchar(4096)` | Null permitted; otherwise match `^https://[^[:space:]/?#]+([/?#][^[:space:]]*)?$` |
 | `trailer_vf_youtube_key`, `trailer_vo_youtube_key` | `varchar(11)` | Null permitted; otherwise match `^[A-Za-z0-9_-]{11}$` |
-| `non_film_category`, `non_film_kind` (one flag, `non_film_overridden`; migration 104) | `varchar(16)` | Both null forces a film; otherwise the same class pairs as `public_movies` |
+| `non_film_category`, `non_film_kind` (one flag, `non_film_overridden`; migration 105) | `varchar(16)` | Both null forces a film; otherwise the same class pairs as `public_movies` |
 
 At least one override flag must be true. Every inactive value must be null. Both trailer values must differ when present. Unlike base public movie trailer fields, override trailers have no confirmed-TMDB requirement; override backdrop URLs are not restricted to TMDB. There is no IMDb override column or timestamp column.
 
