@@ -2,9 +2,9 @@ import type { MovieShowtimesResponse } from '../types/api.ts'
 import type { JsonLdDocument, JsonLdNode } from './jsonLd.ts'
 import { safeBackdropUrl, safePosterUrl } from './safeImageUrl.ts'
 import { absoluteSiteUrl } from './siteUrl.ts'
-import { hasCanonicalShowtimeEnd } from './showtimeEnd.ts'
 import {
-  screeningEventDetails,
+  movieNodeId,
+  sessionEvent,
   theaterPostalAddress,
 } from './screeningJsonLd.ts'
 
@@ -19,21 +19,20 @@ export function buildFilmJsonLd(
   schedule: MovieShowtimesResponse,
   options: FilmJsonLdOptions,
 ): JsonLdDocument {
-  const movieId = `${options.movieUrl}#movie`
   const poster = safePosterUrl(schedule.movie.poster_url)
   const images = [poster, safeBackdropUrl(schedule.backdrop_url)].filter(
     (value): value is string => Boolean(value),
   )
   const movie: JsonLdNode = {
     '@type': 'Movie',
-    '@id': movieId,
+    '@id': movieNodeId(options.movieUrl),
     name: schedule.movie.title,
     url: options.movieUrl,
   }
   if (schedule.movie.runtime_minutes > 0)
     movie.duration = `PT${schedule.movie.runtime_minutes}M`
-  if (schedule.movie.overview?.trim())
-    movie.description = schedule.movie.overview.trim()
+  const overview = schedule.movie.overview?.trim()
+  if (overview) movie.description = overview
   if (options.datePublished) movie.datePublished = options.datePublished
   if (schedule.movie.genres.length) movie.genre = schedule.movie.genres
   if (schedule.movie.directors?.length)
@@ -45,33 +44,33 @@ export function buildFilmJsonLd(
   else if (images.length > 1) movie.image = images
   if (options.tmdbUrl) movie.sameAs = options.tmdbUrl
 
-  const graph: JsonLdNode[] = [
-    movie,
-    {
-      '@type': 'BreadcrumbList',
-      '@id': `${options.movieUrl}#breadcrumb`,
-      itemListElement: [
-        {
-          '@type': 'ListItem',
-          position: 1,
-          name: 'Accueil',
-          item: absoluteSiteUrl(options.siteUrl, '/'),
-        },
-        {
-          '@type': 'ListItem',
-          position: 2,
-          name: 'Films',
-          item: absoluteSiteUrl(options.siteUrl, '/films'),
-        },
-        {
-          '@type': 'ListItem',
-          position: 3,
-          name: schedule.movie.title,
-          item: options.movieUrl,
-        },
-      ],
-    },
-  ]
+  // An activity, a talk or an on-site show is not a film: only its sessions
+  // are described, as events.
+  const graph: JsonLdNode[] = schedule.movie.non_film ? [] : [movie]
+  graph.push({
+    '@type': 'BreadcrumbList',
+    '@id': `${options.movieUrl}#breadcrumb`,
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'Accueil',
+        item: absoluteSiteUrl(options.siteUrl, '/'),
+      },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Films',
+        item: absoluteSiteUrl(options.siteUrl, '/films'),
+      },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: schedule.movie.title,
+        item: options.movieUrl,
+      },
+    ],
+  })
 
   for (const theater of schedule.theaters) {
     if (theater.showtimes.length === 0) continue
@@ -89,23 +88,18 @@ export function buildFilmJsonLd(
     const address = theaterPostalAddress(theater)
     if (address) theaterNode.address = address
     graph.push(theaterNode)
-    for (const showtime of theater.showtimes) {
-      const event: JsonLdNode = {
-        '@type': 'ScreeningEvent',
-        ...screeningEventDetails(showtime, {
+    for (const showtime of theater.showtimes)
+      graph.push(
+        sessionEvent(showtime, {
           theaterId: theater.id,
           theaterName: theater.name,
           originalLanguage: schedule.movie.original_language,
           image: poster,
+          theaterNodeId: theaterId,
+          movieUrl: options.movieUrl,
+          description: overview,
         }),
-        startDate: showtime.start_time,
-        location: { '@id': theaterId },
-        workPresented: { '@id': movieId },
-      }
-      if (hasCanonicalShowtimeEnd(showtime.start_time, showtime.end_time))
-        event.endDate = showtime.end_time
-      graph.push(event)
-    }
+      )
   }
 
   return { '@context': 'https://schema.org', '@graph': graph }

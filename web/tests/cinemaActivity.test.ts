@@ -342,7 +342,8 @@ test('activity tab retains owned-query navigation and existing cinema SEO/share/
   assert.match(cinema, /'@type': 'MovieTheater'/)
   assert.match(cinema, /'@type': 'BreadcrumbList'/)
   assert.match(cinema, /for \(const showtime of current\.showtimes\)/)
-  assert.match(cinema, /'@type': 'ScreeningEvent'/)
+  assert.match(cinema, /\.\.\.sessionEvent\(showtime/)
+  assert.match(cinema, /if \(movie\.movieSessionType\?\.non_film\) continue/)
   assert.doesNotMatch(
     activity,
     /useSeoMeta|useHead|ScreeningEvent|ShareButton|subscribe|notification/i,
