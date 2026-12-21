@@ -769,6 +769,7 @@ useHead({ title: 'Paramètres - MesSeances' })
           </form>
         </div>
       </section>
+      <AccountDisplayPreferences />
       <section aria-labelledby="account-sessions" class="space-y-4">
         <h2 id="account-sessions" class="account-heading">Sessions</h2>
         <div class="min-w-0 space-y-3">

@@ -7,6 +7,7 @@ import type {
 import { filmTarget } from '~/utils/cinemaMovieTarget'
 import { todayInParis } from '~/utils/date'
 import { formatRuntime } from '~/utils/formats'
+import { nonFilmLabel } from '~/utils/nonFilm'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 
 const props = withDefaults(
@@ -29,6 +30,8 @@ const emit = defineEmits<{
 }>()
 
 const movie = computed(() => props.results[0] ?? null)
+// « Activité · Jeu » when the session is not a screening.
+const kindLabel = computed(() => nonFilmLabel(movie.value?.movieNonFilm))
 // One cinema's programme opens the film there; a multi-cinema group keeps the
 // page's cinemas. Both keep the shown day unless it is today.
 const filmUrl = computed(() =>
@@ -152,6 +155,13 @@ onMounted(() =>
           >
         </h3>
         <p
+          v-if="kindLabel"
+          class="mt-2 inline-block border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
+          :class="backgroundUrl ? 'border-white' : undefined"
+        >
+          {{ kindLabel }}
+        </p>
+        <p
           v-if="movie.movieRuntimeMinutes > 0"
           class="mt-1 font-mono text-[0.68rem] font-black uppercase tracking-[0.1em]"
           :class="backgroundUrl ? 'text-white' : undefined"
@@ -213,6 +223,12 @@ onMounted(() =>
                 }}</NuxtLink
               >
             </h3>
+            <p
+              v-if="kindLabel"
+              class="mt-1 inline-block border-2 border-white px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
+            >
+              {{ kindLabel }}
+            </p>
             <p
               v-if="movie.movieRuntimeMinutes > 0"
               class="mt-1 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-white"

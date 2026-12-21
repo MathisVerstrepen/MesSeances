@@ -8,6 +8,8 @@ import type {
   AccountAvatarResult,
   AccountTheaterPreferences,
   SaveAccountTheaterPreferences,
+  AccountDisplayPreferences,
+  SaveAccountDisplayPreferences,
 } from '~/types/account'
 import { AccountApiError } from '~/utils/accountState'
 import type {
@@ -478,6 +480,23 @@ export function useAccountApi() {
     ) =>
       request<PersonalPlanning>(
         '/account/planning/preferences',
+        { ...input },
+        'POST',
+        signal,
+      ),
+    displayPreferences: (signal?: AbortSignal) =>
+      request<AccountDisplayPreferences>(
+        '/account/display-preferences',
+        undefined,
+        'GET',
+        signal,
+      ),
+    saveDisplayPreferences: (
+      input: SaveAccountDisplayPreferences,
+      signal?: AbortSignal,
+    ) =>
+      request<AccountDisplayPreferences>(
+        '/account/display-preferences',
         { ...input },
         'POST',
         signal,

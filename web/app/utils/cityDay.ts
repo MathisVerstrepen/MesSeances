@@ -23,7 +23,10 @@ export type CityDayShowtime = Pick<
   | 'room'
   | 'booking_url'
 > & {
-  movie: Pick<Movie, 'slug' | 'title' | 'runtime_minutes' | 'original_language'>
+  movie: Pick<
+    Movie,
+    'slug' | 'title' | 'runtime_minutes' | 'original_language' | 'non_film'
+  >
 }
 
 export type CityDayTheater = Pick<
@@ -89,7 +92,7 @@ export function cityMovieUrls(
 export function compactCityShowtime(
   showtime: CityDayShowtime,
 ): CityDayShowtime {
-  return {
+  const compact: CityDayShowtime = {
     id: showtime.id,
     provider: showtime.provider,
     start_time: showtime.start_time,
@@ -107,6 +110,9 @@ export function compactCityShowtime(
       original_language: showtime.movie.original_language,
     },
   }
+  // Kept only for activities: films stay as compact as before.
+  if (showtime.movie.non_film) compact.movie.non_film = showtime.movie.non_film
+  return compact
 }
 
 // Busiest cinemas first, so the first page answers most questions.

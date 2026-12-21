@@ -91,6 +91,17 @@ Adding a showtime sends only its cinema and showtime IDs: the API copies the sho
 
 These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Accounts keep at most 1,000 upcoming planned showtimes (`409 planning_item_limit_reached`) and 50 blocks (`409 planning_block_limit_reached`); showtimes whose start has passed stay as history without counting or expiring. A showtime the schedule does not list returns `404 planning_showtime_not_found`; unknown or foreign entries return `404 planning_item_not_found` or `404 planning_block_not_found`; a missing schedule snapshot returns `503`. Block times are Europe/Paris wall-clock times. Links to `/compte/planning` name no view, so it opens with the account's default view (chosen under **Vue par défaut** on the page); an explicit `?vue=` query wins. The planning lives only in authenticated client memory, refreshes on focus and same-browser broadcasts (`planning-changed`) and cascades on account deletion.
 
+### Display preferences
+
+**Affichage** on `/compte/parametres` removes categories of non-film sessions from the account's cinema programmes. Only activities (games, quiz, virtual reality, workshops, visits…, marked « Activité · Jeu » and the like) can be hidden for now; talks and on-site shows may follow.
+
+| Endpoint | Request | Successful response |
+| --- | --- | --- |
+| `GET /api/v1/account/display-preferences` | No query parameters | `{username, hidden_non_film_categories}`; an empty array until the account chooses |
+| `POST /api/v1/account/display-preferences` | `{expected_username, hidden_non_film_categories}`; comma-separated distinct categories, only `activity` for now, empty to hide nothing | Same view |
+
+These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. Public pages stay identical for everyone: the client hides the activity sessions of cinema pages, the planning timeline and city day programmes after reading the preference. It lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
+
 ### Browser push
 
 Browser push is optional and enabled when `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` (base64url P-256 pair, generate with `cd api && go run ./cmd/push-keys`) and `WEB_PUSH_SUBJECT` (`mailto:` or `https:` contact) are all set; a partial or mismatched set blocks startup with the generic configuration error. The private key is a deployment secret. Without these values the inbox keeps working and push controls stay hidden.

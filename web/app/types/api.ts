@@ -223,6 +223,24 @@ export interface Movie {
   original_language: string | null
   runtime_minutes: number
   updated_at: string
+  /** Activity held in the cinema rather than a screening; null or omitted for a film. */
+  non_film?: NonFilm | null
+}
+
+export type NonFilmCategory = 'activity'
+
+export type NonFilmKind =
+  | 'game'
+  | 'workshop'
+  | 'animation'
+  | 'exhibition'
+  | 'visit'
+  | 'meeting'
+
+/** Public activity of a cinema (game, workshop, visit…), not a screening. */
+export interface NonFilm {
+  category: NonFilmCategory
+  kind: NonFilmKind
 }
 
 export interface ResolvedTrailer {

@@ -12,6 +12,7 @@ import {
 import { queryFormatValues, queryLanguageValues } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { projectTimeline } from '~/utils/watchedDiscovery'
+import { withoutHiddenNonFilm } from '~/utils/nonFilm'
 
 type TimelineMode = 'theater' | 'movie'
 type TimelineZoom = 15 | 30 | 60
@@ -56,12 +57,19 @@ const orderedTimeline = computed(() => {
     ),
   }
 })
+const displayPreferences = useDisplayPreferences()
 const displayedTimeline = computed(() =>
   !orderedTimeline.value || discovery.blocked.value
     ? null
-    : discovery.hide.value
-      ? projectTimeline(orderedTimeline.value, discovery.watched.slugs.value)
-      : orderedTimeline.value,
+    : withoutHiddenNonFilm(
+        discovery.hide.value
+          ? projectTimeline(
+              orderedTimeline.value,
+              discovery.watched.slugs.value,
+            )
+          : orderedTimeline.value,
+        displayPreferences.hiddenCategories.value,
+      ),
 )
 const pending = ref(true)
 const errorMessage = ref('')

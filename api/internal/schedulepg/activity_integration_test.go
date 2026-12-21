@@ -397,3 +397,32 @@ func TestActivityDSTProofIntegration(t *testing.T) {
 var _ interface {
 	TheaterActivity(context.Context, schedule.TheaterActivityQuery) (schedule.TheaterActivity, error)
 } = (*Store)(nil)
+
+func TestActivityLeavesOutNonFilmSessionsIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	s := NewStore(pool)
+	historyPublish(t, s, activityDataset(""))
+	rental := activityDataset("300")
+	rental.Showtimes[0].Movie.Title = "LOCATION DE SALLE"
+	historyPublish(t, s, rental)
+	if activityCount(t, pool, "cinema_activity_episodes WHERE kind='added_to_program'") != 1 {
+		t.Fatal("the journal keeps the room rental episode")
+	}
+	if items := activityRead(t, s, 0, "").Items; len(items) != 0 {
+		t.Fatalf("room rental announced: %+v", items)
+	}
+	preview, err := s.ActivityPreview(t.Context(), []string{"ugc-25"})
+	if err != nil || len(preview) != 0 {
+		t.Fatalf("preview=%+v err=%v", preview, err)
+	}
+	// A film taking the rental's very slot would read as a relabel, not news.
+	both := activityDataset("200")
+	both.Showtimes[0].StartTime = both.Showtimes[0].StartTime.Add(3 * time.Hour)
+	both.Showtimes[0].EndTime = both.Showtimes[0].EndTime.Add(3 * time.Hour)
+	both.Showtimes = append(both.Showtimes, rental.Showtimes...)
+	historyPublish(t, s, both)
+	items := activityRead(t, s, 0, "").Items
+	if len(items) != 1 || items[0].Movie.Title != "Activity 200" {
+		t.Fatalf("items=%+v", items)
+	}
+}

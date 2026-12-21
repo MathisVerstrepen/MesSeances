@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"messeances/api/internal/nonfilm"
 	"messeances/api/internal/tmdb"
 )
 
@@ -180,6 +181,14 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	existing, found, err := m.store.Match(ctx, provider, movie.ProviderID, ProviderTMDB)
 	if err != nil {
 		return false, err
+	}
+	// Room rentals, closures and activities (LOCATION, Kinepolis Play) are
+	// not films: they are neither searched on TMDB nor offered for review.
+	// Like a reused decision, they cost no TMDB request. An administrator's
+	// decision still applies.
+	if !nonfilm.Classify(movie.Title).IsFilm() && (!found || existing.DecisionOrigin != DecisionOriginAdmin) {
+		summary.Reused++
+		return false, nil
 	}
 	queries, exactTitles := searchQueries(movie.Title, provider)
 	showing := showingDate(movie, now)

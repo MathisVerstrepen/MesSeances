@@ -46,6 +46,7 @@ import {
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
 import { formatRuntime } from '../app/utils/formats.ts'
+import * as nonFilm from '../app/utils/nonFilm.ts'
 import type { Theater } from '../app/types/api.ts'
 import { ocineShowingParts, ocineSlugs } from '../app/utils/ocine.ts'
 import {
@@ -89,7 +90,9 @@ async function component(name: string): Promise<Component> {
                   ? cinemaMovieTargets
                   : id === '~/utils/date'
                     ? dates
-                    : require(id)
+                    : id === '~/utils/nonFilm'
+                      ? nonFilm
+                      : require(id)
   new Function(
     'require',
     'exports',

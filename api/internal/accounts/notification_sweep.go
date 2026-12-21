@@ -29,7 +29,7 @@ type NotificationSweepResult struct {
 	Busy                           bool
 }
 
-// notificationMatchSQL projects surviving nonbaseline journal events in
+// notificationMatchSQL projects surviving nonbaseline film journal events in
 // ($1,$2] onto enabled rules whose arming position precedes the event. Cinema
 // scope is resolved at sweep time; $3 optionally restricts owner accounts.
 // Director rules match additions and returns of a film whose confirmed TMDB
@@ -39,7 +39,7 @@ const notificationMatchSQL = `WITH ev AS MATERIALIZED (
  JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
  JOIN public_movies p ON p.id=s.public_movie_id
  JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL
- WHERE e.id>$1 AND e.id<=$2 AND e.superseded_by_id IS NULL AND e.kind<>'baseline'),
+ WHERE e.id>$1 AND e.id<=$2 AND e.superseded_by_id IS NULL AND e.kind<>'baseline' AND c.non_film_category IS NULL),
  rules AS MATERIALIZED (
  SELECT r.account_id,r.id,r.kind,r.include_returns,r.armed_after_event_id,r.director_id,
  CASE r.theater_scope WHEN 'custom' THEN r.theater_ids

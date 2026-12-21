@@ -175,6 +175,9 @@ func Reconcile(ctx context.Context, tx pgx.Tx) error {
 	if err := persistAssignments(ctx, tx, components, movies, retainedOrphans); err != nil {
 		return err
 	}
+	if err := persistNonFilm(ctx, tx, components); err != nil {
+		return err
+	}
 	changed := []sourceKey{}
 	for _, item := range components {
 		for _, member := range item.members {

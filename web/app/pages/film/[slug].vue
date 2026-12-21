@@ -43,6 +43,7 @@ import {
 } from '~/utils/filmInitialSchedule'
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { liveShowLabel } from '~/utils/liveShow'
+import { nonFilmLabel } from '~/utils/nonFilm'
 import { isIndexableMovie } from '~/utils/movieIndexability'
 import { buildMovieExternalLinks } from '~/utils/movieExternalLinks'
 import { movieOriginalTitleSubtitle } from '~/utils/movieCatalogPresentation'
@@ -84,8 +85,11 @@ const preferences = nearby.selection
 const today = ref(todayInParis())
 const schedule = ref<MovieShowtimesResponse | null>(null)
 const movieDirectors = computed(() => schedule.value?.movie.directors ?? [])
-const liveShowBadge = computed(() =>
-  liveShowLabel(schedule.value?.movie.live_show),
+// « Opéra · Opéra de Paris » for a live show, « Activité · Jeu » for an activity.
+const kindBadge = computed(
+  () =>
+    liveShowLabel(schedule.value?.movie.live_show) ||
+    nonFilmLabel(schedule.value?.movie.non_film),
 )
 function directorSeparator(index: number) {
   const remaining = movieDirectors.value.length - index - 1
@@ -1327,11 +1331,11 @@ if (
             :class="backdropAvailable ? 'text-white' : 'text-ink'"
           >
             <span
-              v-if="liveShowBadge"
+              v-if="kindBadge"
               class="border-2 bg-ink px-[0.55rem] py-[0.35rem] leading-none text-white"
               :class="backdropAvailable ? 'border-white' : 'border-ink'"
               >{{
-                liveShowBadge
+                kindBadge
               }}</span
             >
             <span

@@ -935,3 +935,28 @@ func TestMatcherQualifiesOverlappingMovieIDsBySourceProvider(t *testing.T) {
 		t.Fatalf("summary=%+v matches=%v err=%v", summary, store.matches, err)
 	}
 }
+
+func TestMatcherSkipsNonFilmSessions(t *testing.T) {
+	store := newMemoryStore()
+	provider := &fakeProvider{searchErr: errors.New("must not be called"), detailErr: errors.New("must not be called")}
+	movies := []Movie{
+		{SourceProvider: SourceKinepolis, ProviderID: "HO00007337", Title: "Kinepolis Play", RuntimeMinutes: 120},
+		{SourceProvider: SourceUGC, ProviderID: "11", Title: "LOCATION DE SALLE", RuntimeMinutes: 5},
+	}
+	summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), movies)
+	if err != nil || summary.Reused != 2 || provider.searches != 0 || provider.detailCalls != 0 || store.decisions != 0 || store.publications != 0 {
+		t.Fatalf("summary=%+v provider=%+v decisions=%d publications=%d error=%v", summary, provider, store.decisions, store.publications, err)
+	}
+}
+
+func TestMatcherKeepsAdminDecisionOnNonFilmTitle(t *testing.T) {
+	store := newMemoryStore()
+	// An administrator matched a film whose title looks like a room rental.
+	store.matches["12"] = Match{SourceProvider: SourceUGC, SourceMovieID: "12", MetadataProvider: ProviderTMDB, Status: StatusMatched, MetadataMovieID: 42, Score: 1, NormalizedSourceTitle: NormalizeTitle("LOCATION"), SourceRuntimeMinutes: 95, DecisionOrigin: DecisionOriginAdmin}
+	store.metadata[42] = Metadata{ProviderMovieID: 42, RefreshAfter: matcherNow.Add(time.Hour)}
+	provider := &fakeProvider{searchErr: errors.New("must not be called")}
+	summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{{SourceProvider: SourceUGC, ProviderID: "12", Title: "LOCATION", RuntimeMinutes: 95}})
+	if err != nil || summary.Reused != 1 || provider.searches != 0 || store.matches["12"].Status != StatusMatched {
+		t.Fatalf("summary=%+v match=%+v error=%v", summary, store.matches["12"], err)
+	}
+}
