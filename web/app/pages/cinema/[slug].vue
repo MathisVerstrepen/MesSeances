@@ -33,7 +33,8 @@ import {
 import { titlesByShowtimeCount } from '~/utils/cityDay'
 import { serializeJsonLd, type JsonLdNode } from '~/utils/jsonLd'
 import {
-  screeningEventDetails,
+  movieNodeId,
+  sessionEvent,
   theaterPostalAddress,
 } from '~/utils/screeningJsonLd'
 import {
@@ -49,7 +50,6 @@ import {
 } from '~/utils/routeQuery'
 import { safePosterUrl } from '~/utils/safeImageUrl'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
-import { hasCanonicalShowtimeEnd } from '~/utils/showtimeEnd'
 import {
   groupShowtimeResults,
   resultGroupingOptions,
@@ -581,7 +581,7 @@ const cinemaJsonLd = computed(() => {
       ],
     },
   ]
-  const movieIds = new Map<string, string>()
+  const movieUrls = new Map<string, string>()
   for (const group of movieGroups.value) {
     const movie = group.results[0]
     if (!movie) continue
@@ -589,11 +589,12 @@ const cinemaJsonLd = computed(() => {
       config.public.siteUrl,
       `/film/${encodeURIComponent(movie.movieSlug)}`,
     )
-    const movieId = `${movieUrl}#movie`
-    movieIds.set(movie.movieSlug, movieId)
+    movieUrls.set(movie.movieSlug, movieUrl)
+    // Activities, talks and on-site shows are events, not films.
+    if (movie.movieSessionType?.non_film) continue
     graph.push({
       '@type': 'Movie',
-      '@id': movieId,
+      '@id': movieNodeId(movieUrl),
       name: movie.movieTitle,
       url: movieUrl,
     })
@@ -601,14 +602,14 @@ const cinemaJsonLd = computed(() => {
   const seen = new Set<string>()
   for (const showtime of current.showtimes) {
     const id = showtime.id.trim()
-    const movieId = movieIds.get(showtime.movie.slug)
+    const movieUrl = movieUrls.get(showtime.movie.slug)
     const start = Date.parse(showtime.start_time)
     const end = Date.parse(showtime.end_time)
     const unknownEnd = end === start
     if (
       !id ||
       seen.has(id) ||
-      !movieId ||
+      !movieUrl ||
       !showtime.movie.title.trim() ||
       !Number.isFinite(start) ||
       !Number.isFinite(end) ||
@@ -616,22 +617,17 @@ const cinemaJsonLd = computed(() => {
     )
       continue
     seen.add(id)
-    const event: JsonLdNode = {
-      '@type': 'ScreeningEvent',
+    graph.push({
       '@id': `${theaterUrl}#screening-${encodeURIComponent(id)}`,
-      ...screeningEventDetails(showtime, {
+      ...sessionEvent(showtime, {
         theaterId: current.theater.id,
         theaterName: current.theater.name,
         originalLanguage: showtime.movie.original_language,
         image: safePosterUrl(showtime.poster_url),
+        theaterNodeId: theaterId,
+        movieUrl,
       }),
-      startDate: showtime.start_time,
-      location: { '@id': theaterId },
-      workPresented: { '@id': movieId },
-    }
-    if (hasCanonicalShowtimeEnd(showtime.start_time, showtime.end_time))
-      event.endDate = showtime.end_time
-    graph.push(event)
+    })
   }
   return serializeJsonLd({ '@context': 'https://schema.org', '@graph': graph })
 })

@@ -119,6 +119,28 @@ test('preserves eligibility for screened, rich ended/upcoming and thin films wit
   )
 })
 
+test('leaves activities and surprise films out but keeps talks', () => {
+  const paths = (change: Partial<CatalogMovie>) => {
+    const data = snapshot()
+    data.movies = data.movies.map((movie) =>
+      movie.slug === 'film-10' ? { ...movie, ...change } : movie,
+    )
+    return buildFilmSitemapEntries(data).map((entry) => entry.path)
+  }
+  assert(paths({}).includes('/film/film-10'))
+  assert(
+    !paths({ non_film: { category: 'activity', kind: 'visit' } }).includes(
+      '/film/film-10',
+    ),
+  )
+  assert(!paths({ special_screening: 'surprise' }).includes('/film/film-10'))
+  assert(
+    paths({ non_film: { category: 'talk', kind: 'lecture' } }).includes(
+      '/film/film-10',
+    ),
+  )
+})
+
 test('local inventories preserve encoded sorted URLs, null omission and independent observed dates', () => {
   assert.deepEqual(buildCinemaSitemapEntries(snapshot()), [
     { path: '/cinemas' },

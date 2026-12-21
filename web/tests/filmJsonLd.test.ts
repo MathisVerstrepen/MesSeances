@@ -309,3 +309,52 @@ test('estimated and unknown events omit endDate with absent, source and enriched
     }
   }
 })
+
+test('describes a talk or an on-site show as events without a film', () => {
+  const movieUrl = 'https://messeances.fr/film/film-42'
+  const schedule = fixture()
+  const talk = { category: 'talk', kind: 'lecture' } as const
+  schedule.movie = { ...movie, non_film: talk }
+  for (const theater of schedule.theaters)
+    theater.showtimes = theater.showtimes.map((item) => ({
+      ...item,
+      movie: { ...item.movie, non_film: talk },
+    }))
+  const graph = buildFilmJsonLd(schedule, {
+    movieUrl,
+    siteUrl: 'https://messeances.fr',
+  })['@graph']
+
+  assert.deepEqual([...new Set(graph.map((node) => node['@type']))].sort(), [
+    'BreadcrumbList',
+    'Event',
+    'MovieTheater',
+  ])
+  const events = graph.filter((node) => node['@type'] === 'Event')
+  assert.equal(events.length, 3)
+  // Subtitles, video format and the presented work belong to film screenings.
+  assert.deepEqual(events[0], {
+    '@type': 'Event',
+    name: `${movie.title} à UGC Les Halles`,
+    url: movieUrl,
+    description: 'Une histoire de cinéma.',
+    startDate: '2026-08-29T18:00:00+02:00',
+    endDate: '2026-08-29T18:58:00+02:00',
+    location: { '@id': 'https://messeances.fr/cinema/ugc-les-halles#cinema' },
+    eventStatus: 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    image: 'https://image.tmdb.org/t/p/w500/poster.jpg',
+  })
+})
+
+test('keeps a film lecture as the screening of a film', () => {
+  const schedule = fixture()
+  schedule.movie = { ...movie, special_screening: 'film_lecture' }
+  const types = buildFilmJsonLd(schedule, {
+    movieUrl: 'https://messeances.fr/film/film-42',
+    siteUrl: 'https://messeances.fr',
+  })['@graph'].map((node) => node['@type'])
+  assert.equal(types.includes('Movie'), true)
+  assert.equal(types.includes('ScreeningEvent'), true)
+  assert.equal(types.includes('Event'), false)
+})

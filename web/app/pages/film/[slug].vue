@@ -1089,7 +1089,7 @@ useSeoMeta({
   ogTitle: seoTitle,
   ogDescription: seoDescription,
   ogUrl: canonicalUrl,
-  ogType: 'video.movie',
+  ogType: () => (schedule.value?.movie.non_film ? 'website' : 'video.movie'),
   ogImage: seoImageUrl,
   ogSiteName: 'MesSeances',
   ogLocale: 'fr_FR',
