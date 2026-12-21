@@ -33,8 +33,15 @@ type SyncOptions struct {
 
 type SyncSummary struct {
 	Cinemas, Movies, Jobs, Requests, Showtimes int
-	GeneratedAt                                time.Time
+	// UnknownVersions counts published sessions without a recognizable
+	// version tag.
+	UnknownVersions int
+	GeneratedAt     time.Time
 }
+
+// unknownVersionAllowance is how many sessions may lack a version tag before
+// the 1% share limit applies.
+const unknownVersionAllowance = 10
 
 type datasetValidationError struct {
 	message string
@@ -320,6 +327,9 @@ func syncSnapshot(ctx context.Context, getter Getter, options SyncOptions) (resu
 	if len(dataset.Showtimes) == 0 {
 		return schedule.Dataset{}, summary, datasetValidationError{message: "CGR sync produced no showtimes"}
 	}
+	if summary.UnknownVersions, err = countUnknownVersions(dataset.Showtimes); err != nil {
+		return schedule.Dataset{}, summary, err
+	}
 	if err := sourcepages.Enrich(ctx, getter, &dataset); err != nil {
 		return schedule.Dataset{}, summary, err
 	}
@@ -328,6 +338,23 @@ func syncSnapshot(ctx context.Context, getter Getter, options SyncOptions) (resu
 	}
 	summary.Showtimes = len(dataset.Showtimes)
 	return dataset, summary, nil
+}
+
+// countUnknownVersions counts sessions published without a known version. A
+// one-off session may lack a version tag (CGR published one on 2026-12-21),
+// but more than the allowance and more than 1% of the snapshot means the tag
+// scheme changed: the sync fails rather than publish version-less sessions.
+func countUnknownVersions(showtimes []schedule.ShowtimeRecord) (int, error) {
+	count := 0
+	for _, record := range showtimes {
+		if record.Language == "" {
+			count++
+		}
+	}
+	if count > unknownVersionAllowance && count*100 > len(showtimes) {
+		return count, datasetValidationError{message: fmt.Sprintf("CGR sync produced too many showtimes without a known version: %d of %d", count, len(showtimes))}
+	}
+	return count, nil
 }
 
 func programDates(program map[string][]string) ([]string, string) {

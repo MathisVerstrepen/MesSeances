@@ -221,9 +221,9 @@ func TestNormalizeCGRTags(t *testing.T) {
 		{[]string{"Localization.Language.French", "Format.Projection.3d", "Auditorium.Experience.DolbyAtmos"}, schedule.LanguageVF, schedule.FormatDolby},
 	}
 	for _, test := range tests {
-		language, _, err := normalizeVersion(test.tags)
-		if err != nil || language != test.language || normalizeFormat(test.tags) != test.format {
-			t.Fatalf("tags=%v language=%q format=%q err=%v", test.tags, language, normalizeFormat(test.tags), err)
+		language, version := normalizeVersion(test.tags)
+		if version == "" || language != test.language || normalizeFormat(test.tags) != test.format {
+			t.Fatalf("tags=%v language=%q version=%q format=%q", test.tags, language, version, normalizeFormat(test.tags))
 		}
 	}
 }
@@ -296,7 +296,29 @@ func TestCGRParserRejectsUnsafeURLs(t *testing.T) {
 			t.Fatalf("ticketingURL(%q)=%q err=%v", raw, got, err)
 		}
 	}
-	if language, _, err := normalizeVersion([]string{"Localization.Language.All"}); err == nil || language != "" {
-		t.Fatalf("language=%q err=%v", language, err)
+}
+
+// A session without a recognizable version tag is published with an unknown
+// version instead of failing the national snapshot.
+func TestParseShowtimeKeepsUnknownVersion(t *testing.T) {
+	location, err := time.LoadLocation(schedule.Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tags := range [][]string{
+		nil,
+		{"Showtime.Accessibility.Accessible", "Auditorium.Experience.Ice"},
+		{"Localization.Language.All"},
+		{"Localization.Language.not-a-language"},
+		{"Showtime.Accessibility.Subtitled"},
+	} {
+		if language, version := normalizeVersion(tags); language != "" || version != "" {
+			t.Fatalf("tags=%v language=%q version=%q", tags, language, version)
+		}
+		s := showtimeResponse{ID: "synthetic", StartsAt: "2026-08-27T20:00:00", Tags: tags, Data: showtimeData{Ticketing: []byte(`[{"provider":"default","type":"DESKTOP","urls":["https://achat.cgrcinemas.fr/synthetic/r/1"]}]`)}}
+		r, err := parseShowtime(s, cinema{id: "W8010", timeZone: schedule.Timezone}, movie{id: "1001", title: "Synthetic", runtime: 90}, "2026-08-27", location)
+		if err != nil || r.Language != "" || r.ProviderVersion != "" || r.BookingURL != "https://achat.cgrcinemas.fr/synthetic/r/1" {
+			t.Fatalf("tags=%v record=%+v err=%v", tags, r, err)
+		}
 	}
 }
