@@ -157,7 +157,7 @@ func activityTheater(ctx context.Context, tx pgx.Tx, slug string, theater *sched
 
 const activityItemsSQL = `WITH page AS MATERIALIZED (
  SELECT * FROM cinema_activity_episodes WHERE theater_id=$1 AND superseded_by_id IS NULL AND kind<>'baseline' AND id<=$2
- AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint))
+ AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint)) AND ` + schedule.FilmActivityEpisodeSQL + `
  ORDER BY detected_at DESC,id DESC LIMIT $5
 )
 SELECT ` + activityEventColumns + ` FROM page e ` + activityEventJoins + `
@@ -171,7 +171,7 @@ const activityPreviewSQL = `WITH selected AS MATERIALIZED (
 ), page AS MATERIALIZED (
  SELECT e.* FROM selected t CROSS JOIN LATERAL (
   SELECT * FROM cinema_activity_episodes
-  WHERE theater_id=t.id AND superseded_by_id IS NULL AND kind<>'baseline'
+  WHERE theater_id=t.id AND superseded_by_id IS NULL AND kind<>'baseline' AND ` + schedule.FilmActivityEpisodeSQL + `
   ORDER BY detected_at DESC,id DESC LIMIT $2
  ) e
  ORDER BY e.detected_at DESC,e.id DESC LIMIT $2

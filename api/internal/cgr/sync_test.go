@@ -25,6 +25,7 @@ type fakeGetter struct {
 	maxScheduleWindowDays int
 	malformedMovies       bool
 	moviesBody            []byte
+	scheduleBodies        map[string][]byte
 	scheduleUnavailable   bool
 }
 
@@ -163,6 +164,9 @@ func (g *fakeGetter) Get(_ context.Context, operation Operation, rawURL string) 
 			ID string `json:"id"`
 		}
 		_ = jsonUnmarshal([]byte(parsed.Query().Get("theaters")), &theater)
+		if body, ok := g.scheduleBodies[theater.ID]; ok {
+			return body, nil
+		}
 		return readFixture(map[string]string{"W8010": "schedule_w8010.json", "P0867": "schedule_p0867.json"}[theater.ID])
 	default:
 		return nil, fmt.Errorf("unexpected operation")
@@ -276,6 +280,63 @@ func TestSyncPreservesZeroRuntimeMovieAndShowtimes(t *testing.T) {
 	}
 	if err := schedule.ValidateDataset(data, true); err != nil {
 		t.Fatalf("zero-runtime dataset is invalid: %v", err)
+	}
+}
+
+func TestSyncPublishesSessionWithoutVersionTag(t *testing.T) {
+	fixture, err := readFixture("schedule_w8010.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	untagged := strings.Replace(string(fixture), `"Localization.Version.Original","Showtime.Accessibility.Subtitled",`, "", 1)
+	if untagged == string(fixture) {
+		t.Fatal("fixture no longer carries the replaced version tags")
+	}
+	getter := &fakeGetter{scheduleBodies: map[string][]byte{"W8010": []byte(untagged)}}
+	data, summary, err := Sync(context.Background(), getter, SyncOptions{From: "2026-08-25", Now: time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Showtimes) != 3 || summary.Showtimes != 3 || summary.UnknownVersions != 1 {
+		t.Fatalf("showtimes=%d summary=%+v", len(data.Showtimes), summary)
+	}
+	for _, record := range data.Showtimes {
+		unknown := record.Language == "" && record.ProviderVersion == ""
+		if unknown != (record.Movie.ProviderID == "1002") || record.Movie.ProviderID == "1002" && record.Format != schedule.Format3D {
+			t.Fatalf("record=%+v", record)
+		}
+	}
+	if err := schedule.ValidateDataset(data, true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCountUnknownVersionsFailsOnTagSchemeChange(t *testing.T) {
+	showtimes := func(total, unknown int) []schedule.ShowtimeRecord {
+		records := make([]schedule.ShowtimeRecord, total)
+		for i := unknown; i < total; i++ {
+			records[i].Language = schedule.LanguageVF
+		}
+		return records
+	}
+	for _, tc := range []struct {
+		total, unknown int
+		fail           bool
+	}{
+		{3, 0, false},
+		{3, 1, false},
+		{20, 10, false},
+		{20, 11, true},
+		{1100, 11, false},
+		{1100, 12, true},
+		{14000, 140, false},
+		{14000, 141, true},
+		{14000, 14000, true},
+	} {
+		count, err := countUnknownVersions(showtimes(tc.total, tc.unknown))
+		if count != tc.unknown || (err != nil) != tc.fail || err != nil && !errors.Is(err, schedule.ErrDatasetValidation) {
+			t.Fatalf("total=%d unknown=%d count=%d err=%v", tc.total, tc.unknown, count, err)
+		}
 	}
 }
 

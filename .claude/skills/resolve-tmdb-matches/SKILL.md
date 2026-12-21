@@ -30,6 +30,9 @@ scripts/admin-api approve <provider> <source_id> <tmdb_id>
 scripts/admin-api reject <provider> <source_id>
 scripts/admin-api correct <provider> <source_id> <tmdb_id> <updated_at>
 scripts/admin-api unmatch <provider> <source_id> <updated_at>
+scripts/admin-api movie-search "<titre>" [limit]          # published pages: id, updated_at, values.non_film
+scripts/admin-api movies-by-class <film|hidden|activity>   # pages by effective session class
+scripts/admin-api non-film <movie_id> <class|film|auto> <updated_at>
 scripts/admin-api get <path> | post|put|patch|delete <path> [json]   # other /api/v1/admin routes
 ```
 
@@ -48,6 +51,7 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
 3. Act only when confident:
    - **approve**: one TMDB film clearly matches. Works with a listed candidate or with a manual TMDB ID found via `search`.
    - **reject**: the source is not a film in TMDB (events, opera/ballet broadcasts, concert, marathon/bundle sessions, avant-premières surprise, short-film programs, conferences).
+   - **non-film** instead of reject when the session is not a screening at all: a room rental, privatisation, private event, blocked room or box-office entry is `hidden:rental`, `hidden:closure` or `hidden:technical` (never published); a game, quiz, VR, karaoke, workshop, animation, exhibition, visit or meeting is `activity:<kind>` (stays on cinema programmes with an « Activité » badge). Find the page with `movie-search`, then `non-film <id> <class> <updated_at>`; the source leaves this queue. `film` forces a film the classifier got wrong, `auto` restores the automatic class.
    - **leave unresolved and report** anything ambiguous: two plausible films, same-title remakes, missing runtime and no other signal, unclear event vs film.
 4. Use `correct` only for `matched` items the user asked to fix, and `unmatch` for `matched` items the user asked to mark non-TMDB (a live show matched to an older production, an unrelated homonym). Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
 5. Do not batch more than ~25 mutations without a progress line to the user. Stop on repeated `5xx`/`502 tmdb_failed`/`503`.

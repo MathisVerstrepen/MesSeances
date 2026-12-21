@@ -109,13 +109,13 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       <h2 id="contact-heading">Contact</h2>
       <p>
         Pour toute question relative au site ou à son contenu :
-        <a href="mailto:contact@diikstra.fr">contact@diikstra.fr</a>
+        <a href="mailto:contact@messeances.fr">contact@messeances.fr</a>
       </p>
     </section>
 
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour des mentions légales</h2>
-      <p>Dernière mise à jour : 24 septembre 2026.</p>
+      <p>Dernière mise à jour : 21 décembre 2026.</p>
     </section>
   </LegalPageLayout>
 </template>

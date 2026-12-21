@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+
+	"messeances/api/internal/schedule"
 )
 
 func (s *PostgresStore) PendingMatches(ctx context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
@@ -40,6 +42,9 @@ WHERE (($1='unresolved' AND (mm.status IS NULL OR mm.status IN ('review_required
     OR ($1='rejected' AND mm.status='rejected')
     OR ($1='matched' AND mm.status='matched'))
   AND NOT EXISTS (SELECT 1 FROM local_movie_group_members lmgm WHERE lmgm.source_provider=m.provider AND lmgm.source_movie_id=m.provider_id)
+  AND ($1<>'unresolved' OR NOT EXISTS (SELECT 1 FROM public_movie_sources nf_s
+       JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)`+schedule.NonFilmOverrideJoinSQL+`
+       WHERE (nf_s.source_provider,nf_s.source_movie_id)=(m.provider,m.provider_id) AND NOT `+schedule.FilmPageSQL+`))
   AND ($4::text='' OR strpos(lower(m.title), lower($4)) > 0
        OR strpos(lower(COALESCE(cache.localized_title, '')), lower($4)) > 0
        OR strpos(lower(COALESCE(cache.provider_title, '')), lower($4)) > 0

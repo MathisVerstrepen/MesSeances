@@ -288,3 +288,38 @@ func TestAdminMoviePatchBodyLimitAndCORS(t *testing.T) {
 		t.Fatalf("preflight status=%d methods=%q", responseRecorder.Code, responseRecorder.Header().Get("Access-Control-Allow-Methods"))
 	}
 }
+
+func TestAdminMovieNonFilmCorrection(t *testing.T) {
+	store := &adminMovieStoreStub{}
+	handler := adminMovieHandler(t, store)
+	cookie := loginAdmin(t, handler, "password")
+	if response := adminRequest(handler, http.MethodGet, "/api/v1/admin/movies?non_film=activity", "", "", cookie); response.Code != http.StatusOK || store.query.NonFilm != "activity" {
+		t.Fatalf("status=%d query=%+v", response.Code, store.query)
+	}
+	for _, query := range []string{"non_film=talk", "non_film=", "non_film=film&non_film=hidden"} {
+		if response := adminRequest(handler, http.MethodGet, "/api/v1/admin/movies?"+query, "", "", cookie); response.Code != http.StatusBadRequest {
+			t.Fatalf("query=%q status=%d", query, response.Code)
+		}
+	}
+	for body, want := range map[string]*string{
+		`{"expected_updated_at":"2026-08-30T12:00:00Z","overrides":{"non_film":null}}`:            nil,
+		`{"expected_updated_at":"2026-08-30T12:00:00Z","overrides":{"non_film":"activity:game"}}`: stringValue("activity:game"),
+	} {
+		response := adminRequest(handler, http.MethodPatch, "/api/v1/admin/movies/7", body, "http://localhost:3000", cookie)
+		if response.Code != http.StatusOK || !store.patch.Overrides.NonFilm.Present || (want == nil) != (store.patch.Overrides.NonFilm.Value == nil) || want != nil && *store.patch.Overrides.NonFilm.Value != *want {
+			t.Fatalf("body=%s status=%d patch=%+v", body, response.Code, store.patch.Overrides.NonFilm)
+		}
+	}
+	restore := `{"expected_updated_at":"2026-08-30T12:00:00Z","restore":["non_film"]}`
+	if response := adminRequest(handler, http.MethodPatch, "/api/v1/admin/movies/7", restore, "http://localhost:3000", cookie); response.Code != http.StatusOK || len(store.patch.Restore) != 1 || store.patch.Restore[0] != enrichment.AdminMovieFieldNonFilm {
+		t.Fatalf("restore status=%d patch=%+v", response.Code, store.patch)
+	}
+	for _, class := range []string{`"activity:rental"`, `"film"`, `""`, `7`} {
+		body := `{"expected_updated_at":"2026-08-30T12:00:00Z","overrides":{"non_film":` + class + `}}`
+		if response := adminRequest(handler, http.MethodPatch, "/api/v1/admin/movies/7", body, "http://localhost:3000", cookie); response.Code != http.StatusBadRequest {
+			t.Fatalf("class=%s status=%d", class, response.Code)
+		}
+	}
+}
+
+func stringValue(value string) *string { return &value }

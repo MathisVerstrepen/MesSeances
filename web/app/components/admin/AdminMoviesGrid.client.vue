@@ -28,12 +28,18 @@ import { AlertTriangle, LoaderCircle, RefreshCw } from '@lucide/vue'
 import AdminMoviesActionsCell from './AdminMoviesActionsCell.vue'
 import AdminMoviesMetadataCell from './AdminMoviesMetadataCell.vue'
 import AdminMoviePosterPicker from './AdminMoviePosterPicker.vue'
-import type { AdminMovieField, AdminMovieItem } from '~/types/api'
+import type {
+  AdminMovieField,
+  AdminMovieItem,
+  AdminMovieNonFilmFilter,
+} from '~/types/api'
 import {
   ADMIN_MOVIE_PAGE_SIZE,
   ADMIN_MOVIE_ROUTE_KEYS,
   adminMovieFieldLabels,
   adminMovieFieldValue,
+  adminMovieNonFilmFilterLabels,
+  formatAdminMovieNonFilm,
   adminMovieGridFilterModel,
   adminMovieQueryFromGrid,
   adminMovieRouteQuery,
@@ -51,6 +57,7 @@ import {
   type AdminMovieValidationErrors,
 } from '~/utils/adminMovies'
 import { formatRuntime } from '~/utils/formats'
+import { nonFilmTokenOptions } from '~/utils/nonFilm'
 import { mergeOwnedQuery, queriesEqual } from '~/utils/routeQuery'
 
 const modules = [
@@ -141,6 +148,9 @@ const overrideStatusInput = ref(routeState.value.override_status)
 const overrideFieldInput = ref<AdminMovieField | ''>(
   routeState.value.override_field ?? '',
 )
+const nonFilmInput = ref<AdminMovieNonFilmFilter | ''>(
+  routeState.value.non_film ?? '',
+)
 const drafts = ref<Record<string, AdminMovieDraft>>({})
 const rowErrors = ref<Record<string, string>>({})
 const pendingRows = ref<Record<string, boolean>>({})
@@ -228,6 +238,24 @@ const columnDefs: ColDef<AdminMovieItem>[] = [
     field: 'showtime_count',
     cellDataType: 'number',
     sortable: true,
+    filter: false,
+    editable: false,
+  },
+  {
+    colId: 'non_film',
+    headerName: adminMovieFieldLabels.non_film,
+    minWidth: 230,
+    valueGetter: (params) =>
+      params.data
+        ? adminMovieFieldValue(
+            params.data,
+            drafts.value[params.data.id],
+            'non_film',
+          )
+        : null,
+    cellRenderer: AdminMoviesMetadataCell,
+    cellRendererParams: { field: 'non_film' },
+    sortable: false,
     filter: false,
     editable: false,
   },
@@ -483,6 +511,7 @@ function formatFieldValue(
   field: AdminMovieField,
   value: AdminMovieDraftValue,
 ): string {
+  if (field === 'non_film') return formatAdminMovieNonFilm(value)
   if (value === null || value === undefined) return ''
   if (Array.isArray(value)) return value.join(', ')
   if (field === 'runtime_minutes') return formatRuntime(Number(value))
@@ -573,6 +602,23 @@ function updateSearch() {
   }, 350)
 }
 
+function updateNonFilmFilter() {
+  void replaceRoute({
+    ...routeState.value,
+    non_film: nonFilmInput.value || undefined,
+    page: 1,
+  })
+}
+
+// The session class is chosen from a list; « Film » clears it.
+function updateNonFilm(event: Event) {
+  const item = selectedDetailsItem.value
+  // SAFETY: updateNonFilm is attached only to the class select's change event.
+  const target = event.target as HTMLSelectElement
+  if (!item) return
+  updateDraft(item, 'non_film', target.value === '' ? null : target.value)
+}
+
 function updateOverrides() {
   const status = overrideStatusInput.value
   if (status === 'automatic') overrideFieldInput.value = ''
@@ -624,6 +670,7 @@ async function applyRoute() {
   searchInput.value = nextState.q
   overrideStatusInput.value = nextState.override_status
   overrideFieldInput.value = nextState.override_field ?? ''
+  nonFilmInput.value = nextState.non_film ?? ''
   if (!gridApi.value) return
   applyGridState(nextState)
   if (previousDataFingerprint !== routeDataFingerprint)
@@ -707,6 +754,23 @@ onBeforeUnmount(() => {
             v-for="(label, field) in fieldOptions"
             :key="field"
             :value="field"
+          >
+            {{ label }}
+          </option>
+        </select>
+      </label>
+      <label class="text-sm font-semibold text-ink">
+        Type de séance
+        <select
+          v-model="nonFilmInput"
+          class="editorial-field mt-1.5 min-w-40"
+          @change="updateNonFilmFilter"
+        >
+          <option value="">Tous les types</option>
+          <option
+            v-for="(label, value) in adminMovieNonFilmFilterLabels"
+            :key="value"
+            :value="value"
           >
             {{ label }}
           </option>
@@ -827,6 +891,66 @@ onBeforeUnmount(() => {
       </p>
 
       <div class="mt-4 grid gap-5 lg:grid-cols-2">
+        <div class="lg:col-span-2">
+          <div class="mb-1.5 flex min-h-8 flex-wrap items-center gap-2">
+            <label
+              :for="`${detailsId(selectedDetailsItem)}-non_film`"
+              class="text-sm font-semibold text-ink"
+              >{{
+                adminMovieFieldLabels.non_film
+              }}</label
+            >
+            <span
+              v-if="isAdminMovieFieldOverridden(selectedDetailsItem, drafts[selectedDetailsItem.id], 'non_film')"
+              class="inline-flex items-center gap-1 text-xs font-semibold text-primary"
+              ><span class="size-2 bg-primary" aria-hidden="true" />
+              Valeur manuelle</span
+            >
+            <button
+              v-if="isAdminMovieFieldOverridden(selectedDetailsItem, drafts[selectedDetailsItem.id], 'non_film')"
+              type="button"
+              class="ml-auto text-xs font-semibold text-accent underline underline-offset-2"
+              @click="restoreField(selectedDetailsItem, 'non_film')"
+            >
+              Restaurer la valeur automatique
+            </button>
+          </div>
+          <select
+            :id="`${detailsId(selectedDetailsItem)}-non_film`"
+            class="editorial-field max-w-md"
+            :value="detailValue('non_film')"
+            :disabled="Boolean(pendingRows[selectedDetailsItem.id])"
+            :aria-invalid="selectedDetailsErrors.non_film ? 'true' : undefined"
+            @change="updateNonFilm"
+          >
+            <option value="">Film</option>
+            <option
+              v-for="option in nonFilmTokenOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+          <p class="mt-1 text-xs text-muted">
+            Hors programme : la page disparaît du site. Activité : elle reste
+            sur les programmes des cinémas mais sort des listes de films. Ni
+            l’une ni l’autre n’est cherchée sur TMDB.
+          </p>
+          <p
+            v-if="selectedDetailsErrors.non_film"
+            class="mt-1 text-sm font-semibold text-primary"
+            role="alert"
+          >
+            {{ selectedDetailsErrors.non_film }}
+          </p>
+          <p
+            v-if="isAdminMovieFieldOverridden(selectedDetailsItem, drafts[selectedDetailsItem.id], 'non_film')"
+            class="mt-1 text-xs text-muted"
+          >
+            Automatique : {{ automaticValue(selectedDetailsItem, 'non_film') }}
+          </p>
+        </div>
         <div
           v-for="field in (['genres', 'overview', 'poster_url', 'backdrop_url', 'trailer_vf_youtube_key', 'trailer_vo_youtube_key'] as AdminMovieField[])"
           :key="field"

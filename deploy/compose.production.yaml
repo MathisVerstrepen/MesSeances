@@ -60,8 +60,9 @@ services:
       DATABASE_URL: postgresql://${UMAMI_POSTGRES_USER:-umami}:${UMAMI_POSTGRES_PASSWORD:?UMAMI_POSTGRES_PASSWORD is required}@umami-postgres:5432/${UMAMI_POSTGRES_DB:-umami}
       APP_SECRET: ${UMAMI_APP_SECRET:?UMAMI_APP_SECRET is required}
       TWO_FACTOR_ENCRYPTION_KEY: ${UMAMI_TWO_FACTOR_ENCRYPTION_KEY:?UMAMI_TWO_FACTOR_ENCRYPTION_KEY is required}
-      # Exclude observed browser-rendering crawlers using an ordinary Chrome identity.
-      IGNORE_IP: ${UMAMI_IGNORE_IP:-195.225.131.0/24}
+      # Exclude observed browser-rendering crawlers and agents using an ordinary
+      # Chrome identity. See README "Production analytics" before changing it.
+      IGNORE_IP: ${UMAMI_IGNORE_IP:-195.225.131.0/24,116.179.33.0/24,87.81.224.0/19,104.29.192.0/20,222.141.5.0/24}
       # The public reverse proxy must overwrite X-Real-IP with the client address.
       CLIENT_IP_HEADER: x-real-ip
     ports:

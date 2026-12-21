@@ -223,6 +223,24 @@ export interface Movie {
   original_language: string | null
   runtime_minutes: number
   updated_at: string
+  /** Activity held in the cinema rather than a screening; null or omitted for a film. */
+  non_film?: NonFilm | null
+}
+
+export type NonFilmCategory = 'activity'
+
+export type NonFilmKind =
+  | 'game'
+  | 'workshop'
+  | 'animation'
+  | 'exhibition'
+  | 'visit'
+  | 'meeting'
+
+/** Public activity of a cinema (game, workshop, visit…), not a screening. */
+export interface NonFilm {
+  category: NonFilmCategory
+  kind: NonFilmKind
 }
 
 export interface ResolvedTrailer {
@@ -396,6 +414,7 @@ export const adminMovieFields = [
   'backdrop_url',
   'trailer_vf_youtube_key',
   'trailer_vo_youtube_key',
+  'non_film',
 ] as const
 
 export type AdminMovieField = (typeof adminMovieFields)[number]
@@ -419,6 +438,8 @@ export interface AdminMovieMetadata {
   backdrop_url: string | null
   trailer_vf_youtube_key: string | null
   trailer_vo_youtube_key: string | null
+  /** Session class token (activity:game, hidden:rental…); null for a film. */
+  non_film: string | null
 }
 
 export interface AdminMovieItem {
@@ -459,9 +480,13 @@ export interface AdminMoviesQuery {
   genre?: string
   override_status: AdminMovieOverrideStatus
   override_field?: AdminMovieField
+  non_film?: AdminMovieNonFilmFilter
   sort: AdminMovieSort
   direction: AdminMovieSortDirection
 }
+
+/** Effective session class filter of the admin movie list. */
+export type AdminMovieNonFilmFilter = 'film' | 'hidden' | 'activity'
 
 export type AdminMovieOverrideValues = Partial<AdminMovieMetadata>
 

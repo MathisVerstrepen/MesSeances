@@ -424,11 +424,16 @@ watch(
 )
 onMounted(() => void applyFilmsRoute())
 
+const displayPreferences = useDisplayPreferences()
 const normalizedResults = computed(() =>
-  discovery.filter(
-    response.value ? toTheaterShowtimeResults(response.value) : [],
-    (item) => item.movieSlug,
-  ),
+  discovery
+    .filter(
+      response.value ? toTheaterShowtimeResults(response.value) : [],
+      (item) => item.movieSlug,
+    )
+    .filter(
+      (item) => !displayPreferences.hides({ non_film: item.movieNonFilm }),
+    ),
 )
 const movieGroups = computed(() =>
   groupShowtimeResults(sortShowtimeResults(normalizedResults.value), 'title'),

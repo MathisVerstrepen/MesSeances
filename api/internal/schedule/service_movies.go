@@ -184,6 +184,9 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 			return
 		}
 		slug := view.publicMovieSlug(record.Movie)
+		if view.isActivity(slug) {
+			return
+		}
 		if inWeek {
 			weekCounts[slug]++
 		}
@@ -236,7 +239,7 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 	grouped := make([]catalogGroupedMovie, 0, len(order))
 	for _, slug := range order {
 		count := counts[slug]
-		if !includeEnded && count.current == 0 {
+		if !includeEnded && count.current == 0 || view.isActivity(slug) {
 			continue
 		}
 		index := view.movieBySlug[slug]

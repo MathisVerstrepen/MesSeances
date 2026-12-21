@@ -119,3 +119,18 @@ func TestCompleteCoverageExcludesVeoTicketingTheater(t *testing.T) {
 		t.Fatal("Véo coverage eligibility")
 	}
 }
+
+func TestCGRVersionRuleAcceptsOnlyFullyUnknownVersions(t *testing.T) {
+	if silent, unknown, err := cgrVersionRule(ShowtimeRecord{}); silent || !unknown || err != nil {
+		t.Fatal("unknown version")
+	}
+	for _, s := range []ShowtimeRecord{
+		{Language: LanguageVF, ProviderVersion: "Localization.Language.French"},
+		{ProviderVersion: "Localization.Language.French"},
+		{Language: LanguageVF},
+	} {
+		if silent, unknown, err := cgrVersionRule(s); silent || unknown || err != nil {
+			t.Fatalf("%+v silent=%t unknown=%t err=%v", s, silent, unknown, err)
+		}
+	}
+}

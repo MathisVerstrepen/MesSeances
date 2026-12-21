@@ -13,6 +13,7 @@ import {
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
 import { posterImageSources, safeBackdropUrl } from '~/utils/safeImageUrl'
+import { nonFilmLabel } from '~/utils/nonFilm'
 
 const props = withDefaults(
   defineProps<{
@@ -25,6 +26,9 @@ const props = withDefaults(
     selected: false,
   },
 )
+
+// « Activité · Jeu » when the session is not a screening.
+const kindLabel = computed(() => nonFilmLabel(props.result.movieNonFilm))
 
 const emit = defineEmits<{
   toggleSelection: [key: string]
@@ -248,6 +252,12 @@ function formatRoom(room: string) {
         }}</NuxtLink
       >
     </h3>
+    <p
+      v-if="kindLabel"
+      class="-mt-2 mb-3 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-muted"
+    >
+      {{ kindLabel }}
+    </p>
     <p class="text-2xl font-black tabular-nums tracking-[-0.045em] text-ink">
       {{ formatParisTime(displayedStartTime) }}
       <template v-if="result.end"
@@ -377,6 +387,12 @@ function formatRoom(room: string) {
         }}</NuxtLink
       >
     </h3>
+    <p
+      v-if="showMovie && kindLabel"
+      class="-mt-2 mb-3 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-muted"
+    >
+      {{ kindLabel }}
+    </p>
 
     <p
       class="whitespace-nowrap text-[min(1.5rem,12cqi)] leading-tight font-black tabular-nums tracking-[-0.045em] text-ink"

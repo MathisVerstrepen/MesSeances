@@ -13,6 +13,7 @@ import {
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
+import { nonFilmLabel } from '~/utils/nonFilm'
 
 const props = withDefaults(
   defineProps<{
@@ -82,6 +83,8 @@ const displayedStartTime = computed(() =>
     : props.result.advertisedStartTime,
 )
 const isChronological = computed(() => props.showMovie)
+// « Activité · Jeu » when the session is not a screening.
+const kindLabel = computed(() => nonFilmLabel(props.result.movieNonFilm))
 const selectionLabel = computed(
   () =>
     `${props.selected ? 'Retirer' : 'Ajouter'} la séance de ${props.result.movieTitle} à ${formatParisTime(displayedStartTime.value)} au cinéma ${props.result.theaterName}`,
@@ -246,6 +249,12 @@ function formatRoom(room: string) {
             }}</NuxtLink
           >
         </h3>
+        <p
+          v-if="kindLabel"
+          class="mt-0.5 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-muted"
+        >
+          {{ kindLabel }}
+        </p>
         <div
           v-if="scope === 'multi-theater'"
           class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted"

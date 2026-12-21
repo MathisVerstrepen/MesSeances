@@ -1,3 +1,4 @@
+import type { NonFilmCategory } from './api'
 export type AccountState =
   | 'anonymous'
   | 'pending_email'
@@ -65,3 +66,15 @@ export type GoogleStart =
   | { mode: 'login' }
   | { mode: 'link'; grant: string }
   | { mode: 'reauth'; action: AccountAction; target?: string }
+
+/** Non-film sessions the account removes from its views. */
+export interface AccountDisplayPreferences {
+  username: string
+  hidden_non_film_categories: NonFilmCategory[]
+}
+
+export interface SaveAccountDisplayPreferences {
+  expected_username: string
+  /** Comma-separated categories, empty to hide nothing. */
+  hidden_non_film_categories: string
+}

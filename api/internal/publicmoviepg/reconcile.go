@@ -103,6 +103,10 @@ type metadataOverride struct {
 	titleSet, runtimeSet, releaseDateSet, genresSet         bool
 	overviewSet, posterSet, backdropSet                     bool
 	trailerVFSet, trailerVOSet                              bool
+	// nonFilmCategory and nonFilmKind are an administrator's class, both nil
+	// for a forced film (migration 105).
+	nonFilmCategory, nonFilmKind *string
+	nonFilmSet                   bool
 }
 
 // Reconcile updates durable public identities using only strict persisted evidence.
@@ -173,6 +177,9 @@ func Reconcile(ctx context.Context, tx pgx.Tx) error {
 		return err
 	}
 	if err := persistAssignments(ctx, tx, components, movies, retainedOrphans); err != nil {
+		return err
+	}
+	if err := persistNonFilm(ctx, tx, components); err != nil {
 		return err
 	}
 	changed := []sourceKey{}
@@ -577,7 +584,10 @@ func loadMetadataOverrides(ctx context.Context, tx pgx.Tx) (map[int64]metadataOv
     overview, overview_overridden, poster_url, poster_url_overridden,
     backdrop_url, backdrop_url_overridden,
     trailer_vf_youtube_key, trailer_vf_youtube_key_overridden,
-    trailer_vo_youtube_key, trailer_vo_youtube_key_overridden
+    trailer_vo_youtube_key, trailer_vo_youtube_key_overridden,
+    COALESCE((to_jsonb(public_movie_metadata_overrides)->>'non_film_overridden')::boolean, false),
+    to_jsonb(public_movie_metadata_overrides)->>'non_film_category',
+    to_jsonb(public_movie_metadata_overrides)->>'non_film_kind'
 FROM public_movie_metadata_overrides ORDER BY public_movie_id FOR UPDATE`)
 	if err != nil {
 		return nil, fmt.Errorf("lock public movie metadata overrides failed")
@@ -593,6 +603,7 @@ FROM public_movie_metadata_overrides ORDER BY public_movie_id FOR UPDATE`)
 			&item.overview, &item.overviewSet, &item.poster, &item.posterSet,
 			&item.backdrop, &item.backdropSet, &item.trailerVF, &item.trailerVFSet,
 			&item.trailerVO, &item.trailerVOSet,
+			&item.nonFilmSet, &item.nonFilmCategory, &item.nonFilmKind,
 		); err != nil {
 			return nil, fmt.Errorf("lock public movie metadata overrides failed")
 		}
@@ -676,20 +687,21 @@ func (target *metadataOverride) inherit(source metadataOverride) bool {
 	if !target.trailerVOSet && source.trailerVOSet {
 		target.trailerVO, target.trailerVOSet, changed = clone(source.trailerVO), true, true
 	}
+	if !target.nonFilmSet && source.nonFilmSet {
+		target.nonFilmCategory, target.nonFilmKind, target.nonFilmSet, changed = clone(source.nonFilmCategory), clone(source.nonFilmKind), true, true
+	}
 	return changed
 }
 
 func persistMetadataOverride(ctx context.Context, tx pgx.Tx, id int64, item metadataOverride) error {
-	_, err := tx.Exec(ctx, `INSERT INTO public_movie_metadata_overrides (
-    public_movie_id, title, title_overridden, runtime_minutes, runtime_minutes_overridden,
+	columns := `public_movie_id, title, title_overridden, runtime_minutes, runtime_minutes_overridden,
     release_date, release_date_overridden, genres, genres_overridden,
     overview, overview_overridden, poster_url, poster_url_overridden,
     backdrop_url, backdrop_url_overridden,
     trailer_vf_youtube_key, trailer_vf_youtube_key_overridden,
-    trailer_vo_youtube_key, trailer_vo_youtube_key_overridden
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
-ON CONFLICT (public_movie_id) DO UPDATE SET
-    title=EXCLUDED.title, title_overridden=EXCLUDED.title_overridden,
+    trailer_vo_youtube_key, trailer_vo_youtube_key_overridden`
+	values := `$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19`
+	updates := `title=EXCLUDED.title, title_overridden=EXCLUDED.title_overridden,
     runtime_minutes=EXCLUDED.runtime_minutes, runtime_minutes_overridden=EXCLUDED.runtime_minutes_overridden,
     release_date=EXCLUDED.release_date, release_date_overridden=EXCLUDED.release_date_overridden,
     genres=EXCLUDED.genres, genres_overridden=EXCLUDED.genres_overridden,
@@ -697,13 +709,21 @@ ON CONFLICT (public_movie_id) DO UPDATE SET
     poster_url=EXCLUDED.poster_url, poster_url_overridden=EXCLUDED.poster_url_overridden,
     backdrop_url=EXCLUDED.backdrop_url, backdrop_url_overridden=EXCLUDED.backdrop_url_overridden,
     trailer_vf_youtube_key=EXCLUDED.trailer_vf_youtube_key, trailer_vf_youtube_key_overridden=EXCLUDED.trailer_vf_youtube_key_overridden,
-    trailer_vo_youtube_key=EXCLUDED.trailer_vo_youtube_key, trailer_vo_youtube_key_overridden=EXCLUDED.trailer_vo_youtube_key_overridden`,
-		id, item.title, item.titleSet, item.runtime, item.runtimeSet,
+    trailer_vo_youtube_key=EXCLUDED.trailer_vo_youtube_key, trailer_vo_youtube_key_overridden=EXCLUDED.trailer_vo_youtube_key_overridden`
+	args := []any{id, item.title, item.titleSet, item.runtime, item.runtimeSet,
 		item.releaseDate, item.releaseDateSet, nullableGenres(item), item.genresSet,
 		item.overview, item.overviewSet, item.poster, item.posterSet,
 		item.backdrop, item.backdropSet, item.trailerVF, item.trailerVFSet,
-		item.trailerVO, item.trailerVOSet)
-	if err != nil {
+		item.trailerVO, item.trailerVOSet}
+	// Only migration 105 schemas hold a class, so only they are written one.
+	// An unset class stays as stored.
+	if item.nonFilmSet {
+		columns += ", non_film_category, non_film_kind, non_film_overridden"
+		values += ",$20,$21,true"
+		updates += ", non_film_category=EXCLUDED.non_film_category, non_film_kind=EXCLUDED.non_film_kind, non_film_overridden=true"
+		args = append(args, item.nonFilmCategory, item.nonFilmKind)
+	}
+	if _, err := tx.Exec(ctx, "INSERT INTO public_movie_metadata_overrides ("+columns+") VALUES ("+values+")\nON CONFLICT (public_movie_id) DO UPDATE SET\n    "+updates, args...); err != nil {
 		return fmt.Errorf("write inherited public movie metadata overrides failed")
 	}
 	return nil

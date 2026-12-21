@@ -215,6 +215,7 @@ function filmHref(filmSlug: string, theaterId: string): string {
   )
 }
 
+const displayPreferences = useDisplayPreferences()
 // Page theaters in directory order, with their sessions grouped by film.
 const theaterSections = computed(() => {
   const current = success.value
@@ -235,7 +236,9 @@ const theaterSections = computed(() => {
       return {
         theater,
         movies: groupShowtimesByMovie(
-          timeline.get(theater.id)?.showtimes ?? [],
+          (timeline.get(theater.id)?.showtimes ?? []).filter(
+            (showtime) => !displayPreferences.hides(showtime.movie),
+          ),
         ).map((group) => {
           const media = current.timeline?.media[group.movie.slug]
           const movieUrl =

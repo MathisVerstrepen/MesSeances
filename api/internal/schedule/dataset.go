@@ -81,6 +81,11 @@ type PublicMovieRecord struct {
 	// the snapshot view is built.
 	LiveShowKind        string
 	LiveShowInstitution string
+	// NonFilmCategory and NonFilmKind classify a page that is not a film:
+	// hidden (room rental, closure, box-office entry) or activity. Public
+	// movie reconciliation persists them; both are empty for a film.
+	NonFilmCategory string
+	NonFilmKind     string
 }
 
 type PublicMovieSourceRecord struct {

@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode"
+
+	"messeances/api/internal/nonfilm"
 )
 
 const maxScheduleAge = 24 * time.Hour
@@ -59,17 +61,20 @@ type SnapshotView struct {
 	theaterTechnologies [][]Format
 	movieBySlug         map[string]movieIndex
 	movieAlias          map[string]string
-	publicMovieByID     map[int64]int
-	movieOrder          []string
-	allMovieOrder       []string
-	movieDate           map[movieDateKey][]int
-	movieDates          map[string][]string
-	weekHistory         []weekHistoryCount
-	theaterPositions    []int
-	theaterCatalog      []int
-	theaterRank         []int
-	catalogRevision     string
-	catalogOnly         bool
+	// activityMovies holds the canonical slugs of activity pages, which stay
+	// on cinema programmes but leave film listings.
+	activityMovies   map[string]bool
+	publicMovieByID  map[int64]int
+	movieOrder       []string
+	allMovieOrder    []string
+	movieDate        map[movieDateKey][]int
+	movieDates       map[string][]string
+	weekHistory      []weekHistoryCount
+	theaterPositions []int
+	theaterCatalog   []int
+	theaterRank      []int
+	catalogRevision  string
+	catalogOnly      bool
 	// The discovery aggregate depends only on the view and the local service
 	// day, but scans every session: build it once per day, not per request.
 	programmeMu sync.Mutex
@@ -98,6 +103,7 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		theaterTechnologies: make([][]Format, len(data.Theaters)),
 		movieBySlug:         make(map[string]movieIndex),
 		movieAlias:          make(map[string]string),
+		activityMovies:      make(map[string]bool),
 		publicMovieByID:     make(map[int64]int),
 		movieDate:           make(map[movieDateKey][]int),
 		movieDates:          make(map[string][]string),
@@ -108,6 +114,7 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 	}
 	classifyLiveShows(&view.data)
 	view.readiness = newSnapshotReadiness(view.data)
+	hidden := removeHiddenSessions(&view.data)
 	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {
 		view.catalogRevision = fmt.Sprintf("schedule:%d;enrichment:%d", revisions[0].ScheduleVersion, revisions[0].EnrichmentVersion)
@@ -118,15 +125,18 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 	}
 	for position, movie := range view.data.PublicMovies {
 		view.publicMovieByID[movie.ID] = position
-		if movie.RedirectToID != 0 {
+		if movie.RedirectToID != 0 || hidden[movie.ID] {
 			continue
 		}
 		slug := publicMovieIDSlug(movie.ID)
 		view.movieBySlug[slug] = movieIndex{firstShowtime: -1, publicMovie: position}
 		view.allMovieOrder = append(view.allMovieOrder, slug)
+		if movie.nonFilm().Category == nonfilm.CategoryActivity {
+			view.activityMovies[slug] = true
+		}
 	}
 	for _, movie := range view.data.PublicMovies {
-		if movie.RedirectToID == 0 {
+		if movie.RedirectToID == 0 || hidden[movie.RedirectToID] {
 			continue
 		}
 		if target, exists := view.publicMovieByID[movie.RedirectToID]; exists && view.data.PublicMovies[target].RedirectToID == 0 {
@@ -134,6 +144,9 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		}
 	}
 	for _, alias := range view.data.MovieAliases {
+		if hidden[alias.PublicMovieID] {
+			continue
+		}
 		if target, exists := view.publicMovieByID[alias.PublicMovieID]; exists && view.data.PublicMovies[target].RedirectToID == 0 {
 			view.movieAlias[alias.Slug] = publicMovieIDSlug(alias.PublicMovieID)
 		}
@@ -196,7 +209,9 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		if theaterPosition, exists := view.theaterByID[showing.TheaterID]; exists {
 			formats[theaterPosition][showing.Format] = true
 			view.theaterShowtimes[theaterPosition] = append(view.theaterShowtimes[theaterPosition], position)
-			cityMovies[view.theaterCity[theaterPosition]][slug] = true
+			if !view.activityMovies[slug] {
+				cityMovies[view.theaterCity[theaterPosition]][slug] = true
+			}
 		}
 		view.movieDate[movieDateKey{slug: slug, date: showing.ServiceDate}] = append(view.movieDate[movieDateKey{slug: slug, date: showing.ServiceDate}], position)
 		dateKey := movieDateKey{slug: slug, date: showing.ServiceDate}

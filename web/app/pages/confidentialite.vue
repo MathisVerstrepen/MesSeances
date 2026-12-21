@@ -22,7 +22,9 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         </div>
         <div>
           <dt>Contact pour les données personnelles</dt>
-          <dd><a href="mailto:contact@diikstra.fr">contact@diikstra.fr</a></dd>
+          <dd>
+            <a href="mailto:contact@messeances.fr">contact@messeances.fr</a>
+          </dd>
         </div>
       </dl>
     </section>
@@ -777,9 +779,9 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       </p>
       <p>
         Pour exercer ces droits, contactez :
-        <a href="mailto:contact@diikstra.fr">contact@diikstra.fr</a>. Une preuve
-        d’identité peut être demandée uniquement lorsque cela est nécessaire
-        pour vérifier l’identité du demandeur.
+        <a href="mailto:contact@messeances.fr">contact@messeances.fr</a>. Une
+        preuve d’identité peut être demandée uniquement lorsque cela est
+        nécessaire pour vérifier l’identité du demandeur.
       </p>
       <p>
         Vous pouvez également adresser une réclamation à la
@@ -875,8 +877,9 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 9 décembre 2026. Cette politique sera mise à jour
-        si les traitements, prestataires ou obligations applicables évoluent.
+        Dernière mise à jour : 21 décembre 2026. Cette politique sera mise à
+        jour si les traitements, prestataires ou obligations applicables
+        évoluent.
       </p>
     </section>
   </LegalPageLayout>

@@ -28,6 +28,15 @@ TMDB matches
   unmatch <provider> <source_id> <expected_updated_at>
                                            Mark an existing match as non-TMDB
 
+Session class (film, room rental, activity)
+  movie-search <title> [limit]             Find published pages (id, updated_at, class)
+  movies-by-class <film|hidden|activity> [limit] [offset]
+                                           Pages by effective session class
+  non-film <movie_id> <class|film|auto> <expected_updated_at>
+                                           Correct a page's class: activity:game,
+                                           hidden:rental... (see `spec`), film forces
+                                           a film, auto restores the automatic class
+
 Generic
   session                                  Check that the token is accepted
   spec                                     OpenAPI spec of every admin route (YAML)
@@ -142,6 +151,25 @@ correct)
 unmatch)
 	[[ $# -eq 3 ]] || usage
 	request POST "/tmdb-matches/$(seg "$1")/$(seg "$2")/unmatch" "{\"expected_updated_at\":$(json_string "$3")}"
+	;;
+movie-search)
+	[[ $# -ge 1 && $# -le 2 ]] || usage
+	request GET /movies "" -G --data-urlencode "search=$1" --data-urlencode "limit=${2:-20}"
+	;;
+movies-by-class)
+	[[ $# -ge 1 && $# -le 3 ]] || usage
+	request GET /movies "" -G --data-urlencode "non_film=$1" --data-urlencode "limit=${2:-50}" --data-urlencode "offset=${3:-0}" --data-urlencode "sort=showtime_count" --data-urlencode "direction=desc"
+	;;
+non-film)
+	[[ $# -eq 3 ]] || usage
+	positive_int "$1"
+	case "$2" in
+	auto) body="{\"expected_updated_at\":$(json_string "$3"),\"restore\":[\"non_film\"]}" ;;
+	film) body="{\"expected_updated_at\":$(json_string "$3"),\"overrides\":{\"non_film\":null}}" ;;
+	hidden:* | activity:*) body="{\"expected_updated_at\":$(json_string "$3"),\"overrides\":{\"non_film\":$(json_string "$2")}}" ;;
+	*) usage ;;
+	esac
+	request PATCH "/movies/$1" "$body"
 	;;
 get)
 	[[ $# -ge 1 ]] || usage
