@@ -505,6 +505,20 @@ const mock = createServer((request, response) => {
         default_view: 'semaine',
       })
     }
+    // Complete accounts load which non-film sessions they hide (none here) on
+    // cinema pages, the planning and city day programmes.
+    if (path === '/api/v1/account/display-preferences') {
+      if (scenario.state !== 'complete')
+        return json(
+          response,
+          { error: { code: 'authentication_required' } },
+          401,
+        )
+      return json(response, {
+        username: scenario.username,
+        hidden_non_film_categories: [],
+      })
+    }
     if (path === '/api/v1/account/theater-follows') {
       followGets++
       return json(response, follows)
