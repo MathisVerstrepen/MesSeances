@@ -10,6 +10,7 @@ import {
   catalogEventData,
   DATE_TRACKER_KEY,
   dateEventData,
+  isAutomatedBrowser,
   LOAD_SLOW_MS,
   loadEventData,
   RESERVATION_TRACKER_KEY,
@@ -25,6 +26,25 @@ import {
   type SlotSearch,
   type TrackerPayload,
 } from '../app/utils/publicAnalytics.ts'
+
+test('automated browsers are never measured', async () => {
+  assert.equal(isAutomatedBrowser({ webdriver: true }), true)
+  for (const webdriver of [false, undefined])
+    assert.equal(isAutomatedBrowser({ webdriver }), false)
+  // The plugin checks it before loading the tracker or providing trackers.
+  const plugin = await readFile(
+    new URL('../app/plugins/public-analytics.client.ts', import.meta.url),
+    'utf8',
+  )
+  assert.match(
+    plugin,
+    /if \(!scriptUrl \|\| !website \|\| isAutomatedBrowser\(navigator\)\) return\n/u,
+  )
+  assert.ok(
+    plugin.indexOf('isAutomatedBrowser(navigator)') <
+      plugin.indexOf('window.__publicPageview ='),
+  )
+})
 
 test('public analytics routes fail closed and referrers discard sensitive fields', () => {
   for (const path of [

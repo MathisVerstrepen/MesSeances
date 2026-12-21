@@ -2,6 +2,7 @@ import {
   createPublicAnalytics,
   DATE_TRACKER_KEY,
   dateEventData,
+  isAutomatedBrowser,
   loadEventData,
   publicAnalyticsReferrer,
   RESERVATION_TRACKER_KEY,
@@ -43,7 +44,7 @@ export default defineNuxtPlugin((app) => {
   const config = useRuntimeConfig().public
   const scriptUrl = config.umamiScriptUrl.trim()
   const website = config.umamiWebsiteId.trim()
-  if (!scriptUrl || !website) return
+  if (!scriptUrl || !website || isAutomatedBrowser(navigator)) return
   const router = useRouter()
   const owner = createPublicAnalytics(
     {

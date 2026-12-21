@@ -689,6 +689,26 @@ export async function spaScenario({
         (await evaluate(failed, `location.pathname === '/credits'`)),
       'tracker load failure remains optional and never retries on private navigation',
     )
+    // The harness hides automation from the page; restore the flag on one tab.
+    const automated = await tab()
+    await getCDP().send(
+      'Page.addScriptToEvaluateOnNewDocument',
+      {
+        source: `Object.defineProperty(Navigator.prototype, 'webdriver', { configurable: true, get: () => true })`,
+      },
+      automated.sessionId,
+    )
+    await go(automated, '/credits')
+    await delay(300)
+    check(
+      automated.collections.length === 0 &&
+        automated.trackerCount === 0 &&
+        (await evaluate(
+          automated,
+          `navigator.webdriver === true && !window.umami`,
+        )),
+      'automated browser loads no tracker and sends no analytics',
+    )
   }
 
   // Isolated fixture cookies exercise request-scoped SSR and separate browser stores.
