@@ -260,10 +260,9 @@ func parseShowtime(item showtimeResponse, theater cinema, movie movie, advertise
 	if serviceDate != advertisedDate {
 		return schedule.ShowtimeRecord{}, fmt.Errorf("showtime does not match advertised date")
 	}
-	language, providerVersion, err := normalizeVersion(item.Tags)
-	if err != nil {
-		return schedule.ShowtimeRecord{}, err
-	}
+	// A session without a recognizable version tag is kept with an unknown
+	// version; Sync fails when too many sessions lack one.
+	language, providerVersion := normalizeVersion(item.Tags)
 	bookingURL, err := ticketingURL(item.Data.Ticketing)
 	if err != nil {
 		return schedule.ShowtimeRecord{}, err
@@ -299,7 +298,9 @@ func parseStartTime(raw string, location *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-func normalizeVersion(tags []string) (schedule.Language, string, error) {
+// normalizeVersion maps Boxoffice localization tags to a language and the
+// provider version it came from. Both are empty when no tag is recognized.
+func normalizeVersion(tags []string) (schedule.Language, string) {
 	available := make(map[string]bool, len(tags))
 	for _, tag := range tags {
 		available[strings.TrimSpace(tag)] = true
@@ -307,30 +308,30 @@ func normalizeVersion(tags []string) (schedule.Language, string, error) {
 	for _, tag := range tags {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(tag), "Localization.Language."); ok && strings.EqualFold(strings.TrimSpace(value), "VOF") {
 			if available["Showtime.Accessibility.Subtitled"] {
-				return schedule.LanguageVOSTFR, strings.TrimSpace(tag), nil
+				return schedule.LanguageVOSTFR, strings.TrimSpace(tag)
 			}
-			return schedule.LanguageVO, strings.TrimSpace(tag), nil
+			return schedule.LanguageVO, strings.TrimSpace(tag)
 		}
 	}
 	if available["Localization.Version.Original"] && available["Showtime.Accessibility.Subtitled"] {
-		return schedule.LanguageVOSTFR, "Localization.Version.Original+Showtime.Accessibility.Subtitled", nil
+		return schedule.LanguageVOSTFR, "Localization.Version.Original+Showtime.Accessibility.Subtitled"
 	}
 	if available["Localization.Language.French"] {
-		return schedule.LanguageVF, "Localization.Language.French", nil
+		return schedule.LanguageVF, "Localization.Language.French"
 	}
 	if available["Localization.Version.Original"] {
-		return schedule.LanguageVO, "Localization.Version.Original", nil
+		return schedule.LanguageVO, "Localization.Version.Original"
 	}
 	const prefix = "Localization.Language."
 	for _, tag := range tags {
 		if strings.HasPrefix(tag, prefix) {
 			value := strings.ToUpper(strings.TrimSpace(strings.TrimPrefix(tag, prefix)))
 			if value != string(schedule.LanguageAll) && languagePattern.MatchString(value) {
-				return schedule.Language(value), tag, nil
+				return schedule.Language(value), tag
 			}
 		}
 	}
-	return "", "", fmt.Errorf("showtime language is unknown")
+	return "", ""
 }
 
 func normalizeFormat(tags []string) schedule.Format {

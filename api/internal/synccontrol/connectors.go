@@ -105,6 +105,11 @@ func CGRConnector(newClient func() (cgr.Getter, error)) *SourceConnector[cgr.Get
 		outcome: func(s cgr.SyncSummary) SyncOutcome {
 			return sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
 		},
+		report: func(e *ProductionExecutor, s cgr.SyncSummary, _ error, _ *[]string) {
+			if s.UnknownVersions > 0 {
+				e.logger.Info("cgr_source_summary", "unknown_versions", s.UnknownVersions)
+			}
+		},
 	}
 }
 

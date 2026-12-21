@@ -133,7 +133,7 @@ var providerRuleSet = map[Provider]providerRules{
 	},
 	ProviderCGR: {
 		identity: cgrIdentity, booking: cgrBookingURL, poster: cgrPosterURL,
-		unknownRuntime: true, serviceDay: serviceDayStrictOvernight,
+		unknownRuntime: true, serviceDay: serviceDayStrictOvernight, version: cgrVersionRule,
 		completeCoverage: anyTheater,
 	},
 	ProviderMegarama: {
@@ -461,6 +461,12 @@ func patheBookingURL(raw, showingID, _ string) bool {
 	}
 	parts := strings.Split(parsed.Path, "/")
 	return parsed.Host == "s.pathe.fr" && parsed.RawQuery == "" && len(parts) == 4 && parts[0] == "" && parts[1] == "fr" && providerIdentity.MatchString(parts[2]) && parts[2] == showingID && parts[3] == "booking" && !strings.Contains(parsed.Path, `\`) && !hasPatheTraversalSegment(parsed.Path)
+}
+
+// cgrVersionRule: sessions without a recognizable version tag carry neither
+// language nor provider version.
+func cgrVersionRule(s ShowtimeRecord) (bool, bool, error) {
+	return false, s.Language == "" && s.ProviderVersion == "", nil
 }
 
 func cgrBookingURL(raw, _, _ string) bool {
