@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"messeances/api/internal/nonfilm"
 	"messeances/api/internal/tmdb"
 )
 
@@ -34,6 +35,9 @@ const (
 	AdminMovieFieldBackdropURL         AdminMovieField = "backdrop_url"
 	AdminMovieFieldTrailerVFYouTubeKey AdminMovieField = "trailer_vf_youtube_key"
 	AdminMovieFieldTrailerVOYouTubeKey AdminMovieField = "trailer_vo_youtube_key"
+	// AdminMovieFieldNonFilm is the page's class: null for a film, else a
+	// nonfilm token such as activity:game or hidden:rental.
+	AdminMovieFieldNonFilm AdminMovieField = "non_film"
 )
 
 var adminMovieFields = []AdminMovieField{
@@ -46,6 +50,7 @@ var adminMovieFields = []AdminMovieField{
 	AdminMovieFieldBackdropURL,
 	AdminMovieFieldTrailerVFYouTubeKey,
 	AdminMovieFieldTrailerVOYouTubeKey,
+	AdminMovieFieldNonFilm,
 }
 
 type AdminMovieMetadata struct {
@@ -58,6 +63,7 @@ type AdminMovieMetadata struct {
 	BackdropURL         *string  `json:"backdrop_url"`
 	TrailerVFYouTubeKey *string  `json:"trailer_vf_youtube_key"`
 	TrailerVOYouTubeKey *string  `json:"trailer_vo_youtube_key"`
+	NonFilm             *string  `json:"non_film"`
 }
 
 type AdminMovieItem struct {
@@ -87,8 +93,10 @@ type AdminMovieQuery struct {
 	Genre           string
 	OverrideStatus  string
 	OverrideField   AdminMovieField
-	Sort            string
-	Direction       string
+	// NonFilm filters on the effective class: film, hidden or activity.
+	NonFilm   string
+	Sort      string
+	Direction string
 }
 
 type AdminMovieOverrideValue[T any] struct {
@@ -106,6 +114,7 @@ type AdminMovieOverrides struct {
 	BackdropURL         AdminMovieOverrideValue[string]
 	TrailerVFYouTubeKey AdminMovieOverrideValue[string]
 	TrailerVOYouTubeKey AdminMovieOverrideValue[string]
+	NonFilm             AdminMovieOverrideValue[string]
 }
 
 type AdminMoviePatch struct {
@@ -209,6 +218,9 @@ func validAdminMovieQuery(query AdminMovieQuery) bool {
 	if query.OverrideField != "" && !ValidAdminMovieField(query.OverrideField) || query.OverrideStatus == "automatic" && query.OverrideField != "" {
 		return false
 	}
+	if query.NonFilm != "" && query.NonFilm != "film" && query.NonFilm != string(nonfilm.CategoryHidden) && query.NonFilm != string(nonfilm.CategoryActivity) {
+		return false
+	}
 	if query.Sort != "title" && query.Sort != "runtime_minutes" && query.Sort != "release_date" && query.Sort != "updated_at" && query.Sort != "id" && query.Sort != "showtime_count" {
 		return false
 	}
@@ -262,10 +274,17 @@ func normalizeAdminMoviePatch(patch *AdminMoviePatch) bool {
 		!validOptionalAdminMovieString(patch.Overrides.PosterURL, 4096, validAdminMovieURL) ||
 		!validOptionalAdminMovieString(patch.Overrides.BackdropURL, 4096, validAdminMovieURL) ||
 		!validOptionalAdminMovieString(patch.Overrides.TrailerVFYouTubeKey, 11, validAdminMovieTrailerKey) ||
-		!validOptionalAdminMovieString(patch.Overrides.TrailerVOYouTubeKey, 11, validAdminMovieTrailerKey) {
+		!validOptionalAdminMovieString(patch.Overrides.TrailerVOYouTubeKey, 11, validAdminMovieTrailerKey) ||
+		!validOptionalAdminMovieString(patch.Overrides.NonFilm, 32, validAdminMovieNonFilm) {
 		return false
 	}
 	return true
+}
+
+// validAdminMovieNonFilm accepts a non-film class token; null forces a film.
+func validAdminMovieNonFilm(value string) bool {
+	_, ok := nonfilm.ParseToken(value)
+	return ok
 }
 
 func validOptionalAdminMovieString(value AdminMovieOverrideValue[string], limit int, validate func(string) bool) bool {
@@ -311,6 +330,8 @@ func overridePresent(overrides AdminMovieOverrides, field AdminMovieField) bool 
 		return overrides.TrailerVFYouTubeKey.Present
 	case AdminMovieFieldTrailerVOYouTubeKey:
 		return overrides.TrailerVOYouTubeKey.Present
+	case AdminMovieFieldNonFilm:
+		return overrides.NonFilm.Present
 	default:
 		return false
 	}

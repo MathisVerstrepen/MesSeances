@@ -188,7 +188,7 @@ const followedActivitySQL = `WITH followed AS MATERIALIZED (SELECT unnest($1::te
  page AS MATERIALIZED (
  SELECT e.* FROM followed f CROSS JOIN bounds b CROSS JOIN LATERAL (
  SELECT * FROM cinema_activity_episodes WHERE theater_id=f.theater_id AND superseded_by_id IS NULL
- AND kind<>'baseline' AND id<=b.upper_id
+ AND kind<>'baseline' AND id<=b.upper_id AND ` + schedule.FilmActivityEpisodeSQL + `
  AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint))
  ORDER BY detected_at DESC,id DESC LIMIT $5) e
  ORDER BY e.detected_at DESC,e.id DESC LIMIT $5),

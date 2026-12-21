@@ -126,6 +126,8 @@ func checkHistoryNumbers(value any) error {
 // of database locale and UNION-derived C collations. Sorting remains bytewise.
 const historyWhitespace = `U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000'`
 
+// Statistics count film screenings: non-film sessions (room rentals,
+// activities) are left out of source_movies and so of every figure.
 // Genre expansion and aliases come from schedule.StatisticsGenreAliases, the
 // table behind schedule.statisticsGenreParents and schedule.statisticsGenre,
 // and apply before per-film deduplication. This read-only projection also
@@ -136,7 +138,8 @@ var historyCanonicalCTE = `WITH genre_aliases(alias,labels) AS (VALUES ` + histo
 ), source_movies AS MATERIALIZED (
  SELECT s.source_provider provider,s.source_movie_id movie_provider_id,c.id movie_id,c.original_language
  FROM retained_sources h JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(h.provider,h.movie_provider_id)
- JOIN public_movies p ON p.id=s.public_movie_id JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id)
+ JOIN public_movies p ON p.id=s.public_movie_id JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id)` + schedule.NonFilmOverrideJoinSQL + `
+ WHERE ` + schedule.FilmPageSQL + `
 ), movies AS MATERIALIZED (
  SELECT DISTINCT c.id,CASE WHEN o.title_overridden THEN o.title ELSE c.title END title,
  CASE WHEN o.runtime_minutes_overridden THEN o.runtime_minutes ELSE c.runtime_minutes END runtime,

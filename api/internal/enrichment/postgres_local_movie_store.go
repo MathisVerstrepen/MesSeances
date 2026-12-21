@@ -17,6 +17,29 @@ func (s *PostgresStore) IsLocallyMerged(ctx context.Context, sourceProvider, sou
 	return isLocallyMerged(ctx, s.pool, sourceProvider, sourceMovieID)
 }
 
+// SourceNonFilm reads the class of a source's canonical public page, an
+// administrator's correction winning. The columns of migrations 104 and 105
+// are read through the rows' JSON form, so older schemas, which migration
+// tests publish under, read films.
+func (s *PostgresStore) SourceNonFilm(ctx context.Context, sourceProvider, sourceMovieID string) (nonFilm, known bool, err error) {
+	if !validSourceIdentity(sourceProvider, sourceMovieID) {
+		return false, false, ErrLocalMovieInvalid
+	}
+	err = s.pool.QueryRow(ctx, `SELECT CASE WHEN COALESCE((to_jsonb(o)->>'non_film_overridden')::boolean,false)
+    THEN to_jsonb(o)->>'non_film_category' ELSE to_jsonb(c)->>'non_film_category' END IS NOT NULL
+FROM public_movie_sources s JOIN public_movies p ON p.id=s.public_movie_id
+JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id)
+LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=c.id
+WHERE s.source_provider=$1 AND s.source_movie_id=$2`, sourceProvider, sourceMovieID).Scan(&nonFilm)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("read source non-film class failed")
+	}
+	return nonFilm, true, nil
+}
+
 type localMovieQueryRow interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }

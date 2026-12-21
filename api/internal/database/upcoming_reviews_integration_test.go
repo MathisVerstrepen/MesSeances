@@ -26,7 +26,7 @@ func TestUpcomingReviewsUpgradeFrom032Integration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const snapshot = `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(m)-'original_language'-'metacritic_id') FROM public_movies m),(SELECT jsonb_agg(to_jsonb(a)) FROM movie_slug_aliases a),(SELECT jsonb_agg(to_jsonb(o)) FROM public_movie_metadata_overrides o),(SELECT jsonb_agg(to_jsonb(s)) FROM tmdb_upcoming_state s),(SELECT jsonb_agg(to_jsonb(s)) FROM showtimes s))::text`
+	const snapshot = `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(m)-'original_language'-'metacritic_id'-'non_film_category'-'non_film_kind') FROM public_movies m),(SELECT jsonb_agg(to_jsonb(a)) FROM movie_slug_aliases a),(SELECT jsonb_agg(to_jsonb(o)-'non_film_category'-'non_film_kind'-'non_film_overridden') FROM public_movie_metadata_overrides o),(SELECT jsonb_agg(to_jsonb(s)) FROM tmdb_upcoming_state s),(SELECT jsonb_agg(to_jsonb(s)) FROM showtimes s))::text`
 	var before, after string
 	if err := pool.QueryRow(ctx, snapshot).Scan(&before); err != nil {
 		t.Fatal(err)

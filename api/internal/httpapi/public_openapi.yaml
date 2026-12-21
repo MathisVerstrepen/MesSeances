@@ -762,6 +762,9 @@ components:
         updated_at:
           type: string
           format: date-time
+        non_film:
+          description: Présent quand la séance est une activité (jeu, atelier, visite…) et non une projection.
+          $ref: "#/components/schemas/NonFilm"
     Trailer:
       type: object
       required: [type, url, source, language]
@@ -778,7 +781,7 @@ components:
           type: [string, "null"]
     MovieCatalogItem:
       type: object
-      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show]
+      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show, non_film]
       properties:
         original_title:
           type: [string, "null"]
@@ -845,6 +848,22 @@ components:
           oneOf:
             - $ref: "#/components/schemas/LiveShow"
             - type: "null"
+        non_film:
+          description: Activité proposée par le cinéma (jeu, atelier, visite…) plutôt qu’une projection, null pour un film. Les activités n’apparaissent ni dans le catalogue, ni dans la recherche par créneau, ni dans les statistiques.
+          oneOf:
+            - $ref: "#/components/schemas/NonFilm"
+            - type: "null"
+    NonFilm:
+      type: object
+      required: [category, kind]
+      properties:
+        category:
+          type: string
+          enum: [activity]
+        kind:
+          type: string
+          enum: [game, workshop, animation, exhibition, visit, meeting]
+          description: Jeu, atelier, animation, exposition, visite ou réunion.
     LiveShow:
       type: object
       required: [kind, institution]

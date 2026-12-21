@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"messeances/api/internal/nonfilm"
 	"messeances/api/internal/tmdb"
 )
 
@@ -44,6 +45,9 @@ const (
 
 type Store interface {
 	IsLocallyMerged(context.Context, string, string) (bool, error)
+	// SourceNonFilm tells whether a source's public page is a room rental,
+	// closure or activity; known is false for a source without a page yet.
+	SourceNonFilm(context.Context, string, string) (nonFilm, known bool, err error)
 	Match(context.Context, string, string, string) (Match, bool, error)
 	ConfirmedMatches(context.Context, string, string, int, int) ([]ReusableMetadataMatch, error)
 	Metadata(context.Context, string, int64, string) (Metadata, bool, error)
@@ -180,6 +184,23 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	existing, found, err := m.store.Match(ctx, provider, movie.ProviderID, ProviderTMDB)
 	if err != nil {
 		return false, err
+	}
+	// Room rentals, closures and activities (LOCATION, Kinepolis Play) are
+	// not films: they are neither searched on TMDB nor offered for review.
+	// The page's class decides, an administrator's correction included; a
+	// source without a page yet is classified from its title. Like a reused
+	// decision, they cost no TMDB request. An administrator's TMDB decision
+	// still applies.
+	nonFilm, known, err := m.store.SourceNonFilm(ctx, provider, movie.ProviderID)
+	if err != nil {
+		return false, err
+	}
+	if !known {
+		nonFilm = !nonfilm.Classify(movie.Title).IsFilm()
+	}
+	if nonFilm && (!found || existing.DecisionOrigin != DecisionOriginAdmin) {
+		summary.Reused++
+		return false, nil
 	}
 	queries, exactTitles := searchQueries(movie.Title, provider)
 	showing := showingDate(movie, now)

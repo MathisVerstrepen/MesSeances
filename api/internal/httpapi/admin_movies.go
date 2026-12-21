@@ -106,7 +106,7 @@ func parseAdminMovieQuery(rawQuery string) (enrichment.AdminMovieQuery, bool) {
 	allowed := map[string]bool{
 		"limit": true, "offset": true, "search": true, "runtime_min": true, "runtime_max": true,
 		"release_date_from": true, "release_date_to": true, "genre": true, "override_status": true,
-		"override_field": true, "sort": true, "direction": true,
+		"override_field": true, "non_film": true, "sort": true, "direction": true,
 	}
 	for key, entries := range values {
 		if !allowed[key] || len(entries) != 1 || strings.TrimSpace(entries[0]) == "" {
@@ -158,6 +158,9 @@ func parseAdminMovieQuery(rawQuery string) (enrichment.AdminMovieQuery, bool) {
 	if raw, exists := oneQueryValue(values, "override_field"); exists {
 		query.OverrideField = enrichment.AdminMovieField(raw)
 	}
+	if raw, exists := oneQueryValue(values, "non_film"); exists {
+		query.NonFilm = raw
+	}
 	if raw, exists := oneQueryValue(values, "sort"); exists {
 		query.Sort = raw
 	}
@@ -197,6 +200,9 @@ func validParsedAdminMovieQuery(query enrichment.AdminMovieQuery) bool {
 		return false
 	}
 	if query.OverrideField != "" && !enrichment.ValidAdminMovieField(query.OverrideField) || query.OverrideStatus == "automatic" && query.OverrideField != "" {
+		return false
+	}
+	if query.NonFilm != "" && query.NonFilm != "film" && query.NonFilm != "hidden" && query.NonFilm != "activity" {
 		return false
 	}
 	if query.Sort != "title" && query.Sort != "runtime_minutes" && query.Sort != "release_date" && query.Sort != "updated_at" && query.Sort != "id" && query.Sort != "showtime_count" {
@@ -301,6 +307,11 @@ func decodeAdminMovieOverrides(raw map[string]json.RawMessage, result *enrichmen
 		case enrichment.AdminMovieFieldTrailerVOYouTubeKey:
 			result.TrailerVOYouTubeKey.Present = true
 			if json.Unmarshal(encoded, &result.TrailerVOYouTubeKey.Value) != nil {
+				return false
+			}
+		case enrichment.AdminMovieFieldNonFilm:
+			result.NonFilm.Present = true
+			if json.Unmarshal(encoded, &result.NonFilm.Value) != nil {
 				return false
 			}
 		}

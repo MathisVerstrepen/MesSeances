@@ -2559,16 +2559,27 @@ useHead({ title: 'Identités des films - MesSeances' })
                         Annuler
                       </button>
                     </div>
-                    <button
+                    <div
                       v-else
-                      type="button"
-                      class="editorial-button-danger xl:justify-self-end"
-                      :disabled="anyMutation"
-                      @click="rejectConfirmation = sourceKey(match)"
+                      class="flex flex-col gap-2 sm:flex-row sm:items-center xl:justify-self-end"
                     >
-                      <X :size="16" aria-hidden="true" />
-                      Aucun résultat TMDB
-                    </button>
+                      <NuxtLink
+                        :to="{ path: '/admin/movies', query: { q: match.source_title } }"
+                        class="editorial-button-outline"
+                        title="Location, privatisation, jeu, atelier… : choisir le type de séance dans l’éditeur des films. La séance quitte alors cette file."
+                      >
+                        Pas un film…
+                      </NuxtLink>
+                      <button
+                        type="button"
+                        class="editorial-button-danger"
+                        :disabled="anyMutation"
+                        @click="rejectConfirmation = sourceKey(match)"
+                      >
+                        <X :size="16" aria-hidden="true" />
+                        Aucun résultat TMDB
+                      </button>
+                    </div>
                   </div>
 
                   <div

@@ -76,6 +76,7 @@ export function toTheaterShowtimeResults(
     movieTitle: showtime.movie.title,
     movieOriginalLanguage: showtime.movie.original_language,
     movieRuntimeMinutes: showtime.movie.runtime_minutes,
+    movieNonFilm: showtime.movie.non_film ?? null,
     theaterName: theaterDisplayName(response.theater),
     theaterId: response.theater.id,
     theaterSlug: response.theater.slug,

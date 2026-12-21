@@ -3,12 +3,14 @@ import {
   type AdminMovieField,
   type AdminMovieItem,
   type AdminMovieMetadata,
+  type AdminMovieNonFilmFilter,
   type AdminMovieOverrideStatus,
   type AdminMoviePatchRequest,
   type AdminMoviesQuery,
   type AdminMovieSort,
   type AdminMovieSortDirection,
 } from '../types/api.ts'
+import { isNonFilmToken, nonFilmTokenLabel } from './nonFilm.ts'
 
 export const ADMIN_MOVIE_PAGE_SIZE = 50
 export const ADMIN_MOVIE_ROUTE_KEYS = [
@@ -20,6 +22,7 @@ export const ADMIN_MOVIE_ROUTE_KEYS = [
   'genre',
   'override_status',
   'override_field',
+  'non_film',
   'sort',
   'direction',
   'page',
@@ -35,7 +38,21 @@ export const adminMovieFieldLabels = {
   backdrop_url: 'Arrière-plan',
   trailer_vf_youtube_key: 'Bande-annonce VF',
   trailer_vo_youtube_key: 'Bande-annonce VO',
+  non_film: 'Type de séance',
 } satisfies Record<AdminMovieField, string>
+
+export const adminMovieNonFilmFilterLabels = {
+  film: 'Films',
+  activity: 'Activités',
+  hidden: 'Hors programme',
+} satisfies Record<AdminMovieNonFilmFilter, string>
+
+const adminMovieNonFilmFilters = ['film', 'activity', 'hidden'] as const
+
+/** Display value of a metadata field; « Film » for a page without class. */
+export function formatAdminMovieNonFilm(value: AdminMovieDraftValue): string {
+  return isStringValue(value) || value === null ? nonFilmTokenLabel(value) : ''
+}
 
 export type AdminMovieDraftValue = string | number | string[] | null
 export type AdminMovieDraftOperation =
@@ -57,6 +74,7 @@ export interface AdminMovieValidationErrors {
   backdrop_url?: string
   trailer_vf_youtube_key?: string
   trailer_vo_youtube_key?: string
+  non_film?: string
 }
 
 type RouteInputValue = string | string[] | null | undefined
@@ -70,6 +88,7 @@ export interface AdminMovieRouteQueryInput {
   genre?: RouteInputValue
   override_status?: RouteInputValue
   override_field?: RouteInputValue
+  non_film?: RouteInputValue
   sort?: RouteInputValue
   direction?: RouteInputValue
   page?: RouteInputValue
@@ -84,6 +103,7 @@ export interface AdminMovieOwnedRouteQuery {
   genre?: string
   override_status?: string
   override_field?: string
+  non_film?: string
   sort?: string
   direction?: string
   page?: string
@@ -98,6 +118,7 @@ export interface AdminMovieRouteState {
   genre: string
   override_status: AdminMovieOverrideStatus
   override_field?: AdminMovieField
+  non_film?: AdminMovieNonFilmFilter
   sort: AdminMovieSort
   direction: AdminMovieSortDirection
   page: number
@@ -278,6 +299,10 @@ export function validateAdminMovieDraft(
     value('trailer_vo_youtube_key'),
   )
 
+  const nonFilm = value('non_film')
+  if (nonFilm !== null && (!isStringValue(nonFilm) || !isNonFilmToken(nonFilm)))
+    errors.non_film = 'Choisissez un type de séance.'
+
   const vf = value('trailer_vf_youtube_key')
   const vo = value('trailer_vo_youtube_key')
   if (isStringValue(vf) && vf !== '' && vf === vo) {
@@ -337,6 +362,10 @@ export function parseAdminMovieRouteQuery(
     overrideStatus === 'automatic'
       ? undefined
       : enumValue(queryValue(query.override_field), adminMovieFields)
+  const nonFilm = enumValue(
+    queryValue(query.non_film),
+    adminMovieNonFilmFilters,
+  )
   const sort = enumValue(queryValue(query.sort), adminMovieSorts) ?? 'title'
   const direction =
     enumValue(queryValue(query.direction), adminMovieDirections) ?? 'asc'
@@ -354,6 +383,7 @@ export function parseAdminMovieRouteQuery(
   if (releaseDateFrom) state.release_date_from = releaseDateFrom
   if (releaseDateTo) state.release_date_to = releaseDateTo
   if (overrideField) state.override_field = overrideField
+  if (nonFilm) state.non_film = nonFilm
   return state
 }
 
@@ -372,6 +402,7 @@ export function adminMovieRouteQuery(
     override_status:
       state.override_status === 'all' ? undefined : state.override_status,
     override_field: state.override_field,
+    non_film: state.non_film,
     sort: state.sort === 'title' ? undefined : state.sort,
     direction: state.direction === 'asc' ? undefined : state.direction,
     page: state.page === 1 ? undefined : String(state.page),
@@ -478,6 +509,7 @@ export function adminMovieQueryFromGrid(
   if (translated.genre) query.genre = translated.genre
   if (translated.override_field)
     query.override_field = translated.override_field
+  if (translated.non_film) query.non_film = translated.non_film
   return query
 }
 

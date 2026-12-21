@@ -270,6 +270,9 @@ func validatePublicMovieCatalog(data Dataset) error {
 		if movie.RedirectToID == movie.ID {
 			return fmt.Errorf("invalid public movie redirect")
 		}
+		if !movie.nonFilm().Valid() {
+			return fmt.Errorf("invalid public movie non-film classification")
+		}
 		if movie.RedirectToID == 0 && movie.TMDBID > 0 {
 			if activeTMDB[movie.TMDBID] {
 				return fmt.Errorf("duplicate active public movie TMDB identity")

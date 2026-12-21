@@ -63,6 +63,8 @@ type Movie struct {
 	Title            string    `json:"title"`
 	RuntimeMinutes   int       `json:"runtime_minutes"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	// NonFilm is set when the session is an activity rather than a screening.
+	NonFilm *NonFilm `json:"non_film,omitempty"`
 }
 
 type Showtime struct {
@@ -211,6 +213,7 @@ type MovieCatalogItem struct {
 	Genres                 []string       `json:"genres"`
 	Directors              []Director     `json:"directors,omitempty"`
 	LiveShow               *LiveShow      `json:"live_show"`
+	NonFilm                *NonFilm       `json:"non_film"`
 }
 
 // Director is a TMDB person credited as director of a confirmed TMDB movie.

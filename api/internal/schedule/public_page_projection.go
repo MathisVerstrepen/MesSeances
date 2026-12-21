@@ -43,12 +43,14 @@ type pageMovie struct {
 	TMDBID                                                           *int64
 	IMDBID, MetacriticID, TrailerVF, TrailerVO                       *string
 	Genres                                                           []string
+	NonFilm                                                          *NonFilm
 }
 
 type pageMovieCard struct {
 	Slug, Title                   string
 	RuntimeMinutes, ShowtimeCount int
 	PosterURL                     *string
+	NonFilm                       *NonFilm
 }
 
 type pageVenue struct {
@@ -115,11 +117,11 @@ type cityPageContent struct {
 func projectMovie(item MovieCatalogItem, backdrop *string) pageMovie {
 	genres := append([]string{}, item.Genres...)
 	sort.Strings(genres)
-	return pageMovie{Trailer: item.Trailer, Slug: item.Slug, Title: item.Title, OriginalTitle: item.OriginalTitle, OriginalLanguage: item.OriginalLanguage, RuntimeMinutes: item.RuntimeMinutes, PosterURL: item.PosterURL, BackdropURL: backdrop, Overview: item.Overview, ReleaseDate: item.ReleaseDate, FrenchReleaseDate: item.FrenchReleaseDate, TMDBID: item.TMDBID, IMDBID: item.IMDBID, MetacriticID: item.MetacriticID, TrailerVF: item.TrailerVFYouTubeKey, TrailerVO: item.TrailerVOYouTubeKey, Genres: genres}
+	return pageMovie{Trailer: item.Trailer, Slug: item.Slug, Title: item.Title, OriginalTitle: item.OriginalTitle, OriginalLanguage: item.OriginalLanguage, RuntimeMinutes: item.RuntimeMinutes, PosterURL: item.PosterURL, BackdropURL: backdrop, Overview: item.Overview, ReleaseDate: item.ReleaseDate, FrenchReleaseDate: item.FrenchReleaseDate, TMDBID: item.TMDBID, IMDBID: item.IMDBID, MetacriticID: item.MetacriticID, TrailerVF: item.TrailerVFYouTubeKey, TrailerVO: item.TrailerVOYouTubeKey, Genres: genres, NonFilm: item.NonFilm}
 }
 
 func projectCard(item MovieCatalogItem) pageMovieCard {
-	return pageMovieCard{Slug: item.Slug, Title: item.Title, RuntimeMinutes: item.RuntimeMinutes, ShowtimeCount: item.ShowtimeCount, PosterURL: item.PosterURL}
+	return pageMovieCard{Slug: item.Slug, Title: item.Title, RuntimeMinutes: item.RuntimeMinutes, ShowtimeCount: item.ShowtimeCount, PosterURL: item.PosterURL, NonFilm: item.NonFilm}
 }
 
 func projectVenue(theater Theater) pageVenue {
@@ -184,11 +186,14 @@ func BuildSitemapProjection(view *SnapshotView, now time.Time, images map[string
 		slug := view.publicMovieSlug(record.Movie)
 		if isCurrentMovieShowtime(record, now) {
 			currentCounts[slug]++
-			city := view.theaterCity[position]
-			if cityCounts[city] == nil {
-				cityCounts[city] = make(map[string]int)
+			// City catalogues list films: activities stay on cinema programmes.
+			if !view.isActivity(slug) {
+				city := view.theaterCity[position]
+				if cityCounts[city] == nil {
+					cityCounts[city] = make(map[string]int)
+				}
+				cityCounts[city][slug]++
 			}
-			cityCounts[city][slug]++
 		}
 		if record.ServiceDate < today {
 			continue
@@ -196,7 +201,7 @@ func BuildSitemapProjection(view *SnapshotView, now time.Time, images map[string
 		showing := materializeShowtime(view, record, DefaultBufferAdsMinutes)
 		poster, backdrop := materializeMovieMedia(view, record.Movie)
 		theater := materializeTheater(view, position)
-		session := pageSession{Provider: showing.Provider, ID: showing.ID, Date: record.ServiceDate, Venue: pageSessionVenue{Provider: theater.Provider, ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: theater.CitySlug}, Movie: pageMovieCard{Slug: showing.Movie.Slug, Title: showing.Movie.Title, RuntimeMinutes: showing.Movie.RuntimeMinutes, PosterURL: poster}, OriginalTitle: showing.Movie.OriginalTitle, OriginalLanguage: showing.Movie.OriginalLanguage, BackdropURL: backdrop, Start: showing.StartTime, End: showing.EndTime, EstimatedEnd: showing.EstimatedEndTime, EstimatedAds: showing.EstimatedEndAdsMinutes, Language: showing.Language, Format: showing.Format, Room: showing.Room, BookingURL: showing.BookingURL}
+		session := pageSession{Provider: showing.Provider, ID: showing.ID, Date: record.ServiceDate, Venue: pageSessionVenue{Provider: theater.Provider, ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: theater.CitySlug}, Movie: pageMovieCard{Slug: showing.Movie.Slug, Title: showing.Movie.Title, RuntimeMinutes: showing.Movie.RuntimeMinutes, PosterURL: poster, NonFilm: showing.Movie.NonFilm}, OriginalTitle: showing.Movie.OriginalTitle, OriginalLanguage: showing.Movie.OriginalLanguage, BackdropURL: backdrop, Start: showing.StartTime, End: showing.EndTime, EstimatedEnd: showing.EstimatedEndTime, EstimatedAds: showing.EstimatedEndAdsMinutes, Language: showing.Language, Format: showing.Format, Room: showing.Room, BookingURL: showing.BookingURL}
 		movieProgramme[slug] = append(movieProgramme[slug], session)
 		theaterProgramme[position] = append(theaterProgramme[position], session)
 	}
