@@ -73,4 +73,29 @@ FROM public_movie_sources s JOIN public_movies p ON p.id=s.public_movie_id JOIN 
 	if got := classes(); got["kinepolis"] != "/" || got["pathe"] != "hidden/rental" {
 		t.Fatalf("after rename classes=%v", got)
 	}
+
+	// An administrator's class stays apart from the automatic one and follows
+	// the page when an administrator groups it with another source.
+	if _, err := pool.Exec(ctx, `INSERT INTO public_movie_metadata_overrides (public_movie_id,non_film_overridden)
+SELECT public_movie_id,true FROM public_movie_sources WHERE source_provider='pathe'`); err != nil {
+		t.Fatal(err)
+	}
+	reconcile()
+	if got := classes(); got["pathe"] != "hidden/rental" {
+		t.Fatalf("automatic class changed: %v", got)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO local_movie_groups (id,primary_source_provider,primary_source_movie_id) OVERRIDING SYSTEM VALUE VALUES (900,'ugc','2');
+INSERT INTO local_movie_group_members (local_movie_id,source_provider,source_movie_id) VALUES (900,'ugc','2'),(900,'pathe','location-de-salle');`, pgx.QueryExecModeSimpleProtocol); err != nil {
+		t.Fatalf("group sources failed: %v", err)
+	}
+	reconcile()
+	var pages int
+	var forcedFilm bool
+	if err := pool.QueryRow(ctx, `SELECT count(DISTINCT coalesce(p.redirect_to_id,p.id)),
+    bool_and(coalesce(o.non_film_overridden,false) AND o.non_film_category IS NULL)
+FROM public_movie_sources s JOIN public_movies p ON p.id=s.public_movie_id
+LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=coalesce(p.redirect_to_id,p.id)
+WHERE (s.source_provider,s.source_movie_id) IN (('ugc','2'),('pathe','location-de-salle'))`).Scan(&pages, &forcedFilm); err != nil || pages != 1 || !forcedFilm {
+		t.Fatalf("grouped pages=%d forced film=%v err=%v", pages, forcedFilm, err)
+	}
 }

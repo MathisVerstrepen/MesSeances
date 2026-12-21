@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,9 +14,11 @@ import (
 )
 
 type memoryStore struct {
-	matches                 map[string]Match
-	metadata                map[int64]Metadata
-	locallyMerged           map[string]bool
+	matches       map[string]Match
+	metadata      map[int64]Metadata
+	locallyMerged map[string]bool
+	// nonFilmPages holds the class of known public pages by source ID.
+	nonFilmPages            map[string]bool
 	reusable                []ReusableMetadataMatch
 	upcoming                []UpcomingTitle
 	upcomingSince           time.Time
@@ -30,6 +33,10 @@ func newMemoryStore() *memoryStore {
 }
 func (s *memoryStore) IsLocallyMerged(_ context.Context, provider, id string) (bool, error) {
 	return s.locallyMerged[provider+"\x00"+id], nil
+}
+func (s *memoryStore) SourceNonFilm(_ context.Context, _, id string) (bool, bool, error) {
+	nonFilm, known := s.nonFilmPages[id]
+	return nonFilm, known, nil
 }
 func (s *memoryStore) Match(_ context.Context, _, id, _ string) (Match, bool, error) {
 	value, ok := s.matches[id]
@@ -902,6 +909,9 @@ type qualificationStore struct{ matches map[string]Match }
 func (s *qualificationStore) IsLocallyMerged(context.Context, string, string) (bool, error) {
 	return false, nil
 }
+func (s *qualificationStore) SourceNonFilm(context.Context, string, string) (bool, bool, error) {
+	return false, false, nil
+}
 func (s *qualificationStore) Match(_ context.Context, provider, id, _ string) (Match, bool, error) {
 	value, ok := s.matches[provider+"\x00"+id]
 	return value, ok, nil
@@ -958,5 +968,20 @@ func TestMatcherKeepsAdminDecisionOnNonFilmTitle(t *testing.T) {
 	summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{{SourceProvider: SourceUGC, ProviderID: "12", Title: "LOCATION", RuntimeMinutes: 95}})
 	if err != nil || summary.Reused != 1 || provider.searches != 0 || store.matches["12"].Status != StatusMatched {
 		t.Fatalf("summary=%+v match=%+v error=%v", summary, store.matches["12"], err)
+	}
+}
+
+func TestMatcherFollowsThePageClass(t *testing.T) {
+	store := newMemoryStore()
+	// An administrator made the LOCATION page a film, and another page an
+	// activity whose title the classifier keeps as a film.
+	store.nonFilmPages = map[string]bool{"13": false, "14": true}
+	provider := &fakeProvider{details: map[int64]tmdb.Details{}}
+	summary, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{
+		{SourceProvider: SourceUGC, ProviderID: "13", Title: "LOCATION", RuntimeMinutes: 95},
+		{SourceProvider: SourceUGC, ProviderID: "14", Title: "AU FIL DU JEU", RuntimeMinutes: 30},
+	})
+	if err != nil || summary.Reused != 1 || summary.Unmatched != 1 || provider.searches == 0 || slices.Contains(provider.searchQueries, "AU FIL DU JEU") {
+		t.Fatalf("summary=%+v searches=%v err=%v", summary, provider.searchQueries, err)
 	}
 }

@@ -209,3 +209,31 @@ func orderedClasses() []Class {
 	}
 	return classes
 }
+
+// Token writes a non-film class as category:kind (activity:game); a film has
+// no token.
+func (c Class) Token() string {
+	if c.IsFilm() {
+		return ""
+	}
+	return string(c.Category) + ":" + string(c.Kind)
+}
+
+// ParseToken reads a category:kind token of a valid non-film class.
+func ParseToken(token string) (Class, bool) {
+	category, kind, found := strings.Cut(token, ":")
+	class := Class{Category: Category(category), Kind: Kind(kind)}
+	if !found || class.IsFilm() || !class.Valid() {
+		return Class{}, false
+	}
+	return class, true
+}
+
+// Tokens lists every non-film class token in declaration order.
+func Tokens() []string {
+	tokens := []string{}
+	for _, class := range orderedClasses() {
+		tokens = append(tokens, class.Token())
+	}
+	return tokens
+}

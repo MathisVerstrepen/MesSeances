@@ -72,3 +72,31 @@ export function withoutHiddenNonFilm(
       .filter((theater) => theater.showtimes.length > 0),
   }
 }
+
+/** Every class an administrator can give a page, as category:kind tokens. */
+export const nonFilmTokenOptions: ReadonlyArray<{
+  value: string
+  label: string
+}> = [
+  { value: 'activity:game', label: 'Activité · Jeu' },
+  { value: 'activity:workshop', label: 'Activité · Atelier' },
+  { value: 'activity:animation', label: 'Activité · Animation' },
+  { value: 'activity:exhibition', label: 'Activité · Exposition' },
+  { value: 'activity:visit', label: 'Activité · Visite' },
+  { value: 'activity:meeting', label: 'Activité · Réunion' },
+  { value: 'hidden:rental', label: 'Hors programme · Location, privatisation' },
+  { value: 'hidden:closure', label: 'Hors programme · Salle fermée' },
+  { value: 'hidden:technical', label: 'Hors programme · Entrée technique' },
+]
+
+/** Admin label of a class token: « Film » for null. */
+export function nonFilmTokenLabel(token: string | null): string {
+  if (token === null) return 'Film'
+  return (
+    nonFilmTokenOptions.find((option) => option.value === token)?.label ?? token
+  )
+}
+
+export function isNonFilmToken(value: string): boolean {
+  return nonFilmTokenOptions.some((option) => option.value === value)
+}

@@ -39,6 +39,7 @@ function movie(overrides: Partial<AdminMovieItem> = {}): AdminMovieItem {
     backdrop_url: null,
     trailer_vf_youtube_key: 'abcdefghijk',
     trailer_vo_youtube_key: null,
+    non_film: null,
   }
   return {
     id: '9007199254740993',
@@ -61,6 +62,7 @@ test('canonicalizes all owned route query values and invalid combinations', () =
     genre: '  science-fiction ',
     override_status: 'overridden',
     override_field: 'overview',
+    non_film: 'activity',
     sort: 'updated_at',
     direction: 'desc',
     page: '3',
@@ -74,6 +76,7 @@ test('canonicalizes all owned route query values and invalid combinations', () =
     genre: 'science-fiction',
     override_status: 'overridden',
     override_field: 'overview',
+    non_film: 'activity',
     sort: 'updated_at',
     direction: 'desc',
     page: 3,
@@ -87,6 +90,7 @@ test('canonicalizes all owned route query values and invalid combinations', () =
     genre: 'science-fiction',
     override_status: 'overridden',
     override_field: 'overview',
+    non_film: 'activity',
     sort: 'updated_at',
     direction: 'desc',
     page: '3',
@@ -513,4 +517,59 @@ test('keeps grid client-only, authenticated, literal, synchronous, and Community
   const parsedPackage = JSON.parse(packageJson)
   assert.equal(parsedPackage.dependencies['ag-grid-community'], '36.1.0')
   assert.equal(parsedPackage.dependencies['ag-grid-vue3'], '36.1.0')
+})
+
+test('corrects, forces and restores the session class', () => {
+  const location = movie({
+    automatic: { ...movie().automatic, non_film: 'hidden:rental' },
+    values: { ...movie().values, non_film: 'hidden:rental' },
+  })
+  const film = stageAdminMovieOverride(location, undefined, 'non_film', null)
+  assert.deepEqual(buildAdminMoviePatch(location, film), {
+    expected_updated_at: location.updated_at,
+    overrides: { non_film: null },
+  })
+  const activity = stageAdminMovieOverride(
+    location,
+    undefined,
+    'non_film',
+    'activity:game',
+  )
+  assert.deepEqual(buildAdminMoviePatch(location, activity)?.overrides, {
+    non_film: 'activity:game',
+  })
+  const invalid = stageAdminMovieOverride(
+    location,
+    undefined,
+    'non_film',
+    'activity:rental',
+  )
+  assert.equal(
+    validateAdminMovieDraft(location, invalid).non_film,
+    'Choisissez un type de séance.',
+  )
+  assert.equal(buildAdminMoviePatch(location, invalid), null)
+  const corrected = movie({
+    automatic: { ...movie().automatic, non_film: 'hidden:rental' },
+    values: { ...movie().values, non_film: null },
+    overridden_fields: ['non_film'],
+  })
+  assert.deepEqual(
+    buildAdminMoviePatch(
+      corrected,
+      stageAdminMovieRestore(corrected, undefined, 'non_film'),
+    ),
+    { expected_updated_at: corrected.updated_at, restore: ['non_film'] },
+  )
+  assert.equal(
+    parseAdminMovieRouteQuery({ non_film: 'talk' }).non_film,
+    undefined,
+  )
+  assert.equal(
+    adminMovieQueryFromGrid(
+      parseAdminMovieRouteQuery({ non_film: 'hidden' }),
+      {},
+    ).non_film,
+    'hidden',
+  )
 })

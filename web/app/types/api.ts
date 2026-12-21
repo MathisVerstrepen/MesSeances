@@ -414,6 +414,7 @@ export const adminMovieFields = [
   'backdrop_url',
   'trailer_vf_youtube_key',
   'trailer_vo_youtube_key',
+  'non_film',
 ] as const
 
 export type AdminMovieField = (typeof adminMovieFields)[number]
@@ -437,6 +438,8 @@ export interface AdminMovieMetadata {
   backdrop_url: string | null
   trailer_vf_youtube_key: string | null
   trailer_vo_youtube_key: string | null
+  /** Session class token (activity:game, hidden:rental…); null for a film. */
+  non_film: string | null
 }
 
 export interface AdminMovieItem {
@@ -477,9 +480,13 @@ export interface AdminMoviesQuery {
   genre?: string
   override_status: AdminMovieOverrideStatus
   override_field?: AdminMovieField
+  non_film?: AdminMovieNonFilmFilter
   sort: AdminMovieSort
   direction: AdminMovieSortDirection
 }
+
+/** Effective session class filter of the admin movie list. */
+export type AdminMovieNonFilmFilter = 'film' | 'hidden' | 'activity'
 
 export type AdminMovieOverrideValues = Partial<AdminMovieMetadata>
 

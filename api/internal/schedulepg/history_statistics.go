@@ -138,8 +138,8 @@ var historyCanonicalCTE = `WITH genre_aliases(alias,labels) AS (VALUES ` + histo
 ), source_movies AS MATERIALIZED (
  SELECT s.source_provider provider,s.source_movie_id movie_provider_id,c.id movie_id,c.original_language
  FROM retained_sources h JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(h.provider,h.movie_provider_id)
- JOIN public_movies p ON p.id=s.public_movie_id JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id)
- WHERE c.non_film_category IS NULL
+ JOIN public_movies p ON p.id=s.public_movie_id JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id)` + schedule.NonFilmOverrideJoinSQL + `
+ WHERE ` + schedule.FilmPageSQL + `
 ), movies AS MATERIALIZED (
  SELECT DISTINCT c.id,CASE WHEN o.title_overridden THEN o.title ELSE c.title END title,
  CASE WHEN o.runtime_minutes_overridden THEN o.runtime_minutes ELSE c.runtime_minutes END runtime,

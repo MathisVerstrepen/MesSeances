@@ -129,3 +129,23 @@ func TestClassValid(t *testing.T) {
 		t.Error("the film class is invalid")
 	}
 }
+
+func TestTokens(t *testing.T) {
+	for _, token := range Tokens() {
+		class, ok := ParseToken(token)
+		if !ok || class.Token() != token {
+			t.Errorf("token %q parses to %+v %v", token, class, ok)
+		}
+	}
+	if len(Tokens()) != 9 || Tokens()[0] != "hidden:rental" || Tokens()[3] != "activity:game" {
+		t.Errorf("tokens=%v", Tokens())
+	}
+	for _, invalid := range []string{"", "film", "activity", "activity:", ":game", "activity:rental", "talk:game", "activity:game:x"} {
+		if class, ok := ParseToken(invalid); ok {
+			t.Errorf("%q parses to %+v", invalid, class)
+		}
+	}
+	if (Class{}).Token() != "" {
+		t.Error("a film has a token")
+	}
+}

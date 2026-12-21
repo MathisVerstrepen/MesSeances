@@ -26,7 +26,7 @@ func TestUpcomingMoviesUpgradeFrom031Integration(t *testing.T) {
 		}
 	}
 	var before string
-	const existing = `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(s)) FROM showtimes s),(SELECT jsonb_agg(to_jsonb(a)) FROM movie_slug_aliases a),(SELECT jsonb_agg(to_jsonb(o)) FROM public_movie_metadata_overrides o),(SELECT jsonb_agg(to_jsonb(m)) FROM public_movies m))::text`
+	const existing = `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(s)) FROM showtimes s),(SELECT jsonb_agg(to_jsonb(a)) FROM movie_slug_aliases a),(SELECT jsonb_agg(to_jsonb(o)-'non_film_category'-'non_film_kind'-'non_film_overridden') FROM public_movie_metadata_overrides o),(SELECT jsonb_agg(to_jsonb(m)) FROM public_movies m))::text`
 	if err := pool.QueryRow(ctx, existing).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestUpcomingMoviesUpgradeFrom031Integration(t *testing.T) {
 	assertCompleteMigrationHistory(t, ctx, pool, preRegistryMigrations(t))
 	var after string
 	// Exclude additive nullable public-row fields; all preexisting bytes retain their values.
-	if err := pool.QueryRow(ctx, `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(s)) FROM showtimes s),(SELECT jsonb_agg(to_jsonb(a)) FROM movie_slug_aliases a),(SELECT jsonb_agg(to_jsonb(o)) FROM public_movie_metadata_overrides o),(SELECT jsonb_agg(to_jsonb(m)-'identity_anchor_tmdb_id'-'original_language'-'metacritic_id') FROM public_movies m))::text`).Scan(&after); err != nil || after != before {
+	if err := pool.QueryRow(ctx, `SELECT jsonb_build_array((SELECT jsonb_agg(to_jsonb(s)) FROM showtimes s),(SELECT jsonb_agg(to_jsonb(a)) FROM movie_slug_aliases a),(SELECT jsonb_agg(to_jsonb(o)-'non_film_category'-'non_film_kind'-'non_film_overridden') FROM public_movie_metadata_overrides o),(SELECT jsonb_agg(to_jsonb(m)-'identity_anchor_tmdb_id'-'original_language'-'metacritic_id') FROM public_movies m))::text`).Scan(&after); err != nil || after != before {
 		t.Fatalf("existing data changed: err=%v", err)
 	}
 	var count int

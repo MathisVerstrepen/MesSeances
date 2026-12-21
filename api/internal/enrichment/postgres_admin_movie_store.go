@@ -31,6 +31,7 @@ const adminMovieEffectiveCTE = `WITH effective AS (
         movie.backdrop_url AS automatic_backdrop_url,
         movie.trailer_vf_youtube_key AS automatic_trailer_vf_youtube_key,
         movie.trailer_vo_youtube_key AS automatic_trailer_vo_youtube_key,
+        movie.non_film_category||':'||movie.non_film_kind AS automatic_non_film,
         CASE WHEN override.title_overridden THEN override.title ELSE movie.title END AS title,
         CASE WHEN override.runtime_minutes_overridden THEN override.runtime_minutes ELSE movie.runtime_minutes END AS runtime_minutes,
         CASE WHEN override.release_date_overridden THEN override.release_date ELSE movie.release_date END AS release_date,
@@ -40,6 +41,7 @@ const adminMovieEffectiveCTE = `WITH effective AS (
         CASE WHEN override.backdrop_url_overridden THEN override.backdrop_url ELSE movie.backdrop_url END AS backdrop_url,
         CASE WHEN override.trailer_vf_youtube_key_overridden THEN override.trailer_vf_youtube_key ELSE movie.trailer_vf_youtube_key END AS trailer_vf_youtube_key,
         CASE WHEN override.trailer_vo_youtube_key_overridden THEN override.trailer_vo_youtube_key ELSE movie.trailer_vo_youtube_key END AS trailer_vo_youtube_key,
+        CASE WHEN override.non_film_overridden THEN override.non_film_category||':'||override.non_film_kind ELSE movie.non_film_category||':'||movie.non_film_kind END AS non_film,
         override.public_movie_id IS NOT NULL AS has_overrides,
         COALESCE(override.title_overridden, false) AS title_overridden,
         COALESCE(override.runtime_minutes_overridden, false) AS runtime_minutes_overridden,
@@ -49,7 +51,8 @@ const adminMovieEffectiveCTE = `WITH effective AS (
         COALESCE(override.poster_url_overridden, false) AS poster_url_overridden,
         COALESCE(override.backdrop_url_overridden, false) AS backdrop_url_overridden,
         COALESCE(override.trailer_vf_youtube_key_overridden, false) AS trailer_vf_youtube_key_overridden,
-        COALESCE(override.trailer_vo_youtube_key_overridden, false) AS trailer_vo_youtube_key_overridden
+        COALESCE(override.trailer_vo_youtube_key_overridden, false) AS trailer_vo_youtube_key_overridden,
+        COALESCE(override.non_film_overridden, false) AS non_film_overridden
     FROM public_movies movie
     LEFT JOIN public_movie_metadata_overrides override ON override.public_movie_id=movie.id
     WHERE movie.redirect_to_id IS NULL
@@ -75,6 +78,9 @@ type adminMovieOverrideState struct {
 	trailerVFOverridden bool
 	trailerVO           *string
 	trailerVOOverridden bool
+	// nonFilm is a nonfilm token, nil for a forced film.
+	nonFilm           *string
+	nonFilmOverridden bool
 }
 
 // AdminMovieTMDBID uses the reconciled identity, never source candidates or overrides.
@@ -110,11 +116,12 @@ func (s *PostgresStore) AdminMovies(ctx context.Context, query AdminMovieQuery) 
 	listArgs := append(append([]any(nil), args...), query.Limit, query.Offset)
 	rows, err := s.pool.Query(ctx, adminMovieEffectiveCTE+`SELECT id, updated_at, showtime_count,
     automatic_title, automatic_runtime_minutes, automatic_release_date, automatic_genres, automatic_overview,
-    automatic_poster_url, automatic_backdrop_url, automatic_trailer_vf_youtube_key, automatic_trailer_vo_youtube_key,
+    automatic_poster_url, automatic_backdrop_url, automatic_trailer_vf_youtube_key, automatic_trailer_vo_youtube_key, automatic_non_film,
     title, runtime_minutes, release_date, genres, overview, poster_url, backdrop_url,
-    trailer_vf_youtube_key, trailer_vo_youtube_key,
+    trailer_vf_youtube_key, trailer_vo_youtube_key, non_film,
     title_overridden, runtime_minutes_overridden, release_date_overridden, genres_overridden, overview_overridden,
-    poster_url_overridden, backdrop_url_overridden, trailer_vf_youtube_key_overridden, trailer_vo_youtube_key_overridden
+    poster_url_overridden, backdrop_url_overridden, trailer_vf_youtube_key_overridden, trailer_vo_youtube_key_overridden,
+    non_film_overridden
 FROM effective WHERE `+where+" ORDER BY "+order+" LIMIT "+limitPlaceholder+" OFFSET "+offsetPlaceholder, listArgs...)
 	if err != nil {
 		return AdminMovieList{}, fmt.Errorf("read admin movies failed")
@@ -170,6 +177,12 @@ func adminMovieWhere(query AdminMovieQuery) (string, []any) {
 	if query.OverrideField != "" {
 		conditions = append(conditions, string(query.OverrideField)+"_overridden")
 	}
+	switch query.NonFilm {
+	case "film":
+		conditions = append(conditions, "non_film IS NULL")
+	case "hidden", "activity":
+		conditions = append(conditions, "split_part(non_film, ':', 1)="+add(query.NonFilm))
+	}
 	return strings.Join(conditions, " AND "), args
 }
 
@@ -203,10 +216,10 @@ func scanAdminMovie(row adminMovieScanner) (AdminMovieItem, error) {
 	if err := row.Scan(
 		&id, &updatedAt, &showtimeCount,
 		&automatic.Title, &automatic.RuntimeMinutes, &automaticRelease, &automatic.Genres, &automatic.Overview,
-		&automatic.PosterURL, &automatic.BackdropURL, &automatic.TrailerVFYouTubeKey, &automatic.TrailerVOYouTubeKey,
+		&automatic.PosterURL, &automatic.BackdropURL, &automatic.TrailerVFYouTubeKey, &automatic.TrailerVOYouTubeKey, &automatic.NonFilm,
 		&effective.Title, &effective.RuntimeMinutes, &effectiveRelease, &effective.Genres, &effective.Overview,
-		&effective.PosterURL, &effective.BackdropURL, &effective.TrailerVFYouTubeKey, &effective.TrailerVOYouTubeKey,
-		&flags[0], &flags[1], &flags[2], &flags[3], &flags[4], &flags[5], &flags[6], &flags[7], &flags[8],
+		&effective.PosterURL, &effective.BackdropURL, &effective.TrailerVFYouTubeKey, &effective.TrailerVOYouTubeKey, &effective.NonFilm,
+		&flags[0], &flags[1], &flags[2], &flags[3], &flags[4], &flags[5], &flags[6], &flags[7], &flags[8], &flags[9],
 	); err != nil {
 		return AdminMovieItem{}, err
 	}
@@ -242,10 +255,11 @@ func (s *PostgresStore) UpdateAdminMovie(ctx context.Context, id int64, patch Ad
 		var automatic AdminMovieMetadata
 		var automaticRelease *time.Time
 		err := tx.QueryRow(ctx, `SELECT redirect_to_id, updated_at, title, runtime_minutes, release_date, genres, overview,
-    poster_url, backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key
+    poster_url, backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key, non_film_category||':'||non_film_kind
 FROM public_movies WHERE id=$1 FOR UPDATE`, id).Scan(
 			&redirectTo, &updatedAt, &automatic.Title, &automatic.RuntimeMinutes, &automaticRelease, &automatic.Genres,
 			&automatic.Overview, &automatic.PosterURL, &automatic.BackdropURL, &automatic.TrailerVFYouTubeKey, &automatic.TrailerVOYouTubeKey,
+			&automatic.NonFilm,
 		)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrAdminMovieNotFound
@@ -309,13 +323,15 @@ func loadAdminMovieOverrideState(ctx context.Context, tx pgx.Tx, id int64) (admi
 	err := tx.QueryRow(ctx, `SELECT title, title_overridden, runtime_minutes, runtime_minutes_overridden,
     release_date, release_date_overridden, genres, genres_overridden, overview, overview_overridden,
     poster_url, poster_url_overridden, backdrop_url, backdrop_url_overridden,
-    trailer_vf_youtube_key, trailer_vf_youtube_key_overridden, trailer_vo_youtube_key, trailer_vo_youtube_key_overridden
+    trailer_vf_youtube_key, trailer_vf_youtube_key_overridden, trailer_vo_youtube_key, trailer_vo_youtube_key_overridden,
+    non_film_category||':'||non_film_kind, non_film_overridden
 FROM public_movie_metadata_overrides WHERE public_movie_id=$1`, id).Scan(
 		&state.title, &state.titleOverridden, &state.runtimeMinutes, &state.runtimeOverridden,
 		&releaseDate, &state.releaseOverridden, &genres, &state.genresOverridden,
 		&state.overview, &state.overviewOverridden, &state.posterURL, &state.posterOverridden,
 		&state.backdropURL, &state.backdropOverridden, &state.trailerVF, &state.trailerVFOverridden,
 		&state.trailerVO, &state.trailerVOOverridden,
+		&state.nonFilm, &state.nonFilmOverridden,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return state, nil
@@ -331,12 +347,18 @@ FROM public_movie_metadata_overrides WHERE public_movie_id=$1`, id).Scan(
 }
 
 func upsertAdminMovieOverrideState(ctx context.Context, tx pgx.Tx, id int64, state adminMovieOverrideState) error {
+	var nonFilmCategory, nonFilmKind *string
+	if state.nonFilm != nil {
+		category, kind, _ := strings.Cut(*state.nonFilm, ":")
+		nonFilmCategory, nonFilmKind = &category, &kind
+	}
 	_, err := tx.Exec(ctx, `INSERT INTO public_movie_metadata_overrides (
     public_movie_id, title, title_overridden, runtime_minutes, runtime_minutes_overridden,
     release_date, release_date_overridden, genres, genres_overridden, overview, overview_overridden,
     poster_url, poster_url_overridden, backdrop_url, backdrop_url_overridden,
-    trailer_vf_youtube_key, trailer_vf_youtube_key_overridden, trailer_vo_youtube_key, trailer_vo_youtube_key_overridden
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+    trailer_vf_youtube_key, trailer_vf_youtube_key_overridden, trailer_vo_youtube_key, trailer_vo_youtube_key_overridden,
+    non_film_category, non_film_kind, non_film_overridden
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 ON CONFLICT (public_movie_id) DO UPDATE SET
     title=EXCLUDED.title, title_overridden=EXCLUDED.title_overridden,
     runtime_minutes=EXCLUDED.runtime_minutes, runtime_minutes_overridden=EXCLUDED.runtime_minutes_overridden,
@@ -346,12 +368,14 @@ ON CONFLICT (public_movie_id) DO UPDATE SET
     poster_url=EXCLUDED.poster_url, poster_url_overridden=EXCLUDED.poster_url_overridden,
     backdrop_url=EXCLUDED.backdrop_url, backdrop_url_overridden=EXCLUDED.backdrop_url_overridden,
     trailer_vf_youtube_key=EXCLUDED.trailer_vf_youtube_key, trailer_vf_youtube_key_overridden=EXCLUDED.trailer_vf_youtube_key_overridden,
-    trailer_vo_youtube_key=EXCLUDED.trailer_vo_youtube_key, trailer_vo_youtube_key_overridden=EXCLUDED.trailer_vo_youtube_key_overridden`,
+    trailer_vo_youtube_key=EXCLUDED.trailer_vo_youtube_key, trailer_vo_youtube_key_overridden=EXCLUDED.trailer_vo_youtube_key_overridden,
+    non_film_category=EXCLUDED.non_film_category, non_film_kind=EXCLUDED.non_film_kind, non_film_overridden=EXCLUDED.non_film_overridden`,
 		id, state.title, state.titleOverridden, state.runtimeMinutes, state.runtimeOverridden,
 		state.releaseDate, state.releaseOverridden, nullableAdminMovieGenres(state), state.genresOverridden,
 		state.overview, state.overviewOverridden, state.posterURL, state.posterOverridden,
 		state.backdropURL, state.backdropOverridden, state.trailerVF, state.trailerVFOverridden,
-		state.trailerVO, state.trailerVOOverridden)
+		state.trailerVO, state.trailerVOOverridden,
+		nonFilmCategory, nonFilmKind, state.nonFilmOverridden)
 	if err != nil {
 		return fmt.Errorf("write admin movie overrides failed: %w", err)
 	}
@@ -397,6 +421,9 @@ func applyAdminMoviePatch(state *adminMovieOverrideState, patch AdminMoviePatch)
 	if patch.Overrides.TrailerVOYouTubeKey.Present {
 		state.trailerVO, state.trailerVOOverridden = clonePointer(patch.Overrides.TrailerVOYouTubeKey.Value), true
 	}
+	if patch.Overrides.NonFilm.Present {
+		state.nonFilm, state.nonFilmOverridden = clonePointer(patch.Overrides.NonFilm.Value), true
+	}
 }
 
 func (state *adminMovieOverrideState) clear(field AdminMovieField) {
@@ -419,13 +446,15 @@ func (state *adminMovieOverrideState) clear(field AdminMovieField) {
 		state.trailerVF, state.trailerVFOverridden = nil, false
 	case AdminMovieFieldTrailerVOYouTubeKey:
 		state.trailerVO, state.trailerVOOverridden = nil, false
+	case AdminMovieFieldNonFilm:
+		state.nonFilm, state.nonFilmOverridden = nil, false
 	}
 }
 
 func (state adminMovieOverrideState) any() bool {
 	return state.titleOverridden || state.runtimeOverridden || state.releaseOverridden || state.genresOverridden ||
 		state.overviewOverridden || state.posterOverridden || state.backdropOverridden ||
-		state.trailerVFOverridden || state.trailerVOOverridden
+		state.trailerVFOverridden || state.trailerVOOverridden || state.nonFilmOverridden
 }
 
 func effectiveAdminMovieMetadata(automatic AdminMovieMetadata, state adminMovieOverrideState) AdminMovieMetadata {
@@ -457,6 +486,9 @@ func effectiveAdminMovieMetadata(automatic AdminMovieMetadata, state adminMovieO
 	}
 	if state.trailerVOOverridden {
 		effective.TrailerVOYouTubeKey = clonePointer(state.trailerVO)
+	}
+	if state.nonFilmOverridden {
+		effective.NonFilm = clonePointer(state.nonFilm)
 	}
 	return effective
 }
@@ -495,6 +527,8 @@ func (state adminMovieOverrideState) active(field AdminMovieField) bool {
 		return state.trailerVFOverridden
 	case AdminMovieFieldTrailerVOYouTubeKey:
 		return state.trailerVOOverridden
+	case AdminMovieFieldNonFilm:
+		return state.nonFilmOverridden
 	default:
 		return false
 	}

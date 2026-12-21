@@ -57,11 +57,20 @@ func removeHiddenSessions(data *Dataset) map[int64]bool {
 // isActivity reports whether a canonical movie slug is an activity page.
 func (v *SnapshotView) isActivity(slug string) bool { return v.activityMovies[slug] }
 
+// NonFilmOverrideJoinSQL joins, as nf_o, the metadata overrides of the
+// canonical public movie aliased c, for FilmPageSQL.
+const NonFilmOverrideJoinSQL = ` LEFT JOIN public_movie_metadata_overrides nf_o ON nf_o.public_movie_id=c.id`
+
+// FilmPageSQL is an SQL condition on the canonical public movie c, joined
+// with NonFilmOverrideJoinSQL: it is a film. An administrator's class wins
+// over reconciliation's.
+const FilmPageSQL = `(CASE WHEN coalesce(nf_o.non_film_overridden,false) THEN nf_o.non_film_category ELSE c.non_film_category END) IS NULL`
+
 // FilmActivityEpisodeSQL is an SQL condition on an unaliased
-// cinema_activity_episodes row: the page of its anchor source is not a
-// non-film session. Cinema activity announces films only; rentals and
-// activities never appear as new in a cinema's programme.
+// cinema_activity_episodes row: the page of its anchor source is a film.
+// Cinema activity announces films only; rentals and activities never appear
+// as new in a cinema's programme.
 const FilmActivityEpisodeSQL = `NOT EXISTS (SELECT 1 FROM public_movie_sources nf_s
- JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies nf_c ON nf_c.id=coalesce(nf_p.redirect_to_id,nf_p.id)
+ JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)` + NonFilmOverrideJoinSQL + `
  WHERE (nf_s.source_provider,nf_s.source_movie_id)=(cinema_activity_episodes.anchor_provider,cinema_activity_episodes.anchor_source_movie_id)
- AND nf_c.non_film_category IS NOT NULL)`
+ AND NOT ` + FilmPageSQL + `)`

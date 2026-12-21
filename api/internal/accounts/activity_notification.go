@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"messeances/api/internal/schedule"
 )
 
 type ActivityNotificationView struct {
@@ -51,8 +53,8 @@ func (s *Service) ActivityNotification(ctx context.Context, rawSession string) (
 		 JOIN cinema_activity_episodes e ON e.theater_id=f.theater_id
 		 JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
 		 JOIN public_movies p ON p.id=s.public_movie_id
-		 JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL
-		 WHERE e.superseded_by_id IS NULL AND e.kind<>'baseline' AND c.non_film_category IS NULL
+		 JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL`+schedule.NonFilmOverrideJoinSQL+`
+		 WHERE e.superseded_by_id IS NULL AND e.kind<>'baseline' AND `+schedule.FilmPageSQL+`
 		 AND NOT coalesce((SELECT consulted FROM account_activity_reads WHERE account_id=$2 AND event_id=e.id),
 		 e.id<=greatest(coalesce((SELECT last_event_id FROM account_activity_visits WHERE account_id=$2 AND scope='followed'),0),coalesce(tv.last_event_id,0)))
 		)`, follows.TheaterIDs, a.id).Scan(&view.HasNewActivity)

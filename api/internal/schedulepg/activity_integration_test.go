@@ -425,4 +425,21 @@ func TestActivityLeavesOutNonFilmSessionsIntegration(t *testing.T) {
 	if len(items) != 1 || items[0].Movie.Title != "Activity 200" {
 		t.Fatalf("items=%+v", items)
 	}
+
+	// An administrator says the rental is a film: it is announced and published.
+	historyExec(t, pool, `INSERT INTO public_movie_metadata_overrides (public_movie_id,non_film_overridden)
+ SELECT coalesce(p.redirect_to_id,p.id),true FROM public_movie_sources s JOIN public_movies p ON p.id=s.public_movie_id
+ WHERE s.source_provider='ugc' AND s.source_movie_id='300'`)
+	if items := activityRead(t, s, 0, ""); len(items.Items) != 2 {
+		t.Fatalf("items after correction=%+v", items.Items)
+	}
+	data, _, err := s.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, movie := range data.PublicMovies {
+		if movie.Title == "LOCATION DE SALLE" && movie.NonFilmCategory != "" {
+			t.Fatalf("loaded class=%q", movie.NonFilmCategory)
+		}
+	}
 }

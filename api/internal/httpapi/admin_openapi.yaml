@@ -600,6 +600,7 @@ paths:
         - { name: release_date_to, in: query, schema: { type: string, format: date } }
         - { name: override_status, in: query, schema: { type: string, enum: [all, overridden, automatic], default: all } }
         - { name: override_field, in: query, description: "Not with `override_status=automatic`.", schema: { $ref: "#/components/schemas/MovieField" } }
+        - { name: non_film, in: query, description: "Effective session class: films, hidden pages or activities.", schema: { type: string, enum: [film, hidden, activity] } }
         - { name: sort, in: query, schema: { type: string, enum: [title, runtime_minutes, release_date, updated_at, id, showtime_count], default: title } }
         - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
@@ -657,6 +658,7 @@ paths:
                     backdrop_url: { type: [string, "null"] }
                     trailer_vf_youtube_key: { type: [string, "null"] }
                     trailer_vo_youtube_key: { type: [string, "null"] }
+                    non_film: { $ref: "#/components/schemas/NonFilmClass", description: "Corrects the session class; null forces a film. Restore `non_film` to go back to the automatic class." }
                 restore: { type: array, items: { $ref: "#/components/schemas/MovieField" } }
       responses:
         "200":
@@ -1371,7 +1373,7 @@ components:
               source_poster_url: { type: [string, "null"] }
     MovieField:
       type: string
-      enum: [title, runtime_minutes, release_date, genres, overview, poster_url, backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key]
+      enum: [title, runtime_minutes, release_date, genres, overview, poster_url, backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key, non_film]
     MovieMetadata:
       type: object
       properties:
@@ -1384,6 +1386,15 @@ components:
         backdrop_url: { type: [string, "null"] }
         trailer_vf_youtube_key: { type: [string, "null"] }
         trailer_vo_youtube_key: { type: [string, "null"] }
+        non_film: { $ref: "#/components/schemas/NonFilmClass" }
+    NonFilmClass:
+      type: [string, "null"]
+      description: |
+        Session class of the page. null is a film (screening). `hidden:*` pages (room rentals,
+        closures, box-office entries) never reach the public site; `activity:*` pages stay on
+        cinema programmes with an « Activité · … » badge but leave film listings, slot search,
+        statistics and cinema activity. Neither is searched on TMDB nor offered for review.
+      enum: [hidden:rental, hidden:closure, hidden:technical, activity:game, activity:workshop, activity:animation, activity:exhibition, activity:visit, activity:meeting, null]
     AdminMovie:
       type: object
       properties:
