@@ -370,3 +370,26 @@ func TestSessionTagsGiveLabels(t *testing.T) {
 		t.Fatalf("record=%+v err=%v", record, err)
 	}
 }
+
+func TestShowFlagGivesTheHouseSelection(t *testing.T) {
+	body := `{"shows":[
+{"slug":"a","title":"A","duration":90,"isMovie":true,"flag":"L'Autre Regard"},
+{"slug":"b","title":"B","duration":90,"isMovie":true,"flag":"Coup de Cœur"},
+{"slug":"c","title":"C","duration":90,"isMovie":true,"flag":{"label":"L'Autre Regard"}},
+{"slug":"d","title":"D","duration":90,"isMovie":true,"flag":null}]}`
+	shows, err := parseShows([]byte(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	location, _ := time.LoadLocation(schedule.Timezone)
+	session := sessionResponse{Time: "2027-01-07 20:00:00", Version: "vf", Tags: []string{"equipe"}, RefCmd: "https://s.pathe.fr/fr/V1S42/booking", AuditoriumName: json.RawMessage(`"2"`)}
+	for slug, want := range map[string][]schedule.SessionLabel{
+		"a": {schedule.LabelFilmTeam, schedule.SelectionAutreRegard},
+		"b": {schedule.LabelFilmTeam}, "c": {schedule.LabelFilmTeam}, "d": {schedule.LabelFilmTeam},
+	} {
+		record, err := parseSession(session, shows[slug], cinema{slug: "rennes"}, "2027-01-07", location)
+		if err != nil || !slices.Equal(record.Labels, want) {
+			t.Errorf("%s: labels=%v err=%v", slug, record.Labels, err)
+		}
+	}
+}

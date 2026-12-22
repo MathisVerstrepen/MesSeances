@@ -12,10 +12,11 @@ func TestSpecialFilterKeepsWhatSetsASessionApart(t *testing.T) {
 		"advance":  {AdvanceScreening: true},
 		"team":     {AdvanceScreening: true, Labels: []SessionLabel{LabelFilmTeam, LabelCineClub}},
 		"debate":   {Labels: []SessionLabel{LabelDebate}},
+		"house":    {Labels: []SessionLabel{SelectionUGCFamily}},
 		"lecture":  {Movie: Movie{SpecialScreening: &lecture}},
 	}
 	for filter, want := range map[SpecialFilter][]string{
-		"":             {"advance", "debate", "lecture", "ordinary", "team"},
+		"":             {"advance", "debate", "house", "lecture", "ordinary", "team"},
 		SpecialAny:     {"advance", "debate", "lecture", "team"},
 		SpecialAdvance: {"advance", "team"},
 		"film_team":    {"team"},
@@ -40,12 +41,12 @@ func TestSpecialFilterKeepsWhatSetsASessionApart(t *testing.T) {
 			t.Errorf("%q: sessions=%v want=%v", filter, got, want)
 		}
 	}
-	for _, invalid := range []SpecialFilter{"ANY", "true", "any,debate", "activity"} {
+	for _, invalid := range []SpecialFilter{"ANY", "true", "any,debate", "activity", "ugc_culte"} {
 		if validateSpecial(invalid) == nil {
 			t.Errorf("%q accepted", invalid)
 		}
 	}
-	for _, label := range sessionLabels {
+	for _, label := range specialLabels {
 		if validateSpecial(SpecialFilter(label)) != nil {
 			t.Errorf("label %q has no filter", label)
 		}

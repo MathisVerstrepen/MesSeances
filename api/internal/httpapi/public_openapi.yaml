@@ -422,7 +422,7 @@ paths:
             type: boolean
         - name: special
           in: query
-          description: "Ne garde que les séances spéciales : `any` pour toutes, ou un seul type. `advance_screening` désigne les séances d'un film avant sa sortie française, `film_lecture` une ciné-conférence et `surprise` un film surprise ; les autres valeurs sont celles de `labels`."
+          description: "Ne garde que les séances spéciales : `any` pour toutes, ou un seul type. `advance_screening` désigne les séances d'un film avant sa sortie française, `film_lecture` une ciné-conférence et `surprise` un film surprise ; les autres valeurs sont celles de `labels`, sans les sélections maison, que `any` ignore aussi."
           schema:
             type: string
             enum: [any, advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise]
@@ -1069,10 +1069,10 @@ components:
           description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
         labels:
           type: array
-          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert`. Absent sinon."
+          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. D'autres sélections pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
           items:
             type: string
-            enum: [film_team, debate, cine_club, relaxed, cine_concert]
+            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama]
     TimelineShowtime:
       type: object
       required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, movie_url, start_offset_minutes, duration_minutes, poster_url, backdrop_url]
@@ -1112,10 +1112,10 @@ components:
           description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
         labels:
           type: array
-          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert`. Absent sinon."
+          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. D'autres sélections pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
           items:
             type: string
-            enum: [film_team, debate, cine_club, relaxed, cine_concert]
+            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama]
         start_offset_minutes:
           type: integer
         duration_minutes:

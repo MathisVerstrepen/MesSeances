@@ -32,6 +32,23 @@ type film struct {
 	Context struct {
 		EventFilterType string `json:"eventFilterType"`
 	} `json:"context"`
+	// Selections is optional; its shape is not trusted.
+	Selections json.RawMessage `json:"selections"`
+}
+
+// selections reads the house selections of a film, « Jeunesse »…
+func (f film) selections() []schedule.SessionLabel {
+	var rows []struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(f.Selections, &rows) != nil {
+		return nil
+	}
+	var labels []schedule.SessionLabel
+	for _, row := range rows {
+		labels = append(labels, schedule.HouseSelection(schedule.ProviderMK2, row.Name)...)
+	}
+	return labels
 }
 
 // eventFilterBelongsTo marks a catalog row listing a film inside an event

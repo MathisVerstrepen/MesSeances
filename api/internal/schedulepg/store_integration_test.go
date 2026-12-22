@@ -791,7 +791,7 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)
 
-	labels := []schedule.SessionLabel{schedule.LabelFilmTeam, schedule.LabelCineClub}
+	labels := []schedule.SessionLabel{schedule.LabelFilmTeam, schedule.LabelCineClub, schedule.SelectionUGCCulte}
 	assertLabels := func(data Dataset) {
 		t.Helper()
 		for _, showing := range data.Showtimes {
@@ -867,7 +867,7 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 		t.Fatalf("Pathé copy-forward load revision=%+v theaters=%d showtimes=%d err=%v", revision, len(loaded.Theaters), len(loaded.Showtimes), err)
 	}
 	assertLabels(loaded)
-	for _, invalid := range []string{`'{}'`, `'{other}'`, `'{film_team,NULL}'`, `'{{film_team}}'`} {
+	for _, invalid := range []string{`'{}'`, `'{Other}'`, `'{"film team",""}'`, `'{film_team,NULL}'`, `'{{film_team}}'`} {
 		if _, err := pool.Exec(ctx, `UPDATE showtimes SET labels=`+invalid); err == nil {
 			t.Fatalf("stored labels %s", invalid)
 		}

@@ -1,15 +1,44 @@
-import type { SessionLabel } from '~/types/api'
+import type { HouseSelection, SessionLabel, SpecialLabel } from '~/types/api'
 import { ADVANCE_SCREENING_LABEL } from './nonFilm.ts'
 
-export const labelNames = {
+export const specialLabelNames = {
   film_team: 'Équipe du film',
   debate: 'Ciné-débat',
   cine_club: 'Ciné-club',
   relaxed: 'Ciné-relax',
   cine_concert: 'Ciné-concert',
+} satisfies Record<SpecialLabel, string>
+
+// The names the chains use, so a session reads as it does on their own sites.
+const houseSelectionNames = {
+  ugc_culte: 'UGC Culte',
+  ugc_family: 'UGC Family',
+  ugc_decouvre: 'UGC Découvre',
+  ugc_frissonne: 'UGC Frissonne',
+  ugc_docs: 'UGC Docs',
+  kinepolis_kultissime: 'Kultissime',
+  kinepolis_classiques: 'Les Classiques',
+  kinepolis_tout_petits: 'Séance Tout-petits',
+  kinepolis_matinee_magique: 'Matinée Magique',
+  kinepolis_cine_dailleurs: 'Ciné d’Ailleurs',
+  pathe_autre_regard: 'L’Autre Regard',
+  mk2_jeunesse: 'mk2 Jeunesse',
+  mk2_revelation: 'mk2 Révélation',
+  cineville_cultissime: 'Cultissime',
+  cineville_cultanim: 'Cult’Anim',
+  cineville_japanimation: 'Japanimation',
+  cineville_je_decouvre_le_cinema: 'Je découvre le cinéma',
+  cineville_bambino: 'Ciné-Bambino',
+  cineville_vendredi_frissons: 'Vendredi Frissons',
+  telerama: 'Festival Télérama',
+} satisfies Record<HouseSelection, string>
+
+const labelNames = {
+  ...specialLabelNames,
+  ...houseSelectionNames,
 } satisfies Record<SessionLabel, string>
 
-/** What the cinema adds to one session: « Équipe du film », « Ciné-club »… */
+/** What the cinema adds to one session: « Équipe du film », « UGC Culte »… */
 export function sessionLabelNames(
   labels: readonly SessionLabel[] | null | undefined,
 ): string[] {
@@ -17,7 +46,12 @@ export function sessionLabelNames(
   return (labels ?? []).flatMap((label) => labelNames[label] ?? [])
 }
 
-/** Everything that sets one session of a film apart, « Avant-première » first. */
+/** Whether a label sets its session apart; a house selection does not. */
+export function isSpecialLabel(label: SessionLabel): label is SpecialLabel {
+  return Object.hasOwn(specialLabelNames, label)
+}
+
+/** Everything written on one session of a film, « Avant-première » first. */
 export function sessionNotes(session: {
   advance_screening?: boolean
   labels?: readonly SessionLabel[]

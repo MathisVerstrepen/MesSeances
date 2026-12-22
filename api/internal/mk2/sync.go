@@ -77,7 +77,7 @@ func Sync(ctx context.Context, fetcher Fetcher, options SyncOptions) (schedule.D
 	if err != nil {
 		return fail(err)
 	}
-	data, movieCount, err := normalize(ctx, catalog, movies, pages, options)
+	data, movieCount, err := normalize(ctx, catalog, movies, filmSelections(films, pages), pages, options)
 	if err != nil {
 		return fail(err)
 	}
@@ -125,6 +125,27 @@ func catalogMovies(films []film) (map[string]schedule.MovieRecord, error) {
 	return movies, nil
 }
 
+// filmSelections gathers the selections of each film over all its rows, so the
+// same session read twice carries the same labels.
+func filmSelections(films []film, pages []complex) map[string][]schedule.SessionLabel {
+	found := map[string][]schedule.SessionLabel{}
+	add := func(f film) { found[f.ID] = append(found[f.ID], f.selections()...) }
+	for _, f := range films {
+		add(f)
+	}
+	for _, p := range pages {
+		for _, typ := range p.Types {
+			for _, g := range typ.Groups {
+				add(g.Film)
+			}
+		}
+	}
+	for id, labels := range found {
+		found[id] = schedule.NewSessionLabels(labels...)
+	}
+	return found
+}
+
 func fetchComplexes(ctx context.Context, fetcher Fetcher, slugs []string) ([]complex, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -164,7 +185,7 @@ func fetchComplexes(ctx context.Context, fetcher Fetcher, slugs []string) ([]com
 	return pages, nil
 }
 
-func normalize(ctx context.Context, catalog map[string]cinema, movies map[string]schedule.MovieRecord, pages []complex, options SyncOptions) (schedule.Dataset, int, error) {
+func normalize(ctx context.Context, catalog map[string]cinema, movies map[string]schedule.MovieRecord, selections map[string][]schedule.SessionLabel, pages []complex, options SyncOptions) (schedule.Dataset, int, error) {
 	fail := func() (schedule.Dataset, int, error) { return schedule.Dataset{}, 0, payloadError(OperationComplex) }
 	data := schedule.Dataset{Provider: schedule.ProviderMK2, SchemaVersion: schedule.SchemaVersion, Scope: schedule.ScopeAll, Timezone: schedule.Timezone, GeneratedAt: options.Now.UTC(), Window: schedule.Window{From: options.From, Through: options.From}}
 	theaters := map[string]schedule.TheaterRecord{}
@@ -242,7 +263,7 @@ func normalize(ctx context.Context, catalog map[string]cinema, movies map[string
 					if err != nil {
 						return fail()
 					}
-					r := schedule.ShowtimeRecord{Provider: schedule.ProviderMK2, ID: "mk2-showing-" + s.ID, ProviderShowingID: s.ID, TheaterID: "mk2-" + s.CinemaID, ServiceDate: date, Movie: movies[s.FilmID], StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: format, BookingURL: schedule.MK2BookingPrefix + s.CinemaID + "&sessionId=" + s.SessionID}
+					r := schedule.ShowtimeRecord{Provider: schedule.ProviderMK2, ID: "mk2-showing-" + s.ID, ProviderShowingID: s.ID, TheaterID: "mk2-" + s.CinemaID, ServiceDate: date, Movie: movies[s.FilmID], StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: format, BookingURL: schedule.MK2BookingPrefix + s.CinemaID + "&sessionId=" + s.SessionID, Labels: selections[s.FilmID]}
 					if prior, ok := seen[s.ID]; ok {
 						if !reflect.DeepEqual(prior, r) {
 							return fail()

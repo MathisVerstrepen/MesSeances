@@ -40,6 +40,7 @@ type show struct {
 	runtime             int
 	genres              []string
 	isMovie             bool
+	selection           []schedule.SessionLabel
 }
 
 func decodeJSON(body []byte, destination any) error {
@@ -112,7 +113,7 @@ func parseShows(body []byte) (map[string]show, error) {
 			}
 			genres = append(genres, genre)
 		}
-		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie}
+		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie, selection: showSelection(item.Flag)}
 	}
 	return result, nil
 }
@@ -211,7 +212,7 @@ func parseSession(item sessionResponse, movie show, theater cinema, advertisedDa
 		Format:          normalizeFormat(item.Tags),
 		Room:            room,
 		BookingURL:      bookingURL,
-		Labels:          sessionLabels(item.Tags),
+		Labels:          schedule.NewSessionLabels(append(sessionLabels(item.Tags), movie.selection...)...),
 	}, nil
 }
 
@@ -250,6 +251,14 @@ func sessionLabels(tags []string) []schedule.SessionLabel {
 		}
 	}
 	return schedule.NewSessionLabels(labels...)
+}
+
+func showSelection(flag json.RawMessage) []schedule.SessionLabel {
+	var name string
+	if json.Unmarshal(flag, &name) != nil {
+		return nil
+	}
+	return schedule.HouseSelection(schedule.ProviderPathe, name)
 }
 
 func normalizeFormat(tags []string) schedule.Format {

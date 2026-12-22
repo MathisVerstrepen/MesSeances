@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -853,5 +854,35 @@ func TestCatalogSlugAliasesDoNotConflictWithFilmIdentity(t *testing.T) {
 	f.films = encode(t, map[string]any{"data": []film{first, other}})
 	if _, _, err := Sync(t.Context(), f, o); err == nil {
 		t.Fatal("metadata conflict hidden by alias handling")
+	}
+}
+
+// The catalog and the complex page may not list the same selections.
+func TestSyncReadsTheSelectionsOfAFilm(t *testing.T) {
+	for _, test := range []struct {
+		catalog, embedded string
+		want              []schedule.SessionLabel
+	}{
+		{`[{"name":"Jeunesse"},{"name":"ON A VU, ON A AIMÉ"}]`, `null`, []schedule.SessionLabel{schedule.SelectionMK2Jeunesse}},
+		{`[]`, `[{"name":"MK2 RÉVÉLATION"}]`, []schedule.SessionLabel{schedule.SelectionMK2Revelation}},
+		{`"changed"`, `[{"name":12}]`, nil},
+	} {
+		f, p, options := fixture(t)
+		row := p.Types[0].Groups[0]
+		catalog := row.Film
+		catalog.Selections = json.RawMessage(test.catalog)
+		f.films = encode(t, map[string]any{"data": []film{catalog}})
+		// An event group repeats the session without the selections.
+		p.Types = append(p.Types, sessionType{Groups: []group{row}})
+		p.Types[0].Groups = []group{row}
+		p.Types[0].Groups[0].Film.Selections = json.RawMessage(test.embedded)
+		f.pages[p.Slug] = encode(t, p)
+		data, _, err := Sync(t.Context(), f, options)
+		if err != nil || len(data.Showtimes) != 1 {
+			t.Fatalf("showtimes=%d err=%v", len(data.Showtimes), err)
+		}
+		if got := data.Showtimes[0].Labels; !slices.Equal(got, test.want) {
+			t.Errorf("labels=%v want=%v", got, test.want)
+		}
 	}
 }

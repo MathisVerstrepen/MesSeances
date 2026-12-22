@@ -30,6 +30,8 @@ type showResponse struct {
 	Genres     []string       `json:"genres"`
 	IsMovie    *bool          `json:"isMovie"`
 	Type       string         `json:"type"`
+	// Flag names a programme, « L'Autre Regard »; its shape is not trusted.
+	Flag json.RawMessage `json:"flag"`
 }
 
 type showPosterPath struct {
