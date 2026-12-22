@@ -20,6 +20,7 @@ type publicTheaterImagesFake struct {
 	metadata                 func(context.Context, cinemaimage.Identity) (*cinemaimage.PublicImage, error)
 	catalog                  func(context.Context) (map[string]cinemaimage.PublicImage, error)
 	read                     func(context.Context, cinemaimage.Identity, int64) ([]byte, error)
+	variant                  func(context.Context, cinemaimage.Identity, int64, int) ([]byte, bool, error)
 	metadataCalls, readCalls int
 }
 
@@ -44,6 +45,14 @@ func (f *publicTheaterImagesFake) Read(ctx context.Context, id cinemaimage.Ident
 		return f.read(ctx, id, revision)
 	}
 	return nil, cinemaimage.ErrImageNotFound
+}
+
+func (f *publicTheaterImagesFake) ReadVariant(ctx context.Context, id cinemaimage.Identity, revision int64, width int) ([]byte, bool, error) {
+	f.readCalls++
+	if f.variant != nil {
+		return f.variant(ctx, id, revision, width)
+	}
+	return nil, false, cinemaimage.ErrImageNotFound
 }
 
 func assertPublicCinemaHeaders(t *testing.T, response *httptest.ResponseRecorder) {
@@ -305,9 +314,14 @@ func TestPublicTheaterImageRead(t *testing.T) {
 			request.Header.Set("If-Modified-Since", time.Now().Format(http.TimeFormat))
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, request)
-			assertPublicCinemaHeaders(t, response)
+			if tc.status != 200 {
+				assertPublicCinemaHeaders(t, response)
+			}
 			switch tc.status {
 			case 200:
+				if response.Header().Get("Cache-Control") != publicTheaterImageCacheControl || response.Header().Get("Set-Cookie") != "" {
+					t.Fatal("cache/cookie contract", response.Header())
+				}
 				if response.Code != 200 || !reflect.DeepEqual(response.Body.Bytes(), bytes) {
 					t.Fatal(response.Code, response.Body.String())
 				}
@@ -330,6 +344,45 @@ func TestPublicTheaterImageRead(t *testing.T) {
 			}
 			if f.readCalls != wantCalls {
 				t.Fatal(f.readCalls, wantCalls)
+			}
+		})
+	}
+}
+
+func TestPublicTheaterImageReducedCopy(t *testing.T) {
+	for _, tc := range []struct {
+		name, width, cache string
+		exact              bool
+		err                error
+		status, calls      int
+	}{
+		{"copy", "800", publicTheaterImageCacheControl, true, nil, 200, 1},
+		{"large copy", "1600", publicTheaterImageCacheControl, true, nil, 200, 1},
+		{"full photo stands in", "800", "no-store", false, nil, 200, 1},
+		{"photo not larger", "1600", "no-store", false, cinemaimage.ErrImageNotFound, 404, 1},
+		{"storage", "800", "no-store", false, cinemaimage.ErrStorage, 503, 1},
+		{"unlisted width", "801", "no-store", false, nil, 404, 0},
+		{"full width", "2720", "no-store", false, nil, 404, 0},
+		{"leading zero", "0800", "no-store", false, nil, 404, 0},
+		{"sign", "+800", "no-store", false, nil, 404, 0},
+		{"text", "large", "no-store", false, nil, 404, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &publicTheaterImagesFake{variant: func(ctx context.Context, id cinemaimage.Identity, revision int64, width int) ([]byte, bool, error) {
+				assertCinemaDeadline(t, ctx, 10*time.Second)
+				if id != (cinemaimage.Identity{Provider: "ugc", ProviderTheaterID: "25"}) || revision != 3 || strconv.Itoa(width) != tc.width {
+					t.Fatal(id, revision, width)
+				}
+				return []byte("reduced"), tc.exact, tc.err
+			}}
+			handler := NewHandlerWithOptions(nil, "http://localhost:3000", HandlerOptions{PublicTheaterImages: f})
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/theaters/ugc/25/image/3/"+tc.width, nil))
+			if response.Code != tc.status || response.Header().Get("Cache-Control") != tc.cache || f.readCalls != tc.calls {
+				t.Fatal(response.Code, response.Header(), f.readCalls)
+			}
+			if tc.status == 200 && (response.Body.String() != "reduced" || response.Header().Get("Content-Type") != "image/webp") {
+				t.Fatal(response.Body.String(), response.Header())
 			}
 		})
 	}

@@ -20,16 +20,17 @@ import (
 
 // Public routes deliberately left out of public_openapi.yaml, with the reason.
 var undocumentedPublicRoutes = map[string]string{
-	"get /api/v1/statistics":                                               "feeds the statistics page; contract not stabilised",
-	"get /api/v1/statistics/history":                                       "feeds the statistics page; contract not stabilised",
-	"get /api/v1/statistics/history/options":                               "feeds the statistics page; contract not stabilised",
-	"get /api/v1/theaters/{slug}/activity":                                 "feeds the cinema activity tab; contract not stabilised",
-	"post /api/v1/theaters/activity-preview":                               "feeds the account activity preview",
-	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}": "binary image addressed by URLs inside payloads",
-	"get /api/v1/sitemap-data":                                             "internal service only: feeds the cached sitemaps; very large snapshot",
-	"post /api/v1/shortlinks":                                              "restricted to the site origin",
-	"get /api/v1/shortlinks/{code}":                                        "resolves share links for the site",
-	"post /api/v1/notifications/unsubscribe":                               "one-click unsubscribe from account notification emails",
+	"get /api/v1/statistics":                                                       "feeds the statistics page; contract not stabilised",
+	"get /api/v1/statistics/history":                                               "feeds the statistics page; contract not stabilised",
+	"get /api/v1/statistics/history/options":                                       "feeds the statistics page; contract not stabilised",
+	"get /api/v1/theaters/{slug}/activity":                                         "feeds the cinema activity tab; contract not stabilised",
+	"post /api/v1/theaters/activity-preview":                                       "feeds the account activity preview",
+	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}":         "binary image addressed by URLs inside payloads",
+	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}/{width}": "reduced copy of the binary image above",
+	"get /api/v1/sitemap-data":                                                     "internal service only: feeds the cached sitemaps; very large snapshot",
+	"post /api/v1/shortlinks":                                                      "restricted to the site origin",
+	"get /api/v1/shortlinks/{code}":                                                "resolves share links for the site",
+	"post /api/v1/notifications/unsubscribe":                                       "one-click unsubscribe from account notification emails",
 }
 
 // Private families are covered by their own contracts or never public.

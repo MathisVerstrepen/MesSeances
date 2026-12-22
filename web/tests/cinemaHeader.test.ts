@@ -12,7 +12,13 @@ import {
 } from 'vue'
 import ts from 'typescript'
 import type { PublicTheaterImage } from '../app/types/api.ts'
-import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
+import {
+  cinemaCardImageSizes,
+  cinemaHeroImageSizes,
+  publicCinemaImageSrcset,
+  publicCinemaImageUrl,
+  publicCinemaPreviewImageUrl,
+} from '../app/utils/cinemaImage.ts'
 
 const path = '/api/v1/theaters/ugc/25/image/1'
 const photo = (url = path): PublicTheaterImage => ({
@@ -52,7 +58,7 @@ test('public photo URLs use only the browser API base and normalized public meta
       assert.equal(publicCinemaImageUrl(photo(url), ''), url)
     }
   }
-  for (const dimension of [1, 1600])
+  for (const dimension of [1, 2720])
     assert.equal(
       publicCinemaImageUrl(
         { url: path, width: dimension, height: dimension },
@@ -98,7 +104,7 @@ test('public photo URLs reject unsafe paths and noncanonical revisions', () => {
 })
 
 test('public photo metadata rejects missing, fractional and out-of-range dimensions', () => {
-  for (const invalid of [0, -1, 1601, 1.5, NaN, Infinity, undefined, '1200']) {
+  for (const invalid of [0, -1, 2721, 1.5, NaN, Infinity, undefined, '1200']) {
     for (const field of ['width', 'height']) {
       // Deliberately malformed wire metadata exercises runtime validation.
       const image = Object.assign(photo(), { [field]: invalid })
@@ -108,6 +114,41 @@ test('public photo metadata rejects missing, fractional and out-of-range dimensi
   assert.equal(
     publicCinemaImageUrl(Object.assign(photo(), { url: null }), ''),
     '',
+  )
+})
+
+test('photo sources offer only the reduced copies smaller than the photo', () => {
+  const srcset = (width: number, base = '') =>
+    publicCinemaImageSrcset({ url: path, width, height: 900 }, base)
+  assert.equal(srcset(800), undefined)
+  assert.equal(srcset(1200), `${path}/800 800w, ${path} 1200w`)
+  assert.equal(srcset(1600), `${path}/800 800w, ${path} 1600w`)
+  assert.equal(
+    srcset(2720, 'https://api.example.test/'),
+    [
+      `https://api.example.test${path}/800 800w`,
+      `https://api.example.test${path}/1600 1600w`,
+      `https://api.example.test${path} 2720w`,
+    ].join(', '),
+  )
+  assert.equal(publicCinemaImageSrcset(null, ''), undefined)
+  assert.equal(srcset(2721), undefined)
+  const preview = (width: number) =>
+    publicCinemaPreviewImageUrl({ url: path, width, height: 900 }, '')
+  assert.equal(preview(1600), path)
+  assert.equal(preview(2720), `${path}/1600`)
+  assert.equal(publicCinemaPreviewImageUrl(null, ''), '')
+})
+
+test('photo sizes account for the width object-cover needs to fill the box height', () => {
+  const image = { url: path, width: 1600, height: 900 }
+  assert.equal(
+    cinemaHeroImageSizes(image),
+    '(min-width: 1440px) max(1356px, 676px), (min-width: 1024px) max(100vw - 84px, 676px), max(100vw - 36px, 463px)',
+  )
+  assert.equal(
+    cinemaCardImageSizes(image),
+    '(min-width: 1024px) max(min(33vw, 443px), 228px), (min-width: 640px) max(50vw, 228px), max(85vw, 200px)',
   )
 })
 

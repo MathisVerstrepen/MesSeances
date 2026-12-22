@@ -6,6 +6,7 @@ import ts from 'typescript'
 import { computed, ref, watch, effectScope, nextTick, type Ref } from 'vue'
 import * as queryUtils from '../app/utils/routeQuery.ts'
 import * as images from '../app/utils/adminCinemaImages.ts'
+import * as cinemaImage from '../app/utils/cinemaImage.ts'
 import * as cinemaFilters from '../app/utils/adminCinemaFilters.ts'
 import type { LocationQuery } from 'vue-router'
 import type { useMesSeancesApi } from '../app/composables/useMesSeancesApi.ts'
@@ -40,7 +41,8 @@ async function compile<T>(
     ).outputText,
     {
       exports,
-      require: () => ({}),
+      require: (name: string) =>
+        name === './cinemaImage.ts' ? cinemaImage : {},
       Blob,
       File,
       FormData,
@@ -449,12 +451,12 @@ test('stored preview fetch includes cookies, prevents redirects, caps bytes and 
   for (const make of [
     () => new Response('bad', { headers: { 'Content-Type': 'text/html' } }),
     () =>
-      new Response(new Uint8Array(1048577), {
+      new Response(new Uint8Array(2097153), {
         headers: { 'Content-Type': 'image/webp' },
       }),
     () =>
       new Response('small', {
-        headers: { 'Content-Type': 'image/webp', 'Content-Length': '1048577' },
+        headers: { 'Content-Type': 'image/webp', 'Content-Length': '2097153' },
       }),
     () =>
       Response.json(
