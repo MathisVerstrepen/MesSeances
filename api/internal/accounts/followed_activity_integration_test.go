@@ -179,7 +179,7 @@ func TestFavoriteCinemaActivityPreviewIntegration(t *testing.T) {
  OVERRIDING SYSTEM VALUE SELECT 8,theater_id,anchor_provider,anchor_source_movie_id,kind,detected_at-interval '1 day',first_screening_date,observed_from,observed_through,detecting_generation
  FROM cinema_activity_episodes WHERE id=2`)
 	store := schedulepg.NewStore(f.pool)
-	items, err := store.ActivityPreview(t.Context(), []string{"ugc-1", "ugc-2", "ugc-3", "unknown"})
+	items, err := store.ActivityPreview(t.Context(), []string{"ugc-1", "ugc-2", "ugc-3", "unknown"}, nil)
 	if err != nil || len(items) != schedule.HomePreviewLimit {
 		t.Fatal(items, err)
 	}
@@ -197,7 +197,7 @@ func TestFavoriteCinemaActivityPreviewIntegration(t *testing.T) {
 	if items[0].Theater.Slug != "ugc-3" || items[0].Theater.Name != "Active 3" || items[2].Theater.Slug != "ugc-1" || items[2].Type != "return_to_program" {
 		t.Fatal(items)
 	}
-	empty, err := store.ActivityPreview(t.Context(), []string{"ugc-2", "unknown"})
+	empty, err := store.ActivityPreview(t.Context(), []string{"ugc-2", "unknown"}, nil)
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatal(empty, err)
 	}

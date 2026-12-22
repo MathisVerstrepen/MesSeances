@@ -20,6 +20,7 @@ type fakeActivityReader struct {
 	ctx             context.Context
 	err             error
 	previewTheaters []string
+	previewExcluded []string
 }
 
 func (f *fakeActivityReader) TheaterActivity(ctx context.Context, q schedule.TheaterActivityQuery) (schedule.TheaterActivity, error) {
@@ -29,9 +30,10 @@ func (f *fakeActivityReader) TheaterActivity(ctx context.Context, q schedule.The
 	return schedule.TheaterActivity{GeneratedAt: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC), Timezone: schedule.Timezone, Theater: schedule.Theater{ID: q.Slug, Slug: q.Slug, AvailableDates: []string{}, AcceptedPasses: []string{}}, Coverage: schedule.ActivityCoverage{Completeness: "unknown", Bootstrap: "baseline", ReturnMinimumBreakDays: 28}, Items: []schedule.ActivityEvent{}, Limit: q.Limit}, f.err
 }
 
-func (f *fakeActivityReader) ActivityPreview(_ context.Context, ids []string) ([]schedule.ActivityPreviewItem, error) {
+func (f *fakeActivityReader) ActivityPreview(_ context.Context, ids, excluded []string) ([]schedule.ActivityPreviewItem, error) {
 	f.calls++
 	f.previewTheaters = ids
+	f.previewExcluded = excluded
 	return []schedule.ActivityPreviewItem{}, f.err
 }
 
@@ -56,8 +58,13 @@ func TestHomeActivityPreviewHTTP(t *testing.T) {
 			t.Fatal(body, response.Code, response.Body.String(), f.calls)
 		}
 	}
-	if response := post(path+"?theaters=ugc-25", `[]`); response.Code != 400 || f.calls != 1 {
-		t.Fatal(response.Code, response.Body.String(), f.calls)
+	for _, query := range []string{"?theaters=ugc-25", "?", "?exclude_special_screenings=", "?exclude_special_screenings=activity", "?exclude_special_screenings=surprise&exclude_special_screenings=surprise", "?exclude_special_screenings=surprise&limit=1"} {
+		if response := post(path+query, `[]`); response.Code != 400 || f.calls != 1 {
+			t.Fatal(query, response.Code, response.Body.String(), f.calls)
+		}
+	}
+	if response := post(path+"?exclude_special_screenings=film_lecture,surprise", `["ugc-25"]`); response.Code != 200 || !slices.Equal(f.previewExcluded, []string{"film_lecture", "surprise"}) {
+		t.Fatal(response.Code, response.Body.String(), f)
 	}
 }
 
@@ -90,6 +97,9 @@ func TestActivityHTTPContract(t *testing.T) {
 	if r.Code != 200 || r.Header().Get("Cache-Control") != "no-store" || f.query.Slug != "ugc-25" || f.query.Limit != 100 {
 		t.Fatal(r.Code, r.Body.String(), f.query)
 	}
+	if r := performRequest(t, h, "/api/v1/theaters/ugc-25/activity?exclude_special_screenings=surprise"); r.Code != 200 || !slices.Equal(f.query.ExcludedScreenings, []string{"surprise"}) {
+		t.Fatal(r.Code, r.Body.String(), f.query)
+	}
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(r.Body.Bytes(), &fields); err != nil {
 		t.Fatal(err)
@@ -106,7 +116,7 @@ func TestActivityHTTPContract(t *testing.T) {
 }
 
 func TestActivityHTTPValidationAndErrors(t *testing.T) {
-	for _, raw := range []string{"limit=0", "limit=-1", "limit=101", "limit=01", "limit=1.0", "limit=+1", "limit=", "limit=2&limit=3", "cursor=", "cursor=x&cursor=y", "date=2026-10-01", "cursor=%FF", "cursor=%zz", "limit=1;x=y", strings.Repeat("x", 2049)} {
+	for _, raw := range []string{"limit=0", "limit=-1", "limit=101", "limit=01", "limit=1.0", "limit=+1", "limit=", "limit=2&limit=3", "cursor=", "cursor=x&cursor=y", "date=2026-10-01", "cursor=%FF", "cursor=%zz", "limit=1;x=y", "exclude_special_screenings=", "exclude_special_screenings=talk", "exclude_special_screenings=surprise&exclude_special_screenings=film_lecture", strings.Repeat("x", 2049)} {
 		f := &fakeActivityReader{}
 		h := NewHandlerWithOptions(nil, "", HandlerOptions{Activity: f})
 		r := performRequest(t, h, "/api/v1/theaters/ugc-25/activity?"+raw)

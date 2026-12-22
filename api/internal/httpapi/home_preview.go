@@ -5,6 +5,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"regexp"
 
 	"messeances/api/internal/accounts"
@@ -20,7 +21,7 @@ var previewTheaterID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 // saved selection without depending on proxy URL length limits.
 func previewTheaters(w http.ResponseWriter, r *http.Request) ([]string, bool) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || media != "application/json" || r.URL.RawQuery != "" || r.URL.ForceQuery {
+	if err != nil || media != "application/json" {
 		return nil, false
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxPreviewBody))
@@ -49,7 +50,7 @@ type watchlistScreeningsResponse struct {
 
 func (h *accountHTTP) watchlistNextScreenings(w http.ResponseWriter, r *http.Request) {
 	theaters, ok := previewTheaters(w, r)
-	if !ok {
+	if !ok || r.URL.RawQuery != "" || r.URL.ForceQuery {
 		watchlistHTTPError(w, accounts.ErrInvalidInput)
 		return
 	}
@@ -71,9 +72,23 @@ func (h *accountHTTP) watchlistNextScreenings(w http.ResponseWriter, r *http.Req
 	writeJSON(w, http.StatusOK, watchlistScreeningsResponse{Username: username, Items: items})
 }
 
+// previewExclusions reads the only query parameter of the activity preview.
+func previewExclusions(r *http.Request) ([]string, bool) {
+	if r.URL.ForceQuery || len(r.URL.RawQuery) > 256 {
+		return nil, false
+	}
+	values, err := url.ParseQuery(r.URL.RawQuery)
+	if err != nil || len(values) > 1 || len(values) == 1 && len(values[excludedScreeningsKey]) != 1 {
+		return nil, false
+	}
+	excluded := parseCSVQuery(values, excludedScreeningsKey)
+	return excluded, schedule.ValidExcludedScreenings(excluded)
+}
+
 func (api *API) theaterActivityPreview(w http.ResponseWriter, r *http.Request) {
 	theaters, ok := previewTheaters(w, r)
-	if !ok {
+	excluded, queryOK := previewExclusions(r)
+	if !ok || !queryOK {
 		writeServiceError(w, schedule.InvalidActivityQuery())
 		return
 	}
@@ -81,7 +96,7 @@ func (api *API) theaterActivityPreview(w http.ResponseWriter, r *http.Request) {
 		writeHistoryError(w, schedule.ErrHistoryUnavailable)
 		return
 	}
-	items, err := api.activity.ActivityPreview(r.Context(), theaters)
+	items, err := api.activity.ActivityPreview(r.Context(), theaters, excluded)
 	if err != nil {
 		writeHistoryError(w, err)
 		return

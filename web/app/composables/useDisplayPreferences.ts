@@ -247,6 +247,7 @@ function createDisplayPreferences() {
     ready,
     editable,
     visibilities,
+    hiddenOnCinemaPages,
     hiddenElsewhere,
     error: readonly(error),
     loading: readonly(loading),

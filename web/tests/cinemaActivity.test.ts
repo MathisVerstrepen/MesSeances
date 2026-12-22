@@ -361,7 +361,7 @@ test('first activity fetch is active-branch-only, SSR/hydration keyed by cinema 
     activity,
     /await useAsyncData\(\s*`cinema-activity:\$\{activitySlug\}`/,
   )
-  assert.match(activity, /\{ lazy: true \}/)
+  assert.match(activity, /\{ lazy: true, watch: \[excluded\] \}/)
   assert.match(activity, /const PAGE_SIZE = 20/)
   assert.match(
     api,
@@ -424,7 +424,11 @@ test('activity handles four states, baseline notice and safe pagination with ret
   assert.match(activity, /v-if="response\.next_cursor"/)
   assert.match(activity, /:disabled="morePending"/)
   assert.match(activity, /'Réessayer' : 'Afficher plus'/)
-  assert.match(activity, /\{ limit: PAGE_SIZE, cursor \}/)
+  assert.match(activity, /limit: PAGE_SIZE,\s*cursor,/)
+  assert.match(
+    activity,
+    /excludedScreenings\(displayPreferences\.hiddenOnCinemaPages\.value\)/,
+  )
   assert.match(
     activity,
     /items: appendActivityItems\(response\.value\.items, page\.items\)/,

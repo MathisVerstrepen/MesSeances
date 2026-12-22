@@ -12,7 +12,7 @@ import {
   showWatched,
   withoutWatched,
 } from '../app/utils/watchedDiscovery.ts'
-import { catalogSessionTypes } from '../app/utils/nonFilm.ts'
+import { excludedScreenings } from '../app/utils/nonFilm.ts'
 import { watchedSections } from '../app/types/watched.ts'
 import type {
   WatchedPreferences,
@@ -305,7 +305,7 @@ test('scope-local full-query cache reprojects hide/show/membership without refet
         },
       }),
       require: () => ({
-        catalogSessionTypes,
+        excludedScreenings,
         collectPublicPages,
         localMoviePage,
         localUpcomingPage,
@@ -366,7 +366,7 @@ test('guest scope resets cannot cancel an in-flight public catalog request', asy
         },
       }),
       require: () => ({
-        catalogSessionTypes,
+        excludedScreenings,
         collectPublicPages,
         localMoviePage,
         localUpcomingPage,

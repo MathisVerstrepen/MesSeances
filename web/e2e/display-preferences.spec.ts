@@ -198,3 +198,36 @@ test('the planning reduces activities by default, and any type the account picks
   await openPage(page, '/films')
   await filtered
 })
+
+test('cinema activity leaves out the types the account hides', async ({
+  page,
+  request,
+}) => {
+  await signIn(request)
+  await mockPreferences(page, request, {
+    hidden_non_film_categories: ['surprise'],
+    reduced_non_film_categories: ['activity', 'film_lecture'],
+  })
+  const excluded = (path: RegExp, types: string) =>
+    page.waitForRequest((sent) => {
+      const url = new URL(sent.url())
+      return (
+        path.test(url.pathname) &&
+        url.searchParams.get('exclude_special_screenings') === types
+      )
+    })
+  // Reduced types stay on the cinema's own page only.
+  const tab = excluded(/\/theaters\/[^/]+\/activity$/, 'surprise')
+  await openPage(page, `/cinema/${theater.slug}?view=activity`)
+  await tab
+  await expect(
+    page.getByRole('heading', { name: 'Les lumières reviennent' }),
+  ).toBeVisible()
+
+  const preview = excluded(
+    /\/theaters\/activity-preview$/,
+    'film_lecture,surprise',
+  )
+  await openPage(page, '/')
+  await preview
+})

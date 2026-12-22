@@ -95,7 +95,7 @@ These routes require a complete session and the usual strict account JSON, Origi
 
 **Affichage** on `/compte/parametres` sets where the account sees each type of session that is not an ordinary film: `activity` (games, quiz, virtual reality, workshops, visits…), `talk` (lectures, encounters), `stage` (shows performed on site), `film_lecture` (Connaissance du Monde, Altaïr) and `surprise` (surprise films). Each type has one of three values:
 
-| Choice | Cinema's own page (programme and film rows) | Planning, city pages, search, film catalog, home |
+| Choice | Cinema's own page (programme, film rows and « Activité » tab) | Planning, city pages, search, film catalog, home, `/compte/activite`, cinema activity alerts |
 | --- | --- | --- |
 | **Afficher** | Shown | Shown |
 | **Réduire** | Shown | Removed |
@@ -103,14 +103,14 @@ These routes require a complete session and the usual strict account JSON, Origi
 
 By default activities are reduced and the other types shown. Visitors without an account get the same defaults, and so do the server-rendered city pages and their Markdown version, so public pages stay identical for everyone; an account that shows activities sees them once its preference has loaded. Any saved choice replaces all the defaults.
 
-Only the last two types are ever listed in the catalog, search and home. A removed page stays reachable by its link, and cinema activity (the « Activité » tab, `/compte/activite`, notifications) ignores this preference.
+Only the last two types are ever listed in the catalog, search and home. A removed page stays reachable by its link. Cinema activity never announces the first three types. It announces the last two unless the account removes them: the server applies the preference to the `/compte/activite` feed, its new activity dot and `cinema_activity` alerts (inbox, push and email digest), when it reads the feed or processes the event, so an alert already delivered stays. A film saved in the watchlist and a followed director were chosen by name: their alerts always notify.
 
 | Endpoint | Request | Successful response |
 | --- | --- | --- |
 | `GET /api/v1/account/display-preferences` | No query parameters | `{username, hidden_non_film_categories, reduced_non_film_categories}`; the defaults (`[]` and `["activity"]`) until the account chooses |
 | `POST /api/v1/account/display-preferences` | `{expected_username, hidden_non_film_categories, reduced_non_film_categories}`; both required, comma-separated types among the five above, each type at most once across both lists | Same view |
 
-These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. After reading the preference, the client filters sessions itself and requests the film catalog with the public `exclude_special_screenings` parameter. The preference lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
+These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. After reading the preference, the client filters sessions itself and requests the film catalog, a cinema's activity (`GET /api/v1/theaters/{slug}/activity`) and the homepage activity preview (`POST /api/v1/theaters/activity-preview`) with the public `exclude_special_screenings` query parameter (`film_lecture`, `surprise`). The preference lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
 
 ### Browser push
 

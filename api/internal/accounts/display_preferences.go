@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"messeances/api/internal/nonfilm"
+	"messeances/api/internal/schedule"
 )
 
 // HideableNonFilmCategories lists, in display order, the page types an account
@@ -71,6 +72,23 @@ func readDisplayPreferences(ctx context.Context, tx pgx.Tx, a account) (DisplayP
 		HiddenNonFilmCategories:  canonicalNonFilmCategories(hidden),
 		ReducedNonFilmCategories: canonicalNonFilmCategories(reduced),
 	}, nil
+}
+
+// readActivityExclusions lists the special screenings absent from the account's
+// followed activity and its alerts: hidden or reduced, since neither is a
+// cinema's own page. Other page types never enter cinema activity.
+func readActivityExclusions(ctx context.Context, tx pgx.Tx, a account) ([]string, error) {
+	view, err := readDisplayPreferences(ctx, tx, a)
+	if err != nil {
+		return nil, err
+	}
+	excluded := []string{}
+	for _, value := range slices.Concat(view.HiddenNonFilmCategories, view.ReducedNonFilmCategories) {
+		if schedule.ValidExcludedScreenings([]string{value}) {
+			excluded = append(excluded, value)
+		}
+	}
+	return excluded, nil
 }
 
 // DisplayPreferences reads the page types the account hides or reduces, or the

@@ -18,6 +18,9 @@ type TheaterActivityQuery struct {
 	Slug   string
 	Limit  int
 	Cursor string
+	// ExcludedScreenings lists the kinds of special screenings to leave out:
+	// film_lecture, surprise.
+	ExcludedScreenings []string
 }
 
 type TheaterActivity struct {
@@ -72,11 +75,14 @@ func InvalidActivityQuery() error {
 }
 
 func NormalizeTheaterActivityQuery(q TheaterActivityQuery) (TheaterActivityQuery, error) {
-	if !activitySlug.MatchString(q.Slug) || q.Limit < 0 || q.Limit > 100 || len(q.Cursor) > 1024 || !utf8.ValidString(q.Cursor) {
+	if !ValidExcludedScreenings(q.ExcludedScreenings) || !activitySlug.MatchString(q.Slug) || q.Limit < 0 || q.Limit > 100 || len(q.Cursor) > 1024 || !utf8.ValidString(q.Cursor) {
 		return q, InvalidActivityQuery()
 	}
 	if q.Limit == 0 {
 		q.Limit = 20
+	}
+	if q.ExcludedScreenings == nil {
+		q.ExcludedScreenings = []string{}
 	}
 	if q.Cursor != "" {
 		if _, err := DecodeActivityCursor(q.Cursor, q.Slug); err != nil {

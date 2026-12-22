@@ -43,7 +43,7 @@ func (s *Store) TheaterActivity(ctx context.Context, query schedule.TheaterActiv
 				return err
 			}
 		}
-		rows, err := tx.Query(ctx, activityItemsSQL, result.Theater.ID, upper, lastAt, lastID, query.Limit+1)
+		rows, err := tx.Query(ctx, activityItemsSQL, result.Theater.ID, upper, lastAt, lastID, query.Limit+1, query.ExcludedScreenings)
 		if err != nil {
 			return err
 		}
@@ -69,14 +69,18 @@ func (s *Store) TheaterActivity(ctx context.Context, query schedule.TheaterActiv
 	return result, nil
 }
 
-// ActivityPreview returns a single global page for the selected live theaters.
-func (s *Store) ActivityPreview(ctx context.Context, theaterIDs []string) ([]schedule.ActivityPreviewItem, error) {
+// ActivityPreview returns a single global page for the selected live theaters,
+// without the kinds of special screenings excluded lists.
+func (s *Store) ActivityPreview(ctx context.Context, theaterIDs, excluded []string) ([]schedule.ActivityPreviewItem, error) {
 	items := []schedule.ActivityPreviewItem{}
 	if len(theaterIDs) == 0 {
 		return items, nil
 	}
+	if excluded == nil {
+		excluded = []string{}
+	}
 	err := s.historyRead(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, activityPreviewSQL, theaterIDs, schedule.HomePreviewLimit)
+		rows, err := tx.Query(ctx, activityPreviewSQL, theaterIDs, schedule.HomePreviewLimit, excluded)
 		if err != nil {
 			return err
 		}
@@ -155,9 +159,9 @@ func activityTheater(ctx context.Context, tx pgx.Tx, slug string, theater *sched
 	return nil
 }
 
-const activityItemsSQL = `WITH page AS MATERIALIZED (
+var activityItemsSQL = `WITH page AS MATERIALIZED (
  SELECT * FROM cinema_activity_episodes WHERE theater_id=$1 AND superseded_by_id IS NULL AND kind<>'baseline' AND id<=$2
- AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint)) AND ` + schedule.FilmActivityEpisodeSQL + `
+ AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint)) AND ` + schedule.FilmActivityEpisodeSQL("$6::text[]") + `
  ORDER BY detected_at DESC,id DESC LIMIT $5
 )
 SELECT ` + activityEventColumns + ` FROM page e ` + activityEventJoins + `
@@ -165,13 +169,13 @@ SELECT ` + activityEventColumns + ` FROM page e ` + activityEventJoins + `
 
 // Take only the latest indexed events from each theater. Resolve movie metadata
 // and check future screenings after limiting the combined page to four rows.
-const activityPreviewSQL = `WITH selected AS MATERIALIZED (
+var activityPreviewSQL = `WITH selected AS MATERIALIZED (
  SELECT t.id,t.slug,t.name,t.city,t.provider,t.provider_id,t.generation_id FROM theaters t JOIN schedule_snapshot v ON v.version=t.generation_id
  WHERE t.id=ANY($1::text[])
 ), page AS MATERIALIZED (
  SELECT e.* FROM selected t CROSS JOIN LATERAL (
   SELECT * FROM cinema_activity_episodes
-  WHERE theater_id=t.id AND superseded_by_id IS NULL AND kind<>'baseline' AND ` + schedule.FilmActivityEpisodeSQL + `
+  WHERE theater_id=t.id AND superseded_by_id IS NULL AND kind<>'baseline' AND ` + schedule.FilmActivityEpisodeSQL("$3::text[]") + `
   ORDER BY detected_at DESC,id DESC LIMIT $2
  ) e
  ORDER BY e.detected_at DESC,e.id DESC LIMIT $2

@@ -5,15 +5,28 @@ import {
   LoaderCircle,
   RefreshCw,
 } from '@lucide/vue'
-import type { TheaterActivityResponse } from '~/types/api'
+import type { TheaterActivityQuery, TheaterActivityResponse } from '~/types/api'
 import { activityPageDepth } from '~/utils/activityPageDepth'
 import { appendActivityItems, groupActivityItems } from '~/utils/cinemaActivity'
+import { excludedScreenings } from '~/utils/nonFilm'
 
 const props = defineProps<{ slug: string }>()
 const api = useMesSeancesApi()
 // Capture identity once. Parent keys this component by slug, never by date/view settings.
 const activitySlug = props.slug
 const PAGE_SIZE = 20
+const displayPreferences = useDisplayPreferences()
+// Special screenings the account hides everywhere; reduced ones stay here.
+const excluded = computed(() =>
+  excludedScreenings(displayPreferences.hiddenOnCinemaPages.value),
+)
+function pageQuery(cursor?: string): TheaterActivityQuery {
+  return {
+    limit: PAGE_SIZE,
+    cursor,
+    exclude_special_screenings: excluded.value || undefined,
+  }
+}
 const response = ref<TheaterActivityResponse | null>(null)
 const firstError = ref('')
 const moreError = ref('')
@@ -49,11 +62,14 @@ const initial = await useAsyncData(
   async (_nuxtApp, { signal }) => {
     const id = ++requestId
     initialController?.abort()
+    // A new first page replaces the walk that a pending continuation follows.
+    moreController?.abort()
+    morePending.value = false
     initialController = new AbortController()
     try {
       let page = await api.theaterActivity(
         activitySlug,
-        { limit: PAGE_SIZE },
+        pageQuery(),
         AbortSignal.any([signal, initialController.signal]),
       )
       let loadedPages = 1
@@ -70,7 +86,7 @@ const initial = await useAsyncData(
         try {
           const next = await api.theaterActivity(
             activitySlug,
-            { limit: PAGE_SIZE, cursor },
+            pageQuery(cursor),
             AbortSignal.any([signal, initialController.signal]),
           )
           if (!isCurrentRequest(id)) return { response: null, errorMessage: '' }
@@ -102,7 +118,7 @@ const initial = await useAsyncData(
       if (isCurrentRequest(id)) restoring.value = false
     }
   },
-  { lazy: true },
+  { lazy: true, watch: [excluded] },
 )
 
 watch(
@@ -189,7 +205,7 @@ async function loadMore() {
   try {
     const page = await api.theaterActivity(
       activitySlug,
-      { limit: PAGE_SIZE, cursor },
+      pageQuery(cursor),
       moreController.signal,
     )
     if (!isCurrentRequest(id) || response.value?.next_cursor !== cursor) return

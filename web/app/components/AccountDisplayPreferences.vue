@@ -5,6 +5,7 @@ import { hideableSessionTypes } from '~/utils/nonFilm'
 
 // Where the account sees each type of session that is not an ordinary film.
 const preferences = useDisplayPreferences()
+const activityNotification = useActivityNotification()
 const visibilities = [
   { value: 'show', label: 'Afficher' },
   { value: 'reduce', label: 'Réduire' },
@@ -46,6 +47,8 @@ async function choose(
       hideableSessionTypes.every(
         ({ value }) => preferences.visibilities.value[value] === sent?.[value],
       )
+    // The new activity dot leaves out what the account hides or reduces.
+    if (saved.value) void activityNotification.refresh()
   } finally {
     // Back to what the account stores, whether or not the choice was accepted.
     draft.value = null
