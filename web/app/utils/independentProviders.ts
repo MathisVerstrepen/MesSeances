@@ -1,9 +1,13 @@
 // Generic open-data and platform providers of independent cinemas (SCARE,
-// Webedia, Cotecine). Their booking links point to each cinema's own ticketing pages,
-// which no manifest can list, so they are accepted only as canonical public
+// Webedia, Cotecine, Ciné Digital). Their booking links point to each cinema's own
+// ticketing pages, which no manifest can list, so they are accepted only as canonical public
 // HTTPS URLs bound to the showing's cinema. Mirrors schedule.ValidPublicHTTPSURL.
 
-export type IndependentProvider = 'scare' | 'webedia' | 'cotecine'
+export type IndependentProvider =
+  | 'scare'
+  | 'webedia'
+  | 'cotecine'
+  | 'cinedigital'
 
 const PUBLIC_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
@@ -12,7 +16,16 @@ const SHOWING_PATTERNS = {
   webedia: /^webedia-showing-([A-Z][A-Z0-9]{4})-[a-f0-9]{32}$/,
   cotecine:
     /^cotecine-showing-([1-9][0-9]{0,6})-(?:[1-9][0-9]{0,9}|[1-9][0-9]{0,6}-[a-z0-9]+(?:-[a-z0-9]+)*)-[1-9][0-9]{0,11}$/,
+  cinedigital: /^cinedigital-showing-([a-z][a-z0-9]{2,62})-[1-9][0-9]{0,18}$/,
 } as const satisfies Record<IndependentProvider, RegExp>
+
+const CINEDIGITAL_POSTER =
+  /^https:\/\/[a-z][a-z0-9]{2,62}\.cineoffice\.fr\/img\/[a-f0-9]{2}\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpeg|jpg|png|webp)$/
+
+/** Posters a Ciné Digital cinema uploads itself. Mirrors schedule.ValidCinedigitalPosterURL. */
+export function isSafeCinedigitalPoster(raw: string): boolean {
+  return CINEDIGITAL_POSTER.exec(raw)?.[0] === raw
+}
 
 export function isPublicHttpsUrl(raw: string): boolean {
   if (raw.length > 2048 || /[\s\\]/.test(raw)) return false

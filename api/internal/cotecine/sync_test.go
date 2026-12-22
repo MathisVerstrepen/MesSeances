@@ -15,11 +15,25 @@ import (
 	"messeances/api/internal/schedule"
 )
 
+// fixtureGetter answers by website, or by URL for a ticketing funnel. The last
+// answer repeats.
 type fixtureGetter struct {
 	mu     sync.Mutex
 	pages  map[string][]string
 	calls  map[string]int
 	failOn string
+}
+
+func (g *fixtureGetter) Ticketing(ctx context.Context, website string) ([]byte, error) {
+	return g.Programme(ctx, website+"reserver/")
+}
+
+func (g *fixtureGetter) TicketingDays(ctx context.Context, website, film string) ([]byte, error) {
+	return g.Programme(ctx, website+film)
+}
+
+func (g *fixtureGetter) TicketingSessions(ctx context.Context, website, film, day string) ([]byte, error) {
+	return g.Programme(ctx, website+film+"/"+day)
 }
 
 func (g *fixtureGetter) Programme(_ context.Context, website string) ([]byte, error) {
@@ -295,6 +309,9 @@ func TestSyncValidatesSources(t *testing.T) {
 		func(s *Source) { s.Address = " " },
 		func(s *Source) { s.PostalCode = "7713" },
 		func(s *Source) { s.City = "" },
+		func(s *Source) { s.Mode = "vad" },
+		func(s *Source) { s.ExcludedFilms = []string{"1"} },
+		func(s *Source) { s.Mode, s.ExcludedFilms = ModeTicketing, []string{"F1"} },
 	} {
 		s := valid
 		mutate(&s)

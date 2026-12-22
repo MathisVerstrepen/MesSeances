@@ -220,6 +220,11 @@ var providerRuleSet = map[Provider]providerRules{
 		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
 		showing: cotecineShowingRule,
 	},
+	ProviderCinedigital: {
+		identity: ValidCinedigitalIdentity, booking: cinedigitalBooking, poster: ValidCinedigitalPosterURL,
+		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
+		firstPart: alwaysFirstPart, showing: cinedigitalShowingRule, version: cinedigitalVersionRule,
+	},
 	ProviderOcine: {
 		identity: ValidOcineIdentity, booking: reorderedBooking(ValidOcineBookingURL), poster: ValidOcinePosterURL,
 		unknownRuntime: true, address: addressOptional, census: 3, strictAliasSlug: true, serviceDay: serviceDayCalendar,

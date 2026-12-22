@@ -77,6 +77,7 @@ const providers = [
   'scare',
   'webedia',
   'cotecine',
+  'cinedigital',
 ] as const
 const targets = [
   ...providers,
@@ -118,6 +119,7 @@ const targetLabels = {
   scare: 'SCARE',
   webedia: 'Webedia',
   cotecine: 'Cotecine',
+  cinedigital: 'Ciné Digital',
   tmdb_metadata_refresh: 'Actualiser toutes les métadonnées TMDB',
   tmdb_upcoming_movies: 'TMDB - Prochainement',
 } satisfies Record<AdminSyncScheduleTarget, string>
@@ -255,6 +257,11 @@ const latestRuns = computed<Record<Provider, AdminSyncJob | null>>(() => ({
   ),
   cotecine: selectLatestProviderRun(
     'cotecine',
+    syncStatus.value?.job ?? null,
+    syncStatus.value?.runs ?? [],
+  ),
+  cinedigital: selectLatestProviderRun(
+    'cinedigital',
     syncStatus.value?.job ?? null,
     syncStatus.value?.runs ?? [],
   ),

@@ -1,7 +1,8 @@
 // Package cotecine synchronizes independent cinemas whose Cinegroup site
 // (sold through Cotecine) publishes its whole programme on one "seances/"
-// page. Cinemas are configured as sync sources: the Cinegroup theater id, the
-// site base URL and the cinema address, which the page does not reliably show.
+// page, or only sells it through a Cotecine ticketing funnel. Cinemas are
+// configured as sync sources: the Cinegroup theater id, the site base URL and
+// the cinema address, which the page does not reliably show.
 package cotecine
 
 import (
@@ -26,13 +27,22 @@ var postalCode = regexp.MustCompile(`^(?:[0-9]{5}|2[AB][0-9]{3})$`)
 // Source is one configured cinema.
 type Source struct {
 	TheaterID string
-	// Website is the site base URL; the programme is Website + "seances/".
+	// Website is the site base URL; the programme is Website + "seances/", or
+	// the ticketing funnel Website + "reserver/" with ModeTicketing.
 	Website                   string
 	Address, PostalCode, City string
+	// Mode is empty for a programme page, or ModeTicketing.
+	Mode string
+	// ExcludedFilms are the film ids of funnel entries that are not films, such
+	// as a guided tour sold every day; their days are never requested.
+	ExcludedFilms []string
 }
 
 type Getter interface {
-	Programme(context.Context, string) ([]byte, error)
+	Programme(ctx context.Context, website string) ([]byte, error)
+	Ticketing(ctx context.Context, website string) ([]byte, error)
+	TicketingDays(ctx context.Context, website, film string) ([]byte, error)
+	TicketingSessions(ctx context.Context, website, film, day string) ([]byte, error)
 	RequestCount() int
 }
 
@@ -55,7 +65,7 @@ type SyncSummary struct {
 
 func validSource(s Source) bool {
 	return schedule.ValidCotecineIdentity("theater", s.TheaterID) && schedule.ValidCotecineWebsite(s.Website) &&
-		clean(s.Address) != "" && clean(s.City) != "" && postalCode.MatchString(s.PostalCode)
+		clean(s.Address) != "" && clean(s.City) != "" && postalCode.MatchString(s.PostalCode) && validMode(s)
 }
 
 // Sync publishes every configured cinema atomically: a transport failure or
@@ -133,21 +143,24 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	return dataset, summary, nil
 }
 
-// fetchProgramme reads one site, fetching an empty programme a second time:
-// an empty page may be transient and would clear the cinema's sessions.
+// fetchProgramme reads one site, reading an empty programme a second time: an
+// empty page may be transient and would clear the cinema's sessions.
 func fetchProgramme(ctx context.Context, getter Getter, s Source, from string, now time.Time, location *time.Location) (programme, error) {
-	body, err := getter.Programme(ctx, s.Website)
-	if err != nil {
-		return programme{}, err
+	read := func() (programme, error) {
+		if s.Mode == ModeTicketing {
+			return fetchTicketing(ctx, getter, s, from, location)
+		}
+		body, err := getter.Programme(ctx, s.Website)
+		if err != nil {
+			return programme{}, err
+		}
+		return parseProgramme(body, s, from, now, location)
 	}
-	p, err := parseProgramme(body, s, from, now, location)
+	p, err := read()
 	if !errors.Is(err, errEmptyProgramme) {
 		return p, err
 	}
-	if body, err = getter.Programme(ctx, s.Website); err != nil {
-		return programme{}, err
-	}
-	p, err = parseProgramme(body, s, from, now, location)
+	p, err = read()
 	if errors.Is(err, errEmptyProgramme) {
 		// Confirmed empty: the cinema publishes no session.
 		return p, nil
