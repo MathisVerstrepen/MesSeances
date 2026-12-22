@@ -57,7 +57,7 @@ test('builds a deterministic complete target with explicit default values', () =
   )
 })
 
-test('keeps the advance screening filter in shared searches', () => {
+test('keeps the special session filter in shared searches', () => {
   const target = buildCompleteSearchShareTarget({
     theaterIds: ['ugc-25'],
     date: '2026-12-23',
@@ -66,7 +66,7 @@ test('keeps the advance screening filter in shared searches', () => {
     language: 'ALL',
     format: 'ALL',
     includeAds: true,
-    advanceOnly: true,
+    special: 'cine_club',
     bufferAds: 15,
     grouping: 'movie',
     layout: 'lines',
@@ -74,10 +74,8 @@ test('keeps the advance screening filter in shared searches', () => {
     selectedOnly: false,
   })
   assert.equal(
-    new URL(target, 'https://messeances.fr').searchParams.get(
-      'advance_screening',
-    ),
-    '1',
+    new URL(target, 'https://messeances.fr').searchParams.get('special'),
+    'cine_club',
   )
   assert.equal(isValidShortLinkTarget(target), true)
 })

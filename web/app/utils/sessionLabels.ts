@@ -1,7 +1,7 @@
 import type { SessionLabel } from '~/types/api'
 import { ADVANCE_SCREENING_LABEL } from './nonFilm.ts'
 
-const labelNames = {
+export const labelNames = {
   film_team: 'Équipe du film',
   debate: 'Ciné-débat',
   cine_club: 'Ciné-club',

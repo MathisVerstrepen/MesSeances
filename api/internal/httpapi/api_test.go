@@ -1457,11 +1457,11 @@ func TestSearchSlotExactTheatersTransport(t *testing.T) {
 	}
 }
 
-func TestSearchSlotAdvanceScreeningTransport(t *testing.T) {
+func TestSearchSlotSpecialTransport(t *testing.T) {
 	handler := testHandler(t)
-	target := "/api/v1/search/slot?theaters=ugc-99&date=2026-08-15&start_after=12:00&finish_before=15:00&advance_screening="
-	// No fixture film has a French release date: none is an advance screening.
-	for value, want := range map[string]int{"false": 1, "true": 0} {
+	target := "/api/v1/search/slot?theaters=ugc-99&date=2026-08-15&start_after=12:00&finish_before=15:00"
+	// Nothing sets the only fixture session apart.
+	for value, want := range map[string]int{"": 1, "&special=": 1, "&special=any": 0, "&special=advance_screening": 0, "&special=debate": 0} {
 		response := performRequest(t, handler, target+value)
 		var results []schedule.SlotResult
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &results) != nil || len(results) != want {
@@ -1646,7 +1646,7 @@ func TestInvalidQueriesTransport(t *testing.T) {
 		{"slot empty format", "/api/v1/search/slot?city=Lille&date=2026-08-15&start_after=12:00&finish_before=15:00&format=", "Le paramètre format doit être ALL, 2D, 3D, IMAX, DOLBY, SCREENX, LASER_ULTRA, 4DX, ICE ou INFINITY_VISION."},
 		{"slot invalid format", "/api/v1/search/slot?city=Lille&date=2026-08-15&start_after=12:00&finish_before=15:00&format=screenx", "Le paramètre format doit être ALL, 2D, 3D, IMAX, DOLBY, SCREENX, LASER_ULTRA, 4DX, ICE ou INFINITY_VISION."},
 		{"slot invalid include ads", "/api/v1/search/slot?city=Lille&date=2026-08-15&start_after=12:00&finish_before=15:00&include_ads=0", "Le paramètre include_ads doit être true ou false."},
-		{"slot invalid advance screening", "/api/v1/search/slot?city=Lille&date=2026-08-15&start_after=12:00&finish_before=15:00&advance_screening=1", "Le paramètre advance_screening doit être true ou false."},
+		{"slot invalid special", "/api/v1/search/slot?city=Lille&date=2026-08-15&start_after=12:00&finish_before=15:00&special=1", "Le paramètre special doit être any, advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture ou surprise."},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

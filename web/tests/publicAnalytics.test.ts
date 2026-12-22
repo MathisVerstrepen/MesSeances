@@ -548,7 +548,7 @@ const SEARCH: SlotSearch = {
   format: 'ALL',
   includeAds: true,
   allowOverlap: false,
-  advanceOnly: false,
+  special: 'ALL',
   submitted: true,
 }
 
@@ -564,7 +564,7 @@ test('slot searches map to categories only', () => {
     format: 'tous',
     pubs: 'incluses',
     chevauchement: 'non',
-    avant_premieres: 'non',
+    speciales: 'non',
     declencheur: 'formulaire',
   })
   for (const [results, resultats] of [
@@ -605,7 +605,7 @@ test('slot searches map to categories only', () => {
     format: 'IMAX',
     includeAds: false,
     allowOverlap: true,
-    advanceOnly: true,
+    special: 'film_team',
     submitted: false,
   })
   assert.equal(options?.autour, 'oui')
@@ -613,7 +613,7 @@ test('slot searches map to categories only', () => {
   assert.equal(options?.format, 'IMAX')
   assert.equal(options?.pubs, 'exclues')
   assert.equal(options?.chevauchement, 'oui')
-  assert.equal(options?.avant_premieres, 'oui')
+  assert.equal(options?.speciales, 'film_team')
   assert.equal(options?.declencheur, 'lien')
   for (const invalid of [
     { date: '2026-12-08' },

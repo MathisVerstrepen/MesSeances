@@ -12,6 +12,7 @@ import type {
   MovieDatePreset,
   MovieDurationFilter,
 } from './movieCatalogFilters.ts'
+import { type SpecialChoice, specialValues } from './specialSessions.ts'
 
 // Explicit public catalog routes only. Never derive analytics from fullPath or titles.
 const titles = {
@@ -172,7 +173,7 @@ const searchEventValues = {
   format: ['tous', ...Object.values(slotFormats)],
   pubs: ['incluses', 'exclues'],
   chevauchement: ['oui', 'non'],
-  avant_premieres: ['oui', 'non'],
+  speciales: ['non', ...specialValues.filter((value) => value !== 'ALL')],
   declencheur: ['formulaire', 'lien'],
 } as const
 type SearchEventValues = typeof searchEventValues
@@ -522,7 +523,7 @@ export type SlotSearch = {
   format: QueryFormat
   includeAds: boolean
   allowOverlap: boolean
-  advanceOnly: boolean
+  special: SpecialChoice
   /** Launched from the form, rather than opened from a link or history. */
   submitted: boolean
 }
@@ -575,7 +576,7 @@ export function searchEventData(search: SlotSearch): SearchEventData | null {
     format: search.format === 'ALL' ? 'tous' : search.format,
     pubs: search.includeAds ? 'incluses' : 'exclues',
     chevauchement: search.allowOverlap ? 'oui' : 'non',
-    avant_premieres: search.advanceOnly ? 'oui' : 'non',
+    speciales: search.special === 'ALL' ? 'non' : search.special,
     declencheur: search.submitted ? 'formulaire' : 'lien',
   }
 }

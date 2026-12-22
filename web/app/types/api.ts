@@ -320,6 +320,13 @@ export type SessionLabel =
   | 'relaxed'
   | 'cine_concert'
 
+/** Values of `special` on the slot search. */
+export type SpecialFilter =
+  | 'any'
+  | 'advance_screening'
+  | SessionLabel
+  | SpecialScreening
+
 export interface Showtime {
   provider: Provider
   id: string
@@ -1054,7 +1061,7 @@ export interface SlotQuery {
   include_ads?: boolean
   language?: QueryLanguage
   format?: QueryFormat
-  advance_screening?: boolean
+  special?: SpecialFilter
 }
 
 export interface Theater {

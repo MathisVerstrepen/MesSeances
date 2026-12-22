@@ -105,7 +105,7 @@ func TestSearchSlotKeepsOnlyAdvanceScreenings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	query.AdvanceScreening = true
+	query.Special = SpecialAdvance
 	advance, err := service.SearchSlot(query)
 	if err != nil {
 		t.Fatal(err)

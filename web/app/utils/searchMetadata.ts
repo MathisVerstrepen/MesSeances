@@ -11,6 +11,7 @@ import {
   queryFormatValues,
   queryLanguageValues,
 } from './showtimeFilters.ts'
+import { specialFilterName, specialValues } from './specialSessions.ts'
 
 export const DEFAULT_SEARCH_DESCRIPTION =
   'Trouvez les séances qui tiennent entièrement dans votre créneau horaire.'
@@ -53,12 +54,14 @@ export function buildSearchMetaDescription(query: LocationQuery): string {
     singularQueryValue(query.format),
     queryFormatValues,
   )
+  const special = enumQueryValue(
+    singularQueryValue(query.special),
+    specialValues,
+  )
   const filters = [
     language && language !== 'ALL' ? languageLabel(language) : null,
     format && format !== 'ALL' ? formatLabel(format) : null,
-    singularQueryValue(query.advance_screening) === '1'
-      ? 'avant-premières'
-      : null,
+    special && special !== 'ALL' ? specialFilterName(special) : null,
   ].filter((value): value is string => value !== null)
 
   if (filters.length > 0) description += ` Filtres : ${filters.join(', ')}.`

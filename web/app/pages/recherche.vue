@@ -33,6 +33,12 @@ import { partitionWatchlistResults } from '~/utils/watchlistResults'
 import { buildCompleteSearchShareTarget } from '~/utils/searchShareTarget'
 import { theaterSelectionsEqual } from '~/utils/sharedTheaterSelection'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import {
+  type SpecialChoice,
+  specialFilterName,
+  specialOptions,
+  specialValues,
+} from '~/utils/specialSessions'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 import {
   formatPositionAccuracy,
@@ -68,7 +74,7 @@ const OWNED_QUERY_KEYS = [
   'include_ads',
   'buffer_ads',
   'allow_overlap',
-  'advance_screening',
+  'special',
 ] as const
 const DISPLAY_QUERY_KEYS = ['grouping', 'layout', 'view'] as const
 const SELECTION_QUERY_KEYS = ['selected', 'selected_only'] as const
@@ -134,7 +140,7 @@ interface SearchForm {
   format: QueryFormat
   includeAds: boolean
   allowOverlap: boolean
-  advanceOnly: boolean
+  special: SpecialChoice
 }
 
 const form = reactive<SearchForm>({
@@ -145,7 +151,7 @@ const form = reactive<SearchForm>({
   format: 'ALL',
   includeAds: true,
   allowOverlap: false,
-  advanceOnly: false,
+  special: 'ALL',
 })
 const timeOptions = createServiceTimeOptions()
 const validTimes = new Set(timeOptions.map((option) => option.value))
@@ -334,7 +340,7 @@ const activeFilterSummary = computed(() => {
   if (!search.includeAds) items.push('Publicités non incluses')
   if (search.language !== 'ALL') items.push(languageLabel(search.language))
   if (search.format !== 'ALL') items.push(formatLabel(search.format))
-  if (search.advanceOnly) items.push('Avant-premières')
+  if (search.special !== 'ALL') items.push(specialFilterName(search.special))
   if (search.allowOverlap) items.push('Chevauchement autorisé')
   return items
 })
@@ -389,7 +395,7 @@ interface AppliedSearch {
   format: QueryFormat
   includeAds: boolean
   allowOverlap: boolean
-  advanceOnly: boolean
+  special: SpecialChoice
   bufferAds: number
 }
 
@@ -557,7 +563,7 @@ function submittedQuery(search: AppliedSearch, preserveSelection = true) {
     format: search.format === 'ALL' ? undefined : search.format,
     include_ads: search.includeAds ? undefined : '0',
     allow_overlap: search.allowOverlap ? '1' : undefined,
-    advance_screening: search.advanceOnly ? '1' : undefined,
+    special: search.special === 'ALL' ? undefined : search.special,
     buffer_ads:
       search.bufferAds === ADS_BUFFER_MINUTES
         ? undefined
@@ -579,7 +585,7 @@ function searchKey(search: AppliedSearch) {
     search.format,
     search.includeAds ? '1' : '0',
     search.bufferAds,
-    search.advanceOnly ? '1' : '0',
+    search.special,
   ].join('|')
 }
 
@@ -845,7 +851,7 @@ function resetBareState() {
   form.format = 'ALL'
   form.includeAds = true
   form.allowOverlap = false
-  form.advanceOnly = false
+  form.special = 'ALL'
   results.value = null
   appliedSearch.value = null
   searchedDate.value = ''
@@ -911,7 +917,9 @@ function parseAppliedSearch(): AppliedSearch | null | 'bare' {
     format: enumQueryValue(formatValue, queryFormatValues) ?? 'ALL',
     includeAds: includeAdsValue !== '0',
     allowOverlap: singularQueryValue(route.query.allow_overlap) === '1',
-    advanceOnly: singularQueryValue(route.query.advance_screening) === '1',
+    special:
+      enumQueryValue(singularQueryValue(route.query.special), specialValues) ??
+      'ALL',
     bufferAds,
   }
 }
@@ -928,7 +936,7 @@ function hydrateAppliedSearch(search: AppliedSearch) {
   form.format = search.format
   form.includeAds = search.includeAds
   form.allowOverlap = search.allowOverlap
-  form.advanceOnly = search.advanceOnly
+  form.special = search.special
 }
 
 async function runSearch(search: AppliedSearch) {
@@ -955,7 +963,7 @@ async function runSearch(search: AppliedSearch) {
       format: search.format,
       includeAds: search.includeAds,
       allowOverlap: search.allowOverlap,
-      advanceOnly: search.advanceOnly,
+      special: search.special,
       submitted,
     })
   try {
@@ -976,7 +984,7 @@ async function runSearch(search: AppliedSearch) {
       include_ads: search.includeAds,
       language: search.language,
       format: search.format,
-      advance_screening: search.advanceOnly || undefined,
+      special: search.special === 'ALL' ? undefined : search.special,
     })
     if (currentRequest === requestId) {
       results.value = response
@@ -1162,7 +1170,7 @@ async function submitSearch() {
     format: form.format,
     includeAds: form.includeAds,
     allowOverlap: form.allowOverlap,
-    advanceOnly: form.advanceOnly,
+    special: form.special,
     bufferAds: ADS_BUFFER_MINUTES,
   }
   if (isMobileViewport()) {
@@ -1585,15 +1593,23 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                   </select>
                 </label>
 
-                <label
-                  class="flex cursor-pointer items-start gap-3 border-2 border-ink bg-surface p-3 text-sm font-medium text-ink hover:bg-[#e8e6de]"
-                >
-                  <input
-                    v-model="form.advanceOnly"
-                    type="checkbox"
-                    class="mt-0.5 size-4 accent-primary"
+                <label class="block">
+                  <span
+                    class="mb-2 block font-mono text-[0.62rem] font-black uppercase tracking-[0.14em]"
+                    >Séances spéciales</span
                   >
-                  <span>Avant-premières seulement</span>
+                  <select
+                    v-model="form.special"
+                    class="h-12 w-full rounded-none border-2 border-ink bg-surface px-3 text-[0.85rem] font-bold text-ink focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink"
+                  >
+                    <option
+                      v-for="option in specialOptions"
+                      :key="option.value"
+                      :value="option.value"
+                    >
+                      {{ option.label }}
+                    </option>
+                  </select>
                 </label>
 
                 <label

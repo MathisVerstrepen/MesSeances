@@ -11,6 +11,7 @@ import {
 } from '~/utils/routeQuery'
 import { queryFormatValues, queryLanguageValues } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { type SpecialChoice, specialValues } from '~/utils/specialSessions'
 import { projectTimeline } from '~/utils/watchedDiscovery'
 import { withoutHiddenSessions } from '~/utils/nonFilm'
 
@@ -21,7 +22,7 @@ const OWNED_QUERY_KEYS = [
   'date',
   'language',
   'format',
-  'advance_screening',
+  'special',
   'mode',
   'zoom',
 ] as const
@@ -45,7 +46,7 @@ const date = ref(today.value)
 const language = ref<Language>('ALL')
 const mode = ref<TimelineMode>('theater')
 const formatFilter = ref<QueryFormat>('ALL')
-const advanceOnly = ref(false)
+const special = ref<SpecialChoice>('ALL')
 const zoom = ref<TimelineZoom>(30)
 const timeline = ref<TimelineResponse | null>(null)
 const timelineMatrix = ref<{
@@ -243,7 +244,7 @@ function timelineQuery() {
     date: date.value === today.value ? undefined : date.value,
     language: language.value === 'ALL' ? undefined : language.value,
     format: formatFilter.value === 'ALL' ? undefined : formatFilter.value,
-    advance_screening: advanceOnly.value ? '1' : undefined,
+    special: special.value === 'ALL' ? undefined : special.value,
     mode: mode.value === 'theater' ? undefined : mode.value,
     zoom: zoom.value === 30 ? undefined : String(zoom.value),
   })
@@ -260,7 +261,9 @@ function hydrateRoute() {
   formatFilter.value =
     enumQueryValue(singularQueryValue(route.query.format), queryFormatValues) ??
     'ALL'
-  advanceOnly.value = singularQueryValue(route.query.advance_screening) === '1'
+  special.value =
+    enumQueryValue(singularQueryValue(route.query.special), specialValues) ??
+    'ALL'
   mode.value =
     enumQueryValue(singularQueryValue(route.query.mode), MODES) ?? 'theater'
   const queryZoom = enumQueryValue(singularQueryValue(route.query.zoom), ZOOMS)
@@ -478,7 +481,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <PlanningSettings
           :mode="mode"
           :format="formatFilter"
-          :advance-only="advanceOnly"
+          :special="special"
           :language="language"
           :zoom="zoom"
           :theater-ids="savedSelection.activeTheaterIds.value"
@@ -580,7 +583,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         :distances="nearby.active.value ? nearby.distances.value : undefined"
         :mode="mode"
         :format-filter="formatFilter"
-        :advance-only="advanceOnly"
+        :special="special"
         :zoom="zoom"
       />
       <div

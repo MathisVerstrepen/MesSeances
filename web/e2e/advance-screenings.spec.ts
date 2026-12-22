@@ -94,20 +94,18 @@ test('the city page names advance screenings next to the film', async ({
   await page.screenshot({ path: info.outputPath('city.png') })
 })
 
-test('the search keeps only advance screenings on request', async ({
+test('the search keeps only the special sessions on request', async ({
   page,
 }, info) => {
   await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
   const searches: (string | null)[] = []
   await page.route('**/api/v1/search/slot?**', (route) => {
-    const only = new URL(route.request().url()).searchParams.get(
-      'advance_screening',
-    )
+    const only = new URL(route.request().url()).searchParams.get('special')
     searches.push(only)
     const [released, advance] = slotResults()
     return route.fulfill({
       json: [
-        ...(only === 'true' ? [] : [released]),
+        ...(only ? [] : [released]),
         {
           ...advance,
           showtime: { ...advance.showtime, advance_screening: true },
@@ -131,13 +129,14 @@ test('the search keeps only advance screenings on request', async ({
     await page.getByRole('button', { name: /^Modifier les filtres/ }).click()
   const form = page.locator('#search-filters')
   await form.getByRole('button', { name: 'Options avancées' }).click()
-  await form.getByLabel('Avant-premières seulement').check()
+  await form.getByLabel('Séances spéciales').selectOption('Avant-première')
   await page.screenshot({ path: info.outputPath('search-filter.png') })
   await form.getByRole('button', { name: 'Trouver une séance' }).click()
-  await expect(page).toHaveURL(/advance_screening=1/)
+  await expect(page).toHaveURL(/special=advance_screening/)
   await expect(released).toHaveCount(0)
-  await expect(results.getByText(label, { exact: true })).toHaveCount(1)
-  expect(searches).toEqual([null, 'true'])
+  // The summary of the filters, then the session.
+  await expect(results.getByText(label, { exact: true })).toHaveCount(2)
+  expect(searches).toEqual([null, 'advance_screening'])
   await page.screenshot({
     path: info.outputPath('search-results.png'),
     fullPage: true,
@@ -145,11 +144,11 @@ test('the search keeps only advance screenings on request', async ({
 
   // The link alone restores the filter.
   await page.reload()
-  await expect(results.getByText(label, { exact: true })).toHaveCount(1)
-  expect(searches).toEqual([null, 'true', 'true'])
+  await expect(results.getByText(label, { exact: true })).toHaveCount(2)
+  expect(searches).toEqual([null, 'advance_screening', 'advance_screening'])
 })
 
-test('the planning keeps only advance screenings on request', async ({
+test('the planning keeps only the special sessions on request', async ({
   page,
 }, info) => {
   await page.clock.setFixedTime(new Date(`${date}T13:00:00Z`))
@@ -168,25 +167,31 @@ test('the planning keeps only advance screenings on request', async ({
     .getByRole('button', { name: 'Modifier les paramètres du planning' })
     .click()
   const sheet = page.getByRole('dialog', { name: 'Paramètres du planning' })
-  const filter = sheet.getByRole('checkbox', {
-    name: 'Avant-premières seulement',
-  })
-  await expect(filter).not.toBeChecked()
-  await filter.press('Space')
-  await expect(filter).toBeChecked()
+  const filter = sheet.getByRole('combobox', { name: 'Séances spéciales' })
+  await expect(filter).toHaveValue('ALL')
+  await filter.selectOption('Avant-première')
   await page.screenshot({ path: info.outputPath('planning-filter.png') })
   await sheet
     .getByRole('button', { name: 'Afficher le planning', exact: true })
     .click()
-  await expect(page).toHaveURL(/advance_screening=1/)
+  await expect(page).toHaveURL(/special=advance_screening/)
   await expect(released).toHaveCount(0)
   await expect(advance).toBeVisible()
+
+  await openPage(page, '/planning?special=any')
+  await expect(advance).toBeVisible()
+  await expect(released).toHaveCount(0)
+  await openPage(page, '/planning?special=debate')
+  await expect(
+    page.getByText('Aucune séance « Ciné-débat » à cette date.'),
+  ).toBeVisible()
+  await openPage(page, '/planning?special=advance_screening')
 
   await page.unroute('**/api/v1/timeline?**')
   await mockTimeline(page, false)
   await page.reload()
   await expect(
-    page.getByText('Aucune avant-première à cette date.'),
+    page.getByText('Aucune séance « Avant-première » à cette date.'),
   ).toBeVisible()
 })
 
