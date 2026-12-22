@@ -16,8 +16,9 @@ import (
 const snapshotWriterLockID int64 = 6211428337968315
 
 type Store struct {
-	pool         *pgxpool.Pool
-	historyCalls atomic.Int32
+	pool            *pgxpool.Pool
+	historyCalls    atomic.Int32
+	historyVerified atomic.Pointer[historyVerified]
 }
 
 var _ schedule.SnapshotReader = (*Store)(nil)

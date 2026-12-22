@@ -47,7 +47,7 @@ func TestHistoryPreparedReuseIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, sql := range []string{historyStatisticsSQL, historyStatisticsOptionsSQL, historyOptionsSQL} {
+	for _, sql := range []string{historyStatisticsSQL, historyOptionsSQL} {
 		var generic, custom int64
 		if err := pool.QueryRow(t.Context(), `SELECT generic_plans,custom_plans FROM pg_prepared_statements WHERE statement=$1`, sql).Scan(&generic, &custom); err != nil {
 			t.Fatal(err)

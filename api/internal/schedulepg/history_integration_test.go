@@ -107,9 +107,14 @@ func historyProcess(t *testing.T, s *Store) {
 	}
 }
 
+// historyExec writes tables directly, then publishes a new enrichment version
+// as every production writer of movie or theater metadata does.
 func historyExec(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 	t.Helper()
 	if _, err := pool.Exec(t.Context(), sql, args...); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE movie_enrichment_state SET version=version+1 WHERE singleton`); err != nil {
 		t.Fatal(err)
 	}
 	historyProcess(t, NewStore(pool))

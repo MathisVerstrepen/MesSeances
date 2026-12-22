@@ -27,6 +27,7 @@ type Metrics struct {
 	httpDBStatements    *prometheus.HistogramVec
 	refreshes           *prometheus.CounterVec
 	refreshDuration     *prometheus.HistogramVec
+	reloadStages        *prometheus.HistogramVec
 	revisions           *prometheus.GaugeVec
 	syncRuns            *prometheus.CounterVec
 	syncDuration        *prometheus.HistogramVec
@@ -50,6 +51,7 @@ func NewMetrics() *Metrics {
 		httpDBStatements:    prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_statements", Help: "PostgreSQL statements run by an HTTP request.", Buckets: databaseStatementBuckets}, []string{"method", "route"}),
 		refreshes:           prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_schedule_refresh_total", Help: "Schedule refresh attempts."}, []string{"result", "stage", "reason"}),
 		refreshDuration:     prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_schedule_refresh_duration_seconds", Help: "Schedule refresh duration."}, []string{"result"}),
+		reloadStages:        prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_schedule_reload_stage_duration_seconds", Help: "Schedule reload duration by stage."}, []string{"stage"}),
 		revisions:           prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "messeances_schedule_revision", Help: "Published schedule revisions."}, []string{"kind"}),
 		syncRuns:            prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_sync_runs_total", Help: "Provider sync runs."}, []string{"provider", "result", "stage", "error_code"}),
 		syncDuration:        prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_sync_duration_seconds", Help: "Provider sync duration."}, []string{"provider", "result"}),
@@ -64,7 +66,7 @@ func NewMetrics() *Metrics {
 	registry.MustRegister(
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		metrics.httpRequests, metrics.consumerRequests, metrics.httpDuration, metrics.httpDBDuration, metrics.httpDBStatements,
-		metrics.refreshes, metrics.refreshDuration,
+		metrics.refreshes, metrics.refreshDuration, metrics.reloadStages,
 		metrics.revisions, metrics.syncRuns, metrics.syncDuration, metrics.syncEnrichment,
 		metrics.syncLastSuccess, metrics.syncLastRecords,
 		metrics.scheduleGenerated, metrics.scheduleWindowStart, metrics.scheduleWindowEnd, metrics.refreshLastSuccess,
@@ -97,6 +99,12 @@ func (m *Metrics) ObserveHTTPDatabase(method, route string, statements int64, du
 func (m *Metrics) ObserveScheduleRefresh(result, stage, reason string, duration time.Duration) {
 	m.refreshes.WithLabelValues(result, stage, reason).Inc()
 	m.refreshDuration.WithLabelValues(result).Observe(duration.Seconds())
+}
+
+// ObserveScheduleReloadStage records one stage of a reload: load, week_history
+// or view (validation and indexes).
+func (m *Metrics) ObserveScheduleReloadStage(stage string, duration time.Duration) {
+	m.reloadStages.WithLabelValues(stage).Observe(duration.Seconds())
 }
 
 func (m *Metrics) SetScheduleFreshness(generatedAt, windowStart, windowEnd time.Time) {

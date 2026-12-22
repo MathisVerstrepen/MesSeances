@@ -7,6 +7,8 @@ import (
 
 var ErrNoCompleteSnapshot = errors.New("no complete schedule snapshot")
 
+// SnapshotReader reads published schedules. Load does not apply the dataset
+// policy: callers build their view with NewValidatedSnapshotView.
 type SnapshotReader interface {
 	CurrentRevision(context.Context) (SnapshotRevision, error)
 	Load(context.Context) (Dataset, SnapshotRevision, error)

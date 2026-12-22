@@ -112,12 +112,12 @@ func TestTrailerObservationRollbackAndInvalidOptionalValueIntegration(t *testing
 	}
 	historyPublish(t, store, data)
 	historyCount(t, pool, `SELECT count(*) FROM movie_trailer_candidates WHERE available`, 1)
+	// Force a failure inside candidate persistence, after schedule rows were staged.
+	historyExec(t, pool, `CREATE FUNCTION reject_trailer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic'; END $$; CREATE TRIGGER reject_trailer BEFORE INSERT ON movie_trailer_candidates FOR EACH ROW EXECUTE FUNCTION reject_trailer()`)
 	before, err := store.CurrentRevision(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Force a failure inside candidate persistence, after schedule rows were staged.
-	historyExec(t, pool, `CREATE FUNCTION reject_trailer() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic'; END $$; CREATE TRIGGER reject_trailer BEFORE INSERT ON movie_trailer_candidates FOR EACH ROW EXECUTE FUNCTION reject_trailer()`)
 	for i := range data.Showtimes {
 		data.Showtimes[i].Movie.SourceTrailer = trailer.YouTube("VoT-98_rQp7", "cineville")
 	}
