@@ -206,3 +206,40 @@ func TestHTTPMiddlewareRecordsDatabaseWorkPerRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestDatabaseTracerReportsBackgroundWorkByTask(t *testing.T) {
+	metrics := NewMetrics()
+	tracer := DatabaseTracer{Metrics: metrics}
+	query := func(ctx context.Context) {
+		ctx = tracer.TraceQueryStart(ctx, nil, pgx.TraceQueryStartData{SQL: "SELECT synthetic"})
+		time.Sleep(time.Millisecond)
+		tracer.TraceQueryEnd(ctx, nil, pgx.TraceQueryEndData{})
+	}
+	worker := WithBackgroundTask(t.Context(), "history_cache")
+	query(worker)
+	batch := tracer.TraceBatchStart(worker, nil, pgx.TraceBatchStartData{})
+	tracer.TraceBatchQuery(batch, nil, pgx.TraceBatchQueryData{})
+	tracer.TraceBatchQuery(batch, nil, pgx.TraceBatchQueryData{})
+	tracer.TraceBatchEnd(batch, nil, pgx.TraceBatchEndData{})
+	query(t.Context())
+	// A request keeps its own work, even under a worker's context.
+	request, stats := withRequestDatabaseStats(worker)
+	query(request)
+
+	if statements, _ := stats.snapshot(); statements != 1 {
+		t.Fatalf("request statements=%d", statements)
+	}
+	body := scrape(t, metrics)
+	for _, expected := range []string{
+		`messeances_background_db_statements_total{task="history_cache"} 3`,
+		`messeances_background_db_statements_total{task="other"} 1`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing %q in metrics", expected)
+		}
+	}
+	duration := regexp.MustCompile(`messeances_background_db_duration_seconds_total\{task="history_cache"\} 0\.00[1-9]`)
+	if !duration.MatchString(body) {
+		t.Fatal("background duration is missing")
+	}
+}

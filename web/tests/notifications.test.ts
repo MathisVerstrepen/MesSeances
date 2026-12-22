@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { AccountNotification } from '../app/types/notifications.ts'
+import { atPlace } from '../app/utils/atPlace.ts'
 import {
-  atPlace,
   formatNotificationTime,
   groupNotificationsByDate,
   isImportantNotification,
@@ -160,6 +160,7 @@ test('cinema names take the French contraction', () => {
   assert.equal(atPlace('Le Majestic'), 'au Majestic')
   assert.equal(atPlace('Les Arcades'), 'aux Arcades')
   assert.equal(atPlace('LE MÉLIÈS'), 'au MÉLIÈS')
+  assert.equal(atPlace('Le Havre'), 'au Havre')
   assert.equal(atPlace('La Clef'), 'à La Clef')
   assert.equal(atPlace('L’Univers'), 'à L’Univers')
   assert.equal(atPlace('Lemania'), 'à Lemania')

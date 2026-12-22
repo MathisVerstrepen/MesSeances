@@ -19,15 +19,15 @@ test('date tabs can render as real links while plain clicks stay in-page', async
   for (const [page, helper] of [
     ['pages/cinema/[slug].vue', 'cinemaDateHref'],
     ['pages/film/[slug].vue', 'filmDateHref'],
-    ['pages/ville/[slug]/index.vue', 'cityDateHref'],
+    ['pages/ville/[slug]/index.vue', '(date) => viewHref(dayChange(date))'],
   ] as const) {
     const source = await read(page)
-    assert.match(source, new RegExp(`:date-href="${helper}"`), page)
+    assert.ok(source.includes(`:date-href="${helper}"`), page)
     assert.match(source, /formatLongDateWithYear\(/, page)
   }
 })
 
-test('city day page is indexable only in its default view and links its Markdown version', async () => {
+test('city page is indexable only in its default view and links its Markdown version', async () => {
   const page = await read('pages/ville/[slug]/index.vue')
   assert.match(
     page,
@@ -37,11 +37,13 @@ test('city day page is indexable only in its default view and links its Markdown
     page,
     /rel: 'alternate',\s*type: 'text\/markdown',\s*href: `\$\{canonicalUrl\.value\}\.md`/,
   )
+  // The former directory of its cinemas moved there for good.
   const directory = await read('pages/ville/[slug]/cinemas.vue')
   assert.match(
     directory,
-    /:to="`\/ville\/\$\{encodeURIComponent\(detail\.city\.slug\)\}`"/,
+    /path: `\/ville\/\$\{encodeURIComponent\(slug \?\? ''\)\}`/,
   )
+  assert.match(directory, /redirectCode: 301/)
 })
 
 test('the agents page documents every public API path from llms.txt', async () => {

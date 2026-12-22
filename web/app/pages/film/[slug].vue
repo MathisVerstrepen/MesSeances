@@ -1907,7 +1907,7 @@ if (
                 </h3>
                 <div class="flex flex-wrap items-center gap-x-3">
                   <NuxtLink
-                    :to="`/ville/${encodeURIComponent(theater.city_slug)}/cinemas`"
+                    :to="`/ville/${encodeURIComponent(theater.city_slug)}`"
                     class="flex min-h-11 items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-ink underline decoration-2 underline-offset-4 hover:text-primary"
                     ><MapPin :size="15" aria-hidden="true" />
                     {{ theater.city }}</NuxtLink

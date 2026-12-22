@@ -14,6 +14,9 @@ const props = defineProps<{
   variant?: 'inline' | 'hero'
   decorative?: boolean
   logoClass?: string
+  // Styles the name alone: an underline set around both would also run under
+  // the space after the logo.
+  nameClass?: string
   // The name sits on a dark image.
   whiteLogo?: boolean
   // The logo opens the film on the cinema's own source, the name the cinema
@@ -190,6 +193,14 @@ const nameIncludesProvider = computed(() => {
         name
       }}</span
     ></span
+  >
+  <span v-else-if="nameClass" :aria-hidden="decorative ? 'true' : undefined"
+    ><BrandLogo
+      :brand="logoBrand"
+      :white="whiteLogo"
+      :decorative="decorative || nameIncludesProvider"
+      :class="logoClass"
+    />{{ ' ' }}<span :class="nameClass">{{ name }}</span></span
   >
   <span v-else :aria-hidden="decorative ? 'true' : undefined"
     ><BrandLogo

@@ -482,7 +482,7 @@ test('local names link to city and canonical cinema pages without changing row g
           : [theater.name, secondTheater.name]
       const paths =
         mode === 'Villes'
-          ? ['/ville/lille/cinemas', '/ville/roubaix/cinemas']
+          ? ['/ville/lille', '/ville/roubaix']
           : [`/cinema/${theater.slug}`, `/cinema/${secondTheater.slug}`]
       await expect(table.getByRole('rowheader')).toHaveText(names)
       await expect(table.getByRole('link')).toHaveCount(2)
@@ -594,10 +594,10 @@ test('local names link to city and canonical cinema pages without changing row g
       .locator('section[aria-labelledby="statistics-local"]')
       .getByRole('link', { name: 'Lille', exact: true })
       .click()
-    await expect(page).toHaveURL(/\/ville\/lille\/cinemas$/)
+    await expect(page).toHaveURL(/\/ville\/lille$/)
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Lille')
     const cinemaListing = page
-      .locator('section[aria-labelledby="city-cinemas-heading"]')
+      .locator('section[aria-labelledby="city-cinemas"]')
       .getByRole('link')
     const venues = cityDetail('lille').theaters
     await expect(cinemaListing).toHaveCount(venues.length)

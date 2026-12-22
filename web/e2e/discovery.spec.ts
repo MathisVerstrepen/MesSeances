@@ -12,7 +12,7 @@ import {
 
 const filmPath = `/film/${movie.slug}?date=${date}`
 const cinemaPath = `/cinema/${theater.slug}?date=${date}`
-const cityPath = '/ville/lille/cinemas'
+const cityPath = '/ville/lille'
 const encoded = (value: string) => encodeURIComponent(value)
 const longDate = (value: string) =>
   new Intl.DateTimeFormat('fr-FR', {
@@ -25,7 +25,7 @@ const range = `du ${longDate(discoveryWindow.from)} au ${longDate(discoveryWindo
 const headings = {
   film: `Où voir ce film ${range}`,
   cinema: `Films ${range}`,
-  city: `Cinémas ${range}`,
+  city: 'Cinéma à Lille.',
   alternatives: `Autres cinémas à Lille ${range}`,
 }
 
@@ -102,7 +102,7 @@ test('SSR emits bounded canonical contextual anchors, period labels and scoped c
     [
       filmPath,
       headings.film,
-      discoveryCities.map((city) => `/ville/${encoded(city.slug)}/cinemas`),
+      discoveryCities.map((city) => `/ville/${encoded(city.slug)}`),
       ['2 cinémas · 20 séances', '1 cinéma · 4 séances'],
     ],
     [
@@ -124,7 +124,7 @@ test('SSR emits bounded canonical contextual anchors, period labels and scoped c
         `/cinema/${theater.slug}`,
         `/cinema/${encoded(alternativeTheater.slug)}`,
       ],
-      ['6 films · 29 séances', '0 film · 0 séances'],
+      ['6 films dans 2 cinémas, du ', 'Les 3 cinémas'],
     ],
   ] as const) {
     const response = await request.get(path)
@@ -133,7 +133,7 @@ test('SSR emits bounded canonical contextual anchors, period labels and scoped c
     const html = (await response.text())
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
       .replace(/<!--.*?-->/g, '')
-    expect(html).toContain(heading)
+    expect(html.replace(/<[^>]+>/g, '')).toContain(heading)
     for (const href of anchors) expect(html).toContain(`href="${href}"`)
     for (const count of counts) expect(html).toContain(count)
     expect(html).not.toContain('merged-film')
@@ -158,10 +158,7 @@ test('film geography remains server ordered through hydration, preferences, filt
   await expect(section.getByRole('link')).toHaveCount(6)
   for (const [index, city] of discoveryCities.entries()) {
     const link = section.getByRole('link').nth(index)
-    await expect(link).toHaveAttribute(
-      'href',
-      `/ville/${encoded(city.slug)}/cinemas`,
-    )
+    await expect(link).toHaveAttribute('href', `/ville/${encoded(city.slug)}`)
     await expect(link).toContainText(city.name)
     await expect(link).toContainText(
       `${city.theater_count} cinéma${city.theater_count > 1 ? 's' : ''} · ${city.showtime_count} séances`,
@@ -175,7 +172,7 @@ test('film geography remains server ordered through hydration, preferences, filt
   })
   await section.getByRole('link').first().click()
   await expect(
-    page.getByRole('heading', { name: 'Lille.', exact: true }),
+    page.getByRole('heading', { name: headings.city, exact: true }),
   ).toBeVisible()
   const redirected = await request.get(`/film/merged-film?date=${date}`, {
     maxRedirects: 0,
@@ -229,7 +226,7 @@ test('saved film cinemas show sessions first and open nationwide links without f
   await section.locator('summary').click()
   await keyboardFocus(page, section.getByRole('link').nth(4))
   await section.getByRole('link').nth(4).click()
-  await expect(page).toHaveURL(/\/ville\/paris%20%26%20proche\/cinemas/)
+  await expect(page).toHaveURL(/\/ville\/paris%20%26%20proche$/)
 })
 
 test('shared film cinemas restore saved scope with disclosure closed again', async ({
@@ -472,24 +469,75 @@ test('cinema discovery scrolls one poster row on mobile and tablet, reveals keyb
   await expect(page).toHaveURL(/shared_theaters=fixture-cinema/)
 })
 
-test('city venue rows keep inventory order, addresses, scoped zero counts and real focusable links', async ({
+test('a small city lists its films with the sessions of each cinema, then every cinema', async ({
   page,
 }, testInfo) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
   await openPage(page, cityPath)
-  const venues = page
-    .getByRole('heading', { name: headings.city })
-    .locator('../..')
+  await expect(
+    page.getByRole('heading', { name: headings.city, level: 1 }),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('group', { name: 'Cinémas affichés' })
+      .getByRole('button', { name: new RegExp(theater.name) })
+      .locator('img'),
+  ).toBeVisible()
+  // It opens on the week, without the tabs and filters of a dense city.
+  const cinemas = page.getByRole('group', { name: 'Cinémas affichés' })
+  await expect(page.getByText(/6 films dans 2 cinémas, du /)).toBeVisible()
+  await expect(
+    page.getByRole('tab', { name: 'Cette semaine' }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(
+    page.getByRole('navigation', { name: 'Films affichés' }),
+  ).toHaveCount(0)
+  await expect(cinemas).toBeVisible()
+  await noOverflow(page)
+  await page.screenshot({ path: testInfo.outputPath('city-small-week.png') })
+
+  await page.getByRole('tab').nth(1).click()
+  await expect(page).toHaveURL(new RegExp(`${cityPath}\\?date=${date}$`))
+  await expect(page.getByText('9 séances dans 2 cinémas.')).toBeVisible()
+  const film = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: movie.title }) })
+  await expect(film.locator('.city-box')).toHaveCount(2)
+  await expect(film.getByRole('heading').getByRole('link')).toHaveAttribute(
+    'href',
+    new RegExp(`^/film/${movie.slug}\\?shared_theaters=`),
+  )
+  // Every session box of the page has one size.
+  const sizes = await page.locator('.city-box').evaluateAll((boxes) =>
+    boxes.map((box) => {
+      const { width, height } = box.getBoundingClientRect()
+      return `${Math.round(width)}x${Math.round(height)}`
+    }),
+  )
+  expect(new Set(sizes).size).toBe(1)
+
+  // One cinema at a time, without leaving a step in the history.
+  await cinemas
+    .getByRole('button', { name: new RegExp(alternativeTheater.name) })
+    .click()
+  await expect(page).toHaveURL(/theaters=fixture-alternative/)
+  await expect(page.locator('.city-box')).toHaveCount(3)
+  await cinemas.getByRole('button', { name: 'Tous' }).click()
+  await expect(page).toHaveURL(new RegExp(`${cityPath}\\?date=${date}$`))
+  await expect(page.locator('.city-box')).toHaveCount(9)
+
+  const venues = page.getByRole('region', { name: 'Les 3 cinémas' })
   await expect(venues.getByRole('listitem')).toHaveCount(3)
-  await expect(venues.getByRole('listitem').first()).toContainText(
-    '6 films · 29 séances',
-  )
-  await expect(venues.getByRole('listitem').last()).toContainText(
-    '0 film · 0 séances',
-  )
   await expect(venues.getByRole('listitem').first()).toContainText(
     theater.address,
   )
   const first = venues.getByRole('link').first()
+  // The underline starts at the name, not at the space after the logo.
+  await expect(first).toHaveCSS('text-decoration-line', 'none')
+  await expect(first.getByText(theater.name, { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'underline',
+  )
   await keyboardFocus(page, first)
   await noOverflow(page)
   await page.screenshot({
@@ -500,6 +548,158 @@ test('city venue rows keep inventory order, addresses, scoped zero counts and re
   await expect(page.getByRole('heading', { level: 1 })).toContainText(
     theater.name,
   )
+})
+
+test('a dense city lists compact rows with tabs, week and filters in its address', async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await request.post('/__playwright/scenario', {
+    data: { scrollCatalog: 'long' },
+  })
+  await openPage(page, cityPath)
+  await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
+  await expect(
+    page.getByRole('tab', { name: 'Cette semaine' }),
+  ).toHaveAttribute('aria-selected', 'true')
+  const films = page.getByRole('region', { name: 'Films' })
+  await expect(films.getByRole('heading', { level: 3 })).toHaveCount(40)
+  await noOverflow(page)
+  await page.screenshot({ path: testInfo.outputPath('city-dense.png') })
+
+  await page
+    .getByRole('navigation', { name: 'Films affichés' })
+    .getByRole('link', { name: /^Nouveautés/ })
+    .click()
+  await expect(page).toHaveURL(/\/ville\/lille\?selection=new$/)
+  await expect(page.getByText(/72 nouveautés dans 1 cinéma, du /)).toBeVisible()
+  // Any day keeps its date in the address, the first one included.
+  await page.getByRole('tab').nth(1).click()
+  await expect(page).toHaveURL(/selection=new&date=\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByText('72 nouveautés dans 1 cinéma.')).toBeVisible()
+  await noOverflow(page)
+  await page.getByRole('tab', { name: 'Cette semaine' }).click()
+  await expect(page).toHaveURL(/\/ville\/lille\?selection=new$/)
+  await expect(page.getByText(/72 nouveautés dans 1 cinéma, du /)).toBeVisible()
+  await openPage(page, `${cityPath}?period=week`)
+  await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
+})
+
+test('a small city with many films gets the tabs, filters and sort of a dense one', async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await request.post('/__playwright/scenario', { data: { cityWeekMovies: 15 } })
+  await openPage(page, cityPath)
+  const tabs = page.getByRole('navigation', { name: 'Films affichés' })
+  await expect(tabs.getByRole('link')).toHaveCount(2)
+  await expect(
+    page.getByRole('button', { name: /^Trier : plus de séances/ }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('group', { name: 'Cinémas affichés' }),
+  ).toHaveCount(0)
+  await noOverflow(page)
+
+  // A day keeps them, above every session cinema by cinema.
+  await page.getByRole('tab').nth(1).click()
+  await expect(page.getByText(/: 6 films dans 2 cinémas\.$/)).toBeVisible()
+  await expect(tabs).toBeVisible()
+  await expect(page.locator('.city-box')).toHaveCount(9)
+  await tabs.getByRole('link', { name: /^Nouveautés/ }).click()
+  await expect(page).toHaveURL(/selection=new&date=/)
+  await expect(page.locator('.city-box')).toHaveCount(9)
+
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: /^Filtres/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Filtres' })
+    await dialog
+      .getByRole('checkbox', { name: new RegExp(alternativeTheater.name) })
+      .check()
+    await dialog.getByRole('button', { name: 'Appliquer' }).click()
+  } else {
+    await page.getByRole('button', { name: 'Cinémas', exact: true }).click()
+    await page
+      .getByRole('checkbox', { name: new RegExp(alternativeTheater.name) })
+      .check()
+  }
+  await expect(page).toHaveURL(/theaters=fixture-alternative/)
+  await expect(page.locator('.city-box')).toHaveCount(3)
+})
+
+test('a dense city filters from a bottom sheet on phones', async ({
+  page,
+  request,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'Wider screens use menus')
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await request.post('/__playwright/scenario', {
+    data: { scrollCatalog: 'long' },
+  })
+  await openPage(page, cityPath)
+  const trigger = page.getByRole('button', { name: /^Filtres/ })
+  await expect(trigger.locator('svg')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /^Trier : / }).locator('svg'),
+  ).toBeVisible()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Filtres' })
+  await expect(
+    dialog.getByRole('button', { name: 'Fermer les filtres' }),
+  ).toBeFocused()
+  const sheet = (await dialog.locator('form').boundingBox())!
+  const viewport = page.viewportSize()!
+  expect(sheet.width).toBe(viewport.width)
+  expect(sheet.y).toBeGreaterThan(0)
+  expect(sheet.y + sheet.height).toBe(viewport.height)
+  await page.screenshot({ path: testInfo.outputPath('city-filters.png') })
+
+  const version = dialog.getByRole('combobox', { name: 'Version' })
+  // Nothing changes behind the sheet before « Appliquer ».
+  await version.selectOption('VOSTFR')
+  await expect(page).toHaveURL(new RegExp(`${cityPath}$`))
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(version).toHaveValue('ALL')
+  await version.selectOption('VOSTFR')
+  await expect(
+    dialog.locator('label').filter({ hasText: theater.name }).locator('img'),
+  ).toBeVisible()
+  await dialog.getByRole('checkbox', { name: new RegExp(theater.name) }).check()
+  await dialog.getByRole('button', { name: 'Appliquer' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(
+    new RegExp(`${cityPath}\\?theaters=${theater.id}&language=VOSTFR$`),
+  )
+  await expect(trigger).toHaveText('Filtres : 2')
+  await expect(page.getByText(/36 films dans 1 cinéma, du /)).toBeVisible()
+
+  await trigger.click()
+  await dialog.getByRole('button', { name: 'Effacer les filtres' }).click()
+  await expect(page).toHaveURL(new RegExp(`${cityPath}$`))
+  await page.mouse.click(1, 1)
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('')
+  await noOverflow(page)
+})
+
+test('the former directory of a city moved to its page, with the shared cinemas only', async ({
+  request,
+}) => {
+  const response = await request.get(
+    '/ville/lille/cinemas?q=Film&page=2&shared_theaters=fixture-cinema',
+    { maxRedirects: 0 },
+  )
+  expect(response.status()).toBe(301)
+  expect(response.headers().location).toBe(
+    '/ville/lille?shared_theaters=fixture-cinema',
+  )
+  expect((await request.get('/ville/inconnue')).status()).toBe(404)
 })
 
 for (const mode of ['empty', 'null-window', 'single-cinema']) {
@@ -527,24 +727,16 @@ for (const mode of ['empty', 'null-window', 'single-cinema']) {
     ).toBeVisible()
     await noOverflow(page)
     await openPage(page, cityPath)
-    if (mode === 'null-window') {
-      await expect(
-        page.getByRole('heading', { name: 'Cinémas', exact: true }),
-      ).toBeVisible()
-      await expect(
-        page.getByText('0 film · 0 séances', { exact: true }),
-      ).toHaveCount(0)
-    } else if (mode === 'single-cinema')
-      await expect(
-        page
-          .getByRole('heading', { name: headings.city })
-          .locator('../..')
-          .getByRole('listitem'),
-      ).toHaveCount(1)
-    else
-      await expect(
-        page.getByText('0 film · 0 séances', { exact: true }),
-      ).toHaveCount(3)
+    await expect(
+      page.getByRole('heading', { name: headings.city }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Aucune séance trouvée' }),
+    ).toHaveCount(mode === 'empty' ? 1 : 0)
+    // A single cinema is named under the title instead of listed.
+    await expect(
+      page.getByRole('region', { name: /^Les \d+ cinémas/ }),
+    ).toHaveCount(mode === 'single-cinema' ? 0 : 1)
     await openPage(page, filmPath)
     await expect(
       page.getByRole('heading', { name: headings.film }),

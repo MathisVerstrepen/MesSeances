@@ -23,6 +23,8 @@ const props = withDefaults(
     stretchTabs?: boolean
     // Renders tabs as links so crawlers and agents can discover dated URLs.
     dateHref?: (date: string) => string
+    // A first tab for the whole week. While selected, no date tab is.
+    weekTab?: { href: string; selected: boolean }
   }>(),
   {
     mobileTabs: 'today-tomorrow',
@@ -34,6 +36,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   select: [date: string]
+  selectWeek: []
   pickerOpen: []
   pickerClosed: []
   menuMounted: [menu: HTMLElement]
@@ -115,6 +118,22 @@ function selectAdjacentDate(
   nextTick(() => tabs?.[nextIndex]?.focus())
 }
 
+const isSelected = (date: string) =>
+  !props.weekTab?.selected && props.selectedDate === date
+
+function selectWeek(event: MouseEvent) {
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return
+  event.preventDefault()
+  emit('selectWeek')
+}
+
 // Plain clicks keep in-page navigation; modified clicks open the link.
 function selectDateFromTab(event: MouseEvent, date: string) {
   if (
@@ -183,6 +202,17 @@ defineExpose({
           role="tablist"
           aria-label="Choisir une date"
         >
+          <a
+            v-if="weekTab"
+            :href="weekTab.href"
+            role="tab"
+            class="date-button inline-flex h-9 w-auto shrink-0 items-center justify-center border-2 border-r-0 border-ink px-2 font-mono text-[10px] font-black uppercase tracking-[0.04em] focus-visible:z-[1] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-10 sm:px-4 sm:tracking-[0.06em]"
+            :class="weekTab.selected ? 'bg-ink text-surface shadow-[inset_0_-3px_0_var(--color-highlight)]' : 'bg-surface hover:bg-[#e8e6de]'"
+            :aria-selected="weekTab.selected"
+            @click="selectWeek"
+          >
+            Cette semaine
+          </a>
           <component
             :is="dateHref ? 'a' : 'button'"
             v-for="(option, index) in group.dates"
@@ -192,12 +222,12 @@ defineExpose({
             role="tab"
             class="date-button h-9 shrink-0 border-2 border-r-0 border-ink px-2 font-mono text-[10px] font-black uppercase capitalize tracking-[0.04em] last:border-r-2 focus-visible:z-[1] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-10 sm:px-4 sm:tracking-[0.06em]"
             :class="[
-              selectedDate === option ? 'bg-ink text-surface shadow-[inset_0_-3px_0_var(--color-highlight)]' : 'bg-surface hover:bg-[#e8e6de]',
+              isSelected(option) ? 'bg-ink text-surface shadow-[inset_0_-3px_0_var(--color-highlight)]' : 'bg-surface hover:bg-[#e8e6de]',
               group.mode === 'today-tomorrow' && (group.key === 'mobile' || stretchTabs) ? 'w-full' : 'w-auto',
               dateHref ? 'inline-flex items-center justify-center' : ''
             ]"
-            :aria-pressed="selectedDate === option"
-            :aria-selected="selectedDate === option"
+            :aria-pressed="isSelected(option)"
+            :aria-selected="isSelected(option)"
             :tabindex="group.rovingDate === option ? 0 : -1"
             @click="selectDateFromTab($event, option)"
             @keydown="selectAdjacentDate($event, index, group.dates)"

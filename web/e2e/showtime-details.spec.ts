@@ -74,10 +74,7 @@ test('film showtimes open their details instead of the booking site, and keep th
   )
   await expect(source).toHaveAttribute('target', '_blank')
   const city = panel.getByRole('link', { name: theater.city, exact: true })
-  await expect(city).toHaveAttribute(
-    'href',
-    `/ville/${theater.city_slug}/cinemas`,
-  )
+  await expect(city).toHaveAttribute('href', `/ville/${theater.city_slug}`)
   await expect(city).toHaveCSS('text-decoration-line', 'none')
 
   const panelBox = await panel.boundingBox()
@@ -106,9 +103,7 @@ test('panel links lead to the cinema city and the back gesture reopens the panel
   await booking.click()
   const panel = page.locator('#showtime-inspector')
   await panel.getByRole('link', { name: theater.city, exact: true }).click()
-  await expect(page).toHaveURL(
-    new RegExp(`/ville/${theater.city_slug}/cinemas$`),
-  )
+  await expect(page).toHaveURL(new RegExp(`/ville/${theater.city_slug}$`))
   await expect(panel).toHaveCount(0)
 
   await page.goBack()
@@ -141,7 +136,7 @@ test('sessions without online booking still open their details', async ({
   await expect(panel).toContainText('Réservation indisponible')
   await expect(
     panel.getByRole('link', { name: secondTheater.city, exact: true }),
-  ).toHaveAttribute('href', `/ville/${secondTheater.city_slug}/cinemas`)
+  ).toHaveAttribute('href', `/ville/${secondTheater.city_slug}`)
   await expect(
     panel.getByRole('link', { name: new RegExp(secondTheater.name) }),
   ).toHaveAttribute('href', `/cinema/${secondTheater.slug}`)

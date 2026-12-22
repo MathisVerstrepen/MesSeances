@@ -11,7 +11,7 @@ const pages = [
     path: '/ville/{slug}',
     label: 'Séances d’une ville',
     description:
-      'Toutes les séances du jour, cinéma par cinéma puis film par film. Paramètres date (AAAA-MM-JJ) et page (6 cinémas par page).',
+      'Les films et leurs séances par cinéma, sur sept jours. Paramètre date (AAAA-MM-JJ) pour une seule journée. La version Markdown donne une journée, cinéma par cinéma (paramètres date et page).',
   },
   {
     path: '/cinema/{slug}',
@@ -40,6 +40,11 @@ const endpoints = [
   {
     path: '/api/v1/cities/{slug}',
     description: 'Cinémas d’une ville et films qui y sont programmés.',
+  },
+  {
+    path: '/api/v1/cities/{slug}/programme',
+    description:
+      'Films d’une ville et leurs séances par cinéma : date, days (1 à 7), selection (nouveautés, classiques).',
   },
   {
     path: '/api/v1/theaters',

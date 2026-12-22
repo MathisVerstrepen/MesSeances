@@ -17,6 +17,7 @@ import {
   formatParisTime,
   parisCalendarDate,
 } from './date.ts'
+import { atPlace } from './atPlace.ts'
 import { theaterDisplayName } from './theaterDisplayName.ts'
 
 export const PLANNING_NOTIFICATION_KINDS = [
@@ -158,13 +159,6 @@ export function ofName(name: string): string {
 
 function plural(count: number, singular: string, pluralForm: string) {
   return count === 1 ? singular : pluralForm
-}
-
-/** "au Majestic", "aux Arcades", "à UGC Ciné Cité". */
-export function atPlace(name: string): string {
-  const match = /^(les?)\s+(\S.*)$/i.exec(name)
-  if (!match) return `à ${name}`
-  return `${match[1]?.toLowerCase() === 'le' ? 'au' : 'aux'} ${match[2]}`
 }
 
 // "au Majestic et 2 autres cinémas", or "dans 3 cinémas" without names.

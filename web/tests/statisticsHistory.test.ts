@@ -803,7 +803,7 @@ test('film URL changes abort prior requests and isolate late results, errors and
 test('all three actual entity links use loaded IDs, fresh all-history routes and accessible icon-only actions', async () => {
   for (const [file, loaded, identity] of [
     ['film/[slug].vue', 'schedule', 'film: schedule.movie.slug'],
-    ['ville/[slug]/cinemas.vue', 'detail', 'city: [detail.city.slug]'],
+    ['ville/[slug]/index.vue', 'programme', 'city: [programme.city.slug]'],
     ['cinema/[slug].vue', 'response', 'theater: [response.theater.id]'],
   ]) {
     const page = await readFile(
