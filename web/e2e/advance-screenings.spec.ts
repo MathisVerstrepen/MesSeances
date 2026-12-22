@@ -195,6 +195,8 @@ test('the planning keeps only the special sessions on request', async ({
   await expect(released).toBeVisible()
   await expect(advance).toHaveCount(0)
   await openPage(page, '/planning?special=advance_screening')
+  // The request must be answered before its route goes away.
+  await expect(advance).toBeVisible()
 
   await page.unroute('**/api/v1/timeline?**')
   await mockTimeline(page, false)
