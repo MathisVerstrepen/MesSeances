@@ -9,8 +9,13 @@ const read = (path: string) =>
 test('date tabs can render as real links while plain clicks stay in-page', async () => {
   const bar = await read('components/ShowtimeDateBar.vue')
   assert.match(bar, /dateHref\?: \(date: string\) => string/)
-  assert.match(bar, /:is="dateHref \? 'a' : 'button'"/)
-  assert.match(bar, /:href="dateHref \? dateHref\(option\) : undefined"/)
+  assert.match(bar, /:is="tabHref\(option\) \? 'a' : 'button'"/)
+  assert.match(bar, /:href="tabHref\(option\)"/)
+  // Crawlers must not be sent to days without screenings.
+  assert.match(
+    bar,
+    /props\.availableDates\.includes\(date\)\s*\? props\.dateHref\?\.\(date\)\s*: undefined/,
+  )
   assert.match(bar, /@click="selectDateFromTab\(\$event, option\)"/)
   assert.match(
     bar,
