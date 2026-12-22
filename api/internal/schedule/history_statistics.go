@@ -13,6 +13,15 @@ var (
 	ErrHistoryQueryTimeout = errors.New("history query timeout")
 )
 
+// HistoryRevision compares equal while history aggregates over the same dates
+// cannot have changed.
+type HistoryRevision struct {
+	Statistics  int64
+	ProcessedAt time.Time
+	Schedule    int64
+	Enrichment  int64
+}
+
 type HistoryStatistics struct {
 	StatisticsRevision  int64                   `json:"statistics_revision"`
 	StatisticsUpdatedAt *time.Time              `json:"statistics_updated_at"`

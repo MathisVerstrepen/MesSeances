@@ -71,6 +71,7 @@ type SnapshotView struct {
 	theaterPositions []int
 	theaterCatalog   []int
 	theaterRank      []int
+	revision         SnapshotRevision
 	catalogRevision  string
 	catalogOnly      bool
 	// The discovery aggregate depends only on the view and the local service
@@ -86,11 +87,27 @@ type snapshotReadiness struct {
 	windowEnd   time.Time
 }
 
+// NewValidatedSnapshotView validates a loaded dataset, then builds its view.
+// Validation parses every session, so it runs once here for the whole load:
+// loaders do not validate, and readiness relies on this result.
+func NewValidatedSnapshotView(data Dataset, revision SnapshotRevision) (*SnapshotView, error) {
+	if err := ValidateSnapshotDataset(data, revision); err != nil {
+		return nil, err
+	}
+	return buildSnapshotView(data, validatedSnapshotReadiness(data), revision), nil
+}
+
 // NewSnapshotView detaches data from its caller and builds request indexes.
-// Dataset policy validation remains the caller's responsibility.
+// Dataset policy validation remains the caller's responsibility: an invalid
+// dataset only makes the view report an incomplete schedule.
 func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView {
+	return buildSnapshotView(data, newSnapshotReadiness(data), revisions...)
+}
+
+func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...SnapshotRevision) *SnapshotView {
 	view := &SnapshotView{
 		data:                cloneDataset(data),
+		readiness:           readiness,
 		theaterByID:         make(map[string]int, len(data.Theaters)),
 		theaterBySlug:       make(map[string]int, len(data.Theaters)),
 		cityBucketByFold:    make(map[string]int),
@@ -111,10 +128,10 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		theaterCity:         make([]int, len(data.Theaters)),
 	}
 	classifyLiveShows(&view.data)
-	view.readiness = newSnapshotReadiness(view.data)
 	hidden := removeHiddenSessions(&view.data)
 	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {
+		view.revision = revisions[0]
 		view.catalogRevision = fmt.Sprintf("schedule:%d;enrichment:%d", revisions[0].ScheduleVersion, revisions[0].EnrichmentVersion)
 		view.catalogOnly = revisions[0].ScheduleVersion == 0
 		if view.catalogOnly {
@@ -278,10 +295,17 @@ func (v *SnapshotView) ReadyAt(now time.Time) bool {
 	return !today.Before(v.readiness.windowFrom) && today.Before(v.readiness.windowEnd)
 }
 
+// Revision identifies the publication behind the view.
+func (v *SnapshotView) Revision() SnapshotRevision { return v.revision }
+
 func newSnapshotReadiness(data Dataset) snapshotReadiness {
 	if ValidateDataset(data, true) != nil {
 		return snapshotReadiness{}
 	}
+	return validatedSnapshotReadiness(data)
+}
+
+func validatedSnapshotReadiness(data Dataset) snapshotReadiness {
 	location, err := time.LoadLocation(Timezone)
 	if err != nil {
 		return snapshotReadiness{}
@@ -335,13 +359,17 @@ func (v *SnapshotView) cityBucket(value string) (int, bool) {
 	return position, found
 }
 
-// canonicalCityBucket accepts only a canonical slug, or a legacy slug whose
-// hash suffix once separated spellings of the now merged city.
+// canonicalCityBucket accepts only a canonical slug, or a legacy slug of the
+// now merged city: a hash suffix once separated spellings, and arrondissements
+// were once cities of their own ("paris-10e-arrondissement").
 func (v *SnapshotView) canonicalCityBucket(slug string) (int, bool) {
 	if position, found := v.cityBucketBySlug[slug]; found {
 		return position, true
 	}
 	base := legacyCitySlugSuffix.ReplaceAllString(slug, "")
+	if base == slug && cityBaseSlug(slug) == slug {
+		base = cityLabel(slug)
+	}
 	if base == slug {
 		return 0, false
 	}

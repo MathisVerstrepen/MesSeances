@@ -63,7 +63,6 @@ test('public analytics routes fail closed and referrers discard sensitive fields
   assert.equal(publicAnalyticsPage('/film/un-film')?.title, 'Film')
   for (const [path, title] of [
     ['/ville/lille', 'Séances par ville'],
-    ['/ville/lille/cinemas', 'Cinémas par ville'],
     ['/articles', 'Articles'],
     ['/articles/imax', 'Article IMAX'],
     ['/agents', 'Agents IA'],
@@ -73,6 +72,7 @@ test('public analytics routes fail closed and referrers discard sensitive fields
     '/ville/Lille',
     '/ville/lille/',
     '/ville/lille/films',
+    '/ville/lille/cinemas',
     '/articles/autre',
     '/agents/x',
   ])
@@ -390,7 +390,13 @@ test('reservation event data admits only exact allowlisted categories', () => {
   )
   const { delai: _delai, ...withoutDelay } = RESERVATION
   assert.deepEqual(sanitizeEventData('reservation', withoutDelay), withoutDelay)
-  for (const enseigne of ['ticketingcine', 'scare', 'webedia', 'cotecine'])
+  for (const enseigne of [
+    'ticketingcine',
+    'scare',
+    'webedia',
+    'cotecine',
+    'cinedigital',
+  ])
     assert.deepEqual(
       sanitizeEventData('reservation', { ...RESERVATION, enseigne }),
       { ...RESERVATION, enseigne },
@@ -845,6 +851,7 @@ test('only public API reads have a load category', () => {
     ['/api/v1/theaters/activity-preview', 'activite_cinema'],
     ['/api/v1/cities', 'villes'],
     ['/api/v1/cities/lille', 'villes'],
+    ['/api/v1/cities/lille/programme?days=7', 'villes'],
     ['/api/v1/timeline', 'planning'],
     ['/api/v1/search/slot', 'recherche'],
     ['/api/v1/statistics/history/options', 'statistiques'],

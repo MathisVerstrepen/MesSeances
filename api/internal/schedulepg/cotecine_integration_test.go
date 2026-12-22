@@ -10,10 +10,16 @@ import (
 	"messeances/api/internal/schedule"
 )
 
-type cotecineFixtureGetter []byte
+// cotecineFixtureGetter serves a programme page; ticketing calls panic.
+type cotecineFixtureGetter struct {
+	cotecine.Getter
+	page string
+}
 
-func (g cotecineFixtureGetter) Programme(context.Context, string) ([]byte, error) { return g, nil }
-func (cotecineFixtureGetter) RequestCount() int                                   { return 1 }
+func (g cotecineFixtureGetter) Programme(context.Context, string) ([]byte, error) {
+	return []byte(g.page), nil
+}
+func (cotecineFixtureGetter) RequestCount() int { return 1 }
 
 // cotecineProgramme is a Cinegroup programme for Friday 16 and Saturday 17
 // October 2026: a national film with a bookable session and a repertory film
@@ -30,7 +36,7 @@ const cotecineProgramme = `<!DOCTYPE html><html><head><script>dataLayer.push({"t
 
 func cotecineTestDataset(t *testing.T) Dataset {
 	t.Helper()
-	data, _, err := cotecine.Sync(t.Context(), cotecineFixtureGetter(cotecineProgramme), cotecine.SyncOptions{From: "2026-10-16", Now: time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC), Sources: []cotecine.Source{{TheaterID: "1824", Website: "https://www.cinema-confluences.com/varennes/", Address: "Espace commercial du Bréau - RD606", PostalCode: "77130", City: "Varennes-sur-Seine"}}})
+	data, _, err := cotecine.Sync(t.Context(), cotecineFixtureGetter{page: cotecineProgramme}, cotecine.SyncOptions{From: "2026-10-16", Now: time.Date(2026, 10, 16, 12, 0, 0, 0, time.UTC), Sources: []cotecine.Source{{TheaterID: "1824", Website: "https://www.cinema-confluences.com/varennes/", Address: "Espace commercial du Bréau - RD606", PostalCode: "77130", City: "Varennes-sur-Seine"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

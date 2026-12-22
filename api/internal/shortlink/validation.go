@@ -14,13 +14,15 @@ const (
 )
 
 var queryKeys = map[string]map[string]struct{}{
-	"/":                    {},
-	"/planning":            keys("date", "language", "format", "mode", "zoom", "special", sharedTheatersKey),
-	"/recherche":           keys("theaters", "date", "start_after", "finish_before", "language", "format", "include_ads", "buffer_ads", "grouping", "layout", "selected", "selected_only", "allow_overlap", "special", sharedTheatersKey),
-	"/films":               keys("q", "sort", "page", "genres", "directors", "duration", "date", "date_to", "all_theaters", "special", sharedTheatersKey),
-	"/credits":             keys(sharedTheatersKey),
-	"/film/:slug":          keys("date", "language", "format", "sort", sharedTheatersKey),
-	"/cinema/:slug":        keys("date", "grouping", "layout", "view", sharedTheatersKey),
+	"/":             {},
+	"/planning":     keys("date", "language", "format", "mode", "zoom", "special", sharedTheatersKey),
+	"/recherche":    keys("theaters", "date", "start_after", "finish_before", "language", "format", "include_ads", "buffer_ads", "grouping", "layout", "selected", "selected_only", "allow_overlap", "special", sharedTheatersKey),
+	"/films":        keys("q", "sort", "page", "genres", "directors", "duration", "date", "date_to", "all_theaters", "special", sharedTheatersKey),
+	"/credits":      keys(sharedTheatersKey),
+	"/film/:slug":   keys("date", "language", "format", "sort", sharedTheatersKey),
+	"/cinema/:slug": keys("date", "grouping", "layout", "view", sharedTheatersKey),
+	"/ville/:slug":  keys("selection", "period", "date", "theaters", "language", "hours", "sort", "page", sharedTheatersKey),
+	// Merged into the page of the city; links shared before still open it.
 	"/ville/:slug/cinemas": keys(sharedTheatersKey),
 }
 
@@ -87,6 +89,8 @@ func routePattern(path string) (string, bool) {
 		return "/film/:slug", true
 	case len(segments) == 2 && segments[0] == "cinema" && validSlug(segments[1]):
 		return "/cinema/:slug", true
+	case len(segments) == 2 && segments[0] == "ville" && validSlug(segments[1]):
+		return "/ville/:slug", true
 	case len(segments) == 3 && segments[0] == "ville" && validSlug(segments[1]) && segments[2] == "cinemas":
 		return "/ville/:slug/cinemas", true
 	default:

@@ -524,7 +524,7 @@ const currentCity = computed(() => {
 const cityPage = computed(() => {
   const city = currentCity.value
   return city
-    ? { name: city.name, to: `/ville/${encodeURIComponent(city.slug)}/cinemas` }
+    ? { name: city.name, to: `/ville/${encodeURIComponent(city.slug)}` }
     : null
 })
 
@@ -1044,6 +1044,10 @@ useHead(() => ({
               </li>
             </ul>
           </section>
+
+          <!-- The only crawlable path to most city and cinema pages: rendered
+               on the server, hydrated only when reached. -->
+          <LazyCinemaDirectoryListing hydrate-on-visible :index="index" />
         </template>
 
         <!-- Résultats -->

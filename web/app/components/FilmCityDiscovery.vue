@@ -37,7 +37,7 @@ defineProps<{
           class="border-b-2 border-ink"
         >
           <NuxtLink
-            :to="`/ville/${encodeURIComponent(city.slug)}/cinemas`"
+            :to="`/ville/${encodeURIComponent(city.slug)}`"
             class="flex min-h-11 flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 font-bold hover:text-primary"
           >
             <span class="break-words">{{ city.name }}</span>

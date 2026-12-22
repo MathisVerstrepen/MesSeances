@@ -40,6 +40,11 @@ const OWNED_KEYS = [
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
+// Arrondissements were once cities of their own: old links to
+// "paris-10e-arrondissement" open the city, like its city page.
+const ARRONDISSEMENT_SLUG =
+  /^(paris|lyon|marseille)-\d{1,2}(?:er|e)-arrondissement$/
+
 function listValues(value: LocationQuery[string] | undefined): string[] {
   const values = Array.isArray(value) ? value : [value]
   return values.flatMap((item) => item?.split(',') ?? [])
@@ -73,7 +78,7 @@ export function parseCinemaDirectoryQuery(
     technologies: normalizeCinemaTechnologies(listValues(query.technologies)),
     region: frenchRegion(region) ? region : '',
     department: frenchDepartment(department) ? department : '',
-    city: SLUG.test(city) ? city : '',
+    city: SLUG.test(city) ? city.replace(ARRONDISSEMENT_SLUG, '$1') : '',
     arrondissement: parseArrondissement(
       singularQueryValue(query.arrondissement)?.trim(),
     ),

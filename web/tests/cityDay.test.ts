@@ -3,11 +3,7 @@ import test from 'node:test'
 import type { TimelineShowtime } from '../app/types/api.ts'
 import {
   CITY_DAY_PAGE_SIZE,
-  canonicalCitySlugRedirect,
   cityAvailableDates,
-  cityMovieMedia,
-  cityMovieUrls,
-  compactCityShowtime,
   orderCityTheaters,
   cityDayPageCount,
   cityDayTheaters,
@@ -128,83 +124,4 @@ test('city cinemas order by programme size and drop unused fields', () => {
     ['a', 'c', 'b'],
   )
   assert.equal(Object.hasOwn(ordered[0]!, 'accepted_passes'), false)
-  const compact = compactCityShowtime(
-    session('x', 'film-1', '2026-11-28T14:00:00Z'),
-  )
-  assert.deepEqual(Object.keys(compact.movie).sort(), [
-    'original_language',
-    'runtime_minutes',
-    'slug',
-    'title',
-  ])
-  assert.equal(Object.hasOwn(compact, 'poster_url'), false)
-  const surprise = session('y', 'film-2', '2026-11-28T14:00:00Z')
-  surprise.movie.special_screening = 'surprise'
-  assert.equal(
-    compactCityShowtime(surprise).movie.special_screening,
-    'surprise',
-  )
-  assert.equal(Object.hasOwn(compact, 'advance_screening'), false)
-  const advance = session('z', 'film-2', '2026-11-28T14:00:00Z')
-  advance.advance_screening = true
-  assert.equal(compactCityShowtime(advance).advance_screening, true)
-  assert.equal(Object.hasOwn(compact, 'labels'), false)
-  advance.labels = ['film_team']
-  assert.deepEqual(compactCityShowtime(advance).labels, ['film_team'])
-})
-
-test('city film artwork is kept once per film, first safe URL wins', () => {
-  const poster = 'https://image.tmdb.org/t/p/w500/poster.jpg'
-  const backdrop = 'https://image.tmdb.org/t/p/w780/backdrop.jpg'
-  const withArt = (
-    id: string,
-    slug: string,
-    posterUrl: string | null,
-    backdropUrl: string | null,
-  ) => ({
-    ...session(id, slug, '2026-11-28T14:00:00Z'),
-    poster_url: posterUrl,
-    backdrop_url: backdropUrl,
-  })
-  assert.deepEqual(
-    cityMovieMedia([
-      withArt('a', 'film-1', null, 'javascript:alert(1)'),
-      withArt('b', 'film-1', poster, backdrop),
-      withArt('c', 'film-1', 'https://image.tmdb.org/t/p/w500/other.jpg', null),
-      withArt('d', 'film-2', null, null),
-    ]),
-    {
-      'film-1': { poster, backdrop },
-      'film-2': { poster: null, backdrop: null },
-    },
-  )
-})
-
-test('city source film pages are kept once per film and never per session', () => {
-  const linked = (id: string, slug: string, url: string | null) => ({
-    ...session(id, slug, '2026-11-28T14:00:00Z'),
-    movie_url: url,
-  })
-  assert.deepEqual(
-    cityMovieUrls([
-      linked('a', 'film-1', null),
-      linked('b', 'film-1', 'https://www.ugc.fr/film.html?id=1'),
-      linked('c', 'film-1', 'https://www.ugc.fr/film.html?id=2'),
-      linked('d', 'film-2', null),
-    ]),
-    { 'film-1': 'https://www.ugc.fr/film.html?id=1' },
-  )
-  const compact = compactCityShowtime(
-    linked('e', 'film-1', 'https://www.ugc.fr/film.html?id=1'),
-  )
-  assert.equal(Object.hasOwn(compact, 'movie_url'), false)
-})
-
-test('legacy hash-suffixed city slugs redirect to the merged city slug', () => {
-  assert.equal(canonicalCitySlugRedirect('nimes--2e986d36', 'nimes'), 'nimes')
-  assert.equal(canonicalCitySlugRedirect('nimes--deadbeef', ' nimes '), 'nimes')
-  assert.equal(canonicalCitySlugRedirect('nimes', 'nimes'), null)
-  assert.equal(canonicalCitySlugRedirect('nimes', undefined), null)
-  assert.equal(canonicalCitySlugRedirect('nimes', null), null)
-  assert.equal(canonicalCitySlugRedirect('nimes', '  '), null)
 })

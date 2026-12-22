@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,26 +20,45 @@ import (
 // acquisition. Foreground reads retain their shorter budgets.
 const HistoryCacheTimeout = 2 * time.Minute
 
+// Statistics may hold a connection for seconds. Cinema activity takes
+// milliseconds and backs public pages: its own admission keeps a running
+// aggregation from refusing it.
+const (
+	maxHistoryCalls  = 2
+	maxActivityCalls = 4
+)
+
 func (s *Store) historyRead(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
 	return s.historyReadWithTimeout(ctx, 3*time.Second, "2s", read)
 }
 
-// Every history entry point shares admission and one deadline, including pool
-// acquisition. There is no waiting queue and no independently timed subqueries.
 func (s *Store) historyReadWithTimeout(ctx context.Context, timeout time.Duration, statementTimeout string, read func(context.Context, pgx.Tx) error) error {
 	if s == nil || s.pool == nil {
 		return schedule.ErrHistoryUnavailable
 	}
+	return s.admittedRead(ctx, &s.historyCalls, maxHistoryCalls, timeout, statementTimeout, read)
+}
+
+func (s *Store) activityRead(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
+	if s == nil || s.pool == nil {
+		return schedule.ErrHistoryUnavailable
+	}
+	return s.admittedRead(ctx, &s.activityCalls, maxActivityCalls, 3*time.Second, "2s", read)
+}
+
+// Every entry point has one deadline, including pool acquisition. There is no
+// waiting queue and no independently timed subqueries.
+func (s *Store) admittedRead(ctx context.Context, calls *atomic.Int32, limit int32, timeout time.Duration, statementTimeout string, read func(context.Context, pgx.Tx) error) error {
 	for {
-		active := s.historyCalls.Load()
-		if active >= 2 {
+		active := calls.Load()
+		if active >= limit {
 			return schedule.ErrHistoryBusy
 		}
-		if s.historyCalls.CompareAndSwap(active, active+1) {
+		if calls.CompareAndSwap(active, active+1) {
 			break
 		}
 	}
-	defer s.historyCalls.Add(-1)
+	defer calls.Add(-1)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -131,7 +151,8 @@ const historyWhitespace = `U&'\0009\000A\000B\000C\000D\0020\0085\00A0\1680\2000
 // Genre expansion and aliases come from schedule.StatisticsGenreAliases, the
 // table behind schedule.statisticsGenreParents and schedule.statisticsGenre,
 // and apply before per-film deduplication. This read-only projection also
-// supplies history options/filters.
+// supplies history options/filters. OFFSET 0 lists raw genres once, so aliases
+// are hashed once instead of being compared again for every movie.
 var historyCanonicalCTE = `WITH genre_aliases(alias,labels) AS (VALUES ` + historyGenreAliasValues() + `
 ), retained_sources AS MATERIALIZED (
  SELECT DISTINCT provider,movie_provider_id FROM screening_statistics_memberships
@@ -149,7 +170,7 @@ var historyCanonicalCTE = `WITH genre_aliases(alias,labels) AS (VALUES ` + histo
  SELECT m.id,coalesce(lower(g.label COLLATE pg_catalog.pg_c_utf8),'unknown') value,coalesce(min(g.label COLLATE "C"),'Non renseigné') label
   FROM movies m LEFT JOIN (
    SELECT raw.id,unnest(coalesce(a.labels,ARRAY[raw.label])) label
-   FROM (SELECT m.id,btrim(genre,` + historyWhitespace + `) label FROM movies m CROSS JOIN LATERAL unnest(m.genres) genre) raw
+   FROM (SELECT m.id,btrim(genre,` + historyWhitespace + `) label FROM movies m CROSS JOIN LATERAL unnest(m.genres) genre OFFSET 0) raw
    LEFT JOIN genre_aliases a ON a.alias=lower(raw.label COLLATE pg_catalog.pg_c_utf8)
    WHERE raw.label<>''
   ) g ON g.id=m.id
@@ -192,22 +213,37 @@ const historyIntegritySQL = `SELECT EXISTS (
  )
 )`
 
-func checkHistoryIntegrity(ctx context.Context, tx pgx.Tx) error {
-	var ready bool
-	if err := tx.QueryRow(ctx, `SELECT ready FROM screening_statistics_state WHERE singleton`).Scan(&ready); err != nil {
-		return err
+// historyVerified is what one history revision proved or produced, whatever
+// the request filters: its associations are valid and, once read, its filter
+// options. Both scan every retained association, for longer than a filtered
+// aggregation itself.
+type historyVerified struct {
+	revision schedule.HistoryRevision
+	options  *historyOptionInventory
+}
+
+// verifiedHistory checks the associations behind the revision visible in tx,
+// once per revision. A failed check is never kept. Concurrent readers may
+// repeat the work or replace each other's revision; neither can match a
+// revision it did not read.
+func (s *Store) verifiedHistory(ctx context.Context, tx pgx.Tx) (historyVerified, error) {
+	revision, err := readHistoryRevision(ctx, tx)
+	if err != nil {
+		return historyVerified{}, err
 	}
-	if !ready {
-		return schedule.ErrHistoryUnavailable
+	if verified := s.historyVerified.Load(); verified != nil && verified.revision == revision {
+		return *verified, nil
 	}
 	var broken bool
 	if err := tx.QueryRow(ctx, historyIntegritySQL).Scan(&broken); err != nil {
-		return err
+		return historyVerified{}, err
 	}
 	if broken {
-		return fmt.Errorf("history canonical association is invalid")
+		return historyVerified{}, fmt.Errorf("history canonical association is invalid")
 	}
-	return nil
+	verified := historyVerified{revision: revision}
+	s.historyVerified.Store(&verified)
+	return verified, nil
 }
 
 func (s *Store) HistoryStatistics(ctx context.Context, query schedule.StatisticsQuery) (schedule.HistoryStatistics, error) {
@@ -227,7 +263,8 @@ func (s *Store) historyStatistics(ctx context.Context, query schedule.Statistics
 	}
 	result := schedule.HistoryStatistics{Mode: "history", Timezone: schedule.Timezone}
 	err = s.historyReadWithTimeout(ctx, timeout, statementTimeout, func(ctx context.Context, tx pgx.Tx) error {
-		if err := checkHistoryIntegrity(ctx, tx); err != nil {
+		verified, err := s.verifiedHistory(ctx, tx)
+		if err != nil {
 			return err
 		}
 		var data []byte
@@ -252,12 +289,43 @@ func (s *Store) historyStatistics(ctx context.Context, query schedule.Statistics
 		if err := decodeHistoryJSON(data, &result); err != nil {
 			return err
 		}
-		return historyStatisticsOptions(ctx, tx, query, &result)
+		inventory, err := s.historyOptionInventory(ctx, tx, verified)
+		if err != nil {
+			return err
+		}
+		result.Options, result.Limits.Options = inventory.selection(query)
+		return nil
 	})
 	if err != nil {
 		return schedule.HistoryStatistics{}, err
 	}
 	return result, nil
+}
+
+// HistoryRevision identifies the data behind history aggregates: the applied
+// counters, plus the schedule and enrichment versions that every change of
+// movie identity, metadata or theater publishes.
+func (s *Store) HistoryRevision(ctx context.Context) (schedule.HistoryRevision, error) {
+	revision, err := readHistoryRevision(ctx, s.pool)
+	if err != nil && !errors.Is(err, schedule.ErrHistoryUnavailable) {
+		return schedule.HistoryRevision{}, fmt.Errorf("read history revision failed")
+	}
+	return revision, err
+}
+
+func readHistoryRevision(ctx context.Context, db rowQuerier) (schedule.HistoryRevision, error) {
+	var revision schedule.HistoryRevision
+	err := db.QueryRow(ctx, `SELECT h.applied_revision,h.processed_at,coalesce(s.version,0),e.version
+ FROM screening_statistics_state h CROSS JOIN movie_enrichment_state e LEFT JOIN schedule_snapshot s ON s.singleton
+ WHERE h.singleton AND h.ready AND e.singleton`).Scan(&revision.Statistics, &revision.ProcessedAt, &revision.Schedule, &revision.Enrichment)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return schedule.HistoryRevision{}, schedule.ErrHistoryUnavailable
+	}
+	if err != nil {
+		return schedule.HistoryRevision{}, err
+	}
+	revision.ProcessedAt = revision.ProcessedAt.UTC()
+	return revision, nil
 }
 
 // NULL means no filter; zero means an unknown identity, never an unrestricted read.
@@ -322,6 +390,10 @@ const historyLocatedSQL = `(coalesce(cardinality($3::text[]),0)>0 OR coalesce(ca
 const historyMatchedFiltersSQL = `(NOT ` + historyLocatedSQL + ` OR h.theater_id IN (SELECT id FROM matched_theaters))
  AND ` + historyMovieFiltersSQL
 
+const historyMatchedColumnsSQL = `h.service_date,h.weekday,h.hour,h.theater_id,s.movie_id,h.showtime_count,
+ ` + historyEffectiveLanguageSQL + ` language,
+ CASE WHEN h.format IN ('2D','3D','IMAX','DOLBY','SCREENX','LASER_ULTRA','4DX','ICE','INFINITY_VISION') THEN h.format ELSE 'unknown' END format`
+
 const historyMovieFiltersSQL = `($10::bigint IS NULL OR s.movie_id=$10)
  AND ($6='' OR ` + historyEffectiveLanguageSQL + `=$6)
  AND ($7='' OR CASE WHEN h.format IN ('2D','3D','IMAX','DOLBY','SCREENX','LASER_ULTRA','4DX','ICE','INFINITY_VISION') THEN h.format ELSE 'unknown' END=$7)
@@ -331,21 +403,31 @@ const historyMovieFiltersSQL = `($10::bigint IS NULL OR s.movie_id=$10)
 // theaters through the theater/date index. OFFSET 0 keeps the planner, misled
 // by tiny CTE estimates, from reading every movie's daily counters before
 // filtering theaters.
+//
+// Genre counts test movie membership through one array, which PostgreSQL
+// hashes: joining the two underestimated CTEs compared every movie genre with
+// every movie.
+//
+// All-time counters of one film are read by source identity: joining them to
+// source_movies would scan the counters of every film first.
 var historyStatisticsSQL = historyCanonicalCTE + `, matched_theaters AS MATERIALIZED (
  SELECT t.id FROM theaters t
  WHERE (coalesce(cardinality($3::text[]),0)=0 OR t.city_slug=ANY($3)) AND (coalesce(cardinality($4::text[]),0)=0 OR t.id=ANY($4))
  AND ($5='' OR t.provider=$5 OR ` + historyPublicChainSQL + `=$5) AND ($9='' OR $9=ANY(t.passes))
 ), facts AS NOT MATERIALIZED (
- SELECT NULL::date service_date,weekday,hour,provider,movie_provider_id,theater_id,language,format,showtime_count FROM screening_statistics_all_time WHERE $1::text=''
+ SELECT NULL::date service_date,weekday,hour,provider,movie_provider_id,theater_id,language,format,showtime_count FROM screening_statistics_all_time WHERE $1::text='' AND $10::bigint IS NULL
  UNION ALL
  SELECT service_date,extract(isodow FROM service_date)::smallint AS weekday,hour,provider,movie_provider_id,theater_id,language,format,showtime_count
  FROM screening_statistics_hourly WHERE $1::text<>'' AND service_date>=nullif($1,'')::date AND service_date<=nullif($2,'')::date
 ), matched AS MATERIALIZED (
- SELECT h.service_date,h.weekday,h.hour,h.theater_id,s.movie_id,h.showtime_count,
- ` + historyEffectiveLanguageSQL + ` language,
- CASE WHEN h.format IN ('2D','3D','IMAX','DOLBY','SCREENX','LASER_ULTRA','4DX','ICE','INFINITY_VISION') THEN h.format ELSE 'unknown' END format
+ SELECT ` + historyMatchedColumnsSQL + `
  FROM facts h JOIN source_movies s USING(provider,movie_provider_id)
  WHERE ` + historyMatchedFiltersSQL + `
+ UNION ALL
+ SELECT ` + historyMatchedColumnsSQL + `
+ FROM source_movies s
+ CROSS JOIN LATERAL (SELECT NULL::date service_date,a.weekday,a.hour,a.theater_id,a.language,a.format,a.showtime_count FROM screening_statistics_all_time a WHERE (a.provider,a.movie_provider_id)=(s.provider,s.movie_provider_id) OFFSET 0) h
+ WHERE $1::text='' AND $10::bigint IS NOT NULL AND ` + historyMatchedFiltersSQL + `
 ), daily_counts AS MATERIALIZED (
  SELECT service_date,sum(showtime_count) showtime_count FROM matched WHERE $1::text<>'' GROUP BY service_date
  UNION ALL
@@ -386,8 +468,8 @@ var historyStatisticsSQL = historyCanonicalCTE + `, matched_theaters AS MATERIAL
 ), theater_ranks AS (
  SELECT * FROM theater_counts ORDER BY showtime_count DESC,movie_count DESC,lower(btrim(name,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",id COLLATE "C" LIMIT 100
 ), genre_counts AS MATERIALIZED (
- SELECT g.value,CASE WHEN g.value='unknown' THEN 'Non renseigné' ELSE (SELECT min(all_genres.label COLLATE "C") FROM movie_genres all_genres WHERE all_genres.value=g.value) END label,count(DISTINCT m.id) count
- FROM movie_counts m JOIN movie_genres g ON g.id=m.id GROUP BY g.value
+ SELECT g.value,CASE WHEN g.value='unknown' THEN 'Non renseigné' ELSE (SELECT min(all_genres.label COLLATE "C") FROM movie_genres all_genres WHERE all_genres.value=g.value) END label,count(DISTINCT g.id) count
+ FROM movie_genres g WHERE g.id=ANY(ARRAY(SELECT id FROM movie_counts)) GROUP BY g.value
 ), genre_ranks AS (
  SELECT * FROM genre_counts ORDER BY count DESC,lower(btrim(label,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",value COLLATE "C" LIMIT 100
 ), heat AS (

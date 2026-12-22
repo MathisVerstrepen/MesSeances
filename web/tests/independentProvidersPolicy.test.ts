@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
+import { safePosterUrl } from '../app/utils/safeImageUrl.ts'
 import {
   parseShowtimeSelection,
   serializeShowtimeSelection,
@@ -13,9 +14,9 @@ const source = await readFile(
   new URL('../tools/verify-crawlability.mjs', import.meta.url),
   'utf8',
 )
-const start = source.indexOf('function reservationUrl(')
+const start = source.indexOf('function hasSafeImagePath(')
 const crawler = runInNewContext(
-  `${source.slice(start, source.indexOf('async function get(', start))}; ({ reservationUrl })`,
+  `${source.slice(start, source.indexOf('async function get(', start))}; ({ reservationUrl, safePosterUrl })`,
   { URL, createHash },
 )
 
@@ -37,6 +38,12 @@ const cases = {
     theater: 'cotecine-1824',
     url: 'https://www.cinema-confluences.com/varennes/reserver/F628177/D1796758200/VF/188300/',
     otherTheater: 'cotecine-4464',
+  },
+  cinedigital: {
+    showing: 'cinedigital-showing-parisleciney-90',
+    theater: 'cinedigital-parisleciney',
+    url: 'https://parisleciney.cine.boutique/media/41?showId=90',
+    otherTheater: 'cinedigital-fontenaysousboiskosmos',
   },
 } as const
 
@@ -64,8 +71,13 @@ function parity(
   )
 }
 
-test('SCARE, Webedia and Cotecine accept canonical public HTTPS links bound to the cinema', () => {
-  for (const provider of ['scare', 'webedia', 'cotecine'] as const) {
+test('SCARE, Webedia, Cotecine and Ciné Digital accept canonical public HTTPS links bound to the cinema', () => {
+  for (const provider of [
+    'scare',
+    'webedia',
+    'cotecine',
+    'cinedigital',
+  ] as const) {
     const c = cases[provider]
     parity(provider, c.url, true, c.showing, c.theater)
     parity(provider, c.url, true)
@@ -98,11 +110,12 @@ test('Independent links are never inferred from their host', () => {
   )
 })
 
-test('SCARE s, Webedia b and Cotecine a selections round-trip only complete showings', () => {
+test('SCARE s, Webedia b, Cotecine a and Ciné Digital i selections round-trip only complete showings', () => {
   for (const [provider, token] of [
     ['scare', 's1854-12560'],
     ['webedia', 'bP5385-0123456789abcdef0123456789abcdef'],
     ['cotecine', 'a1824-628177-1796758200'],
+    ['cinedigital', 'iparisleciney-90'],
   ] as const) {
     const key = `${provider}:${cases[provider].showing}`
     assert.equal(serializeShowtimeSelection([key]), token)
@@ -125,9 +138,28 @@ test('SCARE s, Webedia b and Cotecine a selections round-trip only complete show
   )
   for (const invalid of [
     'a0-628177-1',
+    'iparisleciney',
+    'iparisleciney-090',
+    'iParis-90',
+    'i1paris-90',
     'a1824-628177',
     'a1824-Lady-1',
     'a1824-628177-01',
   ])
     assert.deepEqual(parseShowtimeSelection(invalid), [])
+})
+
+test('Ciné Digital posters come from the shared library or the cinema itself', () => {
+  const image = '/1a/1a2b3c4d-1111-2222-3333-444455556666.jpg'
+  for (const [url, expected] of [
+    [`https://cinemedia.cine.digital/medias/1${image}`, true],
+    [`https://parisleciney.cineoffice.fr/img${image}`, true],
+    [`http://parisleciney.cineoffice.fr/img${image}`, false],
+    [`https://parisleciney.cineoffice.fr/vad${image}`, false],
+    [`https://parisleciney.cineoffice.fr/img${image}?api_token=x`, false],
+    [`https://evil.example/parisleciney.cineoffice.fr/img${image}`, false],
+  ] as const) {
+    assert.equal(safePosterUrl(url), expected ? url : null, url)
+    assert.equal(crawler.safePosterUrl(url), expected ? url : null, url)
+  }
 })

@@ -301,7 +301,7 @@ test('cinema Markdown groups showtimes by film in first-screening order', () => 
   const body = renderCinemaMarkdown(site, theaterResponse())
   for (const fact of [
     '- Adresse : Place du Pin, 47000 Agen',
-    '- Ville : [Agen](https://site.test/ville/agen/cinemas)',
+    '- Ville : [Agen](https://site.test/ville/agen)',
     '- Exploitant : `cgr`',
     '- Technologies : IMAX, Laser ULTRA by Kinepolis',
     '- Cartes acceptées : CGR Pass',
@@ -658,11 +658,7 @@ test('city Markdown lists each cinema with its films and paginates', () => {
     pageCount: 2,
   })
   assert.match(body, /^# Séances de cinéma à Lille\n/)
-  assert.ok(
-    body.includes(
-      '- Cinémas : 12 ([annuaire](https://site.test/ville/lille/cinemas))\n',
-    ),
-  )
+  assert.ok(body.includes('- Cinémas : 12\n'))
   assert.ok(body.includes('- Mise à jour : 29 août à 04h00\n'))
   assert.match(body, /\n## Séances du samedi 29 août 2026 \(2026-08-29\)\n/)
   assert.match(

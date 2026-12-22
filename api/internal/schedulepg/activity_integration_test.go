@@ -3,6 +3,7 @@ package schedulepg
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -328,12 +329,24 @@ func TestActivityReadBoundsIntegration(t *testing.T) {
 	pool := newHistoryPool(t)
 	s := NewStore(pool)
 	historyPublish(t, s, activityDataset(""))
-	s.historyCalls.Store(2)
+	// Running statistics never refuse activity.
+	s.historyCalls.Store(maxHistoryCalls)
+	if _, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: "ugc-25"}); err != nil {
+		t.Fatal("activity blocked by statistics", err)
+	}
+	if _, err := s.ActivityPreview(t.Context(), []string{"ugc-25"}, nil); err != nil {
+		t.Fatal("activity preview blocked by statistics", err)
+	}
+	if s.historyCalls.Load() != maxHistoryCalls || s.activityCalls.Load() != 0 {
+		t.Fatal("admission not released")
+	}
+	s.historyCalls.Store(0)
+	s.activityCalls.Store(maxActivityCalls)
 	_, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: "ugc-25"})
 	if !errors.Is(err, schedule.ErrHistoryBusy) {
 		t.Fatal("admission unbounded", err)
 	}
-	s.historyCalls.Store(0)
+	s.activityCalls.Store(0)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err = s.TheaterActivity(ctx, schedule.TheaterActivityQuery{Slug: "ugc-25"})
@@ -458,4 +471,103 @@ func TestActivityAnnouncesSpecialScreeningsIntegration(t *testing.T) {
 	if items := activityRead(t, s, 0, "").Items; len(items) != 1 || items[0].Movie.Title != "Film surprise" {
 		t.Fatalf("items=%+v", items)
 	}
+}
+
+// Next dates come from one pass over each cinema's showtimes, so they must stay
+// scoped to the cinema, cover every source of a merged film and skip sessions
+// that already started.
+func TestActivityNextShowtimeDatesIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	s := NewStore(pool)
+	base := shiftedDataset(testDataset(), 23209)
+	first := base.Window.From
+	parsed, err := schedule.ParseServiceDate(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := schedule.FormatServiceDate(parsed.AddDate(0, 0, 1))
+	base.Window.Through = second
+	for i := range base.Theaters {
+		base.Theaters[i].AvailableDates = []string{first, second}
+	}
+	seed := base.Showtimes[0]
+	base.Showtimes = nil
+	session := func(id, theater, movie string, days int) ShowtimeRecord {
+		showing := seed
+		showing.ID, showing.ProviderShowingID, showing.TheaterID = "ugc-showing-"+id, id, theater
+		showing.BookingURL = "https://www.ugc.fr/reservationSeances.html?id=" + id
+		showing.Movie.ProviderID, showing.Movie.Slug, showing.Movie.Title = movie, "ugc-film-"+movie, "Activity "+movie
+		showing.ServiceDate = schedule.FormatServiceDate(parsed.AddDate(0, 0, days))
+		showing.StartTime, showing.EndTime = seed.StartTime.AddDate(0, 0, days), seed.EndTime.AddDate(0, 0, days)
+		return showing
+	}
+	publish := func(showtimes ...ShowtimeRecord) {
+		t.Helper()
+		d := base
+		d.Showtimes = showtimes
+		historyPublish(t, s, d)
+	}
+	check := func(slug string, want map[string]string) {
+		t.Helper()
+		page, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: slug})
+		if err != nil {
+			t.Fatal(err)
+		}
+		preview, err := s.ActivityPreview(t.Context(), []string{slug}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		events := map[string][]schedule.ActivityEvent{"page": page.Items}
+		for _, item := range preview {
+			events["preview"] = append(events["preview"], item.ActivityEvent)
+		}
+		for source, items := range events {
+			got := map[string]string{}
+			for _, item := range items {
+				got[item.Movie.Title] = ""
+				if item.NextShowtimeDate != nil {
+					got[item.Movie.Title] = *item.NextShowtimeDate
+				}
+				if item.HasUpcomingShowtimes != (item.NextShowtimeDate != nil) {
+					t.Fatal("inconsistent upcoming flag", item)
+				}
+			}
+			if !maps.Equal(got, want) {
+				t.Fatalf("%s %s next dates=%v want=%v", slug, source, got, want)
+			}
+		}
+	}
+
+	publish()
+	publish(
+		session("1", "ugc-25", "200", 1), session("2", "ugc-25", "201", 0), session("3", "ugc-25", "202", 1),
+		session("4", "ugc-26", "200", 1), session("5", "ugc-26", "202", 0), session("6", "ugc-26", "202", 1),
+	)
+	check("ugc-25", map[string]string{"Activity 200": second, "Activity 201": first, "Activity 202": second})
+	check("ugc-26", map[string]string{"Activity 200": second, "Activity 202": first})
+	both, err := s.ActivityPreview(t.Context(), []string{"ugc-25", "ugc-26"}, nil)
+	if err != nil || len(both) != schedule.HomePreviewLimit {
+		t.Fatal(both, err)
+	}
+	for _, item := range both {
+		if item.Movie.Title == "Activity 202" && *item.NextShowtimeDate != map[string]string{"ugc-25": second, "ugc-26": first}[item.Theater.ID] {
+			t.Fatal("next date leaked between cinemas", item)
+		}
+	}
+
+	// Sources 200 and 201 become one film: its next date covers both.
+	historyOriginalLanguage(t, pool, "200", 99901, "fr", base.GeneratedAt)
+	historyOriginalLanguage(t, pool, "201", 99901, "fr", base.GeneratedAt)
+	check("ugc-25", map[string]string{"Fixture": first, "Activity 202": second})
+	check("ugc-26", map[string]string{"Fixture": second, "Activity 202": first})
+
+	// A started session no longer counts.
+	historyExec(t, pool, `UPDATE showtimes SET start_time=now()-interval '2 hours',end_time=now()-interval '1 hour' WHERE provider_showing_id IN ('2','5')`)
+	check("ugc-25", map[string]string{"Fixture": second, "Activity 202": second})
+	check("ugc-26", map[string]string{"Fixture": second, "Activity 202": second})
+
+	// The event outlives the film's last session in this cinema.
+	publish(session("3", "ugc-25", "202", 1), session("4", "ugc-26", "200", 1))
+	check("ugc-25", map[string]string{"Fixture": "", "Activity 202": second})
+	check("ugc-26", map[string]string{"Fixture": second, "Activity 202": ""})
 }

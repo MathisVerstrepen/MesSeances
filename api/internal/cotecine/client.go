@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -18,18 +19,32 @@ const sourceName = "Cotecine"
 // list two weeks of sessions in under 1 MiB.
 const MaxResponseBytes = 8 << 20
 
-// programmeRoute is the Cinegroup page listing the whole programme.
-const programmeRoute = "seances/"
+const (
+	// programmeRoute is the Cinegroup page listing the whole programme.
+	programmeRoute = "seances/"
+	// ticketingRoute is the ticketing funnel page listing the films on sale and
+	// the prefix of its booking pages.
+	ticketingRoute = "reserver/"
+	// ticketingDataRoute answers the days of a film and the sessions of a day.
+	ticketingDataRoute = "reserver/ajax/"
+)
 
-// OperationProgramme covers the single programme request of a site.
-var OperationProgramme = syncproxy.Operation{Name: "programme", Phase: syncproxy.PhaseProgram}
+var (
+	// OperationProgramme covers the page listing a site's programme or films.
+	OperationProgramme = syncproxy.Operation{Name: "programme", Phase: syncproxy.PhaseProgram}
+	// OperationTicketing covers the days and sessions of a ticketing funnel.
+	OperationTicketing = syncproxy.Operation{Name: "ticketing", Phase: syncproxy.PhaseShowings}
+)
+
+// ticketingQuery selects a film, then one of its days.
+var ticketingQuery = regexp.MustCompile(`^modresa_film=[1-9][0-9]{0,9}(?:&modresa_jour=[0-9]{4}-[0-9]{2}-[0-9]{2})?$`)
 
 type ClientConfig struct {
 	Proxies []syncproxy.Proxy
 	Timeout time.Duration
 }
 
-// Client fetches Cinegroup programme pages through the proxies.
+// Client fetches Cinegroup programmes and ticketing funnels through the proxies.
 type Client struct{ executor *syncproxy.Executor }
 
 func NewClient(config ClientConfig) (*Client, error) {
@@ -46,19 +61,28 @@ func NewClient(config ClientConfig) (*Client, error) {
 // ProgrammeURL is the programme page of a configured site.
 func ProgrammeURL(website string) string { return website + programmeRoute }
 
-// allowedURL accepts the programme page of any valid Cinegroup site; Sync
-// only builds URLs from configured sources.
+// allowedURL accepts the programme and ticketing pages of any valid Cinegroup
+// site, and the ticketing data of one film; Sync only builds URLs from
+// configured sources.
 func allowedURL(u *url.URL) bool {
-	if u == nil || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+	if u == nil || u.User != nil || u.Opaque != "" || u.ForceQuery || u.Fragment != "" {
 		return false
 	}
-	raw := u.String()
-	website, ok := strings.CutSuffix(raw, programmeRoute)
-	return ok && schedule.ValidCotecineWebsite(website)
+	raw, query, hasQuery := strings.Cut(u.String(), "?")
+	if hasQuery {
+		website, ok := strings.CutSuffix(raw, ticketingDataRoute)
+		return ok && ticketingQuery.MatchString(query) && schedule.ValidCotecineWebsite(website)
+	}
+	for _, route := range []string{programmeRoute, ticketingRoute} {
+		if website, ok := strings.CutSuffix(raw, route); ok {
+			return schedule.ValidCotecineWebsite(website)
+		}
+	}
+	return false
 }
 
 func newClient(clients []*http.Client, sleep func(context.Context, time.Duration) error) (*Client, error) {
-	e, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{Clients: clients, ProxyBacked: true, ValidURL: allowedURL, MaxResponseBytes: MaxResponseBytes, Headers: http.Header{"User-Agent": {"Mozilla/5.0"}, "Accept-Language": {"fr-FR,fr;q=0.9"}}, CancelReadOnContext: true, Retry: syncproxy.RetryPolicy{Sleep: sleep, PreserveFailureAfterWait: true}})
+	e, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{Clients: clients, ProxyBacked: true, ValidURL: allowedURL, MaxResponseBytes: MaxResponseBytes, Headers: http.Header{"User-Agent": {"Mozilla/5.0"}, "Accept-Language": {"fr-FR,fr;q=0.9"}}, CancelReadOnContext: true, Retry: syncproxy.RetryPolicy{Sleep: sleep, PreserveFailureAfterWait: true, RequestScopedFailures: true}})
 	if err != nil {
 		return nil, fmt.Errorf("invalid Cotecine executor")
 	}
@@ -69,14 +93,40 @@ func (c *Client) RequestCount() int { return c.executor.RequestCount() }
 
 // Programme fetches the programme page of a configured site.
 func (c *Client) Programme(ctx context.Context, website string) ([]byte, error) {
-	raw := ProgrammeURL(website)
+	return c.get(ctx, OperationProgramme, website, ProgrammeURL(website), pageRequest)
+}
+
+// Ticketing fetches the page listing the films on sale of a ticketing funnel.
+func (c *Client) Ticketing(ctx context.Context, website string) ([]byte, error) {
+	return c.get(ctx, OperationProgramme, website, website+ticketingRoute, pageRequest)
+}
+
+// TicketingDays fetches the days a film is on sale.
+func (c *Client) TicketingDays(ctx context.Context, website, film string) ([]byte, error) {
+	return c.get(ctx, OperationTicketing, website, website+ticketingDataRoute+"?modresa_film="+film, dataRequest)
+}
+
+// TicketingSessions fetches the sessions of a film on one of its days.
+func (c *Client) TicketingSessions(ctx context.Context, website, film, day string) ([]byte, error) {
+	return c.get(ctx, OperationTicketing, website, website+ticketingDataRoute+"?modresa_film="+film+"&modresa_jour="+day, dataRequest)
+}
+
+var (
+	pageRequest = syncproxy.Request{MediaTypes: []string{"text/html", "application/xhtml+xml"}}
+	// dataRequest accepts HTML because a film without session is answered in
+	// plain text under that type.
+	dataRequest = syncproxy.Request{MediaTypes: []string{"application/json", "text/html"}, Headers: http.Header{"X-Requested-With": {"XMLHttpRequest"}}}
+)
+
+func (c *Client) get(ctx context.Context, operation syncproxy.Operation, website, raw string, request syncproxy.Request) ([]byte, error) {
 	u, err := url.Parse(raw)
 	if !schedule.ValidCotecineWebsite(website) || err != nil || !allowedURL(u) {
-		return nil, syncproxy.InvalidRequest(sourceName, OperationProgramme)
+		return nil, syncproxy.InvalidRequest(sourceName, operation)
 	}
-	body, failure := c.executor.Do(ctx, syncproxy.Request{Method: http.MethodGet, URL: raw, MediaTypes: []string{"text/html", "application/xhtml+xml"}, NoRedirect: true}, syncproxy.StandardResponsePolicy())
+	request.Method, request.URL, request.NoRedirect = http.MethodGet, raw, true
+	body, failure := c.executor.Do(ctx, request, syncproxy.StandardResponsePolicy())
 	if failure == nil {
 		return body, nil
 	}
-	return nil, syncproxy.NewRequestError(sourceName, OperationProgramme, http.MethodGet, raw, failure)
+	return nil, syncproxy.NewRequestError(sourceName, operation, http.MethodGet, raw, failure)
 }

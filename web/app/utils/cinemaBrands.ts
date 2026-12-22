@@ -1,7 +1,7 @@
 import type { CinemaBrand } from '../types/api'
 
 // Brands of cinemas read through a ticketing platform (TicketingCiné, SCARE,
-// Webedia, Cotecine). Their provider names the platform, so the brand is known
+// Webedia, Cotecine, Ciné Digital). Their provider names the platform, so the brand is known
 // by cinema, never guessed from its name. Mirrors brandTheaters in
 // api/internal/schedule/chain_brands.go: an API test keeps both identical.
 export const CINEMA_BRAND_THEATERS = {
@@ -42,6 +42,7 @@ export const CINEMA_BRAND_THEATERS = {
   grandclub: [
     'webedia-G0FTD',
     'webedia-P0346',
+    'webedia-P0347',
     'webedia-P0353',
     'webedia-P3949',
     'webedia-W4000',

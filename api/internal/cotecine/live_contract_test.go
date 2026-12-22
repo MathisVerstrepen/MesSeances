@@ -5,20 +5,27 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
 )
 
-// seededSources is the migration that seeds the disabled Cotecine sources;
+// seededSources are the migrations that seed the disabled Cotecine sources.
+var seededSources = []string{
+	"../database/migrations/088_cotecine_sources.sql",
+	"../database/migrations/111_paris_area_sources.sql",
+	"../database/migrations/112_cotecine_ticketing_sources.sql",
+	"../database/migrations/115_missing_provider_cinemas.sql",
+}
+
 // movedSources moves the cinemas that left Cotecine to another provider.
-const (
-	seededSources = "../database/migrations/088_cotecine_sources.sql"
-	movedSources  = "../database/migrations/102_cotecine_moved_cinemas.sql"
-)
+const movedSources = "../database/migrations/102_cotecine_moved_cinemas.sql"
 
 var (
 	seededRow = regexp.MustCompile(`\('cotecine', '([0-9]+)', '(?:[^']|'')*', '([^']+)', '[0-9]+', '((?:[^']|'')*)'::jsonb\)`)
@@ -28,9 +35,13 @@ var (
 // seeded reads the seeded sources still served by Cotecine.
 func seeded(t *testing.T) []Source {
 	t.Helper()
-	migration, err := os.ReadFile(seededSources)
-	if err != nil {
-		t.Fatal("seeded sources migration unavailable")
+	var migrations strings.Builder
+	for _, path := range seededSources {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal("seeded sources migration unavailable")
+		}
+		migrations.Write(migration)
 	}
 	moves, err := os.ReadFile(movedSources)
 	if err != nil {
@@ -44,20 +55,22 @@ func seeded(t *testing.T) []Source {
 		t.Fatalf("moved sources=%d", len(moved))
 	}
 	var sources []Source
-	for _, m := range seededRow.FindAllStringSubmatch(string(migration), -1) {
+	for _, m := range seededRow.FindAllStringSubmatch(migrations.String(), -1) {
 		if moved[m[1]] {
 			delete(moved, m[1])
 			continue
 		}
-		var address struct {
-			Address    string `json:"address"`
-			PostalCode string `json:"postal_code"`
-			City       string `json:"city"`
+		var params struct {
+			Address       string   `json:"address"`
+			PostalCode    string   `json:"postal_code"`
+			City          string   `json:"city"`
+			Mode          string   `json:"mode"`
+			ExcludedFilms []string `json:"excluded_films"`
 		}
-		if err := json.Unmarshal([]byte(strings.ReplaceAll(m[3], "''", "'")), &address); err != nil {
+		if err := json.Unmarshal([]byte(strings.ReplaceAll(m[3], "''", "'")), &params); err != nil {
 			t.Fatalf("source %s params: %v", m[1], err)
 		}
-		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Address: address.Address, PostalCode: address.PostalCode, City: address.City})
+		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Address: params.Address, PostalCode: params.PostalCode, City: params.City, Mode: params.Mode, ExcludedFilms: params.ExcludedFilms})
 	}
 	if len(moved) != 0 {
 		t.Fatal("a moved source was never seeded")
@@ -67,7 +80,7 @@ func seeded(t *testing.T) []Source {
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 24-5 {
+	if len(sources) != 24-5+1+8+19 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
 	for i, s := range sources {
@@ -82,8 +95,42 @@ func TestSeededSourcesAreValid(t *testing.T) {
 	}
 }
 
+// cachingGetter answers a repeated request from memory, so that the combined
+// snapshot does not fetch every cinema a second time.
+type cachingGetter struct {
+	Getter
+	answers sync.Map
+}
+
+func (g *cachingGetter) get(key string, fetch func() ([]byte, error)) ([]byte, error) {
+	if body, ok := g.answers.Load(key); ok {
+		return body.([]byte), nil
+	}
+	body, err := fetch()
+	if err == nil {
+		g.answers.Store(key, body)
+	}
+	return body, err
+}
+
+func (g *cachingGetter) Programme(ctx context.Context, website string) ([]byte, error) {
+	return g.get("programme "+website, func() ([]byte, error) { return g.Getter.Programme(ctx, website) })
+}
+
+func (g *cachingGetter) Ticketing(ctx context.Context, website string) ([]byte, error) {
+	return g.get("ticketing "+website, func() ([]byte, error) { return g.Getter.Ticketing(ctx, website) })
+}
+
+func (g *cachingGetter) TicketingDays(ctx context.Context, website, film string) ([]byte, error) {
+	return g.get(website+" "+film, func() ([]byte, error) { return g.Getter.TicketingDays(ctx, website, film) })
+}
+
+func (g *cachingGetter) TicketingSessions(ctx context.Context, website, film, day string) ([]byte, error) {
+	return g.get(website+" "+film+" "+day, func() ([]byte, error) { return g.Getter.TicketingSessions(ctx, website, film, day) })
+}
+
 // This opt-in contract synchronizes every seeded cinema through proxies, one
-// snapshot per cinema then combined, without publishing anything.
+// snapshot per cinema then a combined one, without publishing anything.
 func TestProxySeededSourcesContractIntegration(t *testing.T) {
 	path := os.Getenv("COTECINE_LIVE_PROXY_FILE")
 	if path == "" {
@@ -105,33 +152,27 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 	}
 	now := time.Now()
 	from := now.In(location).Format(time.DateOnly)
-	failed := 0
-	for _, source := range sources {
-		client, err := NewClient(ClientConfig{Proxies: proxies, Timeout: 30 * time.Second})
-		if err != nil {
-			t.Fatal("client unavailable")
-		}
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
-		_, summary, err := Sync(ctx, client, SyncOptions{From: from, Now: now, Sources: []Source{source}})
-		cancel()
-		if err != nil {
-			failed++
-			t.Errorf("cinema %s requests=%d: %v", source.TheaterID, summary.Requests, err)
-			continue
-		}
-		t.Logf("cinema %s movies=%d sessions=%d skipped=%d", source.TheaterID, summary.Movies, summary.Showtimes, summary.Skipped)
-	}
-	t.Logf("cinemas=%d failed=%d", len(sources), failed)
-	if failed > 0 {
-		return
-	}
 	client, err := NewClient(ClientConfig{Proxies: proxies, Timeout: 30 * time.Second})
 	if err != nil {
 		t.Fatal("client unavailable")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
+	getter := &cachingGetter{Getter: client}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Minute)
 	defer cancel()
-	dataset, summary, err := Sync(ctx, client, SyncOptions{From: from, Now: now, Sources: sources})
+	results, err := parallel.MapOrdered(ctx, sources, parallel.Options{Workers: workers}, func(ctx context.Context, source Source) (bool, error) {
+		started := time.Now()
+		dataset, summary, err := Sync(ctx, getter, SyncOptions{From: from, Now: now, Sources: []Source{source}})
+		if err != nil {
+			t.Errorf("cinema %s: %v", source.TheaterID, err)
+			return false, nil
+		}
+		t.Logf("cinema %s (%s) movies=%d sessions=%d skipped=%d in %s", source.TheaterID, dataset.Theaters[0].Name, summary.Movies, summary.Showtimes, summary.Skipped, time.Since(started).Round(time.Second))
+		return true, nil
+	})
+	if err != nil || slices.Contains(results, false) {
+		t.Fatalf("a cinema failed: %v", err)
+	}
+	dataset, summary, err := Sync(ctx, getter, SyncOptions{From: from, Now: now, Sources: sources})
 	if err != nil {
 		t.Fatalf("combined requests=%d: %v", summary.Requests, err)
 	}

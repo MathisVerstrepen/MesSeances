@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,10 +16,12 @@ import (
 type refreshObservation struct{ result, stage, reason string }
 type captureRefreshObserver struct {
 	refreshes []refreshObservation
+	stages    []string
 	freshness [][3]time.Time
 	successes []time.Time
 	revisions []SnapshotRevision
 	completed chan refreshObservation
+	loadLimit time.Duration
 }
 
 func (o *captureRefreshObserver) ObserveScheduleRefresh(result, stage, reason string, _ time.Duration) {
@@ -28,6 +31,10 @@ func (o *captureRefreshObserver) ObserveScheduleRefresh(result, stage, reason st
 		o.completed <- observation
 	}
 }
+func (o *captureRefreshObserver) ObserveScheduleReloadStage(stage string, _ time.Duration) {
+	o.stages = append(o.stages, stage)
+}
+func (o *captureRefreshObserver) SetScheduleLoadLimit(limit time.Duration) { o.loadLimit = limit }
 func (o *captureRefreshObserver) SetScheduleRevision(schedule, enrichment int64) {
 	o.revisions = append(o.revisions, SnapshotRevision{ScheduleVersion: schedule, EnrichmentVersion: enrichment})
 }
@@ -142,6 +149,7 @@ func TestUpcomingSourcePollTransitionsAndFailureRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	source.enrichmentInterval = 0
 	service, err := NewService(source, ServiceOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -178,6 +186,7 @@ func TestPostgresSourcePollPublishesScheduleAndEnrichmentRevisions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	source.enrichmentInterval = 0
 	old := source.Snapshot()
 	replacement := testDataset()
 	replacement.Theaters[0].Name = "Replacement"
@@ -511,26 +520,43 @@ func (f *fakeWeekHistoryReader) LoadWeekHistory(ctx context.Context) (WeekHistor
 	return f.history, f.err
 }
 
+// weekHistoryDataset gives public movie 1 a source, and a second merged source
+// that belongs to secondMovie.
+func weekHistoryDataset(secondMovie int64) Dataset {
+	data := publicPageFixture()
+	first := data.MovieSources[0]
+	second := first
+	second.SourceMovieID, second.SourceSlug, second.PublicMovieID = "999999", "ugc-film-999999", secondMovie
+	data.MovieSources = append(data.MovieSources, second)
+	return data
+}
+
 func TestPostgresSourceAttachesWeekHistoryAndKeepsPreviousOnFailure(t *testing.T) {
-	first := WeekHistory{From: "2026-08-12", Through: "2026-08-15", Counts: []WeekHistoryCount{{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: "2026-08-12", Count: 3}}}
-	reader := &fakeWeekHistoryReader{fakeSnapshotReader: &fakeSnapshotReader{version: 1, data: testDataset()}, history: first}
+	data := publicPageFixture()
+	provider, sourceID, movieID := data.MovieSources[0].Provider, data.MovieSources[0].SourceMovieID, data.MovieSources[0].PublicMovieID
+	history := func(from, through, theater, date string, count int) WeekHistory {
+		return WeekHistory{From: from, Through: through, Counts: []WeekHistorySourceCount{{Provider: provider, SourceMovieID: sourceID, TheaterID: theater, ServiceDate: date, Count: count}}}
+	}
+	reader := &fakeWeekHistoryReader{fakeSnapshotReader: &fakeSnapshotReader{version: 1, data: data}, history: history("2026-08-12", "2026-08-15", "ugc-25", "2026-08-12", 3)}
 	var logs bytes.Buffer
 	source, err := NewPostgresSource(t.Context(), reader, SourceOptions{Logger: slog.New(slog.NewTextHandler(&logs, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertHistory := func(want WeekHistory) {
+	assertHistory := func(through string, want WeekHistoryCount) {
 		t.Helper()
 		data := source.Snapshot().data
-		if data.WeekHistoryFrom != want.From || data.WeekHistoryThrough != want.Through || len(data.WeekHistory) != len(want.Counts) || len(data.WeekHistory) > 0 && data.WeekHistory[0] != want.Counts[0] {
+		if data.WeekHistoryFrom != "2026-08-12" || data.WeekHistoryThrough != through || len(data.WeekHistory) != 1 || data.WeekHistory[0] != want {
 			t.Fatalf("history=%+v %s..%s want=%+v", data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough, want)
 		}
 	}
-	assertHistory(first)
+	first := WeekHistoryCount{PublicMovieID: movieID, TheaterID: "ugc-25", ServiceDate: "2026-08-12", Count: 3}
+	assertHistory("2026-08-15", first)
 	// A failed or invalid read never blocks the newer snapshot; previous counts stay.
 	for i, failure := range []func(){
 		func() { reader.err = errors.New("history unavailable") },
 		func() { reader.err, reader.history = nil, WeekHistory{From: "2026-08-11", Through: "2026-08-15"} },
+		func() { reader.history = history("2026-08-12", "2026-08-15", "ugc-25", "2026-08-12", 0) },
 	} {
 		reader.mu.Lock()
 		failure()
@@ -542,24 +568,108 @@ func TestPostgresSourceAttachesWeekHistoryAndKeepsPreviousOnFailure(t *testing.T
 		if source.revision.ScheduleVersion != int64(i+2) {
 			t.Fatalf("snapshot not refreshed: %+v", source.revision)
 		}
-		assertHistory(first)
+		assertHistory("2026-08-15", first)
 	}
-	if strings.Count(logs.String(), "schedule_week_history_unavailable") != 2 {
+	if strings.Count(logs.String(), "schedule_week_history_unavailable") != 3 {
 		t.Fatalf("logs=%s", logs.String())
 	}
-	second := WeekHistory{From: "2026-08-12", Through: "2026-08-16", Counts: []WeekHistoryCount{{PublicMovieID: 1, TheaterID: "ugc-26", ServiceDate: "2026-08-16", Count: 4}}}
 	reader.mu.Lock()
-	reader.err, reader.history, reader.version = nil, second, 4
+	reader.history, reader.version = history("2026-08-12", "2026-08-16", "ugc-26", "2026-08-16", 4), 5
 	reader.mu.Unlock()
 	if err := source.Refresh(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	assertHistory(second)
-	if reader.reads != 4 {
+	assertHistory("2026-08-16", WeekHistoryCount{PublicMovieID: movieID, TheaterID: "ugc-26", ServiceDate: "2026-08-16", Count: 4})
+	if reader.reads != 5 {
 		t.Fatalf("history reads=%d", reader.reads)
 	}
-	// Unchanged revisions do not re-read history.
-	if err := source.Refresh(t.Context()); err != nil || reader.reads != 4 {
-		t.Fatalf("reads=%d err=%v", reader.reads, err)
+}
+
+func TestPostgresSourceReusesWeekHistoryUntilScheduleOrDayChanges(t *testing.T) {
+	data := weekHistoryDataset(1)
+	today := time.Now()
+	location, err := time.LoadLocation(Timezone)
+	if err != nil {
+		t.Fatal(err)
 	}
+	from, through := FormatServiceDate(CinemaWeekStart(today.In(location))), FormatServiceDate(today.In(location))
+	first, second := data.MovieSources[0], data.MovieSources[len(data.MovieSources)-1]
+	if first.PublicMovieID != 1 || second.PublicMovieID != 1 {
+		t.Fatalf("fixture sources=%+v", data.MovieSources)
+	}
+	reader := &fakeWeekHistoryReader{fakeSnapshotReader: &fakeSnapshotReader{version: 1, data: data}, history: WeekHistory{From: from, Through: through, Counts: []WeekHistorySourceCount{
+		{Provider: first.Provider, SourceMovieID: first.SourceMovieID, TheaterID: "ugc-25", ServiceDate: through, Count: 3},
+		{Provider: second.Provider, SourceMovieID: second.SourceMovieID, TheaterID: "ugc-25", ServiceDate: through, Count: 4},
+		{Provider: second.Provider, SourceMovieID: "unknown", TheaterID: "ugc-25", ServiceDate: through, Count: 9},
+	}}}
+	source, err := NewPostgresSource(t.Context(), reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refresh := func(change func(), reads int, want ...WeekHistoryCount) {
+		t.Helper()
+		reader.mu.Lock()
+		change()
+		reader.mu.Unlock()
+		if err := source.Refresh(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if got := source.Snapshot().data.WeekHistory; reader.reads != reads || !slices.Equal(got, want) {
+			t.Fatalf("reads=%d want=%d history=%+v want=%+v", reader.reads, reads, got, want)
+		}
+	}
+	merged := WeekHistoryCount{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: through, Count: 7}
+	refresh(func() {}, 1, merged)
+	// An enrichment publication that splits the sources moves their counts
+	// without another read.
+	refresh(func() { reader.enrichmentVersion, reader.data = 1, weekHistoryDataset(2) }, 1,
+		WeekHistoryCount{PublicMovieID: 1, TheaterID: "ugc-25", ServiceDate: through, Count: 3},
+		WeekHistoryCount{PublicMovieID: 2, TheaterID: "ugc-25", ServiceDate: through, Count: 4})
+	refresh(func() { reader.version, reader.data = 2, weekHistoryDataset(1) }, 2, merged)
+	// Counts read on an earlier day are read again.
+	source.weekHistory.Through = "2000-01-01"
+	refresh(func() { reader.enrichmentVersion = 2 }, 3, merged)
+}
+
+func TestPostgresSourcePollSpacesEnrichmentReloads(t *testing.T) {
+	reader := &fakeSnapshotReader{version: 1, enrichmentVersion: 1, data: testDataset()}
+	observer := &captureRefreshObserver{}
+	source, err := NewPostgresSource(t.Context(), reader, SourceOptions{Observer: observer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	poll := func(result string, loads int, change func()) {
+		t.Helper()
+		reader.mu.Lock()
+		change()
+		reader.mu.Unlock()
+		source.refresh(t.Context())
+		if got := observer.refreshes[len(observer.refreshes)-1]; got != (refreshObservation{result, "none", "none"}) || reader.loads != loads {
+			t.Fatalf("poll=%+v loads=%d want %s/%d", got, reader.loads, result, loads)
+		}
+	}
+	if observer.loadLimit != snapshotLoadTimeout {
+		t.Fatalf("load limit=%s", observer.loadLimit)
+	}
+	successes := len(observer.successes)
+	poll("deferred", 1, func() { reader.enrichmentVersion = 2 })
+	if len(observer.successes) != successes+1 || len(observer.stages) != 0 {
+		t.Fatalf("deferred poll successes=%d stages=%v", len(observer.successes), observer.stages)
+	}
+	// Any other change loads at once, with the waiting enrichment.
+	poll("reloaded", 2, func() { reader.version = 2 })
+	if source.revision.EnrichmentVersion != 2 || !slices.Equal(observer.stages, []string{"load", "week_history", "view"}) {
+		t.Fatalf("revision=%+v stages=%v", source.revision, observer.stages)
+	}
+	poll("reloaded", 3, func() { reader.locationVersion = 1 })
+	poll("reloaded", 4, func() { reader.technologyVersion = 1 })
+	poll("deferred", 4, func() { reader.enrichmentVersion = 3 })
+	// Synchronous publication reads never wait.
+	if err := source.Refresh(t.Context()); err != nil || reader.loads != 5 || source.revision.EnrichmentVersion != 3 {
+		t.Fatalf("synchronous refresh loads=%d revision=%+v err=%v", reader.loads, source.revision, err)
+	}
+	poll("deferred", 5, func() { reader.enrichmentVersion = 4 })
+	source.reloadedAt = time.Now().Add(-enrichmentReloadInterval)
+	poll("reloaded", 6, func() {})
+	poll("unchanged", 6, func() {})
 }

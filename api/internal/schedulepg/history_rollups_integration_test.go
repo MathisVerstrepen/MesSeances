@@ -242,7 +242,8 @@ func TestHistoryScreeningGrowthIntegration(t *testing.T) {
 			{historyIntegritySQL, nil},
 			{historyStatisticsSQL, []any{"", "", []string{}, []string{}, "", "", "", "", "", nil}},
 			{historyStatisticsSQL, []any{data.Showtimes[0].ServiceDate, data.Showtimes[0].ServiceDate, []string{}, []string{}, "", "", "", "", "", nil}},
-			{historyStatisticsOptionsSQL, []any{[]string{}, []string{}, "", ""}},
+			{historyStatisticsSQL, []any{"", "", []string{}, []string{}, "", "", "", "", "", int64(1)}},
+			{historyOptionInventorySQL, nil},
 			{historyOptionsSQL, []any{"theater", "", []string{}}},
 		} {
 			var raw []byte

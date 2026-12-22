@@ -24,6 +24,9 @@ test('accepts every supported route and owned query key', () => {
     '/credits',
     '/film/ugc-film-42?date=2026-08-22&language=VF&format=2D&sort=time',
     '/cinema/ugc-lille?date=2026-08-22',
+    '/ville/villeneuve-d_ascq',
+    '/ville/paris?selection=classics&date=2026-12-23&theaters=ugc-25%2Cmk2-1&language=VOSTFR&hours=soir&sort=title&page=2',
+    '/ville/paris?period=week',
     '/ville/villeneuve-d_ascq/cinemas',
   ]
   for (const target of targets)
@@ -93,6 +96,9 @@ test('rejects unsafe, malformed, and unsupported targets', () => {
     '/film/slug!',
     '/admin',
     '/ville/lille/cinemas/extra',
+    '/ville/-lille',
+    '/ville/lille?unknown=x',
+    '/ville/lille/cinemas?date=2026-12-23',
     '/?q=x',
     '/films?unknown=x',
     '/credits?q=x',
@@ -136,7 +142,7 @@ test('validates shortlink codes exactly', () => {
     assert.equal(isValidShortLinkCode(code), false, code)
 })
 
-test('accepts shared theater selection on seven remaining routes', () => {
+test('accepts shared theater selection on every shareable route', () => {
   for (const path of [
     '/planning',
     '/recherche',
@@ -144,6 +150,7 @@ test('accepts shared theater selection on seven remaining routes', () => {
     '/credits',
     '/film/film-1',
     '/cinema/cinema-1',
+    '/ville/lille',
     '/ville/lille/cinemas',
   ]) {
     const separator = path.includes('?') ? '&' : '?'

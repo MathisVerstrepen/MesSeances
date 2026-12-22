@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"messeances/api/internal/cinedigital"
 	"messeances/api/internal/cinemovida"
 	"messeances/api/internal/cineode"
 	"messeances/api/internal/cineville"
@@ -126,6 +127,12 @@ func skipSourceProviders(e *ProductionExecutor) {
 	webediaOf(e).sources = staticSources{}
 	cotecineOf(e).newClient = func() (cotecine.Getter, error) { return nil, errors.New("unused") }
 	cotecineOf(e).sources = staticSources{}
+	cinedigitalOf(e).newClient = func() (cinedigital.Getter, error) { return nil, errors.New("unused") }
+	cinedigitalOf(e).sources = staticSources{}
+}
+
+func cinedigitalOf(e *ProductionExecutor) *SourceConnector[cinedigital.Getter, cinedigital.SyncOptions, cinedigital.SyncSummary] {
+	return connectorOf(e, CinedigitalConnector(nil, nil))
 }
 
 func cotecineOf(e *ProductionExecutor) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {

@@ -330,19 +330,6 @@ export interface CitySurroundingRow {
   distanceKm: number
 }
 
-// Some sources name a cinema of Paris, Lyon or Marseille after its
-// arrondissement ("Paris 5e arrondissement"): it is not around the city.
-const ARRONDISSEMENT_CITY_SUFFIX = /^-\d{1,2}(?:er|e)-arrondissement$/
-
-function theaterInCity(theater: Theater, slug: string): boolean {
-  const theaterSlug = theater.city_slug ?? ''
-  return (
-    theaterSlug === slug ||
-    (theaterSlug.startsWith(slug) &&
-      ARRONDISSEMENT_CITY_SUFFIX.test(theaterSlug.slice(slug.length)))
-  )
-}
-
 export function citySurroundingTheaters(
   theaters: readonly Theater[],
   city: DirectoryCity,
@@ -350,7 +337,7 @@ export function citySurroundingTheaters(
   if (city.latitude === null || city.longitude === null) return []
   const rows: CitySurroundingRow[] = []
   for (const row of sortTheatersByDistance(
-    theaters.filter((theater) => !theaterInCity(theater, city.slug)),
+    theaters.filter((theater) => theater.city_slug !== city.slug),
     { latitude: city.latitude, longitude: city.longitude },
   )) {
     if (

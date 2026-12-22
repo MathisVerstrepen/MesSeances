@@ -22,6 +22,15 @@ type SitemapObserver struct {
 	Store        *Store
 	PublicImages bool
 	Now          func() time.Time
+	// Source optionally lends the schedule already in memory. Without it, or
+	// when it is not at the observed revision, the whole schedule is loaded.
+	Source SitemapSource
+}
+
+// SitemapSource is the API's in-memory schedule.
+type SitemapSource interface {
+	Snapshot() *schedule.SnapshotView
+	Refresh(context.Context) error
 }
 
 func (s *Store) ObserveSitemapData(ctx context.Context) (schedule.SitemapData, error) {
@@ -34,6 +43,11 @@ func (o *SitemapObserver) ObserveSitemapData(ctx context.Context) (schedule.Site
 		clock = time.Now
 	}
 	for attempt := 0; attempt < 2; attempt++ {
+		if o.Source != nil {
+			// A pending publication would be loaded here anyway: load it once
+			// for every reader. After a failure, observe loads its own copy.
+			_ = o.Source.Refresh(ctx)
+		}
 		result, err := o.observe(ctx, clock)
 		if err == nil {
 			return result, nil
@@ -67,10 +81,11 @@ func (o *SitemapObserver) observe(ctx context.Context, clock func() time.Time) (
 	if now.IsZero() || previous != nil && now.Before(*previous) {
 		return schedule.SitemapData{}, fmt.Errorf("public content clock regressed")
 	}
-	dataset, revision, err := loadDataset(ctx, tx)
+	view, err := o.snapshot(ctx, tx)
 	if err != nil {
 		return schedule.SitemapData{}, err
 	}
+	revision := view.Revision()
 	images := make(map[string]schedule.PublicPageImage)
 	if o.PublicImages && revision.ScheduleVersion > 0 {
 		images, err = loadPublicPageImages(ctx, tx, revision.ScheduleVersion)
@@ -78,7 +93,7 @@ func (o *SitemapObserver) observe(ctx context.Context, clock func() time.Time) (
 			return schedule.SitemapData{}, err
 		}
 	}
-	projection, err := schedule.BuildSitemapProjection(schedule.NewSnapshotView(dataset, revision), now, images)
+	projection, err := schedule.BuildSitemapProjection(view, now, images)
 	if err != nil {
 		return schedule.SitemapData{}, err
 	}
@@ -150,6 +165,29 @@ func (o *SitemapObserver) observe(ctx context.Context, clock func() time.Time) (
 		return schedule.SitemapData{}, err
 	}
 	return projection.Data, nil
+}
+
+// snapshot returns the schedule visible in tx. The in-memory view stands for it
+// only at exactly the same revision.
+func (o *SitemapObserver) snapshot(ctx context.Context, tx pgx.Tx) (*schedule.SnapshotView, error) {
+	if o.Source != nil {
+		revision, err := readSnapshotRevision(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		if view := o.Source.Snapshot(); view != nil && view.Revision() == revision {
+			return view, nil
+		}
+	}
+	dataset, revision, err := loadDataset(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	view, err := schedule.NewValidatedSnapshotView(dataset, revision)
+	if err != nil {
+		return nil, fmt.Errorf("loaded schedule dataset is invalid: %w", err)
+	}
+	return view, nil
 }
 
 func loadPublicPageImages(ctx context.Context, tx pgx.Tx, version int64) (map[string]schedule.PublicPageImage, error) {

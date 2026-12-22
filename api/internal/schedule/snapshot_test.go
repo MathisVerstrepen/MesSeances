@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -57,5 +58,28 @@ func TestSnapshotViewReadyAt(t *testing.T) {
 	var nilView *SnapshotView
 	if nilView.ReadyAt(baseNow) {
 		t.Fatal("nil view is ready")
+	}
+}
+
+func TestNewValidatedSnapshotViewMatchesValidatedNewSnapshotView(t *testing.T) {
+	revision := SnapshotRevision{ScheduleVersion: 3, EnrichmentVersion: 4}
+	catalog := SnapshotRevision{EnrichmentVersion: 4}
+	for _, test := range []struct {
+		data     Dataset
+		revision SnapshotRevision
+		complete bool
+	}{{publicPageFixture(), revision, true}, {importedCatalogFixture(), catalog, false}} {
+		view, err := NewValidatedSnapshotView(test.data, test.revision)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.readiness.complete != test.complete || !reflect.DeepEqual(view, NewSnapshotView(test.data, test.revision)) {
+			t.Fatalf("validated view differs: readiness=%+v", view.readiness)
+		}
+	}
+	invalid := publicPageFixture()
+	invalid.GeneratedAt = time.Time{}
+	if view, err := NewValidatedSnapshotView(invalid, revision); err == nil || view != nil {
+		t.Fatal("invalid dataset accepted")
 	}
 }

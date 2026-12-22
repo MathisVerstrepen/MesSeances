@@ -370,6 +370,8 @@ function onMapLoad() {
             THEATER_PROVIDER_COLORS.webedia,
             'cotecine',
             THEATER_PROVIDER_COLORS.cotecine,
+            'cinedigital',
+            THEATER_PROVIDER_COLORS.cinedigital,
             '#52525b',
           ],
         ],

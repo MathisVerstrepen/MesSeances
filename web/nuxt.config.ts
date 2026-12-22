@@ -16,6 +16,9 @@ export default defineNuxtConfig({
   experimental: {
     checkOutdatedBuildInterval: false,
     emitRouteChunkError: 'manual',
+    // Cached pages carry their own data: a separate payload made browsers and
+    // crawlers render each page twice. Client navigation still fetches it.
+    payloadExtraction: 'client',
     defaults: {
       nuxtLink: {
         prefetchOn: {
@@ -198,6 +201,8 @@ export default defineNuxtConfig({
     // Request header holding the visitor address, overwritten by the reverse
     // proxy on every request. Empty uses the socket peer.
     clientIpHeader: '',
+    // Private port of the Prometheus metrics; empty disables them.
+    metricsPort: '',
     public: {
       appVersion: process.env.NUXT_PUBLIC_APP_VERSION || 'dev',
       apiBase: '',

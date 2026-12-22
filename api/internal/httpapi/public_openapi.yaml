@@ -112,6 +112,96 @@ paths:
           $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/cities/{slug}/programme:
+    get:
+      operationId: getCityProgramme
+      summary: Programme d'une ville, film par film
+      description: |
+        Films programmés dans une ville sur une ou plusieurs journées, avec leurs cinémas et leurs séances.
+
+        Sur plusieurs journées, ou dans une ville dense (`compact` à `true` : au moins cinq cinémas, ou dix classiques dans la semaine), les films aux séances trop nombreuses sont seulement comptés (`detailed` à `false`). Demandez leurs séances une journée à la fois avec `movie`.
+      tags: [Séances]
+      parameters:
+        - $ref: "#/components/parameters/CitySlugPath"
+        - name: date
+          in: query
+          description: Première journée à l'heure de Paris. Aujourd'hui si absente, ou la prochaine journée avec une séance quand la période n'en a aucune.
+          schema:
+            type: string
+            format: date
+        - name: days
+          in: query
+          description: "Nombre de journées consécutives. Si absent : 1 avec `date` ou `movie`, sinon 7."
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 7
+        - name: selection
+          in: query
+          description: "`new` garde les films sortis en France dans les 14 jours avant la période ou pendant celle-ci, `classics` les classiques, sans les programmes courts d'animation."
+          schema:
+            type: string
+            enum: [all, new, classics]
+            default: all
+        - name: theaters
+          in: query
+          description: Identifiants de cinémas (`id`) de la ville séparés par des virgules, 100 au plus. Un identifiant d'une autre ville est ignoré.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Language"
+        - name: start_after
+          in: query
+          description: Heure de début minimale, incluse, entre 08:00 et 02:00 (journée de cinéma).
+          schema:
+            type: string
+          example: "18:00"
+        - name: start_before
+          in: query
+          description: Heure de début maximale, exclue, entre 08:00 et 02:00.
+          schema:
+            type: string
+          example: "22:00"
+        - name: exclude_types
+          in: query
+          description: Types de séances à retirer, séparés par des virgules.
+          schema:
+            type: string
+          example: activity,talk
+        - name: sort
+          in: query
+          description: "`showtimes` : les plus programmés d'abord ; `next` : prochaine séance ; `title` : titre ; `cycles` : les réalisateurs d'au moins trois films d'abord, puis la prochaine séance."
+          schema:
+            type: string
+            enum: [showtimes, next, title, cycles]
+            default: showtimes
+        - name: limit
+          in: query
+          description: Nombre de films renvoyés.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 400
+            default: 40
+        - name: movie
+          in: query
+          description: Slug d'un film. Ne renvoie que lui, avec toutes ses séances.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Films de la ville sur la période.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CityProgramme"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/theaters:
     get:
       operationId: listTheaters
@@ -645,6 +735,236 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MovieCatalogItem"
+    CityProgramme:
+      type: object
+      required: [generated_at, city, available_dates, from, through, compact, upcoming_movie_count, upcoming_classic_count, theaters, selections, showtime_count, theater_count, total, cycles, items, other_movies]
+      properties:
+        generated_at:
+          type: string
+          format: date-time
+        city:
+          $ref: "#/components/schemas/City"
+        available_dates:
+          type: array
+          items:
+            type: string
+            format: date
+        from:
+          type: string
+          format: date
+        through:
+          type: string
+          format: date
+        compact:
+          type: boolean
+          description: Ville dense, dont les films aux séances trop nombreuses sont seulement comptés.
+        upcoming_movie_count:
+          type: integer
+          description: Films des sept prochains jours, quels que soient les filtres.
+        upcoming_classic_count:
+          type: integer
+          description: Classiques des sept prochains jours, quels que soient les filtres.
+        theaters:
+          type: array
+          description: Tous les cinémas de la ville, les plus programmés d'abord.
+          items:
+            $ref: "#/components/schemas/CityProgrammeTheater"
+        selections:
+          $ref: "#/components/schemas/CityProgrammeSelections"
+        showtime_count:
+          type: integer
+        theater_count:
+          type: integer
+          description: Cinémas ayant une séance retenue.
+        total:
+          type: integer
+          description: Films retenus, au-delà de `limit`.
+        cycles:
+          type: array
+          description: Réalisateurs d'au moins trois films retenus, avec `sort=cycles`.
+          items:
+            $ref: "#/components/schemas/CityProgrammeCycle"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CityProgrammeMovie"
+        other_movies:
+          type: array
+          description: Films de la ville programmés à d'autres dates, 24 au plus. Vide dans une ville dense.
+          items:
+            $ref: "#/components/schemas/CityProgrammeOtherMovie"
+    CityProgrammeTheater:
+      type: object
+      required: [provider, id, slug, name, address, postal_code, city, showtime_count]
+      properties:
+        provider:
+          type: string
+        id:
+          type: string
+        slug:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        postal_code:
+          type: string
+        city:
+          type: string
+        showtime_count:
+          type: integer
+          description: Séances de la période, sans tenir compte du filtre `theaters`.
+    CityProgrammeSelections:
+      type: object
+      description: Films de chaque sélection, avec les autres filtres.
+      required: [all, new, classics]
+      properties:
+        all:
+          type: integer
+        new:
+          type: integer
+        classics:
+          type: integer
+    CityProgrammeCycle:
+      type: object
+      required: [director, movie_count, theater_ids]
+      properties:
+        director:
+          $ref: "#/components/schemas/Director"
+        movie_count:
+          type: integer
+        theater_ids:
+          type: array
+          items:
+            type: string
+    CityProgrammeMovie:
+      type: object
+      required: [movie, poster_url, backdrop_url, release_date, directors, cycle_director_id, showtime_count, first_start_time, last_start_time, days, detailed, theaters]
+      properties:
+        movie:
+          $ref: "#/components/schemas/Movie"
+        poster_url:
+          type: [string, "null"]
+          format: uri
+        backdrop_url:
+          type: [string, "null"]
+          format: uri
+        release_date:
+          type: [string, "null"]
+          format: date
+        directors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Director"
+        advance_screening:
+          type: boolean
+          description: "`true` si toutes les séances de la période ont lieu avant la sortie du film en France. Absent sinon."
+        cycle_director_id:
+          type: [integer, "null"]
+          description: Réalisateur du cycle où le film est rangé, avec `sort=cycles`.
+        showtime_count:
+          type: integer
+        first_start_time:
+          type: string
+          format: date-time
+        last_start_time:
+          type: string
+          format: date-time
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/CityProgrammeDay"
+        detailed:
+          type: boolean
+          description: Les cinémas portent toutes les séances de la période. Sinon, `showtimes` est vide.
+        theaters:
+          type: array
+          items:
+            $ref: "#/components/schemas/CityProgrammeMovieTheater"
+    CityProgrammeDay:
+      type: object
+      required: [date, showtime_count]
+      properties:
+        date:
+          type: string
+          format: date
+        showtime_count:
+          type: integer
+    CityProgrammeMovieTheater:
+      type: object
+      required: [id, showtime_count, movie_url, showtimes]
+      properties:
+        id:
+          type: string
+        showtime_count:
+          type: integer
+        movie_url:
+          type: [string, "null"]
+          format: uri
+          description: Page du film sur le site de l'exploitant de ce cinéma, ou `null` si elle est inconnue.
+        showtimes:
+          type: array
+          items:
+            $ref: "#/components/schemas/CityProgrammeShowtime"
+    CityProgrammeShowtime:
+      type: object
+      required: [date, provider, id, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url]
+      properties:
+        date:
+          type: string
+          format: date
+          description: "Journée de cinéma : une séance de 00h30 appartient à la veille."
+        provider:
+          type: string
+        id:
+          type: string
+        start_time:
+          type: string
+          format: date-time
+        end_time:
+          type: string
+          format: date-time
+          description: Fin publiée par l'exploitant ; égale à `start_time` si inconnue.
+        estimated_end_time:
+          type: [string, "null"]
+          format: date-time
+          description: Fin estimée à partir de la durée du film et de la publicité.
+        estimated_end_ads_minutes:
+          type: [integer, "null"]
+        language:
+          type: string
+          description: "`VF`, `VO`, `VOSTFR`, `VF_SME`, `VFSTF`, ou vide si inconnue."
+        format:
+          type: string
+          description: "`2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, `INFINITY_VISION`…"
+        room:
+          type: string
+        booking_url:
+          type: [string, "null"]
+          format: uri
+        advance_screening:
+          type: boolean
+          description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
+        labels:
+          type: array
+          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. D'autres sélections pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
+          items:
+            type: string
+            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience]
+    CityProgrammeOtherMovie:
+      type: object
+      required: [slug, title, poster_url, next_date]
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        poster_url:
+          type: [string, "null"]
+          format: uri
+        next_date:
+          type: string
+          format: date
     PublicImage:
       type: object
       required: [url, width, height]

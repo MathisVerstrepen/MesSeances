@@ -2,6 +2,7 @@ package schedulepg
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"messeances/api/internal/schedule"
@@ -18,9 +19,11 @@ var historyOptionsCTE = historyCanonicalCTE + `, inventory AS MATERIALIZED (
  UNION ALL SELECT DISTINCT 'pass',p,p,p,to_jsonb(p) FROM theaters CROSS JOIN LATERAL unnest(passes) p
 )`
 
+const historyOptionOrderSQL = `lower(btrim(sort_label,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",value COLLATE "C"`
+
 var historyOptionsSQL = historyOptionsCTE + `, matches AS MATERIALIZED (
  SELECT value,label FROM inventory WHERE kind=$1 AND ($2='' OR strpos(lower(label COLLATE pg_catalog.pg_c_utf8),$2)>0 OR strpos(lower(value COLLATE pg_catalog.pg_c_utf8),$2)>0)
- ORDER BY lower(btrim(sort_label,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",value COLLATE "C" LIMIT 101
+ ORDER BY ` + historyOptionOrderSQL + ` LIMIT 101
 ), selected AS (
  SELECT value,label FROM inventory WHERE kind=$1 AND value=ANY($3::text[]) ORDER BY array_position($3,value) LIMIT 50
 )
@@ -34,7 +37,7 @@ func (s *Store) HistoryOptions(ctx context.Context, query schedule.HistoryOption
 	}
 	var result schedule.HistoryOptions
 	err = s.historyRead(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		if err := checkHistoryIntegrity(ctx, tx); err != nil {
+		if _, err := s.verifiedHistory(ctx, tx); err != nil {
 			return err
 		}
 		var data []byte
@@ -49,33 +52,72 @@ func (s *Store) HistoryOptions(ctx context.Context, query schedule.HistoryOption
 	return result, nil
 }
 
-func historyStatisticsOptions(ctx context.Context, tx pgx.Tx, query schedule.StatisticsQuery, result *schedule.HistoryStatistics) error {
-	var data []byte
-	if err := tx.QueryRow(ctx, historyStatisticsOptionsSQL, query.City, query.Theater, query.Genre, query.Pass).Scan(&data); err != nil {
-		return err
-	}
-	return decodeHistoryJSON(data, result)
+// historyOptionLimit bounds each listed option kind. Selected values stay
+// listed beyond it.
+const historyOptionLimit = 100
+
+// historyOptionInventory lists every filter option in display order. It only
+// depends on the history revision, and is shared between requests: never
+// modify it.
+type historyOptionInventory struct {
+	Options schedule.StatisticsOptions `json:"options"`
 }
 
-var historyStatisticsOptionsSQL = historyOptionsCTE + `, ranked AS MATERIALIZED (
- SELECT *,row_number() OVER (PARTITION BY kind ORDER BY lower(btrim(sort_label,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",value COLLATE "C") position FROM inventory
-), chosen AS MATERIALIZED (
- SELECT * FROM ranked WHERE position<=100 OR (kind='city' AND value=ANY($1::text[])) OR (kind='theater' AND value=ANY($2::text[])) OR (kind='genre' AND value=$3) OR (kind='pass' AND value=$4)
-), observed AS MATERIALIZED (
+func (s *Store) historyOptionInventory(ctx context.Context, tx pgx.Tx, verified historyVerified) (*historyOptionInventory, error) {
+	if verified.options != nil {
+		return verified.options, nil
+	}
+	var data []byte
+	if err := tx.QueryRow(ctx, historyOptionInventorySQL).Scan(&data); err != nil {
+		return nil, err
+	}
+	verified.options = new(historyOptionInventory)
+	if err := decodeHistoryJSON(data, verified.options); err != nil {
+		return nil, err
+	}
+	s.historyVerified.Store(&verified)
+	return verified.options, nil
+}
+
+// selection returns the options listed for one request.
+func (i *historyOptionInventory) selection(query schedule.StatisticsQuery) (schedule.StatisticsOptions, schedule.HistoryOptionLimits) {
+	all := i.Options
+	return schedule.StatisticsOptions{
+			Cities:    listedHistoryOptions(all.Cities, func(city schedule.City) bool { return slices.Contains(query.City, city.Slug) }),
+			Theaters:  listedHistoryOptions(all.Theaters, func(theater schedule.StatisticsTheaterOption) bool { return slices.Contains(query.Theater, theater.ID) }),
+			Genres:    listedHistoryOptions(all.Genres, func(genre schedule.StatisticsGenreOption) bool { return genre.Value == query.Genre }),
+			Passes:    listedHistoryOptions(all.Passes, func(pass string) bool { return pass == query.Pass }),
+			Chains:    slices.Clone(all.Chains),
+			Languages: slices.Clone(all.Languages),
+			Formats:   slices.Clone(all.Formats),
+		}, schedule.HistoryOptionLimits{
+			Cities:   len(all.Cities) > historyOptionLimit,
+			Theaters: len(all.Theaters) > historyOptionLimit,
+			Genres:   len(all.Genres) > historyOptionLimit,
+			Passes:   len(all.Passes) > historyOptionLimit,
+		}
+}
+
+func listedHistoryOptions[T any](all []T, selected func(T) bool) []T {
+	listed := slices.Clone(all[:min(len(all), historyOptionLimit)])
+	for _, option := range all[len(listed):] {
+		if selected(option) {
+			listed = append(listed, option)
+		}
+	}
+	return listed
+}
+
+var historyOptionInventorySQL = historyOptionsCTE + `, observed AS MATERIALIZED (
  SELECT DISTINCT ` + historyEffectiveLanguageSQL + ` language,
  CASE WHEN h.format IN ('2D','3D','IMAX','DOLBY','SCREENX','LASER_ULTRA','4DX','ICE','INFINITY_VISION') THEN h.format ELSE 'unknown' END format
  FROM screening_statistics_memberships h JOIN source_movies s USING(provider,movie_provider_id)
 )
 SELECT jsonb_build_object('options',jsonb_build_object(
- 'cities',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='city'),'[]'),
- 'theaters',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='theater'),'[]'),
- 'genres',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='genre'),'[]'),
- 'passes',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='pass'),'[]'),
+ 'cities',coalesce((SELECT jsonb_agg(item ORDER BY ` + historyOptionOrderSQL + `) FROM inventory WHERE kind='city'),'[]'),
+ 'theaters',coalesce((SELECT jsonb_agg(item ORDER BY ` + historyOptionOrderSQL + `) FROM inventory WHERE kind='theater'),'[]'),
+ 'genres',coalesce((SELECT jsonb_agg(item ORDER BY ` + historyOptionOrderSQL + `) FROM inventory WHERE kind='genre'),'[]'),
+ 'passes',coalesce((SELECT jsonb_agg(item ORDER BY ` + historyOptionOrderSQL + `) FROM inventory WHERE kind='pass'),'[]'),
  'chains',coalesce((SELECT jsonb_agg(chain ORDER BY chain) FROM (SELECT DISTINCT ` + historyPublicChainSQL + ` chain FROM theaters t) c),'[]'),
  'languages',coalesce((SELECT jsonb_agg(language ORDER BY language) FROM (SELECT DISTINCT language FROM observed) l),'[]'),
- 'formats',coalesce((SELECT jsonb_agg(format ORDER BY format) FROM (SELECT DISTINCT format FROM observed) f),'[]')),
- 'limits',jsonb_build_object('options',jsonb_build_object(
- 'cities',EXISTS(SELECT 1 FROM ranked WHERE kind='city' AND position=101),
- 'theaters',EXISTS(SELECT 1 FROM ranked WHERE kind='theater' AND position=101),
- 'genres',EXISTS(SELECT 1 FROM ranked WHERE kind='genre' AND position=101),
- 'passes',EXISTS(SELECT 1 FROM ranked WHERE kind='pass' AND position=101))))`
+ 'formats',coalesce((SELECT jsonb_agg(format ORDER BY format) FROM (SELECT DISTINCT format FROM observed) f),'[]')))`

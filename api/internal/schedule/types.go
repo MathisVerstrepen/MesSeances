@@ -33,7 +33,10 @@ const (
 	// ProviderCotecine serves independent Cotecine (Cinegroup) cinemas
 	// configured as sync sources.
 	ProviderCotecine Provider = "cotecine"
-	ProviderCombined Provider = "combined"
+	// ProviderCinedigital serves independent Ciné Digital (Cine Office)
+	// cinemas configured as sync sources.
+	ProviderCinedigital Provider = "cinedigital"
+	ProviderCombined    Provider = "combined"
 
 	ScopeAll    Scope = "all_cinemas"
 	ScopeSingle Scope = "single_cinema"

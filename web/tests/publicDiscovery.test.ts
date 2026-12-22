@@ -24,13 +24,11 @@ const filmDiscovery = readFileSync(
 test('pages consume bounded server discoveries without client ranking, dedupe, slicing or date construction', () => {
   const film = source('film/[slug].vue')
   const cinema = source('cinema/[slug].vue')
-  const city = source('ville/[slug]/cinemas.vue')
   assert.match(film, /:discovery="schedule\.discovery"/u)
   assert.match(filmDiscovery, /v-for="city in discovery\.cities"/u)
   assert.match(cinema, /v-for="movie in discoveryMovies"/u)
   assert.match(cinema, /v-for="other in response\.discovery\.other_theaters"/u)
-  assert.match(city, /detail\.value\?\.discovery\.theaters\.map/u)
-  for (const page of [filmDiscovery, cinema, city]) {
+  for (const page of [filmDiscovery, cinema]) {
     assert.doesNotMatch(
       page,
       /discovery\.(?:movies|cities|theaters|other_theaters)\.(?:sort|slice|filter)/u,
@@ -49,7 +47,7 @@ test('runtime-unknown teaser counts use release slot and scoped canonical film t
   assert.match(cinema, /formatShowtimeCount\(movie\.showtime_count!\)/u)
   assert.match(
     cinema,
-    /:to="cinemaMovieTarget\(movie\.slug, response\.theater\.id\)"/u,
+    /:to="filmLink\(cinemaMovieTarget\(movie\.slug, response\.theater\.id\)\)"/u,
   )
   assert.equal(
     cinemaMovieTarget('film & inconnu', 'venue-test'),
@@ -103,12 +101,6 @@ test('optional sections guard both window and nonempty arrays; same-entity error
     cinema,
     /nextSlug !== previousSlug\) \{\s*response\.value = null/u,
   )
-  const city = source('ville/[slug]/cinemas.vue')
-  assert.match(
-    city,
-    /state\.kind !== 'upstream-error'\) detail\.value = state\.detail/u,
-  )
-  assert.match(city, /watch\(slug, \(\) => \{\s*detail\.value = null/u)
 })
 
 test('film discovery is one list after the sessions, expanded for broad scope and a disclosure otherwise', () => {

@@ -258,7 +258,7 @@ test('city surroundings list the nearest located cinemas of other places around 
     [],
   )
 
-  // A cinema named after its arrondissement stays in its city.
+  // Cinemas sharing the city slug never count, whatever their distance.
   const paris = [
     theater('paris-1', {
       city: 'Paris',
@@ -268,8 +268,8 @@ test('city surroundings list the nearest located cinemas of other places around 
     }),
     ...['5e', '1er', '12e'].map((number) =>
       theater(`paris-${number}`, {
-        city: `Paris ${number} arrondissement`,
-        city_slug: `paris-${number}-arrondissement`,
+        city: 'Paris',
+        city_slug: 'paris',
         latitude: 48.85,
         longitude: 2.35,
       }),
@@ -291,17 +291,6 @@ test('city surroundings list the nearest located cinemas of other places around 
   assert.deepEqual(
     citySurroundingTheaters(paris, parisCity).map((row) => row.theater.id),
     ['montreuil', 'paris-la-defense'],
-  )
-  assert.deepEqual(
-    citySurroundingTheaters(
-      paris,
-      buildCinemaDirectoryIndex(paris).citiesBySlug.get(
-        'paris-5e-arrondissement',
-      )!,
-    )
-      .map((row) => row.theater.id)
-      .sort(),
-    ['montreuil', 'paris-1', 'paris-12e', 'paris-1er', 'paris-la-defense'],
   )
 })
 
@@ -434,6 +423,12 @@ test('directory query owns place, radius and legacy keys while dropping invalid 
     { tag: 'kept' },
   )
   assert.deepEqual(cinemaDirectoryQuery({ rayon: '25' }), {})
+  for (const [ville, city] of [
+    ['paris-10e-arrondissement', 'paris'],
+    ['marseille-1er-arrondissement', 'marseille'],
+    ['paris-la-defense', 'paris-la-defense'],
+  ])
+    assert.equal(parseCinemaDirectoryQuery({ ville }).city, city)
   assert.deepEqual(cinemaDirectoryQuery({ location: 'nearby', rayon: '25' }), {
     location: 'nearby',
     rayon: '25',

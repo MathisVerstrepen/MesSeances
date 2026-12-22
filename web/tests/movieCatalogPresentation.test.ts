@@ -14,7 +14,6 @@ const [
   controls,
   pagination,
   films,
-  city,
   cinema,
   film,
   watchlistPage,
@@ -35,10 +34,6 @@ const [
     'utf8',
   ),
   readFile(new URL('../app/pages/films/index.vue', import.meta.url), 'utf8'),
-  readFile(
-    new URL('../app/pages/ville/[slug]/cinemas.vue', import.meta.url),
-    'utf8',
-  ),
   readFile(new URL('../app/pages/cinema/[slug].vue', import.meta.url), 'utf8'),
   readFile(new URL('../app/pages/film/[slug].vue', import.meta.url), 'utf8'),
   readFile(
@@ -464,37 +459,22 @@ test('film runtime and release-date chips share the same sizing', () => {
   assert.equal(releaseClass, runtimeClass)
 })
 
-test('films and city render shared catalog primitives', () => {
-  for (const source of [films, city]) {
-    assert.match(source, /<MovieCatalogControls/)
-    assert.match(source, /<MovieCatalogCard/)
-    assert.match(source, /<MovieCatalogPagination/)
-  }
-  assert.match(
-    city,
-    /theaters: currentDetail\.theaters\.map\(\(theater\) => theater\.id\)\.join\(','\)/,
-  )
-  assert.match(city, /currently_screened: true/)
-  assert.match(city, /page_size: PAGE_SIZE/)
-  assert.match(city, /v-else-if="catalogErrorMessage"/)
-  assert.match(
-    city,
-    /page\.value > lastPage[\s\S]*router\.replace\(\{ query \}\)/,
-  )
+test('films render shared catalog primitives', () => {
+  assert.match(films, /<MovieCatalogControls/)
+  assert.match(films, /<MovieCatalogCard/)
+  assert.match(films, /<MovieCatalogPagination/)
 })
 
 test('server-backed catalogs preserve raw trimmed route queries and server pagination', () => {
-  for (const source of [films, city]) {
-    assert.match(source, /search: appliedSearch\.value \|\| undefined/)
-    assert.match(
-      source,
-      /sort: sort\.value,\s*page: page\.value,\s*page_size: PAGE_SIZE/,
-    )
-    assert.doesNotMatch(
-      source,
-      /compileMovieTitleSearch|filterAndSortCatalogMovies/,
-    )
-  }
+  assert.match(films, /search: appliedSearch\.value \|\| undefined/)
+  assert.match(
+    films,
+    /sort: sort\.value,\s*page: page\.value,\s*page_size: PAGE_SIZE/,
+  )
+  assert.doesNotMatch(
+    films,
+    /compileMovieTitleSearch|filterAndSortCatalogMovies/,
+  )
   assert.match(
     films,
     /const rawSearch = singularQueryValue\(route\.query\.q\)\s*const nextSearch = rawSearch\?\.trim\(\) \?\? ''/,
@@ -506,13 +486,6 @@ test('server-backed catalogs preserve raw trimmed route queries and server pagin
     /const query = buildMoviesQuery\(theaterIds\)\s*const response = await discovery\.movies\(query\)/,
   )
   assert.match(films, /Aucun film ne correspond à cette recherche/)
-  assert.match(
-    city,
-    /const search = singularQueryValue\(route\.query\.q\)\?\.trim\(\) \?\? ''/,
-  )
-  assert.match(city, /appliedSearch\.value = search/)
-  assert.match(city, /q: search \|\| undefined/)
-  assert.match(city, /Aucun film ne correspond/)
   assert.match(
     publicApi,
     /movies\(query: MoviesQuery = \{\}, signal\?: AbortSignal\) \{\s*return apiFetch<MoviesResponse>\(`\$\{apiBase\}\/api\/v1\/movies`, \{\s*query: queryValues\(query\)/,
@@ -593,7 +566,7 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
   assert.match(cinema, /v-for="movie in displayedCinemaMovies"/)
   assert.match(
     cinema,
-    /<MovieCatalogCard\s+:movie="movie"\s+:to="cinemaMovieTarget\(movie\.slug, response\.theater\.id\)"/,
+    /<MovieCatalogCard\s+:movie="movie"\s+:to="filmLink\(cinemaMovieTarget\(movie\.slug, response\.theater\.id\)\)"/,
   )
   assert.match(cinema, /Aucun film à l’affiche/)
   assert.match(cinema, /Aucun film ne correspond à la recherche/)

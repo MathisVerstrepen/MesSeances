@@ -16,8 +16,10 @@ import (
 const snapshotWriterLockID int64 = 6211428337968315
 
 type Store struct {
-	pool         *pgxpool.Pool
-	historyCalls atomic.Int32
+	pool            *pgxpool.Pool
+	historyCalls    atomic.Int32
+	activityCalls   atomic.Int32
+	historyVerified atomic.Pointer[historyVerified]
 }
 
 var _ schedule.SnapshotReader = (*Store)(nil)
@@ -26,8 +28,16 @@ var _ schedule.SnapshotWriter = (*Store)(nil)
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
 func (s *Store) CurrentRevision(ctx context.Context) (schedule.SnapshotRevision, error) {
+	return readSnapshotRevision(ctx, s.pool)
+}
+
+type rowQuerier interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func readSnapshotRevision(ctx context.Context, db rowQuerier) (schedule.SnapshotRevision, error) {
 	var revision schedule.SnapshotRevision
-	err := s.pool.QueryRow(ctx, `SELECT COALESCE(s.version,0), e.version, l.version, t.version FROM movie_enrichment_state e CROSS JOIN theater_location_state l CROSS JOIN theater_technology_state t LEFT JOIN schedule_snapshot s ON s.singleton WHERE e.singleton AND l.singleton AND (s.version IS NOT NULL OR EXISTS(SELECT 1 FROM tmdb_upcoming_state WHERE singleton) OR EXISTS(SELECT 1 FROM tmdb_catalog_imports))`).Scan(&revision.ScheduleVersion, &revision.EnrichmentVersion, &revision.TheaterLocationVersion, &revision.TheaterTechnologyVersion)
+	err := db.QueryRow(ctx, `SELECT COALESCE(s.version,0), e.version, l.version, t.version FROM movie_enrichment_state e CROSS JOIN theater_location_state l CROSS JOIN theater_technology_state t LEFT JOIN schedule_snapshot s ON s.singleton WHERE e.singleton AND l.singleton AND (s.version IS NOT NULL OR EXISTS(SELECT 1 FROM tmdb_upcoming_state WHERE singleton) OR EXISTS(SELECT 1 FROM tmdb_catalog_imports))`).Scan(&revision.ScheduleVersion, &revision.EnrichmentVersion, &revision.TheaterLocationVersion, &revision.TheaterTechnologyVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return schedule.SnapshotRevision{}, schedule.ErrNoCompleteSnapshot
 	}

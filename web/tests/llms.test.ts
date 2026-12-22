@@ -195,7 +195,7 @@ test('llms-full.txt lists every city and theater and the most screened films', (
     body,
     /^- \[CGR Agen\]\(https:\/\/site\.test\/cinema\/cgr-P0867\): slug `cgr-P0867`, chaîne `cgr`$/m,
   )
-  assert.match(body, /\[Agen\]\(https:\/\/site\.test\/ville\/agen\/cinemas\)/)
+  assert.match(body, /\[Agen\]\(https:\/\/site\.test\/ville\/agen\)/)
   assert.ok(
     body.indexOf('CGR Agen') < body.indexOf("Les montreurs d'images"),
     'theaters sorted by name',

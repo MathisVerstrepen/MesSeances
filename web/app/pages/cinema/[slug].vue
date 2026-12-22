@@ -79,6 +79,8 @@ const notFound = ref(false)
 const cinemaMovies = ref<CatalogMovie[]>([])
 const discovery = useWatchedCatalog('cinema_city')
 const displayPreferences = useDisplayPreferences()
+const filmLink = useFilmLink()
+const linksReady = useLinksReady()
 let moviesController: AbortController | undefined
 onBeforeUnmount(() => moviesController?.abort())
 // This cinema's films without watched films or the session types the account
@@ -213,11 +215,11 @@ const displayLocation = computed(() => {
   return { address, locality }
 })
 
-async function fetchCinema() {
+async function fetchCinema(date: string) {
   try {
     return {
       kind: 'success' as const,
-      response: await api.theaterShowtimes(slug.value, selectedDate.value),
+      response: await api.theaterShowtimes(slug.value, date),
       errorMessage: '',
     }
   } catch (error) {
@@ -231,9 +233,13 @@ async function fetchCinema() {
   }
 }
 
+// Films and activity show no day: the server renders them without the one of
+// the URL, and the programme loads it when the visitor opens it.
+let programmeDate =
+  currentView.value === 'showtimes' ? selectedDate.value : todayInParis()
 const initial = await useAsyncData(
-  `cinema:${slug.value}:${selectedDate.value}`,
-  fetchCinema,
+  `cinema:${slug.value}:${programmeDate}`,
+  () => fetchCinema(programmeDate),
 )
 const initialState = initial.data.value
 response.value = initialState?.response ?? null
@@ -251,7 +257,8 @@ async function loadCinema() {
   pending.value = true
   errorMessage.value = ''
   notFound.value = false
-  const state = await fetchCinema()
+  programmeDate = selectedDate.value
+  const state = await fetchCinema(programmeDate)
   if (currentRequest !== requestId) return
   if (state.kind !== 'upstream-error') response.value = state.response
   notFound.value = state.kind === 'not-found'
@@ -314,11 +321,13 @@ async function loadMovies(theaterId: string, force = false) {
 }
 
 function viewQuery(view: 'showtimes' | 'films' | 'activity') {
-  return mergeOwnedQuery(route.query, FILMS_QUERY_KEYS, {
+  const query = mergeOwnedQuery(route.query, FILMS_QUERY_KEYS, {
     view: view === 'showtimes' ? undefined : view,
     q: undefined,
     sort: undefined,
   })
+  // The browser alone carries the day from one view to another.
+  return linksReady.value ? query : mergeOwnedQuery(query, ['date'], {})
 }
 
 function cinemaFilmsQuery(search: string, nextSort: MovieSort) {
@@ -408,17 +417,20 @@ if (currentView.value === 'films' && response.value) {
   }
 }
 
-watch([slug, selectedDate], ([nextSlug], [previousSlug]) => {
-  if (nextSlug !== previousSlug) {
-    response.value = null
-    moviesRequestId++
-    cinemaMovies.value = []
-    moviesErrorMessage.value = ''
-    moviesPending.value = false
-    loadedMoviesTheaterId = ''
-  }
-  void loadCinema()
-})
+watch(
+  [slug, selectedDate, currentView],
+  ([nextSlug, date, view], [previousSlug]) => {
+    if (nextSlug !== previousSlug) {
+      response.value = null
+      moviesRequestId++
+      cinemaMovies.value = []
+      moviesErrorMessage.value = ''
+      moviesPending.value = false
+      loadedMoviesTheaterId = ''
+    } else if (view !== 'showtimes' || date === programmeDate) return
+    void loadCinema()
+  },
+)
 watch(currentView, (view) => {
   const theaterId = response.value?.theater.id
   if (view === 'films' && theaterId) void loadMovies(theaterId)
@@ -554,7 +566,7 @@ const cinemaJsonLd = computed(() => {
     theaterNode.address = theaterPostalAddress(current.theater)
   const cityUrl = absoluteSiteUrl(
     config.public.siteUrl,
-    `/ville/${encodeURIComponent(current.theater.city_slug)}/cinemas`,
+    `/ville/${encodeURIComponent(current.theater.city_slug)}`,
   )
   const graph: JsonLdNode[] = [
     theaterNode,
@@ -761,7 +773,7 @@ useHead(() => ({
       <Breadcrumbs
         :items="[
           { label: 'Accueil', to: '/' },
-          { label: response.theater.city, to: `/ville/${encodeURIComponent(response.theater.city_slug)}/cinemas` },
+          { label: response.theater.city, to: `/ville/${encodeURIComponent(response.theater.city_slug)}` },
           { label: heroTheaterName }
         ]"
       />
@@ -1035,7 +1047,7 @@ useHead(() => ({
               >
                 <MovieCatalogCard
                   :movie="movie"
-                  :to="cinemaMovieTarget(movie.slug, response.theater.id)"
+                  :to="filmLink(cinemaMovieTarget(movie.slug, response.theater.id))"
                 >
                   <template v-if="movie.runtime_minutes <= 0" #release>
                     <p class="text-xs font-bold">
@@ -1305,7 +1317,7 @@ useHead(() => ({
               >
                 <MovieCatalogCard
                   :movie="movie"
-                  :to="cinemaMovieTarget(movie.slug, response.theater.id)"
+                  :to="filmLink(cinemaMovieTarget(movie.slug, response.theater.id))"
                 />
               </li>
             </ul>

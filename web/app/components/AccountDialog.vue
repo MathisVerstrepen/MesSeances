@@ -15,8 +15,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const dialog = ref<HTMLDialogElement | null>(null)
 const body = ref<HTMLElement | null>(null)
-let trigger: HTMLElement | null = null
-let bodyOverflow: string | null = null
+const { keepFocusWithin } = useModalDialog(dialog)
 
 function close() {
   emit('close')
@@ -34,47 +33,10 @@ function backdrop(event: MouseEvent) {
     close()
 }
 
-function keepFocusWithin(event: KeyboardEvent) {
-  if (event.key !== 'Tab' || !dialog.value) return
-  const elements = [
-    ...dialog.value.querySelectorAll<HTMLElement>(
-      'a[href], button, input, select, textarea',
-    ),
-  ].filter(
-    (element) =>
-      !element.hasAttribute('disabled') && element.getClientRects().length > 0,
-  )
-  const first = elements[0]
-  const last = elements.at(-1)
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault()
-    last?.focus()
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault()
-    first?.focus()
-  }
-}
-
 /** Brings a new step into view, scrolled to its top. */
 function scrollToTop() {
   body.value?.scrollTo({ top: 0 })
 }
-
-onMounted(() => {
-  trigger =
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null
-  dialog.value?.showModal()
-  bodyOverflow = document.body.style.overflow
-  document.body.style.overflow = 'hidden'
-})
-
-onBeforeUnmount(() => {
-  dialog.value?.close()
-  if (bodyOverflow !== null) document.body.style.overflow = bodyOverflow
-  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
-})
 
 defineExpose({ scrollToTop })
 </script>

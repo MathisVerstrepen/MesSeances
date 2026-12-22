@@ -92,7 +92,7 @@ and hemispherical IMAX Dome presentations without listing venues. References are
 IMAX's 15 May 2024 French laser deployment announcement and Universcience's
 21 January 2025 dome press release. Nationwide directory and map actions follow
 these explanations. Montpellier mentions in the article and FAQ link to
-`/ville/montpellier/cinemas`, separately from the cinema's own booking link.
+`/ville/montpellier`, separately from the cinema's own booking link.
 
 Montpellier's 1.43 Laser and 70 mm references remain the IMAX location list and
 CNC article. Specifications were checked on 7 November 2026.

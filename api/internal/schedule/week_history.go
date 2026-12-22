@@ -8,15 +8,68 @@ import (
 
 // WeekHistory is the retained cinema-week read model attached to a schedule
 // snapshot: counts from From (a Wednesday) through Through (the Paris service
-// date of the read).
+// date of the read). Counts keep their provider identity: a new match or merge
+// moves them between public movies without another read.
 type WeekHistory struct {
 	From    string
 	Through string
-	Counts  []WeekHistoryCount
+	Counts  []WeekHistorySourceCount
+}
+
+// WeekHistorySourceCount is the number of retained showtimes of one provider
+// movie in one theater on one service date.
+type WeekHistorySourceCount struct {
+	Provider      Provider
+	SourceMovieID string
+	TheaterID     string
+	ServiceDate   string
+	Count         int
+}
+
+// attach replaces the week history of data with the counts of its public
+// movies, adding up merged sources. Counts of unknown sources are left out.
+// Invalid counts leave data unchanged.
+func (h WeekHistory) attach(data *Dataset) error {
+	type source struct {
+		provider Provider
+		id       string
+	}
+	movies := make(map[source]int64, len(data.MovieSources))
+	for _, record := range data.MovieSources {
+		movies[source{record.Provider, record.SourceMovieID}] = record.PublicMovieID
+	}
+	type key struct {
+		movie   int64
+		theater string
+		date    string
+	}
+	positions := make(map[key]int, len(h.Counts))
+	counts := make([]WeekHistoryCount, 0, len(h.Counts))
+	for _, row := range h.Counts {
+		if row.Count <= 0 {
+			return fmt.Errorf("invalid week history count")
+		}
+		movie, ok := movies[source{row.Provider, row.SourceMovieID}]
+		if !ok {
+			continue
+		}
+		identity := key{movie, row.TheaterID, row.ServiceDate}
+		if position, ok := positions[identity]; ok {
+			counts[position].Count += row.Count
+			continue
+		}
+		positions[identity] = len(counts)
+		counts = append(counts, WeekHistoryCount{PublicMovieID: movie, TheaterID: row.TheaterID, ServiceDate: row.ServiceDate, Count: row.Count})
+	}
+	if err := ValidateWeekHistory(Dataset{WeekHistory: counts, WeekHistoryFrom: h.From, WeekHistoryThrough: h.Through}); err != nil {
+		return err
+	}
+	data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough = counts, h.From, h.Through
+	return nil
 }
 
 // WeekHistoryReader optionally supplies week history. The source reads it after
-// each snapshot load under its own budget.
+// a snapshot load under its own budget, once per schedule version and day.
 type WeekHistoryReader interface {
 	LoadWeekHistory(context.Context) (WeekHistory, error)
 }

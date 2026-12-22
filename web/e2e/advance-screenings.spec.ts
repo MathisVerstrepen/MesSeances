@@ -80,13 +80,12 @@ test('the city page names advance screenings next to the film', async ({
   await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
   for (const advanceScreenings of [false, true]) {
     await request.post('/__playwright/scenario', {
-      data: { watchedCatalog: true, advanceScreenings },
+      data: { advanceScreenings },
     })
     await openPage(page, `/ville/${theater.city_slug}`)
     const film = page
-      .getByRole('heading', { name: movie.title, exact: true })
-      .first()
-      .locator('xpath=..')
+      .getByRole('listitem')
+      .filter({ has: page.getByRole('heading', { name: movie.title }) })
     await expect(film).toBeVisible()
     await expect(film.getByText(label, { exact: true })).toHaveCount(
       advanceScreenings ? 1 : 0,
@@ -233,18 +232,25 @@ test('each session carries what its cinema adds to it', async ({
   await page.screenshot({ path: info.outputPath('labels-panel.png') })
 
   // Elsewhere the film already says « Avant-première »: a session adds the rest.
-  for (const [name, path] of [
-    ['cinema', `/cinema/${theater.slug}`],
-    ['city', `/ville/${theater.city_slug}`],
-  ] as const) {
-    await openPage(page, path)
-    const session = page
-      .getByText('Équipe du film · Ciné-club · UGC Culte', { exact: true })
-      .first()
-    await session.scrollIntoViewIfNeeded()
-    await expect(session).toBeVisible()
-    await page.screenshot({ path: info.outputPath(`labels-${name}.png`) })
-  }
+  await openPage(page, `/cinema/${theater.slug}`)
+  const session = page
+    .getByText('Équipe du film · Ciné-club · UGC Culte', { exact: true })
+    .first()
+  await session.scrollIntoViewIfNeeded()
+  await expect(session).toBeVisible()
+  await page.screenshot({ path: info.outputPath('labels-cinema.png') })
+
+  // A city box has room for one badge; its name and its panel say them all.
+  await openPage(page, `/ville/${theater.city_slug}`)
+  const box = page.locator('.city-box').filter({ visible: true }).first()
+  await expect(box.getByText('Équipe', { exact: true })).toBeVisible()
+  await expect(box).toHaveAccessibleName(
+    /, Équipe du film, Ciné-club, UGC Culte/,
+  )
+  await box.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('labels-city.png') })
+  await box.click()
+  await expect(panel.getByText('Ciné-club', { exact: true })).toBeVisible()
 })
 
 test('search results carry the session labels in every layout', async ({

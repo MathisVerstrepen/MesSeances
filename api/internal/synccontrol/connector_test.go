@@ -2,12 +2,16 @@ package synccontrol
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	"messeances/api/internal/cinedigital"
+	"messeances/api/internal/cotecine"
 	"messeances/api/internal/majestic"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
@@ -38,7 +42,7 @@ func TestProviderRegistryCoversEverySourceProviderOnce(t *testing.T) {
 }
 
 func TestProviderTargetsFollowCanonicalOrder(t *testing.T) {
-	want := []Target{TargetUGC, TargetKinepolis, TargetPathe, TargetCGR, TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine}
+	want := []Target{TargetUGC, TargetKinepolis, TargetPathe, TargetCGR, TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital}
 	if got := ProviderTargets(); !slices.Equal(got, want) {
 		t.Fatalf("targets=%v", got)
 	}
@@ -51,8 +55,8 @@ func TestProviderTargetsFollowCanonicalOrder(t *testing.T) {
 }
 
 func TestProviderTraitsPreserveRunPolicies(t *testing.T) {
-	unknownRuntime := []Target{TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine}
-	budgets := map[Target]fetchBudget{TargetCineode: fetchBudgetOperation, TargetCinemovida: fetchBudgetCrawl, TargetOcine: fetchBudgetCrawl, TargetWebedia: fetchBudgetCrawl}
+	unknownRuntime := []Target{TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital}
+	budgets := map[Target]fetchBudget{TargetCineode: fetchBudgetOperation, TargetCinemovida: fetchBudgetCrawl, TargetOcine: fetchBudgetCrawl, TargetWebedia: fetchBudgetCrawl, TargetCotecine: fetchBudgetCrawl}
 	for _, target := range ProviderTargets() {
 		traits, ok := traitsFor(target)
 		if !ok {
@@ -209,5 +213,37 @@ func TestSourceConnectorPassesEnabledSourcesToSync(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].SiteID != "EMS1234" || got[1].SiteID != "EMS0042" {
 		t.Fatalf("sources=%+v", got)
+	}
+}
+
+func TestCotecineConnectorDecodesSources(t *testing.T) {
+	connector := CotecineConnector(nil, nil)
+	options := connector.withSources(connector.options("2026-12-22", time.Now()), []syncsource.Source{
+		{Key: "577", Website: "https://a.example/", Params: json.RawMessage(`{"address":"1 rue A","postal_code":"75002","city":"Paris","mode":"ticketing","excluded_films":["1","2"]}`)},
+		{Key: "4630", Website: "https://b.example/", Params: json.RawMessage(`{"address":"1 rue B","postal_code":"75008","city":"Paris"}`)},
+		{Key: "9", Website: "https://c.example/", Params: json.RawMessage(`{"address":"1 rue C","city":3}`)},
+	})
+	want := []cotecine.Source{
+		{TheaterID: "577", Website: "https://a.example/", Address: "1 rue A", PostalCode: "75002", City: "Paris", Mode: cotecine.ModeTicketing, ExcludedFilms: []string{"1", "2"}},
+		{TheaterID: "4630", Website: "https://b.example/", Address: "1 rue B", PostalCode: "75008", City: "Paris"},
+		{TheaterID: "9", Website: "https://c.example/"},
+	}
+	if !reflect.DeepEqual(options.Sources, want) {
+		t.Fatalf("sources=%+v", options.Sources)
+	}
+}
+
+func TestCinedigitalConnectorDecodesSources(t *testing.T) {
+	connector := CinedigitalConnector(nil, nil)
+	options := connector.withSources(connector.options("2026-12-22", time.Now()), []syncsource.Source{
+		{Key: "parisleciney", Params: json.RawMessage(`{"name":"Le CiNey","address":"126 boulevard Ney","postal_code":"75018","city":"Paris"}`)},
+		{Key: "autrecinema", Params: json.RawMessage(`{"name":"Autre","city":3}`)},
+	})
+	want := []cinedigital.Source{{Cinema: "parisleciney", Name: "Le CiNey", Address: "126 boulevard Ney", PostalCode: "75018", City: "Paris"}, {Cinema: "autrecinema"}}
+	if !reflect.DeepEqual(options.Sources, want) {
+		t.Fatalf("sources=%+v", options.Sources)
+	}
+	if outcome := connector.outcome(cinedigital.SyncSummary{Cinemas: 1, Skipped: 2}); outcome.Cinemas != 1 || outcome.Skipped != 2 {
+		t.Fatalf("outcome=%+v", outcome)
 	}
 }

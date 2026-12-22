@@ -289,3 +289,14 @@ func TestSyncCarriesTMDBLink(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncDecodesEntitiesInCinemaAddress(t *testing.T) {
+	g := fixtures(t, "EMS1234")
+	p := siteProgram("EMS1234")
+	p.Address = "LE BOIS D&#039;AUROUZE"
+	setProgram(t, g, "EMS1234", p)
+	data, _, err := run(t, g, "EMS1234")
+	if err != nil || data.Theaters[0].Address != "LE BOIS D'AUROUZE" {
+		t.Fatalf("theaters=%+v err=%v", data.Theaters, err)
+	}
+}

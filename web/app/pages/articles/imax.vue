@@ -72,7 +72,7 @@ function guideTextParts(text: string) {
     text: part,
     to:
       part === 'Montpellier'
-        ? '/ville/montpellier/cinemas'
+        ? '/ville/montpellier'
         : part === 'L’Odyssée'
           ? movieTarget('odyssee-voilier')
           : undefined,
@@ -1198,7 +1198,7 @@ useHead({
           </h2>
           <p class="guide-intro">
             Le Pathé Odysseum, à
-            <NuxtLink to="/ville/montpellier/cinemas" class="guide-link"
+            <NuxtLink to="/ville/montpellier" class="guide-link"
               >Montpellier</NuxtLink
             >, permet de découvrir le grand cadre IMAX et la projection sur
             pellicule. Retrouvez aussi tous les cinémas équipés dans l’annuaire.
@@ -1230,7 +1230,7 @@ useHead({
                 >
                 <span aria-hidden="true">·</span>
                 <NuxtLink
-                  to="/ville/montpellier/cinemas"
+                  to="/ville/montpellier"
                   class="underline decoration-accent/40 underline-offset-4 hover:text-ink"
                   >Montpellier</NuxtLink
                 >
@@ -1320,7 +1320,7 @@ useHead({
               <p>
                 Après les installations de découverte scientifique, l’IMAX
                 arrive dans les multiplexes à
-                <NuxtLink to="/ville/montpellier/cinemas" class="guide-link"
+                <NuxtLink to="/ville/montpellier" class="guide-link"
                   >Montpellier</NuxtLink
                 >
                 en 1998. Disney Village suit en 2005. Le succès d’<NuxtLink
@@ -1331,7 +1331,7 @@ useHead({
                 en 2009 accompagne l’accélération des ouvertures dans les années
                 2010, puis la diversification des exploitants. L’arrivée de
                 l’IMAX 70 mm à
-                <NuxtLink to="/ville/montpellier/cinemas" class="guide-link"
+                <NuxtLink to="/ville/montpellier" class="guide-link"
                   >Montpellier</NuxtLink
                 >
                 en 2026 marque une nouvelle étape.

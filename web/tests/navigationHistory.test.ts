@@ -23,7 +23,7 @@ const [
   readFile(new URL('../app/pages/film/[slug].vue', import.meta.url), 'utf8'),
   readFile(new URL('../app/pages/cinema/[slug].vue', import.meta.url), 'utf8'),
   readFile(
-    new URL('../app/pages/ville/[slug]/cinemas.vue', import.meta.url),
+    new URL('../app/pages/ville/[slug]/index.vue', import.meta.url),
     'utf8',
   ),
   readFile(
@@ -97,16 +97,13 @@ test('catalog search, sorting, and filters replace history while pagination stay
   assert.match(catalogPagination, /<NuxtLink\s+v-else\s+:to="nextTo"/)
 })
 
-test('city catalog search and sorting replace history while pagination stays push navigation', () => {
-  for (const name of ['submitSearch', 'changeSort'])
-    assertRouterMethod(city, name, 'replace')
+test('city dates and selections push history while filters and « Voir plus » replace it', () => {
+  assert.match(city, /@select="show\(dayChange\(\$event\)\)"/)
+  assert.match(city, /@select-week="show\(weekChange\)"/)
+  assert.match(city, /@change="show\(\$event, \{ replace: true \}\)"/)
   assert.match(
     city,
-    /:previous-to="page > 1 \? \{ query: cityCatalogQuery\(appliedSearch, sort, page - 1\) \}/,
-  )
-  assert.match(
-    city,
-    /:next-to="page < totalPages \? \{ query: cityCatalogQuery\(appliedSearch, sort, page \+ 1\) \}/,
+    /:to="viewHref\(\{ page: requestedView\.page \+ 1 \}\)"\s+rel="nofollow"\s+replace/,
   )
 })
 
@@ -141,7 +138,7 @@ test('cinema date changes replace history while grouping, layout, and view tabs 
 })
 
 // Execute the cinema page's display-query boundary with actual Vue reactivity.
-function cinemaDisplay(query: LocationQuery) {
+function cinemaDisplay(query: LocationQuery, linksReady = { value: true }) {
   const script = cinema.match(
     /<script setup lang="ts">([\s\S]*?)<\/script>/,
   )![1]!
@@ -190,6 +187,7 @@ function cinemaDisplay(query: LocationQuery) {
     mergeOwnedQuery,
     singularQueryValue,
     todayInParis: () => '2026-10-10',
+    linksReady,
   }
   // SAFETY: The selected page declarations and explicit return expose exactly these reactive query bindings.
   const display = new Function(
@@ -218,6 +216,20 @@ test('cinema defaults to boxes except for a singular explicit lines query', () =
     assert.equal(cinemaDisplay({ layout }).resultLayout.value, 'boxes')
   }
   assert.equal(cinemaDisplay({ layout: 'lines' }).resultLayout.value, 'lines')
+})
+
+test('the server leaves the day out of the cinema view links', () => {
+  const query = { date: '2026-10-11', layout: 'lines' }
+  assert.deepEqual(cinemaDisplay(query).viewQuery('films'), {
+    ...query,
+    view: 'films',
+  })
+  const display = cinemaDisplay(query, { value: false })
+  assert.deepEqual(display.viewQuery('films'), {
+    layout: 'lines',
+    view: 'films',
+  })
+  assert.deepEqual(display.viewQuery('showtimes'), { layout: 'lines' })
 })
 
 test('cinema keeps explicit lines across date, grouping and tabs; boxes removes layout only', async () => {
@@ -296,10 +308,6 @@ test('admin movie grid separates transient controls from pagination history', ()
 test('automatic corrections and canonical film slug redirects keep replace semantics', () => {
   assert.match(
     functionSource(films, 'loadMovies'),
-    /page\.value > lastPage[\s\S]*router\.replace\(\{ query \}\)/,
-  )
-  assert.match(
-    functionSource(city, 'loadCatalog'),
     /page\.value > lastPage[\s\S]*router\.replace\(\{ query \}\)/,
   )
   assertRouterMethod(films, 'applyRoute', 'replace')

@@ -43,6 +43,8 @@ type Item = Props['groups'][number]['items'][number]
 // "Voir les séances" keeps the next showtime day unless it is today.
 const today = todayInParis()
 
+const filmLink = useFilmLink()
+
 function eventTheaterId(item: Item) {
   return 'theater' in item ? item.theater.id : props.theaterId!
 }
@@ -150,7 +152,7 @@ const firstOlderEventId = computed(() => {
           </div>
           <div class="relative w-18 shrink-0 sm:w-24 lg:w-28">
             <NuxtLink
-              :to="cinemaMovieTarget(item.movie.slug, eventTheaterId(item))"
+              :to="filmLink(cinemaMovieTarget(item.movie.slug, eventTheaterId(item)))"
               :aria-label="item.movie.title"
               :aria-description="isNewActivity(item) ? 'Nouvelle activité' : undefined"
               class="relative block focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
@@ -212,7 +214,7 @@ const firstOlderEventId = computed(() => {
               :class="'theater' in item ? 'my-1' : 'mb-1'"
             >
               <NuxtLink
-                :to="cinemaMovieTarget(item.movie.slug, eventTheaterId(item))"
+                :to="filmLink(cinemaMovieTarget(item.movie.slug, eventTheaterId(item)))"
                 class="block w-fit max-w-full hover:underline underline-offset-4 focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
                 >{{
                   item.movie.title
@@ -245,7 +247,7 @@ const firstOlderEventId = computed(() => {
             </p>
             <NuxtLink
               v-if="activityShowtimesTarget(item, eventTheaterId(item), today)"
-              :to="activityShowtimesTarget(item, eventTheaterId(item), today)!"
+              :to="filmLink(activityShowtimesTarget(item, eventTheaterId(item), today)!)"
               class="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-4 hover:text-primary focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink"
               >Voir les séances</NuxtLink
             >

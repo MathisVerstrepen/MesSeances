@@ -61,6 +61,7 @@ export const statisticsChainLabels = {
   scare: 'SCARE',
   webedia: 'Webedia',
   cotecine: 'Cotecine',
+  cinedigital: 'Ciné Digital',
   ...CINEMA_BRAND_LABELS,
   independants: 'Cinémas indépendants',
 } as const satisfies Record<Provider | CinemaChain, string>
@@ -177,6 +178,7 @@ export function parseStatisticsQuery(
       'scare',
       'webedia',
       'cotecine',
+      'cinedigital',
       ...CINEMA_BRANDS,
       'independants',
     ])
