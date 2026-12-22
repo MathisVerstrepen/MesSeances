@@ -3,7 +3,6 @@
     "setup": [
       "cp \"$PASEO_SOURCE_CHECKOUT_PATH/deploy/.env\" deploy/.env",
       "cp \"$PASEO_SOURCE_CHECKOUT_PATH/AGENTS.md\" AGENTS.md",
-      "cp -a -- \"$PASEO_SOURCE_CHECKOUT_PATH/.opencode/.\" ./.opencode",
       "cp -a -- \"$PASEO_SOURCE_CHECKOUT_PATH/tmp/.\" ./tmp",
       "cp -- \"$PASEO_SOURCE_CHECKOUT_PATH/.cbmignore\" ./.cbmignore",
       "cd api && go install ./...",
