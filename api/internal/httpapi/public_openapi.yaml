@@ -23,6 +23,9 @@ info:
     préalable, à condition de respecter les règles suivantes :
 
     - Citez MesSeances comme source des horaires, avec un lien vers https://messeances.fr.
+      De préférence, pointez ce lien vers la page correspondante plutôt que vers l'accueil :
+      `https://messeances.fr/film/{slug}`, `https://messeances.fr/cinema/{slug}` ou
+      `https://messeances.fr/ville/{slug}`, avec le `slug` renvoyé par l'API.
     - Conservez les liens `booking_url` vers les sites des exploitants.
     - Appelez l'API depuis un serveur : ses routes de données n'acceptent pas les appels
       directs depuis le navigateur d'un autre site (CORS). Mettez les réponses en cache et
