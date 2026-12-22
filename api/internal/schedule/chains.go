@@ -11,7 +11,7 @@ import (
 // brandTheaters); each cinema keeps its own provider.
 const ChainIndependent Provider = "independants"
 
-var independentProviders = [...]Provider{ProviderTicketingcine, ProviderScare, ProviderWebedia, ProviderCotecine}
+var independentProviders = [...]Provider{ProviderTicketingcine, ProviderScare, ProviderWebedia, ProviderCotecine, ProviderCinedigital}
 
 // IndependentProviders returns the providers grouped under ChainIndependent.
 func IndependentProviders() []Provider { return slices.Clone(independentProviders[:]) }

@@ -12,6 +12,8 @@ export function adminSyncSourceProviderLabel(provider: Provider): string {
       return 'Webedia Movies Pro'
     case 'cotecine':
       return 'Cotecine (Cinegroup)'
+    case 'cinedigital':
+      return 'Ciné Digital (Cine Office)'
     default:
       return provider
   }

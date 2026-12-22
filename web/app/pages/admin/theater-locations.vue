@@ -95,6 +95,7 @@ const providerLabels = {
   scare: 'SCARE',
   webedia: 'Webedia',
   cotecine: 'Cotecine',
+  cinedigital: 'Ciné Digital',
 } satisfies Record<Provider, string>
 
 const geocodingFailureLabels = {

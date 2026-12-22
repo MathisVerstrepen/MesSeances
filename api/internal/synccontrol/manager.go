@@ -39,6 +39,8 @@ const (
 	TargetWebedia Target = "webedia"
 	// TargetCotecine syncs the Cotecine (Cinegroup) sync sources.
 	TargetCotecine Target = "cotecine"
+	// TargetCinedigital syncs the Ciné Digital (Cine Office) sync sources.
+	TargetCinedigital Target = "cinedigital"
 
 	StateRunning   JobState = "running"
 	StateSucceeded JobState = "succeeded"

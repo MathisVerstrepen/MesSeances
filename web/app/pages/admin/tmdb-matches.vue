@@ -1531,6 +1531,7 @@ function providerLabel(provider: Provider): string {
     scare: 'SCARE',
     webedia: 'Webedia',
     cotecine: 'Cotecine',
+    cinedigital: 'Ciné Digital',
   } satisfies Record<Provider, string>
   return labels[provider]
 }

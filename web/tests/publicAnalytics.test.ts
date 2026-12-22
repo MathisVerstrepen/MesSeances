@@ -390,7 +390,13 @@ test('reservation event data admits only exact allowlisted categories', () => {
   )
   const { delai: _delai, ...withoutDelay } = RESERVATION
   assert.deepEqual(sanitizeEventData('reservation', withoutDelay), withoutDelay)
-  for (const enseigne of ['ticketingcine', 'scare', 'webedia', 'cotecine'])
+  for (const enseigne of [
+    'ticketingcine',
+    'scare',
+    'webedia',
+    'cotecine',
+    'cinedigital',
+  ])
     assert.deepEqual(
       sanitizeEventData('reservation', { ...RESERVATION, enseigne }),
       { ...RESERVATION, enseigne },

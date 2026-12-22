@@ -31,12 +31,14 @@ export type Provider =
   | 'scare'
   | 'webedia'
   | 'cotecine'
+  | 'cinedigital'
 /** Providers of independent cinemas, shown as one public chain. */
 export type IndependentProvider =
   | 'ticketingcine'
   | 'scare'
   | 'webedia'
   | 'cotecine'
+  | 'cinedigital'
 /** Brands of cinemas read through one of those platforms. */
 export type CinemaBrand =
   | 'utopia'

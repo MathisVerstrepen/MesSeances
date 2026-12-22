@@ -28,6 +28,7 @@ var sourceProviders = [...]Provider{
 	ProviderScare,
 	ProviderWebedia,
 	ProviderCotecine,
+	ProviderCinedigital,
 }
 
 // SourceProviders returns a fresh copy of the synchronized providers in

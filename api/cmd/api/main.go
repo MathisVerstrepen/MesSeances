@@ -19,6 +19,7 @@ import (
 	"messeances/api/internal/accountmail"
 	"messeances/api/internal/accounts"
 	"messeances/api/internal/cgr"
+	"messeances/api/internal/cinedigital"
 	"messeances/api/internal/cinemovida"
 	"messeances/api/internal/cineode"
 	"messeances/api/internal/cineville"
@@ -629,6 +630,9 @@ func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.
 			}, sources),
 			synccontrol.CotecineConnector(func() (cotecine.Getter, error) {
 				return cotecine.NewClient(cotecine.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
+			}, sources),
+			synccontrol.CinedigitalConnector(func() (cinedigital.Getter, error) {
+				return cinedigital.NewClient(cinedigital.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
 			}, sources),
 		},
 	}

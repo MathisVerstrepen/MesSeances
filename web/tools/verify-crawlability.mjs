@@ -354,6 +354,9 @@ function safePosterUrl(value) {
       ((hostname === 'acsta.net' || hostname.endsWith('.acsta.net')) &&
         parsed.pathname !== '/' &&
         !parsed.pathname.includes('%')) ||
+      /^https:\/\/(?:cinemedia\.cine\.digital\/medias\/[0-9]+|[a-z][a-z0-9]{2,62}\.cineoffice\.fr\/img)\/[a-f0-9]{2}\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpeg|jpg|png|webp)$/.test(
+        value,
+      ) ||
       (value === parsed.href &&
         value.length <= 2048 &&
         /^https:\/\/srv-web-vista\.mk2\.com\/CDN\/media\/entity\/get\/FilmPosterGraphic\/HO[0-9]{1,117}$/.test(
@@ -412,7 +415,8 @@ function reservationUrl(showtime) {
   if (
     showtime.provider === 'scare' ||
     showtime.provider === 'webedia' ||
-    showtime.provider === 'cotecine'
+    showtime.provider === 'cotecine' ||
+    showtime.provider === 'cinedigital'
   )
     return independentReservationUrl(showtime)
   // Match Véo original bytes and cinema-qualified identity before generic parsing.
@@ -691,8 +695,8 @@ function majesticReservationUrl(showtime) {
   return null
 }
 
-// SCARE, Webedia and Cotecine link to each cinema's own ticketing pages: canonical
-// public HTTPS URLs bound to the showing's cinema. Mirrors
+// SCARE, Webedia, Cotecine and Ciné Digital link to each cinema's own ticketing
+// pages: canonical public HTTPS URLs bound to the showing's cinema. Mirrors
 // app/utils/independentProviders.ts.
 function independentReservationUrl(showtime) {
   const raw = String(showtime.booking_url ?? '')
@@ -720,6 +724,7 @@ function independentReservationUrl(showtime) {
     webedia: /^webedia-showing-([A-Z][A-Z0-9]{4})-[a-f0-9]{32}$/,
     cotecine:
       /^cotecine-showing-([1-9][0-9]{0,6})-(?:[1-9][0-9]{0,9}|[1-9][0-9]{0,6}-[a-z0-9]+(?:-[a-z0-9]+)*)-[1-9][0-9]{0,11}$/,
+    cinedigital: /^cinedigital-showing-([a-z][a-z0-9]{2,62})-[1-9][0-9]{0,18}$/,
   }[showtime.provider]
   if (showtime.id !== undefined) {
     const match = pattern.exec(showtime.id ?? '')

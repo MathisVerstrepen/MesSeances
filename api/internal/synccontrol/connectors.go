@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"messeances/api/internal/cgr"
+	"messeances/api/internal/cinedigital"
 	"messeances/api/internal/cinemovida"
 	"messeances/api/internal/cineode"
 	"messeances/api/internal/cineville"
@@ -59,6 +60,7 @@ var providerRegistry = [...]providerTraits{
 	{target: TargetScare, enrichUnknownRuntime: true, classify: classifyProxy},
 	{target: TargetWebedia, budget: fetchBudgetCrawl, enrichUnknownRuntime: true, classify: classifyProxy},
 	{target: TargetCotecine, budget: fetchBudgetCrawl, enrichUnknownRuntime: true, classify: classifyProgramProxy},
+	{target: TargetCinedigital, enrichUnknownRuntime: true, classify: classifyProxy},
 }
 
 // sourceOutcome maps the summary counters most providers share.
@@ -347,6 +349,41 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 			return o
 		},
 		outcome: func(s cotecine.SyncSummary) SyncOutcome {
+			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
+			outcome.Skipped = s.Skipped
+			return outcome
+		},
+	}
+}
+
+// CinedigitalConnector serves the Ciné Digital cinemas listed in sync_sources:
+// the source key is the host name of the cinema's ticketing site and params its
+// name and address. A source whose params do not decode keeps empty fields,
+// which the synchronizer rejects.
+func CinedigitalConnector(newClient func() (cinedigital.Getter, error), sources SourceLister) *SourceConnector[cinedigital.Getter, cinedigital.SyncOptions, cinedigital.SyncSummary] {
+	return &SourceConnector[cinedigital.Getter, cinedigital.SyncOptions, cinedigital.SyncSummary]{
+		target: TargetCinedigital, newClient: newClient, sync: cinedigital.Sync, sources: sources,
+		options: func(from string, now time.Time) cinedigital.SyncOptions {
+			return cinedigital.SyncOptions{From: from, Now: now}
+		},
+		withSources: func(o cinedigital.SyncOptions, sources []syncsource.Source) cinedigital.SyncOptions {
+			o.Sources = make([]cinedigital.Source, len(sources))
+			for i, source := range sources {
+				o.Sources[i] = cinedigital.Source{Cinema: source.Key}
+				var params struct {
+					Name       string `json:"name"`
+					Address    string `json:"address"`
+					PostalCode string `json:"postal_code"`
+					City       string `json:"city"`
+				}
+				if json.Unmarshal(source.Params, &params) != nil {
+					continue
+				}
+				o.Sources[i].Name, o.Sources[i].Address, o.Sources[i].PostalCode, o.Sources[i].City = params.Name, params.Address, params.PostalCode, params.City
+			}
+			return o
+		},
+		outcome: func(s cinedigital.SyncSummary) SyncOutcome {
 			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
 			outcome.Skipped = s.Skipped
 			return outcome

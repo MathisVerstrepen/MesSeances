@@ -7,15 +7,15 @@ import (
 	"messeances/api/internal/schedule"
 )
 
-// TicketingCiné, SCARE, Webedia and Cotecine cinemas rank and filter as one
-// public "independants" chain, except a cinema of a known brand: the Cotecine
+// TicketingCiné, SCARE, Webedia, Cotecine and Ciné Digital cinemas rank and filter
+// as one public "independants" chain, except a cinema of a known brand: the Cotecine
 // fixture is a Confluences cinema. Other providers keep their own chain.
 func TestIndependentAndBrandChainsGroupStatisticsIntegration(t *testing.T) {
 	pool := newHistoryPool(t)
 	s := NewStore(pool)
-	historyPublish(t, s, testDataset(), ticketingcineTestDataset(t), scareTestDataset(t), webediaTestDataset(t), cotecineTestDataset(t))
+	historyPublish(t, s, testDataset(), ticketingcineTestDataset(t), scareTestDataset(t), webediaTestDataset(t), cotecineTestDataset(t), cinedigitalTestDataset(t))
 	all := historyGet(t, s, schedule.StatisticsQuery{})
-	want := map[schedule.Provider][2]int{schedule.ChainIndependent: {3, 7}, schedule.ProviderUGC: {3, 5}, schedule.ChainConfluences: {1, 2}}
+	want := map[schedule.Provider][2]int{schedule.ChainIndependent: {4, 9}, schedule.ProviderUGC: {3, 5}, schedule.ChainConfluences: {1, 2}}
 	if len(all.Chains) != len(want) {
 		t.Fatalf("chains=%+v", all.Chains)
 	}
@@ -32,7 +32,7 @@ func TestIndependentAndBrandChainsGroupStatisticsIntegration(t *testing.T) {
 		filter, chain       schedule.Provider
 		theaters, showtimes int
 	}{
-		{schedule.ChainIndependent, schedule.ChainIndependent, 3, 7},
+		{schedule.ChainIndependent, schedule.ChainIndependent, 4, 9},
 		{schedule.ChainConfluences, schedule.ChainConfluences, 1, 2},
 		{schedule.ProviderScare, schedule.ChainIndependent, 1, 3},
 		// The ticketing platform still finds its branded cinema.

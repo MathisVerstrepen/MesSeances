@@ -38,6 +38,7 @@ const (
 	TargetScare           Target = "scare"
 	TargetWebedia         Target = "webedia"
 	TargetCotecine        Target = "cotecine"
+	TargetCinedigital     Target = "cinedigital"
 	TargetMetadataRefresh Target = "tmdb_metadata_refresh"
 	TargetUpcomingMovies  Target = "tmdb_upcoming_movies"
 )
