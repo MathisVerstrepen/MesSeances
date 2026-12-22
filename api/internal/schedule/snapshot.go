@@ -354,13 +354,17 @@ func (v *SnapshotView) cityBucket(value string) (int, bool) {
 	return position, found
 }
 
-// canonicalCityBucket accepts only a canonical slug, or a legacy slug whose
-// hash suffix once separated spellings of the now merged city.
+// canonicalCityBucket accepts only a canonical slug, or a legacy slug of the
+// now merged city: a hash suffix once separated spellings, and arrondissements
+// were once cities of their own ("paris-10e-arrondissement").
 func (v *SnapshotView) canonicalCityBucket(slug string) (int, bool) {
 	if position, found := v.cityBucketBySlug[slug]; found {
 		return position, true
 	}
 	base := legacyCitySlugSuffix.ReplaceAllString(slug, "")
+	if base == slug && cityBaseSlug(slug) == slug {
+		base = cityLabel(slug)
+	}
 	if base == slug {
 		return 0, false
 	}
