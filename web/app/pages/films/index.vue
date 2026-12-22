@@ -934,7 +934,7 @@ const socialImageUrl = absoluteSiteUrl(
 const socialImageAlt =
   'Films à l’affiche sur MesSeances : tous les films, toutes leurs séances.'
 const pageDescription =
-  'Parcourez les films actuellement au cinéma, recherchez un titre et consultez toutes les séances disponibles.'
+  'Tous les films actuellement au cinéma sur MesSeances : recherchez un titre et consultez toutes les séances disponibles.'
 const rawQueryKeys = computed(() => Object.keys(route.query))
 const isPageOnlyQuery = computed(
   () => rawQueryKeys.value.length === 1 && rawQueryKeys.value[0] === 'page',

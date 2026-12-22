@@ -25,7 +25,9 @@ function scrollToTop() {
   <footer
     class="editorial-footer relative overflow-hidden border-t-2 border-ink bg-[#f8f7f2] text-ink"
   >
+    <!-- Google only honours data-nosnippet on div, span and section. -->
     <div
+      data-nosnippet
       class="[background-image:linear-gradient(rgba(39,39,42,0.075)_1px,transparent_1px),linear-gradient(90deg,rgba(39,39,42,0.075)_1px,transparent_1px)] [background-size:32px_32px]"
     >
       <div
@@ -164,7 +166,7 @@ function scrollToTop() {
       </div>
     </div>
 
-    <div class="border-y-2 border-ink bg-surface">
+    <div data-nosnippet class="border-y-2 border-ink bg-surface">
       <div
         class="mx-auto flex max-w-[1440px] flex-col gap-4 px-4 py-4 font-mono text-[10px] font-bold uppercase tracking-[0.1em] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-10"
       >
@@ -202,6 +204,7 @@ function scrollToTop() {
     </div>
 
     <div
+      data-nosnippet
       class="relative mx-auto h-[clamp(6rem,13vw,11rem)] max-w-[1440px] overflow-hidden px-4 pt-10 sm:px-6 sm:pt-14 lg:px-10"
     >
       <span

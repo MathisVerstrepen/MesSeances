@@ -95,7 +95,9 @@ onMounted(() => {
     class="top-0 z-30 border-b-2 border-ink bg-[#f8f7f2]/95 backdrop-blur-sm"
     :class="hasCompactPageControls ? 'relative lg:sticky' : 'sticky'"
   >
+    <!-- Google only honours data-nosnippet on div, span and section. -->
     <div
+      data-nosnippet
       class="mx-auto flex min-h-16 max-w-[1440px] flex-wrap items-center px-4 sm:px-6 lg:min-h-[4.5rem] lg:flex-nowrap lg:px-10"
     >
       <NuxtLink
