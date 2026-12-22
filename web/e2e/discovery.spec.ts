@@ -580,6 +580,62 @@ test('a dense city lists compact rows with tabs, week and filters in its address
   await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
 })
 
+test('a dense city filters from a bottom sheet on phones', async ({
+  page,
+  request,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'mobile', 'Wider screens use menus')
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await request.post('/__playwright/scenario', {
+    data: { scrollCatalog: 'long' },
+  })
+  await openPage(page, cityPath)
+  const trigger = page.getByRole('button', { name: /^Filtres/ })
+  await expect(trigger.locator('svg')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /^Trier : / }).locator('svg'),
+  ).toBeVisible()
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Filtres' })
+  await expect(
+    dialog.getByRole('button', { name: 'Fermer les filtres' }),
+  ).toBeFocused()
+  const sheet = (await dialog.locator('form').boundingBox())!
+  const viewport = page.viewportSize()!
+  expect(sheet.width).toBe(viewport.width)
+  expect(sheet.y).toBeGreaterThan(0)
+  expect(sheet.y + sheet.height).toBe(viewport.height)
+  await page.screenshot({ path: testInfo.outputPath('city-filters.png') })
+
+  const version = dialog.getByRole('combobox', { name: 'Version' })
+  // Nothing changes behind the sheet before « Appliquer ».
+  await version.selectOption('VOSTFR')
+  await expect(page).toHaveURL(new RegExp(`${cityPath}$`))
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await expect(version).toHaveValue('ALL')
+  await version.selectOption('VOSTFR')
+  await dialog.getByRole('checkbox', { name: new RegExp(theater.name) }).check()
+  await dialog.getByRole('button', { name: 'Appliquer' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(
+    new RegExp(`${cityPath}\\?theaters=${theater.id}&language=VOSTFR$`),
+  )
+  await expect(trigger).toHaveText('Filtres : 2')
+  await expect(page.getByText(/36 films dans 1 cinéma, du /)).toBeVisible()
+
+  await trigger.click()
+  await dialog.getByRole('button', { name: 'Effacer les filtres' }).click()
+  await expect(page).toHaveURL(new RegExp(`${cityPath}$`))
+  await page.mouse.click(1, 1)
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
+  expect(await page.evaluate(() => document.body.style.overflow)).toBe('')
+  await noOverflow(page)
+})
+
 test('the former directory of a city moved to its page, with the shared cinemas only', async ({
   request,
 }) => {
