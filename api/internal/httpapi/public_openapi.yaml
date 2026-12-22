@@ -125,18 +125,17 @@ paths:
         - $ref: "#/components/parameters/CitySlugPath"
         - name: date
           in: query
-          description: Première journée à l'heure de Paris. Aujourd'hui si absente, ou la prochaine journée avec une séance quand `days` vaut 1.
+          description: Première journée à l'heure de Paris. Aujourd'hui si absente, ou la prochaine journée avec une séance quand le programme porte sur une seule journée.
           schema:
             type: string
             format: date
         - name: days
           in: query
-          description: Nombre de journées consécutives.
+          description: "Nombre de journées consécutives. Si absent : 1 avec `date` ou `movie`, sinon 7 dans une ville dense et 1 ailleurs."
           schema:
             type: integer
             minimum: 1
             maximum: 7
-            default: 1
         - name: selection
           in: query
           description: "`new` garde les films sortis en France dans les 14 jours avant la période ou pendant celle-ci, `classics` les classiques, sans les programmes courts d'animation."

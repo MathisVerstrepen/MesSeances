@@ -151,9 +151,25 @@ func TestCityProgrammeCountsTheBusyFilmsOfADenseCity(t *testing.T) {
 		sessions = append(sessions, cityTestSession{movie: 3, theater: "ugc-2", date: "2026-08-15", clock: fmt.Sprintf("%d:00", 12+hour)})
 	}
 	service := cityProgrammeService(t, 5, movies, sessions)
-	result, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille"})
+	result, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1})
 	if err != nil || !result.Compact || len(result.OtherMovies) != 0 {
 		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	for name, test := range map[string]struct {
+		query   CityProgrammeQuery
+		through string
+	}{
+		"no period":  {CityProgrammeQuery{}, "2026-08-21"},
+		"one cinema": {CityProgrammeQuery{TheaterIDs: []string{"ugc-1"}}, "2026-08-21"},
+		"a date":     {CityProgrammeQuery{Date: "2026-08-15"}, "2026-08-15"},
+		"one day":    {CityProgrammeQuery{Days: 1}, "2026-08-15"},
+		"one film":   {CityProgrammeQuery{Movie: "film-1"}, "2026-08-15"},
+	} {
+		test.query.Slug = "lille"
+		got, err := service.CityProgramme(test.query)
+		if err != nil || got.From != "2026-08-15" || got.Through != test.through {
+			t.Errorf("%s: from=%s through=%s err=%v", name, got.From, got.Through, err)
+		}
 	}
 	detailed := map[string]bool{}
 	for _, item := range result.Items {

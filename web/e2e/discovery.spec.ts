@@ -538,7 +538,10 @@ test('a dense city lists compact rows with tabs, week and filters in its address
     data: { scrollCatalog: 'long' },
   })
   await openPage(page, cityPath)
-  await expect(page.getByText('72 films dans 1 cinéma.')).toBeVisible()
+  await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
+  await expect(
+    page.getByRole('tab', { name: 'Cette semaine' }),
+  ).toHaveAttribute('aria-selected', 'true')
   const films = page.getByRole('region', { name: 'Films' })
   await expect(films.getByRole('heading', { level: 3 })).toHaveCount(40)
   await noOverflow(page)
@@ -549,15 +552,17 @@ test('a dense city lists compact rows with tabs, week and filters in its address
     .getByRole('link', { name: /^Nouveautés/ })
     .click()
   await expect(page).toHaveURL(/\/ville\/lille\?selection=new$/)
-  await expect(page.getByText('72 nouveautés dans 1 cinéma.')).toBeVisible()
-  await page.getByRole('tab', { name: 'Cette semaine' }).click()
-  await expect(page).toHaveURL(/selection=new&period=week$/)
   await expect(page.getByText(/72 nouveautés dans 1 cinéma, du /)).toBeVisible()
+  // Any day keeps its date in the address, the first one included.
+  await page.getByRole('tab').nth(1).click()
+  await expect(page).toHaveURL(/selection=new&date=\d{4}-\d{2}-\d{2}$/)
+  await expect(page.getByText('72 nouveautés dans 1 cinéma.')).toBeVisible()
   await noOverflow(page)
-  await page.goBack()
-  await page.goBack()
-  await expect(page).toHaveURL(new RegExp(`${cityPath}$`))
-  await expect(page.getByText('72 films dans 1 cinéma.')).toBeVisible()
+  await page.getByRole('tab', { name: 'Cette semaine' }).click()
+  await expect(page).toHaveURL(/\/ville\/lille\?selection=new$/)
+  await expect(page.getByText(/72 nouveautés dans 1 cinéma, du /)).toBeVisible()
+  await openPage(page, `${cityPath}?period=week`)
+  await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
 })
 
 test('the former directory of a city moved to its page, with the shared cinemas only', async ({

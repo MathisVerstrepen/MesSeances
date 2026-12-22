@@ -52,7 +52,9 @@ type CityProgrammeQuery struct {
 	Slug string
 	// Date opens the period. Empty means today, or the next date with a
 	// session when Days is 1 and nothing plays today.
-	Date        string
+	Date string
+	// Days 0 lets the city decide: without a date nor a film, a dense city
+	// opens on the week and any other one on the day.
 	Days        int
 	Selection   CityProgrammeSelection
 	TheaterIDs  []string
@@ -197,6 +199,15 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 	local := now.In(s.location)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, s.location)
 	dates := cityAvailableDates(view, bucket, today.Format(dateLayout))
+	catalog := cityCatalog{view: view, items: make(map[string]MovieCatalogItem), excluded: query.ExcludedTypes}
+	classics := catalog.upcomingClassics(bucket, today)
+	compact := len(bucket.catalogPositions) >= denseCityTheaters || classics >= denseCityClassics
+	if query.Days == 0 {
+		query.Days = 1
+		if compact && query.Date == "" && query.Movie == "" {
+			query.Days = maxCityProgrammeDays
+		}
+	}
 	from, err := s.cityProgrammeStart(query, today, dates)
 	if err != nil {
 		return CityProgramme{}, err
@@ -208,12 +219,9 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 	through := from.AddDate(0, 0, query.Days-1)
 	result := CityProgramme{
 		GeneratedAt: view.data.GeneratedAt, City: City{Name: bucket.city, Slug: bucket.slug}, AvailableDates: dates,
-		From: from.Format(dateLayout), Through: through.Format(dateLayout),
+		From: from.Format(dateLayout), Through: through.Format(dateLayout), Compact: compact, UpcomingClassicCount: classics,
 		Theaters: make([]CityProgrammeTheater, 0, len(bucket.catalogPositions)), Cycles: []CityProgrammeCycle{}, Items: []CityProgrammeMovie{}, OtherMovies: []CityProgrammeOtherMovie{},
 	}
-	catalog := cityCatalog{view: view, items: make(map[string]MovieCatalogItem), excluded: query.ExcludedTypes}
-	result.UpcomingClassicCount = catalog.upcomingClassics(bucket, today)
-	result.Compact = len(bucket.catalogPositions) >= denseCityTheaters || result.UpcomingClassicCount >= denseCityClassics
 
 	movies, playing := make(map[string]*cityProgrammeMovie), make(map[string]bool)
 	newFrom := from.AddDate(0, 0, -cityProgrammeNewDays).Format(dateLayout)
@@ -305,10 +313,7 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 }
 
 func validateCityProgrammeQuery(query *CityProgrammeQuery) error {
-	if query.Days == 0 {
-		query.Days = 1
-	}
-	if query.Days < 1 || query.Days > maxCityProgrammeDays {
+	if query.Days < 0 || query.Days > maxCityProgrammeDays {
 		return invalid("Le paramètre days doit être compris entre 1 et 7.")
 	}
 	if query.Limit == 0 {

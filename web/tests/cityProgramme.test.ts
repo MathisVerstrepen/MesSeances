@@ -120,6 +120,22 @@ test('classics open on the week, by director, until a day is chosen', () => {
   assert.deepEqual(parseCityView(query), day)
 })
 
+test('a dense city opens on the week, and keeps a chosen day in its address', () => {
+  const view = parseCityView({}, true)
+  assert.equal(view.week, true)
+  assert.equal(view.sort, 'showtimes')
+  assert.deepEqual(cityViewQuery({}, view, today, true), {})
+  const day = { ...view, week: false, date: today }
+  const query = cityViewQuery({}, day, today, true)
+  assert.deepEqual(query, { date: today })
+  assert.deepEqual(parseCityView(query, true), day)
+  // An older explicit week reads the same and loses its parameter.
+  assert.deepEqual(parseCityView({ period: 'week' }, true), view)
+  assert.deepEqual(cityViewQuery({ period: 'week' }, view, today, true), {})
+  // The API picks the period: the page asks for none before it knows the city.
+  assert.equal(cityProgrammeParams(parseCityView({}), '').days, undefined)
+})
+
 test('every view reads back from its address and keeps foreign parameters', () => {
   const view = {
     selection: 'new',

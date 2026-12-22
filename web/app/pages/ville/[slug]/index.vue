@@ -59,7 +59,6 @@ const slug = computed(() => {
   const value = route.params.slug
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
 })
-const requestedView = computed(() => parseCityView(route.query))
 const excludedTypes = computed(() =>
   [...displayPreferences.hiddenElsewhere.value].sort().join(','),
 )
@@ -68,19 +67,20 @@ const excludedTypes = computed(() =>
 const hidesWatched = computed(() => watchedDiscovery.hide.value)
 const params = computed(() =>
   cityProgrammeParams(
-    requestedView.value,
+    parseCityView(route.query),
     excludedTypes.value,
     hidesWatched.value,
   ),
 )
 
 async function loadCity(): Promise<CityState> {
-  const view = requestedView.value
+  const query = route.query
   try {
+    const programme = await api.cityProgramme(slug.value, params.value)
     return {
       kind: 'success',
-      programme: await api.cityProgramme(slug.value, params.value),
-      view,
+      programme,
+      view: parseCityView(query, programme.compact),
     }
   } catch (error) {
     if (isNotFoundError(error)) return { kind: 'not-found' }
@@ -102,6 +102,9 @@ const success = computed(() =>
   state.value?.kind === 'success' ? state.value : null,
 )
 const programme = computed(() => success.value?.programme ?? null)
+const requestedView = computed(() =>
+  parseCityView(route.query, programme.value?.compact),
+)
 const notFound = computed(() => state.value?.kind === 'not-found')
 const upstreamError = computed(() =>
   state.value?.kind === 'upstream-error' ? state.value.errorMessage : '',
@@ -148,6 +151,7 @@ function viewQuery(change: Partial<CityView>) {
     route.query,
     { ...requestedView.value, page: 1, ...change },
     defaultDate.value,
+    programme.value?.compact,
   )
 }
 function viewHref(change: Partial<CityView>) {
@@ -318,6 +322,7 @@ const pageDescription = computed(() =>
         programme.value.theaters.length,
         programme.value.items.map((film) => film.movie.title),
         programme.value.total,
+        view.value.week,
       )
     : 'Les séances de cinéma du jour, ville par ville.',
 )

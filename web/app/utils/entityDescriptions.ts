@@ -24,10 +24,12 @@ export function cityShowtimesDescription(
   theaterCount: number,
   movieTitles: readonly string[],
   movieCount?: number,
+  week = false,
 ): string {
   const theaters = countLabel(theaterCount, 'cinéma', 'cinémas')
   const films = titlesSummary(movieTitles, movieCount)
+  const hours = `horaires ${week ? 'de la semaine' : 'du jour'}`
   return films
-    ? `Séances de cinéma à ${name} : horaires du jour dans ${theaters}. À l’affiche : ${films}. Versions VF et VOSTFR, réservation.`
-    : `Séances de cinéma à ${name} : horaires du jour dans ${theaters}.`
+    ? `Séances de cinéma à ${name} : ${hours} dans ${theaters}. À l’affiche : ${films}. Versions VF et VOSTFR, réservation.`
+    : `Séances de cinéma à ${name} : ${hours} dans ${theaters}.`
 }

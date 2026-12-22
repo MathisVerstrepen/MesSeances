@@ -13,6 +13,10 @@ test('city descriptions lead with the films on screen', () => {
     ]),
     'Séances de cinéma à Lille : horaires du jour dans 3 cinémas. À l’affiche : Hunger Games, Billie, Jupiter et 2 autres films. Versions VF et VOSTFR, réservation.',
   )
+  assert.equal(
+    cityShowtimesDescription('Paris', 46, ['Dune'], 171, true),
+    'Séances de cinéma à Paris : horaires de la semaine dans 46 cinémas. À l’affiche : Dune et 170 autres films. Versions VF et VOSTFR, réservation.',
+  )
   // A page listing only its first films still counts them all.
   assert.equal(
     cityShowtimesDescription('Dole', 1, ['Billie', 'Jupiter'], 13),

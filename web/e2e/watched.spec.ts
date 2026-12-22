@@ -379,7 +379,7 @@ test('a city hides watched films from its list, its counts and its first page', 
   const films = page.locator('#city-programme h3')
   await expect(films).toHaveCount(30)
   await expect(films.first()).toContainText('Inédit')
-  await expect(page.getByText('30 films dans 1 cinéma.')).toBeVisible()
+  await expect(page.getByText(/30 films dans 1 cinéma, du /)).toBeVisible()
   await expect(page.locator(badge)).toHaveCount(0)
   await expect(
     page.getByRole('link', { name: 'Voir plus de films' }),
@@ -395,7 +395,7 @@ test('a city adds films in place while it hides watched ones', async ({
   })
   await openPage(page, '/ville/lille')
   const films = page.locator('#city-programme h3')
-  await expect(page.getByText('220 films dans 1 cinéma.')).toBeVisible()
+  await expect(page.getByText(/220 films dans 1 cinéma, du /)).toBeVisible()
   await expect(films).toHaveCount(40)
   const more = page.getByRole('link', { name: 'Voir plus de films' })
   await more.click()

@@ -82,8 +82,19 @@ export function defaultCitySort(
   return selection === 'classics' ? 'cycles' : 'showtimes'
 }
 
-/** Classics open on the week: most of them have a single session in it. */
-export function parseCityView(query: LocationQuery): CityView {
+/**
+ * Without a day in the address, a dense city opens on the week. So do classics
+ * anywhere: most of them have a single session in it.
+ */
+function opensOnWeek(selection: CityProgrammeSelection, dense: boolean) {
+  return dense || selection === 'classics'
+}
+
+/**
+ * Whether the city is dense is only known from its programme: before that, the
+ * API picks the same period itself.
+ */
+export function parseCityView(query: LocationQuery, dense = false): CityView {
   const value = (key: string) => singularQueryValue(query[key])
   const selection =
     enumQueryValue(value('selection'), ['new', 'classics']) ?? 'all'
@@ -91,7 +102,8 @@ export function parseCityView(query: LocationQuery): CityView {
   const theaters = (value('theaters') ?? '').split(',').filter(Boolean)
   return {
     selection,
-    week: !date && (selection === 'classics' || value('period') === 'week'),
+    week:
+      !date && (opensOnWeek(selection, dense) || value('period') === 'week'),
     date,
     theaters: [...new Set(theaters)].slice(0, 100),
     language: enumQueryValue(value('language'), queryLanguageValues) ?? 'ALL',
@@ -110,23 +122,24 @@ export function parseCityView(query: LocationQuery): CityView {
   }
 }
 
-/** The address of a view. Defaults, and the opening day, are left out. */
+/** The address of a view. Defaults, and the opening period, are left out. */
 export function cityViewQuery(
   query: LocationQuery,
   view: CityView,
   defaultDate: string,
+  dense = false,
 ): LocationQuery {
-  // Without a period, classics open on the week and anything else on the day.
+  const weekFirst = opensOnWeek(view.selection, dense)
   const date = view.week
     ? undefined
-    : view.selection === 'classics'
+    : weekFirst
       ? (view.date ?? defaultDate)
       : view.date === defaultDate
         ? undefined
         : view.date
   return mergeOwnedQuery(query, OWNED_QUERY_KEYS, {
     selection: view.selection === 'all' ? undefined : view.selection,
-    period: view.week && view.selection !== 'classics' ? 'week' : undefined,
+    period: view.week && !weekFirst ? 'week' : undefined,
     date,
     theaters: view.theaters.length ? view.theaters.join(',') : undefined,
     language: view.language === 'ALL' ? undefined : view.language,
