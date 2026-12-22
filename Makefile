@@ -22,7 +22,7 @@ PROD_COMPOSE = docker compose --env-file deploy/.env.production -f deploy/compos
 # of them always answers, and a new web that fails to start leaves the old
 # standby serving.
 prod:
-	$(PROD_COMPOSE) pull
+	$(PROD_COMPOSE) pull api web
 	$(PROD_COMPOSE) up -d --wait api
 	$(PROD_COMPOSE) up -d --wait --no-deps web
 	$(PROD_COMPOSE) up -d --wait
