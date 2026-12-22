@@ -221,6 +221,7 @@ test('config preserves private policies, disables competing reloads, filters mut
   )
   assert.equal(config.experimental.checkOutdatedBuildInterval, false)
   assert.equal(config.experimental.emitRouteChunkError, 'manual')
+  assert.equal(config.experimental.payloadExtraction, 'client')
   assert.equal(config.pwa.client.registerPlugin, false)
   assert.equal(config.pwa.injectRegister, false)
   assert.equal(config.pwa.registerType, 'prompt')
