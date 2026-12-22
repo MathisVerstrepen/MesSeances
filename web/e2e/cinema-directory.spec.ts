@@ -69,6 +69,43 @@ test('directory home lists regions as a borderless two-column grid of links', as
   await expect(page).toHaveURL(/\/cinemas$/)
 })
 
+test('directory home links every city and cinema page from the server HTML', async ({
+  page,
+  request,
+}, info) => {
+  const html = await (await request.get('/cinemas')).text()
+  const theaters: { slug: string; city_slug: string }[] = await (
+    await request.get('/api/v1/theaters')
+  ).json()
+  expect(theaters.length).toBeGreaterThan(0)
+  for (const theater of theaters) {
+    expect(html).toContain(`href="/cinema/${theater.slug}"`)
+    expect(html).toContain(`href="/ville/${theater.city_slug}"`)
+  }
+
+  await openPage(page, '/cinemas')
+  const listing = page.getByRole('region', {
+    name: 'Toutes les villes et leurs cinémas',
+  })
+  await listing.scrollIntoViewIfNeeded()
+  const city = listing.locator('a[href^="/ville/"]').first()
+  await expect(city).toBeHidden()
+  await listing.locator('summary').first().click()
+  await expect(city).toBeVisible()
+  await page.screenshot({
+    path: info.outputPath('directory-listing.png'),
+    fullPage: true,
+  })
+  expect(await noHorizontalScroll(page)).toBe(true)
+
+  // The shared handler navigates inside the app, without a page load.
+  await page.evaluate(() => Object.assign(window, { sameDocument: true }))
+  const path = await city.getAttribute('href')
+  await city.click()
+  await expect(page).toHaveURL(new RegExp(`${path}$`))
+  expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true)
+})
+
 test('search suggests postal codes, departments and arrondissements and opens a territory', async ({
   page,
 }, info) => {
