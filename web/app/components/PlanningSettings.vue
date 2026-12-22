@@ -7,12 +7,13 @@ import {
   queryLanguageOptions,
 } from '~/utils/showtimeFilters'
 import { languageOptionTitle } from '~/utils/languageGlossary'
+import { type SpecialChoice, specialOptions } from '~/utils/specialSessions'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 interface SettingsQuery {
   mode?: string
   format?: string
-  advance_screening?: string
+  special?: string
   language?: string
   zoom?: string
   shared_theaters?: string
@@ -21,7 +22,7 @@ interface SettingsQuery {
 const props = defineProps<{
   mode: 'theater' | 'movie'
   format: QueryFormat
-  advanceOnly: boolean
+  special: SpecialChoice
   language: Language
   zoom: 15 | 30 | 60
   theaterIds: readonly string[]
@@ -43,7 +44,7 @@ const theaterListOpen = ref(false)
 const validationMessage = ref('')
 const draftMode = ref(props.mode)
 const draftFormat = ref(props.format)
-const draftAdvanceOnly = ref(props.advanceOnly)
+const draftSpecial = ref(props.special)
 const draftLanguage = ref(props.language)
 const draftZoom = ref(props.zoom)
 const draftTheaterIds = ref<string[]>([])
@@ -69,7 +70,7 @@ let active = true
 function resetDraft() {
   draftMode.value = props.mode
   draftFormat.value = props.format
-  draftAdvanceOnly.value = props.advanceOnly
+  draftSpecial.value = props.special
   draftLanguage.value = props.language
   draftZoom.value = props.zoom
   draftTheaterIds.value = [...effectiveTheaterIds.value]
@@ -159,7 +160,7 @@ function apply() {
   const values: SettingsQuery = {
     mode: draftMode.value === 'theater' ? undefined : draftMode.value,
     format: draftFormat.value === 'ALL' ? undefined : draftFormat.value,
-    advance_screening: draftAdvanceOnly.value ? '1' : undefined,
+    special: draftSpecial.value === 'ALL' ? undefined : draftSpecial.value,
     language: draftLanguage.value === 'ALL' ? undefined : draftLanguage.value,
     zoom: draftZoom.value === 30 ? undefined : String(draftZoom.value),
   }
@@ -183,7 +184,7 @@ watch(
   () => [
     props.mode,
     props.format,
-    props.advanceOnly,
+    props.special,
     props.language,
     props.zoom,
     props.theaterIds,
@@ -434,21 +435,23 @@ onBeforeUnmount(() => {
               </select>
             </label>
 
-            <label
-              class="flex min-h-12 cursor-pointer items-center gap-3 border-2 border-ink bg-surface px-3 py-2.5 text-sm font-bold hover:bg-[#e8e6de]"
-            >
-              <input
-                v-model="draftAdvanceOnly"
-                type="checkbox"
-                class="peer sr-only"
-              >
+            <label class="block">
               <span
-                class="grid size-5 shrink-0 place-items-center border-2 border-ink bg-surface peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-checked:bg-ink peer-checked:text-white"
-                aria-hidden="true"
+                class="mb-1.5 block font-mono text-[0.62rem] font-black uppercase tracking-[0.14em]"
+                >Séances spéciales</span
               >
-                <Check v-if="draftAdvanceOnly" :size="14" stroke-width="3" />
-              </span>
-              Avant-premières seulement
+              <select
+                v-model="draftSpecial"
+                class="h-12 w-full min-w-0 rounded-none border-2 border-ink bg-surface pr-8 pl-[0.7rem] text-[0.8rem] font-extrabold text-ink focus-visible:z-[1] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <option
+                  v-for="option in specialOptions"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
             </label>
 
             <fieldset>

@@ -300,15 +300,6 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		}
 		includeAds = strings.EqualFold(rawValue, "true")
 	}
-	advanceScreening := false
-	if query.Has("advance_screening") {
-		rawValue := query.Get("advance_screening")
-		if !strings.EqualFold(rawValue, "true") && !strings.EqualFold(rawValue, "false") {
-			writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre advance_screening doit être true ou false.")
-			return
-		}
-		advanceScreening = strings.EqualFold(rawValue, "true")
-	}
 
 	result, err := api.schedule.SearchSlot(schedule.SlotQuery{
 		City:         query.Get("city"),
@@ -320,8 +311,7 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		IncludeAds:   includeAds,
 		Language:     language,
 		Format:       format,
-
-		AdvanceScreening: advanceScreening,
+		Special:      schedule.SpecialFilter(query.Get("special")),
 	})
 	if err != nil {
 		writeServiceError(w, err)

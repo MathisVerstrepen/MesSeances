@@ -16,8 +16,8 @@ test('accepts every supported route and owned query key', () => {
   const targets = [
     '/',
     '/planning?date=2026-08-22&language=VOSTFR&format=IMAX&mode=map&zoom=12',
-    '/planning?advance_screening=1',
-    '/recherche?theaters=ugc-25&advance_screening=1',
+    '/planning?special=any',
+    '/recherche?theaters=ugc-25&special=any',
     '/recherche?theaters=ugc-25%2Cugc-26&date=2026-08-22&start_after=18%3A00&finish_before=23%3A00&language=VF&format=2D&include_ads=true&buffer_ads=20&grouping=movie&layout=grid',
     '/films?q=Am%C3%A9lie+Poulain&sort=title&page=2&genres=Animation%2CDrame&duration=medium&date=2026-08-22&date_to=2026-08-24&all_theaters=1',
     '/credits',
@@ -67,7 +67,7 @@ test('accepts overlap search links while rejecting duplicates and other routes',
     true,
   )
   assert.equal(isValidShortLinkTarget('/films?allow_overlap=1'), false)
-  assert.equal(isValidShortLinkTarget('/films?advance_screening=1'), false)
+  assert.equal(isValidShortLinkTarget('/films?special=any'), false)
   assert.equal(
     isValidShortLinkTarget('/recherche?allow_overlap=1&allow_overlap=0'),
     false,

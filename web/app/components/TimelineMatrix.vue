@@ -23,6 +23,11 @@ import {
   showtimeTimingState,
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
+import {
+  emptySpecialMessage,
+  matchesSpecial,
+  type SpecialChoice,
+} from '~/utils/specialSessions'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 type TimelineMode = 'theater' | 'movie'
@@ -43,7 +48,7 @@ const props = defineProps<{
   mode: TimelineMode
   formatFilter: QueryFormat
   /** Only the sessions held before the film's French release. */
-  advanceOnly?: boolean
+  special?: SpecialChoice
   zoom: TimelineZoom
   // Nearby mode: each theater row adds its distance after the city.
   distances?: ReadonlyMap<string, number | null>
@@ -89,16 +94,15 @@ const hourLabels = computed(() => {
 })
 
 function matchesFilters(showtime: TimelineShowtime) {
-  if (props.advanceOnly && !showtime.advance_screening) return false
+  if (!matchesSpecial(showtime, props.special ?? 'ALL')) return false
   if (props.formatFilter === 'ALL') return true
   return showtime.format.toUpperCase() === props.formatFilter
 }
 
 const emptyMessage = computed(() => {
-  if (!props.advanceOnly) return 'Aucune séance pour ce format.'
-  return props.formatFilter === 'ALL'
-    ? 'Aucune avant-première à cette date.'
-    : 'Aucune avant-première pour ce format à cette date.'
+  if (!props.special || props.special === 'ALL')
+    return 'Aucune séance pour ce format.'
+  return emptySpecialMessage(props.special, props.formatFilter !== 'ALL')
 })
 
 function createRow(

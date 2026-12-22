@@ -420,11 +420,12 @@ paths:
           description: "`true` (défaut) si le créneau commence à l'heure affichée, publicité comprise ; `false` pour arriver au début du film."
           schema:
             type: boolean
-        - name: advance_screening
+        - name: special
           in: query
-          description: "`true` pour ne garder que les avant-premières, séances d'un film avant sa sortie française (`false` par défaut)."
+          description: "Ne garde que les séances spéciales : `any` pour toutes, ou un seul type. `advance_screening` désigne les séances d'un film avant sa sortie française, `film_lecture` une ciné-conférence et `surprise` un film surprise ; les autres valeurs sont celles de `labels`."
           schema:
-            type: boolean
+            type: string
+            enum: [any, advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise]
       responses:
         "200":
           description: Séances compatibles avec le créneau.

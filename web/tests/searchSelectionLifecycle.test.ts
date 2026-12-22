@@ -12,6 +12,7 @@ import type { SlotSearch } from '../app/utils/publicAnalytics.ts'
 import * as date from '../app/utils/date.ts'
 import * as routeQuery from '../app/utils/routeQuery.ts'
 import * as showtimeFilters from '../app/utils/showtimeFilters.ts'
+import * as specialSessions from '../app/utils/specialSessions.ts'
 import * as showtimeResults from '../app/utils/showtimeResults.ts'
 import { partitionWatchlistResults } from '../app/utils/watchlistResults.ts'
 import { buildCompleteSearchShareTarget } from '../app/utils/searchShareTarget.ts'
@@ -56,7 +57,7 @@ interface PageState {
     language: string
     date: string
     allowOverlap: boolean
-    advanceOnly: boolean
+    special: string
   }
   draftTheaterIds: Ref<string[]>
   draftBroadScope: Ref<boolean>
@@ -191,6 +192,7 @@ function harness(
     ...date,
     ...routeQuery,
     ...showtimeFilters,
+    ...specialSessions,
     ...showtimeResults,
     partitionWatchlistResults,
     useWatchlist: () => watchlist,
@@ -781,42 +783,40 @@ test('overlap state hydrates from links, canonicalizes malformed flags and reset
   }
 })
 
-test('advance screening filter is requested, shared, hydrated and reset', async (context) => {
-  const requests: Array<boolean | undefined> = []
+test('special session filter is requested, shared, hydrated and reset', async (context) => {
+  const requests: Array<string | undefined> = []
   const { page, route, stop } = harness({ ...searchQuery }, async (query) => {
-    requests.push(query.advance_screening)
+    requests.push(query.special)
     return response
   })
   context.after(stop)
   await page.initializePreferences()
   await settle()
-  assert.equal(page.form.advanceOnly, false)
-  page.form.advanceOnly = true
+  assert.equal(page.form.special, 'ALL')
+  page.form.special = 'debate'
   await page.submitSearch()
   await settle()
-  assert.equal(route.query.advance_screening, '1')
-  assert.deepEqual(requests, [undefined, true])
+  assert.equal(route.query.special, 'debate')
+  assert.deepEqual(requests, [undefined, 'debate'])
   const shared = page.shareTarget.value!
   assert.equal(isValidShortLinkTarget(shared), true)
   assert.equal(
-    new URL(shared, 'https://messeances.fr').searchParams.get(
-      'advance_screening',
-    ),
-    '1',
+    new URL(shared, 'https://messeances.fr').searchParams.get('special'),
+    'debate',
   )
 
   // An unknown value is dropped and searches every session.
-  route.query = { ...searchQuery, advance_screening: 'true' }
+  route.query = { ...searchQuery, special: 'true' }
   await settle()
-  assert.equal(page.form.advanceOnly, false)
-  assert.equal(route.query.advance_screening, undefined)
+  assert.equal(page.form.special, 'ALL')
+  assert.equal(route.query.special, undefined)
 
-  route.query = { ...searchQuery, advance_screening: '1' }
+  route.query = { ...searchQuery, special: 'debate' }
   await settle()
-  assert.equal(page.form.advanceOnly, true)
+  assert.equal(page.form.special, 'debate')
   route.query = {}
   await settle()
-  assert.equal(page.form.advanceOnly, false)
+  assert.equal(page.form.special, 'ALL')
 })
 
 test('shared selected-only state survives loading and validates only after results arrive', async (context) => {

@@ -20,7 +20,7 @@ const nonFilmLabels = {
   hypnosis: 'Spectacle sur place · Hypnose',
 } satisfies Record<NonFilmKind, string>
 
-const specialScreeningLabels = {
+export const specialScreeningLabels = {
   film_lecture: 'Ciné-conférence',
   surprise: 'Film surprise',
 } satisfies Record<SpecialScreening, string>

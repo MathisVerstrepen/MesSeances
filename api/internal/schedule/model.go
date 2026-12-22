@@ -384,6 +384,6 @@ type SlotQuery struct {
 	IncludeAds   bool
 	Language     Language
 	Format       Format
-	// AdvanceScreening keeps only the sessions held before the French release.
-	AdvanceScreening bool
+	// Special keeps only the sessions set apart from an ordinary screening.
+	Special SpecialFilter
 }
