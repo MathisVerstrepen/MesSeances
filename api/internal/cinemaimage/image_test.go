@@ -55,7 +55,7 @@ func TestNormalizeAspectAndSources(t *testing.T) {
 		format       string
 		orientation  uint16
 	}{
-		{"tiny", 1, 1, 1, 1, "png", 1}, {"portrait", 800, 2000, 640, 1600, "png", 1}, {"landscape", 2000, 800, 1600, 640, "jpeg", 1}, {"rotated", 320, 120, 120, 320, "png", 6}, {"static_webp", 32, 16, 32, 16, "webp", 1},
+		{"tiny", 1, 1, 1, 1, "png", 1}, {"portrait", 1200, 3400, 960, 2720, "png", 1}, {"landscape", 3400, 1200, 2720, 960, "jpeg", 1}, {"rotated", 320, 120, 120, 320, "png", 6}, {"static_webp", 32, 16, 32, 16, "webp", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := pngPhoto(t, tc.w, tc.h)
@@ -197,8 +197,9 @@ func TestNormalizeWebPFraming(t *testing.T) {
 	}
 }
 
-func TestNormalizeRejectsEncodedOutputOverCap(t *testing.T) {
-	im := image.NewNRGBA(image.Rect(0, 0, 1600, 1600))
+func noisyJPEG(t *testing.T, w, h, quality int) []byte {
+	t.Helper()
+	im := image.NewNRGBA(image.Rect(0, 0, w, h))
 	random := rand.New(rand.NewPCG(1, 2))
 	for i := 0; i < len(im.Pix); i += 4 {
 		n := random.Uint32()
@@ -208,13 +209,18 @@ func TestNormalizeRejectsEncodedOutputOverCap(t *testing.T) {
 		im.Pix[i+3] = 255
 	}
 	var b bytes.Buffer
-	if e := jpeg.Encode(&b, im, &jpeg.Options{Quality: 90}); e != nil {
+	if e := jpeg.Encode(&b, im, &jpeg.Options{Quality: quality}); e != nil {
 		t.Fatal(e)
 	}
 	if b.Len() > MaxInput {
-		t.Fatal("fixture exceeds input cap")
+		t.Fatal("fixture exceeds input cap", b.Len())
 	}
-	if _, e := Normalize(context.Background(), b.Bytes(), "image/jpeg"); !errors.Is(e, ErrTooLarge) {
-		t.Fatal("encoded output cap not enforced", e)
+	return b.Bytes()
+}
+
+func TestNormalizeTooHeavyPhotoFallsBackToSmallerEdge(t *testing.T) {
+	photo, err := Normalize(context.Background(), noisyJPEG(t, 2600, 1300, 85), "image/jpeg")
+	if err != nil || photo.Width != 1600 || photo.Height != 800 || len(photo.Bytes) > MaxOutput {
+		t.Fatal(photo.Width, photo.Height, len(photo.Bytes), err)
 	}
 }

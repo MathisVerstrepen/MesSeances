@@ -21,6 +21,7 @@ import (
 )
 
 var finalName = regexp.MustCompile(`^[a-f0-9]{32}\.webp$`)
+var variantFile = regexp.MustCompile(`^[a-f0-9]{32}-(800|1600)\.webp$`)
 var tempName = regexp.MustCompile(`^[a-f0-9]{32}\.tmp$`)
 
 // Store has one runtime owner. Close only after HTTP and cleanup have drained.
@@ -28,6 +29,7 @@ type Store struct {
 	root               *os.Root
 	dir, lock, cursor  *os.File
 	slots, publication chan struct{}
+	reductions         chan struct{}
 	mu                 sync.Mutex // active stage names
 	active             map[string]bool
 	sweepMu            sync.Mutex
@@ -54,7 +56,7 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, ErrStorage
 	}
-	s := &Store{root: root, slots: make(chan struct{}, 1), publication: make(chan struct{}, 1), active: make(map[string]bool)}
+	s := &Store{root: root, slots: make(chan struct{}, 1), publication: make(chan struct{}, 1), reductions: make(chan struct{}, 1), active: make(map[string]bool)}
 	ok := false
 	defer func() {
 		if !ok {
@@ -151,6 +153,11 @@ type Stage struct {
 }
 
 func (s *Store) Stage(ctx context.Context, b []byte) (*Stage, error) {
+	return s.stage(ctx, b, "")
+}
+
+// stage writes a temporary file to publish under name, or a random one if empty.
+func (s *Store) stage(ctx context.Context, b []byte, name string) (*Stage, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -162,7 +169,10 @@ func (s *Store) Stage(ctx context.Context, b []byte) (*Stage, error) {
 		return nil, ErrStorage
 	}
 	base := hex.EncodeToString(random[:])
-	stage := &Stage{s, base + ".tmp", base + ".webp"}
+	if name == "" {
+		name = base + ".webp"
+	}
+	stage := &Stage{s, base + ".tmp", name}
 	s.mu.Lock()
 	s.active[stage.temp] = true
 	s.active[stage.name] = true
@@ -233,7 +243,7 @@ func (s *Store) Read(ctx context.Context, name string, width, height, size int) 
 	return b, nil
 }
 func (s *Store) remove(name string) error {
-	if !finalName.MatchString(name) && !tempName.MatchString(name) {
+	if !finalName.MatchString(name) && !variantFile.MatchString(name) && !tempName.MatchString(name) {
 		return ErrStorage
 	}
 	i, err := s.root.Lstat(name)
@@ -248,11 +258,17 @@ func (s *Store) remove(name string) error {
 	}
 	return nil
 }
+
+// Remove deletes a stored photo and its reduced copies.
 func (s *Store) Remove(name string) error {
 	if !finalName.MatchString(name) {
 		return ErrStorage
 	}
-	return s.remove(name)
+	errs := []error{s.remove(name)}
+	for _, width := range variantWidths {
+		errs = append(errs, s.remove(variantName(name, width)))
+	}
+	return errors.Join(errs...)
 }
 
 type SweepResult struct {
@@ -294,7 +310,7 @@ func (s *Store) Sweep(ctx context.Context, now time.Time, references func(contex
 			return result, ctx.Err()
 		}
 		name := entry.Name()
-		if !finalName.MatchString(name) && !tempName.MatchString(name) {
+		if !finalName.MatchString(name) && !variantFile.MatchString(name) && !tempName.MatchString(name) {
 			continue
 		}
 		s.mu.Lock()
@@ -312,8 +328,8 @@ func (s *Store) Sweep(ctx context.Context, now time.Time, references func(contex
 			continue
 		}
 		candidates = append(candidates, name)
-		if finalName.MatchString(name) {
-			finals = append(finals, name)
+		if !tempName.MatchString(name) {
+			finals = append(finals, baseName(name))
 		}
 	}
 	refs, err := references(ctx, finals)
@@ -325,7 +341,7 @@ func (s *Store) Sweep(ctx context.Context, now time.Time, references func(contex
 		if ctx.Err() != nil {
 			return result, ctx.Err()
 		}
-		if refs[name] {
+		if refs[baseName(name)] {
 			continue
 		}
 		if attempts == 100 {
