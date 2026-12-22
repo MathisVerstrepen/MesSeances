@@ -271,6 +271,7 @@ function formatRoom(room: string) {
             <TheaterName
               :name="result.theaterName"
               :provider="result.provider"
+              :theater-id="result.theaterId"
               :movie-url="result.movieUrl"
               :movie-title="result.movieTitle"
               compact
@@ -311,7 +312,6 @@ function formatRoom(room: string) {
         :url="result.bookingUrl"
         :provider="result.provider"
         :showtime-id="result.showtimeId"
-        :theater-id="result.theaterId"
         :start-time="result.advertisedStartTime"
         :aria-label="bookingLabel()"
         :details-label="showtimeLabel()"
@@ -387,6 +387,7 @@ function formatRoom(room: string) {
           <TheaterName
             :name="result.theaterName"
             :provider="result.provider"
+            :theater-id="result.theaterId"
             :movie-url="result.movieUrl"
             :movie-title="result.movieTitle"
             compact
@@ -427,7 +428,6 @@ function formatRoom(room: string) {
       :url="result.bookingUrl"
       :provider="result.provider"
       :showtime-id="result.showtimeId"
-      :theater-id="result.theaterId"
       :start-time="result.advertisedStartTime"
       :aria-label="bookingLabel()"
       :details-label="showtimeLabel()"

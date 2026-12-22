@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { Provider } from '~/types/api'
+import type { CinemaBrand, CinemaChain, Provider } from '~/types/api'
+import { isCinemaBrand } from '~/utils/cinemaBrands'
+import { publicChain } from '~/utils/cinemaChains'
 
 const props = defineProps<{
   name: string
   provider: Provider
+  // Names the brand of a cinema read through a ticketing platform.
+  theaterId?: string
+  // The chain itself, where the name is a chain and not one cinema.
+  chain?: CinemaChain
   variant?: 'inline' | 'hero'
   decorative?: boolean
   logoClass?: string
@@ -41,6 +47,43 @@ const providerBrands = {
   cotecine: 'Indépendant',
 } as const satisfies Record<Provider, string>
 
+const cinemaBrandLogos = {
+  utopia: 'Utopia',
+  confluences: 'Confluences',
+  cineplanet: 'Cineplanet',
+  cineparadis: 'Cinéparadis',
+  dulac: 'Dulac Cinémas',
+  grandclub: 'Le Grand Club',
+} as const satisfies Record<CinemaBrand, string>
+
+const cinemaBrand = computed(() => {
+  const chain = props.chain ?? publicChain(props.provider, props.theaterId)
+  return isCinemaBrand(chain) ? chain : null
+})
+const logoBrand = computed(() =>
+  cinemaBrand.value
+    ? cinemaBrandLogos[cinemaBrand.value]
+    : providerBrands[props.provider],
+)
+
+// Framed logo of the cinema page: most logos are wide, a few are not.
+const heroFrameSize = computed(() => {
+  switch (cinemaBrand.value ?? props.provider) {
+    case 'cinemovida':
+    case 'cineplanet':
+      return 'h-20 w-20 lg:h-24 lg:w-24'
+    case 'ocine':
+    case 'cineparadis':
+    case 'grandclub':
+      return 'h-20 w-28 lg:h-24 lg:w-32'
+    case 'utopia':
+    case 'confluences':
+      return 'h-20 w-44 lg:h-24 lg:w-52'
+    default:
+      return null
+  }
+})
+
 // Independent cinemas are named by their data source, not a chain brand.
 const sourceName = computed(() => {
   switch (props.provider) {
@@ -60,6 +103,10 @@ const sourceName = computed(() => {
 // Accent folding also covers multi-word Grand Écran, including decomposed accents.
 const nameIncludesProvider = computed(() => {
   const name = props.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  if (cinemaBrand.value)
+    return cinemaBrand.value === 'grandclub'
+      ? /(?<![\p{L}\p{N}_])grand\s+club(?![\p{L}\p{N}_])/u.test(name)
+      : name.split(/[^\p{L}\p{N}_]+/u).includes(cinemaBrand.value)
   return (
     name.split(/[^\p{L}\p{N}_]+/u).includes(props.provider) ||
     (props.provider === 'grandecran' &&
@@ -80,15 +127,15 @@ const nameIncludesProvider = computed(() => {
   >
     <span
       class="mb-4 flex max-w-full items-center justify-center border-2 border-ink bg-white p-2"
-      :class="provider === 'ocine' ? 'h-20 w-28 lg:h-24 lg:w-32' : provider === 'cinemovida' ? 'h-20 w-20 lg:h-24 lg:w-24' : 'h-[52px] w-[130px] lg:h-14 lg:w-36'"
+      :class="heroFrameSize ?? 'h-[52px] w-[130px] lg:h-14 lg:w-36'"
     >
       <BrandLogo
-        :brand="providerBrands[provider]"
+        :brand="logoBrand"
         :white="whiteLogo"
         variant="display"
         :decorative="decorative || nameIncludesProvider"
         class="max-w-full object-contain"
-        :class="[provider === 'cinemovida' || provider === 'ocine' ? 'h-full w-full' : 'h-8 lg:h-9', logoClass]"
+        :class="[heroFrameSize ? 'h-full w-full' : 'h-8 lg:h-9', logoClass]"
       />
     </span>
     <span class="block break-words [overflow-wrap:anywhere]">{{ name }}</span>
@@ -106,21 +153,21 @@ const nameIncludesProvider = computed(() => {
       class="shrink-0 rounded-sm hover:opacity-75"
       :class="compact ? 'focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink' : 'inline-flex min-h-11 items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary'"
       ><BrandLogo
-        :brand="providerBrands[provider]"
+        :brand="logoBrand"
         :white="whiteLogo"
         decorative
         :class="logoClass"
       /></a
     ><span v-else-if="compact" class="shrink-0"
       ><BrandLogo
-        :brand="providerBrands[provider]"
+        :brand="logoBrand"
         :white="whiteLogo"
         :decorative="decorative || nameIncludesProvider"
         :class="logoClass"
       /></span
     ><BrandLogo
       v-else
-      :brand="providerBrands[provider]"
+      :brand="logoBrand"
       :white="whiteLogo"
       :decorative="decorative || nameIncludesProvider"
       :class="logoClass"
@@ -144,7 +191,7 @@ const nameIncludesProvider = computed(() => {
   >
   <span v-else :aria-hidden="decorative ? 'true' : undefined"
     ><BrandLogo
-      :brand="providerBrands[provider]"
+      :brand="logoBrand"
       :white="whiteLogo"
       :decorative="decorative || nameIncludesProvider"
       :class="logoClass"

@@ -128,7 +128,7 @@ const kicker = computed(() =>
 )
 
 function chainLabel(theater: Theater) {
-  return cinemaChainLabel(publicChain(theater.provider))
+  return cinemaChainLabel(publicChain(theater.provider, theater.id))
 }
 
 function lockScroll() {
@@ -422,6 +422,7 @@ onBeforeUnmount(() => {
                     <TheaterName
                       :name="theaterDisplayName(row.theater)"
                       :provider="row.theater.provider"
+                      :theater-id="row.theater.id"
                     />
                   </span>
                   <span class="mt-0.5 block text-xs font-semibold text-muted">
@@ -483,6 +484,7 @@ onBeforeUnmount(() => {
                   <TheaterName
                     :name="theaterDisplayName(theater)"
                     :provider="theater.provider"
+                    :theater-id="theater.id"
                   />
                 </span>
                 <span class="mt-0.5 block text-xs font-semibold text-muted">

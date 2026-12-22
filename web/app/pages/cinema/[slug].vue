@@ -809,6 +809,7 @@ useHead(() => ({
               <TheaterName
                 :name="heroTheaterName"
                 :provider="response.theater.provider"
+                :theater-id="response.theater.id"
                 variant="hero"
               />
             </h1>
@@ -1184,6 +1185,7 @@ useHead(() => ({
                   <TheaterName
                     :name="theaterDisplayName(other)"
                     :provider="other.provider"
+                    :theater-id="other.id"
                   />
                   <span class="text-sm"
                     >{{ other.movie_count }}

@@ -167,7 +167,7 @@ export function buildCinemaDirectoryIndex(
         `${theaterDisplayName(theater)} ${theater.city} ${theater.postal_code}`,
       ),
     )
-    increment(chains, publicChain(theater.provider))
+    increment(chains, publicChain(theater.provider, theater.id))
     for (const technology of theaterTechnologies(theater))
       increment(technologies, technology)
 
@@ -309,7 +309,10 @@ export function matchesDirectoryFilters(
   chains: readonly CinemaChain[],
   technologies: readonly FormatBrand[],
 ): boolean {
-  if (chains.length > 0 && !chains.includes(publicChain(theater.provider)))
+  if (
+    chains.length > 0 &&
+    !chains.includes(publicChain(theater.provider, theater.id))
+  )
     return false
   if (technologies.length === 0) return true
   const available = theaterTechnologies(theater)
@@ -383,7 +386,7 @@ export function directoryFacets(
   const technologyCounts = new Map<FormatBrand, number>()
   for (const theater of theaters) {
     if (matchesDirectoryFilters(theater, [], technologies))
-      increment(chainCounts, publicChain(theater.provider))
+      increment(chainCounts, publicChain(theater.provider, theater.id))
     if (matchesDirectoryFilters(theater, chains, []))
       for (const technology of theaterTechnologies(theater))
         increment(technologyCounts, technology)

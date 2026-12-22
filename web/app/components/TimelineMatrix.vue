@@ -482,6 +482,7 @@ onBeforeUnmount(() => {
                 v-if="row.provider"
                 :name="row.label"
                 :provider="row.provider"
+                :theater-id="row.id"
               /><BrandedText v-else :text="row.label" />
             </h3>
             <span
@@ -524,6 +525,7 @@ onBeforeUnmount(() => {
                 v-else
                 :name="theaterDisplayName(item.theater)"
                 :provider="item.theater.provider"
+                :theater-id="item.theater.id"
                 :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />

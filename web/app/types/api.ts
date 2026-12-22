@@ -37,9 +37,18 @@ export type IndependentProvider =
   | 'scare'
   | 'webedia'
   | 'cotecine'
-/** Public chain: a provider, or the group of independent cinemas. */
+/** Brands of cinemas read through one of those platforms. */
+export type CinemaBrand =
+  | 'utopia'
+  | 'confluences'
+  | 'cineplanet'
+  | 'cineparadis'
+  | 'dulac'
+  | 'grandclub'
+/** Public chain: a provider, a brand, or the group of independent cinemas. */
 export type CinemaChain =
   | Exclude<Provider, IndependentProvider>
+  | CinemaBrand
   | 'independants'
 export type MovieSort =
   | 'title_asc'
@@ -58,7 +67,7 @@ export interface StatisticsQuery {
   date_to?: string
   city?: string[]
   theater?: string[]
-  chain?: Provider | 'independants'
+  chain?: Provider | CinemaChain
   language?: Exclude<ShowtimeLanguage, ''> | 'VOF' | 'unknown'
   format?: ShowtimeFormat | 'unknown'
   genre?: string

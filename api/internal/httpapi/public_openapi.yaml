@@ -124,7 +124,7 @@ paths:
           example: agen
         - name: chain
           in: query
-          description: Chaîne ou plateforme de billetterie, par exemple `ugc`, `pathe`, `cgr`, `kinepolis`.
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc`, `pathe`, `cgr`, `kinepolis`. Les enseignes lues par une plateforme sont aussi acceptées (`utopia`, `confluences`, `cineplanet`, `cineparadis`, `dulac`, `grandclub`), et `independants` regroupe les autres cinémas de ces plateformes.
           schema:
             type: string
           example: cgr

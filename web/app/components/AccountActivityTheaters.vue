@@ -216,7 +216,11 @@ const allHidden = computed(() => rows.value.every((row) => !followed(row)))
                 :to="`/cinema/${encodeURIComponent(row.slug)}`"
                 class="font-bold [overflow-wrap:anywhere] hover:underline hover:underline-offset-4"
               >
-                <TheaterName :name="row.displayName" :provider="row.provider" />
+                <TheaterName
+                  :name="row.displayName"
+                  :provider="row.provider"
+                  :theater-id="row.id"
+                />
               </NuxtLink>
               <span v-if="!followed(row)" class="block text-sm text-muted">
                 Activité masquée

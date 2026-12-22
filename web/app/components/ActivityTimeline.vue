@@ -199,6 +199,7 @@ const firstOlderEventId = computed(() => {
               v-if="'theater' in item"
               :name="theaterDisplayName(item.theater)"
               :provider="item.theater.provider"
+              :theater-id="item.theater.id"
               :cinema-url="`/cinema/${item.theater.slug}?view=activity`"
               :movie-url="item.movie_url"
               :movie-title="item.movie.title"

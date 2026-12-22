@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Provider, Theater } from '../app/types/api.ts'
+import {
+  CINEMA_BRAND_LABELS,
+  CINEMA_BRAND_THEATERS,
+  CINEMA_BRANDS,
+} from '../app/utils/cinemaBrands.ts'
 import { chainDisplayProvider, publicChain } from '../app/utils/cinemaChains.ts'
 import {
   cinemaChainLabel,
@@ -80,4 +85,43 @@ test('statistics accept and label the independent chain', () => {
     parseStatisticsQuery({ chain: 'independants' }).query.chain,
     'independants',
   )
+})
+
+test('a cinema of a known brand leaves the independent chain', () => {
+  const branded = [
+    theater('scare-7275205', 'scare'),
+    theater('ticketingcine-EMS0820', 'ticketingcine'),
+    ...theaters,
+  ]
+  assert.equal(publicChain('scare', 'scare-7275205'), 'utopia')
+  assert.equal(publicChain('scare', 'scare-1854'), 'independants')
+  assert.equal(publicChain('ugc', 'scare-7275205'), 'ugc')
+  assert.deepEqual(cinemaDirectoryChains(branded), [
+    'independants',
+    'dulac',
+    'ugc',
+    'utopia',
+  ])
+  assert.deepEqual(
+    filterCinemaDirectory(branded, '', ['utopia', 'dulac']).map((t) => t.id),
+    ['scare-7275205', 'ticketingcine-EMS0820'],
+  )
+  assert.equal(
+    filterCinemaDirectory(branded, '', ['independants']).length,
+    theaters.length - 1,
+  )
+})
+
+test('every brand has a label, cinemas, a directory link and a statistics filter', () => {
+  const ids = Object.values(CINEMA_BRAND_THEATERS).flat()
+  assert.equal(new Set(ids).size, ids.length)
+  for (const brand of CINEMA_BRANDS) {
+    assert.ok(CINEMA_BRAND_THEATERS[brand].length > 0)
+    assert.equal(cinemaChainLabel(brand), CINEMA_BRAND_LABELS[brand])
+    assert.equal(statisticsChainLabels[brand], CINEMA_BRAND_LABELS[brand])
+    assert.deepEqual(parseCinemaDirectoryQuery({ chains: brand }).chains, [
+      brand,
+    ])
+    assert.equal(parseStatisticsQuery({ chain: brand }).query.chain, brand)
+  }
 })

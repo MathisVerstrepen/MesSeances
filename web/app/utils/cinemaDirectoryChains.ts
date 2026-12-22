@@ -4,16 +4,25 @@ import {
   INDEPENDENT_CHAIN_LABEL,
   publicChain,
 } from './cinemaChains.ts'
+import {
+  CINEMA_BRAND_LABELS,
+  CINEMA_BRANDS,
+  isCinemaBrand,
+} from './cinemaBrands.ts'
 import { THEATER_PROVIDER_LABELS } from './theaterMap.ts'
 import type { FormatBrand } from './formats.ts'
 
 // SAFETY: the existing label record exhaustively covers Provider identifiers.
 const providers = Object.keys(THEATER_PROVIDER_LABELS) as Provider[]
-const chains = [...new Set(providers.map(publicChain))]
+const chains: readonly CinemaChain[] = [
+  ...new Set(providers.map((provider) => publicChain(provider))),
+  ...CINEMA_BRANDS,
+]
 
 export function cinemaChainLabel(chain: CinemaChain): string {
-  return chain === INDEPENDENT_CHAIN
-    ? INDEPENDENT_CHAIN_LABEL
+  if (chain === INDEPENDENT_CHAIN) return INDEPENDENT_CHAIN_LABEL
+  return isCinemaBrand(chain)
+    ? CINEMA_BRAND_LABELS[chain]
     : THEATER_PROVIDER_LABELS[chain]
 }
 
@@ -34,7 +43,7 @@ export function cinemaDirectoryChains(
   theaters: readonly Theater[],
 ): CinemaChain[] {
   const present = new Set(
-    theaters.map((theater) => publicChain(theater.provider)),
+    theaters.map((theater) => publicChain(theater.provider, theater.id)),
   )
   return chains
     .filter((chain) => present.has(chain))
@@ -63,7 +72,10 @@ export function filterCinemaDirectory(
   const normalizedSearch = search.trim().toLocaleLowerCase('fr-FR')
   const selected = new Set(chains)
   return theaters.filter((theater) => {
-    if (selected.size > 0 && !selected.has(publicChain(theater.provider)))
+    if (
+      selected.size > 0 &&
+      !selected.has(publicChain(theater.provider, theater.id))
+    )
       return false
     if (
       technologies.length > 0 &&

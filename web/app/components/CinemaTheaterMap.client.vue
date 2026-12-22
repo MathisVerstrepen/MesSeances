@@ -10,11 +10,13 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import type { FeatureCollection, Point } from 'geojson'
 import type { Theater } from '~/types/api'
 import type { GeographicPoint } from '~/utils/theaterDistance'
+import { publicChain } from '~/utils/cinemaChains'
+import { cinemaChainLabel } from '~/utils/cinemaDirectoryChains'
 import {
   buildTheaterFeatureCollection,
   theaterFeatureBounds,
   THEATER_PROVIDER_COLORS,
-  THEATER_PROVIDER_LABELS,
+  CINEMA_BRAND_COLORS,
   THEATER_MAP_LEGEND,
 } from '~/utils/theaterMap'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
@@ -314,46 +316,62 @@ function onMapLoad() {
         'circle-radius': 7,
         'circle-color': [
           'match',
-          ['get', 'provider'],
-          'ugc',
-          THEATER_PROVIDER_COLORS.ugc,
-          'kinepolis',
-          THEATER_PROVIDER_COLORS.kinepolis,
-          'pathe',
-          THEATER_PROVIDER_COLORS.pathe,
-          'cgr',
-          THEATER_PROVIDER_COLORS.cgr,
-          'megarama',
-          THEATER_PROVIDER_COLORS.megarama,
-          'cineville',
-          THEATER_PROVIDER_COLORS.cineville,
-          'mk2',
-          THEATER_PROVIDER_COLORS.mk2,
-          'cinewest',
-          THEATER_PROVIDER_COLORS.cinewest,
-          'grandecran',
-          THEATER_PROVIDER_COLORS.grandecran,
-          'noecinemas',
-          THEATER_PROVIDER_COLORS.noecinemas,
-          'veo',
-          THEATER_PROVIDER_COLORS.veo,
-          'majestic',
-          THEATER_PROVIDER_COLORS.majestic,
-          'cineode',
-          THEATER_PROVIDER_COLORS.cineode,
-          'cinemovida',
-          THEATER_PROVIDER_COLORS.cinemovida,
-          'ocine',
-          THEATER_PROVIDER_COLORS.ocine,
-          'ticketingcine',
-          THEATER_PROVIDER_COLORS.ticketingcine,
-          'scare',
-          THEATER_PROVIDER_COLORS.scare,
-          'webedia',
-          THEATER_PROVIDER_COLORS.webedia,
-          'cotecine',
-          THEATER_PROVIDER_COLORS.cotecine,
-          '#52525b',
+          ['get', 'chain'],
+          'utopia',
+          CINEMA_BRAND_COLORS.utopia,
+          'confluences',
+          CINEMA_BRAND_COLORS.confluences,
+          'cineplanet',
+          CINEMA_BRAND_COLORS.cineplanet,
+          'cineparadis',
+          CINEMA_BRAND_COLORS.cineparadis,
+          'dulac',
+          CINEMA_BRAND_COLORS.dulac,
+          'grandclub',
+          CINEMA_BRAND_COLORS.grandclub,
+          [
+            'match',
+            ['get', 'provider'],
+            'ugc',
+            THEATER_PROVIDER_COLORS.ugc,
+            'kinepolis',
+            THEATER_PROVIDER_COLORS.kinepolis,
+            'pathe',
+            THEATER_PROVIDER_COLORS.pathe,
+            'cgr',
+            THEATER_PROVIDER_COLORS.cgr,
+            'megarama',
+            THEATER_PROVIDER_COLORS.megarama,
+            'cineville',
+            THEATER_PROVIDER_COLORS.cineville,
+            'mk2',
+            THEATER_PROVIDER_COLORS.mk2,
+            'cinewest',
+            THEATER_PROVIDER_COLORS.cinewest,
+            'grandecran',
+            THEATER_PROVIDER_COLORS.grandecran,
+            'noecinemas',
+            THEATER_PROVIDER_COLORS.noecinemas,
+            'veo',
+            THEATER_PROVIDER_COLORS.veo,
+            'majestic',
+            THEATER_PROVIDER_COLORS.majestic,
+            'cineode',
+            THEATER_PROVIDER_COLORS.cineode,
+            'cinemovida',
+            THEATER_PROVIDER_COLORS.cinemovida,
+            'ocine',
+            THEATER_PROVIDER_COLORS.ocine,
+            'ticketingcine',
+            THEATER_PROVIDER_COLORS.ticketingcine,
+            'scare',
+            THEATER_PROVIDER_COLORS.scare,
+            'webedia',
+            THEATER_PROVIDER_COLORS.webedia,
+            'cotecine',
+            THEATER_PROVIDER_COLORS.cotecine,
+            '#52525b',
+          ],
         ],
         'circle-stroke-color': '#ffffff',
         'circle-stroke-width': 2,
@@ -562,7 +580,11 @@ onBeforeUnmount(() => {
               <p
                 class="font-mono text-[0.68rem] font-black uppercase tracking-[0.09em]"
               >
-                {{ THEATER_PROVIDER_LABELS[selectedTheater.provider] }}
+                {{
+                  cinemaChainLabel(
+                    publicChain(selectedTheater.provider, selectedTheater.id),
+                  )
+                }}
               </p>
               <h3
                 id="selected-theater-heading"
@@ -573,6 +595,7 @@ onBeforeUnmount(() => {
                 <TheaterName
                   :name="theaterDisplayName(selectedTheater)"
                   :provider="selectedTheater.provider"
+                  :theater-id="selectedTheater.id"
                 />
               </h3>
             </div>
