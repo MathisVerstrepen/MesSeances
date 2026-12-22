@@ -376,7 +376,7 @@ function itemLabel(segment: PlanningSegment) {
                   >
                     <BrandedText
                       :text="entry.value.item.movie_title"
-                      :logo-class="hasImage(entry.value.item) ? 'brightness-0 invert' : ''"
+                      :white-logo="hasImage(entry.value.item)"
                       decorative
                     />
                   </span>

@@ -6,10 +6,12 @@ const props = withDefaults(
     format: string
     decorative?: boolean
     logoClass?: string
+    whiteLogo?: boolean
   }>(),
   {
     decorative: false,
     logoClass: '',
+    whiteLogo: false,
   },
 )
 
@@ -20,7 +22,13 @@ const label = computed(() => formatLabel(props.format))
 <template>
   <span :aria-hidden="decorative ? 'true' : undefined">
     <span v-if="brand && !decorative" class="sr-only">{{ label }}</span>
-    <BrandLogo v-if="brand" :brand="brand" decorative :class="logoClass" />
+    <BrandLogo
+      v-if="brand"
+      :brand="brand"
+      decorative
+      :white="whiteLogo"
+      :class="logoClass"
+    />
     <span v-else>{{ label }}</span>
   </span>
 </template>

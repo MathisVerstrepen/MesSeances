@@ -245,3 +245,60 @@ test('zoom preserves the visible time and a grid restored from an empty format s
     .poll(() => scroller.evaluate((element) => element.scrollLeft))
     .toBe(await expectedScroll(page, (360 - 30) * 4))
 })
+
+test('on a session image, chain logos stay readable', async ({
+  page,
+}, info) => {
+  await page.route('https://image.tmdb.org/**', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="439"><rect width="780" height="439" fill="#4a5a6a"/></svg>',
+    }),
+  )
+  await page.clock.setFixedTime(new Date(`${date}T13:00:00Z`))
+  await page.route('**/api/v1/timeline?**', (route) =>
+    route.fulfill({
+      json: {
+        date,
+        timezone: 'Europe/Paris',
+        window_start_time: `${date}T07:00:00Z`,
+        window_end_time: `${date}T22:00:00Z`,
+        theaters: (['ugc', 'kinepolis', 'pathe'] as const).map((provider) => ({
+          ...theater,
+          id: `${provider}-1`,
+          name: `Cinéma ${provider}`,
+          provider,
+          showtimes: [
+            {
+              ...showtimes().showtimes[0],
+              id: provider,
+              movie: { ...movie, slug: 'film-1', title: 'Film' },
+              backdrop_url: 'https://image.tmdb.org/t/p/w780/backdrop.jpg',
+              start_time: `${date}T14:00:00Z`,
+              end_time: `${date}T17:00:00Z`,
+              start_offset_minutes: 420,
+              duration_minutes: 180,
+              format: 'IMAX',
+            },
+          ],
+        })),
+      },
+    }),
+  )
+  await openPage(page, '/planning?mode=movie')
+  const filters = (name: RegExp) =>
+    page
+      .getByRole('region', { name: 'Horaires des séances' })
+      .getByRole('button', { name })
+      .locator('img')
+      .evaluateAll((logos) =>
+        logos.map((logo) => getComputedStyle(logo).filter),
+      )
+  const white = 'brightness(0) invert(1)'
+  // UGC and IMAX are drawn shapes; Kinepolis and Pathé are filled ones, which
+  // the white filter would turn into a blank square.
+  await expect.poll(() => filters(/Cinéma ugc/)).toEqual([white, white])
+  await expect.poll(() => filters(/Cinéma kinepolis/)).toEqual(['none', white])
+  await expect.poll(() => filters(/Cinéma pathe/)).toEqual(['none', white])
+  await page.screenshot({ path: info.outputPath('logos.png') })
+})

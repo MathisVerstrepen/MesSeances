@@ -517,14 +517,14 @@ onBeforeUnmount(() => {
               <BrandedText
                 v-if="mode === 'theater'"
                 :text="item.showtime.movie.title"
-                :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
+                :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
               <TheaterName
                 v-else
                 :name="theaterDisplayName(item.theater)"
                 :provider="item.theater.provider"
-                :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
+                :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
             </span>
@@ -549,7 +549,7 @@ onBeforeUnmount(() => {
               </template>
               <ShowtimeFormat
                 :format="item.showtime.format"
-                :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
+                :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
               <template v-for="note in sessionNotes(item.showtime)" :key="note">

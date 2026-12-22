@@ -147,7 +147,7 @@ function dayLabel(cell: (typeof cells.value)[number]) {
           <span class="hidden truncate font-semibold sm:block">
             <BrandedText
               :text="item.movie_title"
-              :logo-class="hasImage(item) ? 'brightness-0 invert' : ''"
+              :white-logo="hasImage(item)"
               decorative
             />
           </span>
