@@ -158,3 +158,43 @@ func TestHistoryCachePresetBoundariesIntegration(t *testing.T) {
 		})
 	}
 }
+
+// Every write that can alter an aggregate must move the revision, or the cache
+// worker would keep serving the previous response.
+func TestHistoryRevisionIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	s := NewStore(pool)
+	if _, err := pool.Exec(t.Context(), `UPDATE screening_statistics_state SET ready=false`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.HistoryRevision(t.Context()); !errors.Is(err, schedule.ErrHistoryUnavailable) {
+		t.Fatal("unready counters returned a revision", err)
+	}
+	revision := func() schedule.HistoryRevision {
+		t.Helper()
+		got, err := s.HistoryRevision(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	historyPublish(t, s, testDataset())
+	published := revision()
+	if published.Statistics == 0 || published.Schedule == 0 || published.ProcessedAt.IsZero() {
+		t.Fatal(published)
+	}
+	historyProcess(t, s)
+	if got := revision(); got != published {
+		t.Fatal("idle processing moved the revision", got, published)
+	}
+	// Movie metadata changes the figures without touching any counter.
+	historyOriginalLanguage(t, pool, "200", 99901, "fr", testDataset().GeneratedAt)
+	enriched := revision()
+	if enriched.Enrichment == published.Enrichment || enriched.Statistics != published.Statistics {
+		t.Fatal("metadata change kept the revision", enriched, published)
+	}
+	historyPublish(t, s, testDataset(), kinepolisTestDataset())
+	if got := revision(); got.Statistics == enriched.Statistics || got.Schedule == enriched.Schedule {
+		t.Fatal("publication kept the revision", got, enriched)
+	}
+}

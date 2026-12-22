@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,11 @@ type testHistoryCacheReader func(context.Context, schedule.StatisticsQuery) (sch
 
 func (read testHistoryCacheReader) BackgroundHistoryStatistics(ctx context.Context, query schedule.StatisticsQuery) (schedule.HistoryStatistics, error) {
 	return read(ctx, query)
+}
+
+// An unknown revision makes the worker calculate on every event.
+func (testHistoryCacheReader) HistoryRevision(context.Context) (schedule.HistoryRevision, error) {
+	return schedule.HistoryRevision{}, errors.New("unknown revision")
 }
 
 func historyCacheResponse(t *testing.T, cache *httpapi.HistoryCache, period schedule.HistoryPeriod) *httptest.ResponseRecorder {
@@ -223,5 +229,115 @@ func TestHistoryCacheWorkerCanceledStartupAndClosedTicks(t *testing.T) {
 	runHistoryCacheTicks(t.Context(), reader, &httpapi.HistoryCache{}, logger, ticks)
 	if calls != 4 {
 		t.Fatal("closed ticks spun worker")
+	}
+}
+
+type historyCacheCycle struct {
+	name        string
+	revision    schedule.HistoryRevision
+	revisionErr error
+	failAllTime bool
+	want        []schedule.HistoryPeriod
+}
+
+// scriptedHistoryCacheReader starts one cycle per revision read.
+type scriptedHistoryCacheReader struct {
+	t      *testing.T
+	cycles []historyCacheCycle
+	calls  [][]string
+}
+
+func (r *scriptedHistoryCacheReader) HistoryRevision(ctx context.Context) (schedule.HistoryRevision, error) {
+	if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > historyRevisionTimeout {
+		r.t.Error("revision read is not bounded")
+	}
+	r.calls = append(r.calls, nil)
+	cycle := r.cycles[len(r.calls)-1]
+	return cycle.revision, cycle.revisionErr
+}
+
+func (r *scriptedHistoryCacheReader) BackgroundHistoryStatistics(_ context.Context, query schedule.StatisticsQuery) (schedule.HistoryStatistics, error) {
+	current := len(r.calls) - 1
+	r.calls[current] = append(r.calls[current], query.Date+"/"+query.DateTo)
+	if r.cycles[current].failAllTime && query.Date == "" {
+		return schedule.HistoryStatistics{}, errors.New("all-time calculation failed")
+	}
+	return schedule.HistoryStatistics{Mode: "history", StatisticsRevision: int64(current)}, nil
+}
+
+func TestHistoryCacheWorkerSkipsUnchangedRevision(t *testing.T) {
+	presets := schedule.HistoryPeriods()
+	all, allTime := presets[:], []schedule.HistoryPeriod{schedule.HistoryAll}
+	processed := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	one := schedule.HistoryRevision{Statistics: 1, ProcessedAt: processed, Schedule: 1, Enrichment: 1}
+	statistics, rebuilt, published, enriched := one, one, one, one
+	statistics.Statistics = 2
+	rebuilt.Statistics, rebuilt.ProcessedAt = 2, processed.Add(time.Hour)
+	published.Statistics, published.ProcessedAt, published.Schedule = 2, rebuilt.ProcessedAt, 2
+	enriched.Statistics, enriched.ProcessedAt, enriched.Schedule, enriched.Enrichment = 2, rebuilt.ProcessedAt, 2, 2
+	cycles := []historyCacheCycle{
+		{name: "cold", revision: one, want: all},
+		{name: "unchanged", revision: one},
+		{name: "new counters", revision: statistics, want: all},
+		{name: "rebuilt counters", revision: rebuilt, want: all},
+		{name: "new schedule", revision: published, want: all},
+		{name: "new movie metadata", revision: enriched, failAllTime: true, want: all},
+		{name: "retries the failed period only", revision: enriched, want: allTime},
+		{name: "unchanged after retry", revision: enriched},
+		{name: "unknown revision", revisionErr: errors.New("read failed"), want: all},
+		{name: "known again", revision: enriched},
+	}
+	reader := &scriptedHistoryCacheReader{t: t, cycles: cycles}
+	cache := &httpapi.HistoryCache{}
+	// The first cycle needs no tick; the closed channel ends the worker.
+	ticks := make(chan time.Time, len(cycles)-1)
+	for range len(cycles) - 1 {
+		ticks <- time.Now()
+	}
+	close(ticks)
+	runHistoryCacheTicks(t.Context(), reader, cache, observability.NewLogger(&bytes.Buffer{}), ticks)
+	if len(reader.calls) != len(cycles) {
+		t.Fatalf("cycles=%d want=%d", len(reader.calls), len(cycles))
+	}
+	for i, cycle := range cycles {
+		var want []string
+		for _, period := range cycle.want {
+			query, err := schedule.HistoryPeriodQuery(period, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, query.Date+"/"+query.DateTo)
+		}
+		if !slices.Equal(reader.calls[i], want) {
+			t.Errorf("%s: calculated %v want %v", cycle.name, reader.calls[i], want)
+		}
+	}
+	// Skipped cycles keep serving the last calculation.
+	for _, period := range presets {
+		if got := historyCacheResponse(t, cache, period); got.Code != http.StatusOK || !strings.Contains(got.Body.String(), `"statistics_revision":8`) {
+			t.Fatal(period, got.Code, got.Body.String())
+		}
+	}
+}
+
+func TestHistoryCacheKeyFollowsParisDay(t *testing.T) {
+	revision := schedule.HistoryRevision{Statistics: 1, Schedule: 1, Enrichment: 1}
+	key := func(value string) historyCacheKey {
+		t.Helper()
+		now, err := time.Parse(time.RFC3339, value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := newHistoryCacheKey(revision, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if key("2026-12-22T00:00:00Z") != key("2026-12-22T22:59:59Z") {
+		t.Fatal("key changed within one Paris day")
+	}
+	if key("2026-12-22T22:59:59Z") == key("2026-12-22T23:00:00Z") {
+		t.Fatal("key survived Paris midnight")
 	}
 }
