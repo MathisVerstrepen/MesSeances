@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,26 +20,45 @@ import (
 // acquisition. Foreground reads retain their shorter budgets.
 const HistoryCacheTimeout = 2 * time.Minute
 
+// Statistics may hold a connection for seconds. Cinema activity takes
+// milliseconds and backs public pages: its own admission keeps a running
+// aggregation from refusing it.
+const (
+	maxHistoryCalls  = 2
+	maxActivityCalls = 4
+)
+
 func (s *Store) historyRead(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
 	return s.historyReadWithTimeout(ctx, 3*time.Second, "2s", read)
 }
 
-// Every history entry point shares admission and one deadline, including pool
-// acquisition. There is no waiting queue and no independently timed subqueries.
 func (s *Store) historyReadWithTimeout(ctx context.Context, timeout time.Duration, statementTimeout string, read func(context.Context, pgx.Tx) error) error {
 	if s == nil || s.pool == nil {
 		return schedule.ErrHistoryUnavailable
 	}
+	return s.admittedRead(ctx, &s.historyCalls, maxHistoryCalls, timeout, statementTimeout, read)
+}
+
+func (s *Store) activityRead(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
+	if s == nil || s.pool == nil {
+		return schedule.ErrHistoryUnavailable
+	}
+	return s.admittedRead(ctx, &s.activityCalls, maxActivityCalls, 3*time.Second, "2s", read)
+}
+
+// Every entry point has one deadline, including pool acquisition. There is no
+// waiting queue and no independently timed subqueries.
+func (s *Store) admittedRead(ctx context.Context, calls *atomic.Int32, limit int32, timeout time.Duration, statementTimeout string, read func(context.Context, pgx.Tx) error) error {
 	for {
-		active := s.historyCalls.Load()
-		if active >= 2 {
+		active := calls.Load()
+		if active >= limit {
 			return schedule.ErrHistoryBusy
 		}
-		if s.historyCalls.CompareAndSwap(active, active+1) {
+		if calls.CompareAndSwap(active, active+1) {
 			break
 		}
 	}
-	defer s.historyCalls.Add(-1)
+	defer calls.Add(-1)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
