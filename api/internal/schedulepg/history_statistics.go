@@ -260,6 +260,24 @@ func (s *Store) historyStatistics(ctx context.Context, query schedule.Statistics
 	return result, nil
 }
 
+// HistoryRevision identifies the data behind history aggregates: the applied
+// counters, plus the schedule and enrichment versions that every change of
+// movie identity, metadata or theater publishes.
+func (s *Store) HistoryRevision(ctx context.Context) (schedule.HistoryRevision, error) {
+	var revision schedule.HistoryRevision
+	err := s.pool.QueryRow(ctx, `SELECT h.applied_revision,h.processed_at,coalesce(s.version,0),e.version
+ FROM screening_statistics_state h CROSS JOIN movie_enrichment_state e LEFT JOIN schedule_snapshot s ON s.singleton
+ WHERE h.singleton AND h.ready AND e.singleton`).Scan(&revision.Statistics, &revision.ProcessedAt, &revision.Schedule, &revision.Enrichment)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return schedule.HistoryRevision{}, schedule.ErrHistoryUnavailable
+	}
+	if err != nil {
+		return schedule.HistoryRevision{}, fmt.Errorf("read history revision failed")
+	}
+	revision.ProcessedAt = revision.ProcessedAt.UTC()
+	return revision, nil
+}
+
 // NULL means no filter; zero means an unknown identity, never an unrestricted read.
 // Registered aliases target only nonredirecting rows and take precedence, just
 // like SnapshotView.movieAlias. Canonical IDs follow at most one redirect.
@@ -331,6 +349,10 @@ const historyMovieFiltersSQL = `($10::bigint IS NULL OR s.movie_id=$10)
 // theaters through the theater/date index. OFFSET 0 keeps the planner, misled
 // by tiny CTE estimates, from reading every movie's daily counters before
 // filtering theaters.
+//
+// Genre counts test movie membership through one array, which PostgreSQL
+// hashes: joining the two underestimated CTEs compared every movie genre with
+// every movie.
 var historyStatisticsSQL = historyCanonicalCTE + `, matched_theaters AS MATERIALIZED (
  SELECT t.id FROM theaters t
  WHERE (coalesce(cardinality($3::text[]),0)=0 OR t.city_slug=ANY($3)) AND (coalesce(cardinality($4::text[]),0)=0 OR t.id=ANY($4))
@@ -386,8 +408,8 @@ var historyStatisticsSQL = historyCanonicalCTE + `, matched_theaters AS MATERIAL
 ), theater_ranks AS (
  SELECT * FROM theater_counts ORDER BY showtime_count DESC,movie_count DESC,lower(btrim(name,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",id COLLATE "C" LIMIT 100
 ), genre_counts AS MATERIALIZED (
- SELECT g.value,CASE WHEN g.value='unknown' THEN 'Non renseigné' ELSE (SELECT min(all_genres.label COLLATE "C") FROM movie_genres all_genres WHERE all_genres.value=g.value) END label,count(DISTINCT m.id) count
- FROM movie_counts m JOIN movie_genres g ON g.id=m.id GROUP BY g.value
+ SELECT g.value,CASE WHEN g.value='unknown' THEN 'Non renseigné' ELSE (SELECT min(all_genres.label COLLATE "C") FROM movie_genres all_genres WHERE all_genres.value=g.value) END label,count(DISTINCT g.id) count
+ FROM movie_genres g WHERE g.id=ANY(ARRAY(SELECT id FROM movie_counts)) GROUP BY g.value
 ), genre_ranks AS (
  SELECT * FROM genre_counts ORDER BY count DESC,lower(btrim(label,` + historyWhitespace + `) COLLATE pg_catalog.pg_c_utf8) COLLATE "C",value COLLATE "C" LIMIT 100
 ), heat AS (

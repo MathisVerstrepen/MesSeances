@@ -163,7 +163,7 @@ var activityItemsSQL = `WITH page AS MATERIALIZED (
  SELECT * FROM cinema_activity_episodes WHERE theater_id=$1 AND superseded_by_id IS NULL AND kind<>'baseline' AND id<=$2
  AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint)) AND ` + schedule.FilmActivityEpisodeSQL("$6::text[]") + `
  ORDER BY detected_at DESC,id DESC LIMIT $5
-)
+), ` + activityNextDatesCTE + `
 SELECT ` + activityEventColumns + ` FROM page e ` + activityEventJoins + `
  ORDER BY e.detected_at DESC,e.id DESC`
 
@@ -179,7 +179,7 @@ var activityPreviewSQL = `WITH selected AS MATERIALIZED (
   ORDER BY detected_at DESC,id DESC LIMIT $2
  ) e
  ORDER BY e.detected_at DESC,e.id DESC LIMIT $2
-)
+), ` + activityNextDatesCTE + `
 SELECT ` + activityEventColumns + `,t.id,t.slug,t.name,t.city,t.provider,t.provider_id,
  e.anchor_provider,e.anchor_source_movie_id,coalesce(sm.source_page_url,'')
  FROM page e JOIN selected t ON t.id=e.theater_id ` + activityEventJoins + `
@@ -188,11 +188,22 @@ SELECT ` + activityEventColumns + `,t.id,t.slug,t.name,t.city,t.provider,t.provi
 
 const activityEventColumns = `e.id,e.kind,e.detected_at,e.first_screening_date::text,e.previous_program_end_date::text,c.id,
  CASE WHEN o.title_overridden THEN o.title ELSE c.title END,
- CASE WHEN o.poster_url_overridden THEN o.poster_url ELSE c.poster_url END,c.updated_at,
- (SELECT min(h.service_date)::text FROM showtimes h JOIN schedule_snapshot v ON v.version=h.generation_id
- JOIN public_movie_sources a ON (a.source_provider,a.source_movie_id)=(h.provider,h.movie_provider_id)
- JOIN public_movies m ON m.id=a.public_movie_id WHERE h.theater_id=e.theater_id AND h.start_time>transaction_timestamp() AND coalesce(m.redirect_to_id,m.id)=c.id)`
+ CASE WHEN o.poster_url_overridden THEN o.poster_url ELSE c.poster_url END,c.updated_at,n.next_date::text`
+
+// Next upcoming date of every canonical movie shown by the page's theaters. A
+// theater's future showtimes are read once and reduced to one row per source
+// movie before resolving identities: doing it per event reread them for each
+// of its films. The lateral probe keeps the theater index usable.
+const activityNextDatesCTE = `next_dates AS MATERIALIZED (
+ SELECT t.theater_id,coalesce(m.redirect_to_id,m.id) movie_id,min(h.next_date) next_date
+ FROM (SELECT DISTINCT theater_id FROM page) t CROSS JOIN LATERAL (
+  SELECT s.provider,s.movie_provider_id,min(s.service_date) next_date FROM showtimes s JOIN schedule_snapshot v ON v.version=s.generation_id
+  WHERE s.theater_id=t.theater_id AND s.start_time>transaction_timestamp() GROUP BY s.provider,s.movie_provider_id
+ ) h JOIN public_movie_sources a ON (a.source_provider,a.source_movie_id)=(h.provider,h.movie_provider_id)
+ JOIN public_movies m ON m.id=a.public_movie_id GROUP BY 1,2
+)`
 
 const activityEventJoins = `JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
 JOIN public_movies p ON p.id=s.public_movie_id LEFT JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL
-LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=c.id`
+LEFT JOIN public_movie_metadata_overrides o ON o.public_movie_id=c.id
+LEFT JOIN next_dates n ON (n.theater_id,n.movie_id)=(e.theater_id,c.id)`
