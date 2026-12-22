@@ -35,7 +35,7 @@ SELECT 99,id,false,now() FROM public_movies WHERE identity_anchor_tmdb_id=99;`);
 	if err := store.RefreshMetadata(ctx, []Metadata{metadataFromDetails(upcomingDetails, 0, now)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Publish(ctx, upcomingMatch(now, 42), metadataFromDetails(matchedDetails, 0, now)); err != nil {
+	if err := store.Publish(ctx, Publication{Match: upcomingMatch(now, 42), Metadata: metadataFromDetails(matchedDetails, 0, now)}); err != nil {
 		t.Fatal(err)
 	}
 	provider := &metadataRefreshProvider{results: map[int64]metadataDetailsResult{}}
@@ -336,7 +336,7 @@ VALUES ((SELECT version FROM schedule_snapshot WHERE singleton=true),'ugc','200'
 	matched.Candidates = []Candidate{{ID: 42, Title: "Film", OriginalTitle: "Film", Runtime: 721, Score: 1}}
 	matched.RetryAfter = now.Add(metadataTTL)
 	metadata := Metadata{Provider: ProviderTMDB, ProviderMovieID: 42, IMDBID: "tt1234567", Locale: LocaleFrench, ProviderTitle: "Film", LocalizedTitle: "Film", Overview: "Résumé", ReleaseDate: "2026-01-02", PosterURL: "https://image.tmdb.org/t/p/w500/a.jpg", BackdropURL: "https://image.tmdb.org/t/p/w780/a.jpg", TrailerVFYouTubeKey: "FRoff123456", TrailerVOYouTubeKey: "ENoff123456", RuntimeMinutes: 721, Genres: []string{"Drame"}, FetchedAt: now, RefreshAfter: now.Add(metadataTTL)}
-	if err := store.Publish(ctx, matched, metadata); err != nil {
+	if err := store.Publish(ctx, Publication{Match: matched, Metadata: metadata}); err != nil {
 		t.Fatal(err)
 	}
 	loadedMetadata, found, err := store.Metadata(ctx, ProviderTMDB, 42, LocaleFrench)
@@ -526,7 +526,7 @@ VALUES ($1,'kinepolis','redirect-admin-test','Redirect',1,'{}') RETURNING id,upd
 
 	invalid := metadata
 	invalid.ProviderMovieID = 0
-	if err := store.Publish(ctx, matched, invalid); err == nil {
+	if err := store.Publish(ctx, Publication{Match: matched, Metadata: invalid}); err == nil {
 		t.Fatal("invalid metadata publication accepted")
 	}
 	if err := pool.QueryRow(ctx, "SELECT version FROM movie_enrichment_state WHERE singleton=true").Scan(&version); err != nil || version != 1 {
@@ -629,7 +629,7 @@ VALUES ($1,'kinepolis','redirect-admin-test','Redirect',1,'{}') RETURNING id,upd
 	item206 := pendingByID[SourceUGC+"/206"]
 	itemKinepolis := pendingByID[SourceKinepolis+"/HO00016099"]
 	itemUGC := pendingByID[SourceUGC+"/17950"]
-	if item201.Status != StatusReviewRequired || item201.SourceTitle != "Film à revoir" || item201.SourcePosterURL != "https://static.ugc.fr/posters/201.jpg" || item201.Candidates[0].PosterURL != "https://image.tmdb.org/t/p/w500/52.jpg" || item205.Status != StatusReviewRequired || item205.SourcePosterURL != "" || item205.Candidates[0].PosterURL != "" || item206.Status != StatusUnmatched || itemKinepolis.Status != StatusReviewRequired || len(itemKinepolis.Candidates) != 0 || itemKinepolis.EvaluatedAt.IsZero() || itemUGC.Status != StatusReviewRequired || len(itemUGC.Candidates) != 0 || itemUGC.EvaluatedAt.IsZero() {
+	if item201.Status != StatusReviewRequired || item201.SourceTitle != "Film à revoir" || item201.SourcePosterURL != "https://static.ugc.fr/posters/201.jpg" || item201.Candidates[0].PosterURL != "https://image.tmdb.org/t/p/w500/52.jpg" || item205.Status != StatusReviewRequired || item205.SourcePosterURL != "" || item205.Candidates[0].PosterURL != "" || item206.Status != StatusUnmatched || itemKinepolis.Status != StatusReviewRequired || len(itemKinepolis.Candidates) != 0 || itemKinepolis.EvaluatedAt != nil || itemUGC.Status != StatusReviewRequired || len(itemUGC.Candidates) != 0 || itemUGC.EvaluatedAt != nil || item201.EvaluatedAt == nil {
 		t.Fatalf("pending by ID=%+v", pendingByID)
 	}
 	if _, exists := pendingByID[SourceUGC+"/208"]; exists {
@@ -924,7 +924,7 @@ VALUES ($1,'kinepolis','redirect-admin-test','Redirect',1,'{}') RETURNING id,upd
 		blocked.RetryAfter = now.Add(metadataTTL)
 		blockedMetadata := metadata
 		blockedMetadata.ProviderMovieID, blockedMetadata.ProviderTitle, blockedMetadata.LocalizedTitle, blockedMetadata.RuntimeMinutes = 3010, "Local principal", "Local principal", 101
-		if err := store.Publish(ctx, blocked, blockedMetadata); !errors.Is(err, ErrLocalMovieConflict) {
+		if err := store.Publish(ctx, Publication{Match: blocked, Metadata: blockedMetadata}); !errors.Is(err, ErrLocalMovieConflict) {
 			t.Fatalf("local matcher publication error=%v", err)
 		}
 		if err := store.UnmergeLocalMovie(ctx, group.ID); err != nil {
@@ -1184,7 +1184,9 @@ VALUES (1,'kinepolis',$1,'kinepolis-film-HO00016253',$2,104)`, movieID, title); 
 		publishedMetadata := metadata
 		publishedMetadata.ProviderMovieID, publishedMetadata.ProviderTitle, publishedMetadata.LocalizedTitle, publishedMetadata.RuntimeMinutes = 9950, "000 alpha", "000 alpha", 90
 		result := make(chan error, 1)
-		go func() { result <- store.Publish(context.Background(), match, publishedMetadata) }()
+		go func() {
+			result <- store.Publish(context.Background(), Publication{Match: match, Metadata: publishedMetadata})
+		}()
 		deadline := time.Now().Add(time.Second)
 		blocked := false
 		for time.Now().Before(deadline) {
@@ -1228,7 +1230,7 @@ VALUES (1,'kinepolis',$1,'kinepolis-film-HO00016253',$2,104)`, movieID, title); 
 		}
 		metadata := metadataFromDetails(tmdb.Details{ID: 577599, Title: "Film sans genre", OriginalTitle: "Film sans genre", Runtime: 90}, 90, now)
 		metadata.Genres = nil
-		if err := store.Publish(ctx, match, metadata); err != nil {
+		if err := store.Publish(ctx, Publication{Match: match, Metadata: metadata}); err != nil {
 			t.Fatalf("publish zero-genre metadata failed: %v", err)
 		}
 		var genres []string

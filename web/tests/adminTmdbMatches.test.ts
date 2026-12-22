@@ -7,6 +7,7 @@ import {
 } from '../app/composables/useMesSeancesApi.ts'
 import {
   adminPendingMatchesForFilter,
+  adminPendingMatchStatusLabel,
   adminReplacementTMDBId,
   adminTMDBMatchedSearch,
   adminTMDBMetadataRefreshPresentation,
@@ -44,6 +45,18 @@ test('keeps rejected matches out of the unresolved section', () => {
     ),
     ['review', 'unmatched'],
   )
+})
+
+test('tells a film never evaluated from one to review', () => {
+  const label = (
+    status: 'review_required' | 'unmatched' | 'rejected' | 'matched',
+    evaluated_at: string | null = '2026-12-22T21:00:00Z',
+  ) => adminPendingMatchStatusLabel({ status, evaluated_at })
+  assert.equal(label('review_required', null), 'Jamais évalué')
+  assert.equal(label('review_required'), 'À vérifier')
+  assert.equal(label('unmatched'), 'Sans correspondance')
+  assert.equal(label('rejected'), 'Non-TMDB')
+  assert.equal(label('matched'), 'Associé TMDB')
 })
 
 test('keeps only rejected matches in the Non-TMDB section', () => {

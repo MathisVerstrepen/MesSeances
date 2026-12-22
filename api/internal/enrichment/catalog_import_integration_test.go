@@ -26,7 +26,7 @@ func TestCatalogImportReconciliationAndRefreshIntegration(t *testing.T) {
 				if _, err := reader.Replace(ctx, []schedule.Dataset{upcomingProviderDataset(now)}); err != nil {
 					t.Fatal(err)
 				}
-				if err := store.Publish(ctx, upcomingMatch(now, 42), metadata); err != nil {
+				if err := store.Publish(ctx, Publication{Match: upcomingMatch(now, 42), Metadata: metadata}); err != nil {
 					t.Fatal(err)
 				}
 				if err := pool.QueryRow(ctx, `SELECT id FROM public_movies WHERE confirmed_tmdb_id=42 AND redirect_to_id IS NULL`).Scan(&beforeID); err != nil {
@@ -55,7 +55,7 @@ func TestCatalogImportReconciliationAndRefreshIntegration(t *testing.T) {
 				if _, err = reader.Replace(ctx, []schedule.Dataset{upcomingProviderDataset(now)}); err != nil {
 					t.Fatal(err)
 				}
-				if err = store.Publish(ctx, upcomingMatch(now, 42), metadata); err != nil {
+				if err = store.Publish(ctx, Publication{Match: upcomingMatch(now, 42), Metadata: metadata}); err != nil {
 					t.Fatal(err)
 				}
 			}

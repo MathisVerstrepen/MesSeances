@@ -142,7 +142,10 @@ type MovieRecord struct {
 	// SourceTMDBID is the TMDB movie the provider itself links to the film, 0
 	// when it names none. Evidence for TMDB matching during the sync that read
 	// it: it is neither trusted as is nor stored.
-	SourceTMDBID          int64            `json:"-"`
+	SourceTMDBID int64 `json:"-"`
+	// SourceAllocineID is the AlloCiné ID the provider gives the film, empty
+	// when it gives none. It is used and dropped like SourceTMDBID.
+	SourceAllocineID      string           `json:"-"`
 	Enrichment            *MovieEnrichment `json:"-"`
 	LocalMovieID          int64            `json:"-"`
 	LocalMetadataProvider Provider         `json:"-"`

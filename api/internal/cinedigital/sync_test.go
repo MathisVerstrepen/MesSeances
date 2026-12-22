@@ -31,7 +31,7 @@ const (
 	testSite    = `<html><head><meta charset="utf-8"><meta name="api_token" content="` + testToken + `"></head></html>`
 	testOptions = `[{"id":1,"label":"VERSION_LOCAL"},{"id":2,"label":"VERSION_ORIGINAL"},{"id":3,"label":"VERSION_ORIGINAL_LOCAL"},{"id":4,"label":"VERSION_MUET"},{"id":5,"label":"SUBTITLE_OCAP"},{"id":6,"label":"PICTURE_3D"},{"id":7,"label":"PICTURE_2K"},{"id":8,"label":"VERSION_NEW"}]`
 	testScreens = `[{"id":1,"screenlabel":"Grande salle","screennumber":1},{"id":2,"screenlabel":"","screennumber":2}]`
-	testMedia   = `[{"id":41,"title":"LE  FILM &amp; MOI","duration":6000,"posterpath":"https://parisleciney.cineoffice.fr/img/1a/1a2b3c4d-1111-2222-3333-444455556666.jpg","storyline":" Une\nhistoire. "},{"id":42,"title":"LE MECANO","duration":0,"posterpath":"https://elsewhere.example/a.jpg"}]`
+	testMedia   = `[{"id":41,"title":"LE  FILM &amp; MOI","duration":6000,"posterpath":"https://parisleciney.cineoffice.fr/img/1a/1a2b3c4d-1111-2222-3333-444455556666.jpg","storyline":" Une\nhistoire. ","allocineid":"1000014027"},{"id":42,"title":"LE MECANO","duration":0,"posterpath":"https://elsewhere.example/a.jpg","allocineid":""}]`
 	testShows   = `[
 {"id":90,"cinemaid":"parisleciney","mediaid":{"id":41},"screenid":{"id":1},"showtime":"2026-12-26T20:00:00.000+0100","showend":"2026-12-26T21:45:00.000+0100","firstpartduration":5,"languagemediaoptionsid":3,"formatmediaoptionsid":null,"showsMediaoptionsCollection":[{"mediaoptionsid":{"id":5}},{"mediaoptionsid":{"id":6}}],"showcomment":"Séance Ciné Relax"},
 {"id":91,"cinemaid":"parisleciney","mediaid":{"id":41},"screenid":{"id":2},"showtime":"2026-12-27T00:30:00.000+0100","showend":"2026-12-27T02:10:00.000+0100","firstpartduration":0,"languagemediaoptionsid":2,"showsMediaoptionsCollection":[{"mediaoptionsid":{"id":7}}],"showcomment":null},
@@ -73,7 +73,7 @@ func TestSyncPublishesPublicSessions(t *testing.T) {
 	if a.ID != "cinedigital-showing-parisleciney-90" || a.Language != schedule.LanguageVFSTF || a.Format != schedule.Format3D || a.Room != "Grande salle" || a.FirstPartDurationMinutes != 5 || a.EndTime.Sub(a.StartTime) != 105*time.Minute || a.BookingURL != "https://parisleciney.cine.boutique/media/41?showId=90" || !slices.Contains(a.Labels, schedule.LabelRelaxed) {
 		t.Fatalf("showtime=%+v", a)
 	}
-	if a.Movie.Title != "LE FILM & MOI" || a.Movie.RuntimeMinutes != 100 || a.Movie.Overview != "Une histoire." || a.Movie.PosterURL == "" {
+	if a.Movie.Title != "LE FILM & MOI" || a.Movie.RuntimeMinutes != 100 || a.Movie.Overview != "Une histoire." || a.Movie.PosterURL == "" || a.Movie.SourceAllocineID != "1000014027" {
 		t.Fatalf("movie=%+v", a.Movie)
 	}
 	// A session after midnight belongs to the previous day's programme.
@@ -81,7 +81,7 @@ func TestSyncPublishesPublicSessions(t *testing.T) {
 		t.Fatalf("showtime=%+v", b)
 	}
 	// A silent film without duration ends after its first part at the earliest.
-	if c := byID["parisleciney-92"]; c.Language != "" || c.ProviderVersion != "VERSION_MUET" || c.EndTime.Sub(c.StartTime) != 5*time.Minute || c.Movie.PosterURL != "" {
+	if c := byID["parisleciney-92"]; c.Language != "" || c.ProviderVersion != "VERSION_MUET" || c.EndTime.Sub(c.StartTime) != 5*time.Minute || c.Movie.PosterURL != "" || c.Movie.SourceAllocineID != "" {
 		t.Fatalf("showtime=%+v", c)
 	}
 }

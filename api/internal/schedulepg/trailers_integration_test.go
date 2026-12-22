@@ -19,7 +19,7 @@ func trailerMatch(t *testing.T, pool *pgxpool.Pool, provider, id string, tmdbID 
 	now := time.Date(2026, 8, 14, 12, 0, 0, 0, time.UTC)
 	match := enrichment.Match{SourceProvider: provider, SourceMovieID: id, MetadataProvider: "tmdb", Status: enrichment.StatusMatched, MetadataMovieID: tmdbID, Score: 1, NormalizedSourceTitle: "synthetic", SourceRuntimeMinutes: 100, EvaluatedAt: now, RetryAfter: now.Add(30 * 24 * time.Hour), Candidates: []enrichment.Candidate{}}
 	metadata := enrichment.Metadata{Provider: "tmdb", ProviderMovieID: tmdbID, Locale: "fr-FR", ProviderTitle: "Synthetic", LocalizedTitle: "Synthetic", RuntimeMinutes: 100, Genres: []string{}, TrailerVFYouTubeKey: key, FetchedAt: now, RefreshAfter: now.Add(30 * 24 * time.Hour)}
-	if err := enrichment.NewPostgresStore(pool).Publish(t.Context(), match, metadata); err != nil {
+	if err := enrichment.NewPostgresStore(pool).Publish(t.Context(), enrichment.Publication{Match: match, Metadata: metadata}); err != nil {
 		t.Fatal(err)
 	}
 }

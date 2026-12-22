@@ -195,35 +195,32 @@ WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_t
 	})
 }
 
-func (s *PostgresStore) Publish(ctx context.Context, match Match, metadata Metadata) error {
-	if match.Status != StatusMatched || match.MetadataMovieID != metadata.ProviderMovieID {
-		return fmt.Errorf("match and metadata disagree")
-	}
-	if err := validateMatch(match); err != nil {
-		return err
-	}
-	if err := validateMetadata(metadata); err != nil {
-		return err
+// Publish saves confirmed matches with their metadata, then reconciles the
+// public pages once. A decision written after a match was evaluated, such as an
+// administrator's, is kept.
+func (s *PostgresStore) Publish(ctx context.Context, publications ...Publication) error {
+	for _, item := range publications {
+		if item.Match.Status != StatusMatched || item.Match.MetadataMovieID != item.Metadata.ProviderMovieID {
+			return fmt.Errorf("match and metadata disagree")
+		}
+		if err := validateMatch(item.Match); err != nil {
+			return err
+		}
+		if err := validateMetadata(item.Metadata); err != nil {
+			return err
+		}
 	}
 	return s.withWriteTransaction(ctx, "begin enrichment publication failed", func(ctx context.Context, tx pgx.Tx, _ int64) (*writeFinalization, error) {
-		if merged, err := isLocallyMerged(ctx, tx, match.SourceProvider, match.SourceMovieID); err != nil {
-			return nil, err
-		} else if merged {
-			return nil, ErrLocalMovieConflict
+		written := false
+		for _, item := range publications {
+			saved, err := writeMatched(ctx, tx, item)
+			if err != nil {
+				return nil, err
+			}
+			written = written || saved
 		}
-		candidates, _ := json.Marshal(match.Candidates)
-		command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10,$12)
-ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, candidates=EXCLUDED.candidates, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at, decision_origin=EXCLUDED.decision_origin
-WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_title=EXCLUDED.normalized_source_title AND movie_matches.source_runtime_minutes=EXCLUDED.source_runtime_minutes)`, match.SourceProvider, match.SourceMovieID, match.MetadataProvider, match.Status, match.MetadataMovieID, match.Score, match.NormalizedSourceTitle, match.SourceRuntimeMinutes, candidates, match.EvaluatedAt, match.RetryAfter, decisionOrigin(match))
-		if err != nil {
-			return nil, fmt.Errorf("write matched decision failed")
-		}
-		if command.RowsAffected() == 0 {
+		if !written {
 			return nil, nil
-		}
-		if err := writeMetadata(ctx, tx, metadata); err != nil {
-			return nil, err
 		}
 		return &writeFinalization{
 			reconcileError: "reconcile public movies after enrichment publication",
@@ -231,4 +228,52 @@ WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_t
 			mapCommitError: func(error) error { return fmt.Errorf("commit enrichment publication failed") },
 		}, nil
 	})
+}
+
+// writeMatched saves one confirmed match and reports whether it did.
+func writeMatched(ctx context.Context, tx pgx.Tx, item Publication) (bool, error) {
+	match := item.Match
+	if merged, err := isLocallyMerged(ctx, tx, match.SourceProvider, match.SourceMovieID); err != nil {
+		return false, err
+	} else if merged {
+		return false, ErrLocalMovieConflict
+	}
+	candidates, err := json.Marshal(match.Candidates)
+	if err != nil {
+		return false, fmt.Errorf("encode movie candidates failed")
+	}
+	command, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$10,$12)
+ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, candidates=EXCLUDED.candidates, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at, decision_origin=EXCLUDED.decision_origin
+WHERE NOT (movie_matches.status='rejected' AND movie_matches.normalized_source_title=EXCLUDED.normalized_source_title AND movie_matches.source_runtime_minutes=EXCLUDED.source_runtime_minutes)
+  AND movie_matches.updated_at <= EXCLUDED.evaluated_at`, match.SourceProvider, match.SourceMovieID, match.MetadataProvider, match.Status, match.MetadataMovieID, match.Score, match.NormalizedSourceTitle, match.SourceRuntimeMinutes, candidates, match.EvaluatedAt, match.RetryAfter, decisionOrigin(match))
+	if err != nil {
+		return false, fmt.Errorf("write matched decision failed")
+	}
+	if command.RowsAffected() == 0 {
+		return false, nil
+	}
+	return true, writeMetadata(ctx, tx, item.Metadata)
+}
+
+// AllocineMatches returns the TMDB movie matched to each AlloCiné film ID by the
+// providers using these IDs. An ID they match to several movies is left out.
+func (s *PostgresStore) AllocineMatches(ctx context.Context, ids []string) (map[string]int64, error) {
+	rows, err := s.pool.Query(ctx, `SELECT source_movie_id, min(metadata_movie_id)
+FROM movie_matches
+WHERE source_provider=ANY($1) AND source_movie_id=ANY($2) AND metadata_provider='tmdb' AND status='matched'
+GROUP BY source_movie_id HAVING count(DISTINCT metadata_movie_id)=1`, allocineProviders, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read AlloCiné movie matches failed")
+	}
+	matches := map[string]int64{}
+	var id string
+	var tmdbID int64
+	if _, err := pgx.ForEachRow(rows, []any{&id, &tmdbID}, func() error {
+		matches[id] = tmdbID
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("read AlloCiné movie matches failed")
+	}
+	return matches, nil
 }

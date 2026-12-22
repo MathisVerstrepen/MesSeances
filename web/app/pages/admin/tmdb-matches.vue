@@ -41,6 +41,7 @@ import {
 import {
   ADMIN_TMDB_MATCH_SEARCH_DEBOUNCE_MS,
   adminPendingMatchesForFilter,
+  adminPendingMatchStatusLabel,
   adminReplacementTMDBId,
   adminTMDBMatchedSearch,
   adminTMDBMetadataRefreshPresentation,
@@ -1536,13 +1537,6 @@ function providerLabel(provider: Provider): string {
   return labels[provider]
 }
 
-function statusLabel(match: AdminPendingMatch): string {
-  if (match.status === 'review_required') return 'À vérifier'
-  if (match.status === 'rejected') return 'Non-TMDB'
-  if (match.status === 'matched') return 'Associé TMDB'
-  return 'Sans correspondance'
-}
-
 watch(
   () => route.query,
   () => {
@@ -2231,7 +2225,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                       class="border-2 border-ink px-2 py-0.5 font-mono text-xs font-bold text-ink"
                       :class="match.status === 'review_required' || match.status === 'matched' ? 'bg-highlight' : 'bg-canvas'"
                       >{{
-                        statusLabel(match)
+                        adminPendingMatchStatusLabel(match)
                       }}</span
                     >
                   </div>

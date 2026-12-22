@@ -30,7 +30,7 @@ VALUES('ticketingcine-showing-h1','h1','2026-08-10','ticketingcine-EMS1','XOT7T'
 	}
 	details := tmdb.Details{ID: 101299, Title: "Hunger Games : L'Embrasement", OriginalTitle: "The Hunger Games: Catching Fire", Runtime: 146}
 	peer := Match{SourceProvider: SourceMegarama, SourceMovieID: "XOT7T", MetadataProvider: ProviderTMDB, Status: StatusMatched, MetadataMovieID: details.ID, Score: 1, NormalizedSourceTitle: NormalizeTitle("Hunger Games 2 : l'embrasement"), SourceRuntimeMinutes: 146, Candidates: []Candidate{}, EvaluatedAt: now, RetryAfter: now.Add(metadataTTL)}
-	if err := store.Publish(ctx, peer, metadataFromDetails(details, 146, now)); err != nil {
+	if err := store.Publish(ctx, Publication{Match: peer, Metadata: metadataFromDetails(details, 146, now)}); err != nil {
 		t.Fatal(err)
 	}
 

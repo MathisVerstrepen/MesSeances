@@ -18,7 +18,7 @@ func TestMetacriticFreshPublishedRefreshIntegration(t *testing.T) {
 	}
 	now := matcherNow
 	details := tmdb.Details{ID: 42, Title: "Film", OriginalTitle: "Film", Runtime: 90}
-	if err := store.Publish(ctx, upcomingMatch(now, 42), metadataFromDetails(details, 0, now)); err != nil {
+	if err := store.Publish(ctx, Publication{Match: upcomingMatch(now, 42), Metadata: metadataFromDetails(details, 0, now)}); err != nil {
 		t.Fatal(err)
 	}
 	// A synthetic completed empty upcoming publication makes the catalog loadable
@@ -114,7 +114,7 @@ func TestMetacriticCommonWritersIntegration(t *testing.T) {
 		}
 	}
 	// Shared cache write used by matching/manual publication.
-	if err := store.Publish(ctx, upcomingMatch(matcherNow, 42), unchecked); err != nil {
+	if err := store.Publish(ctx, Publication{Match: upcomingMatch(matcherNow, 42), Metadata: unchecked}); err != nil {
 		t.Fatal(err)
 	}
 	assertCache("movie/a")

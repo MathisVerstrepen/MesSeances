@@ -16,7 +16,7 @@ func TestOriginalTitleLoadIntegration(t *testing.T) {
 	now := data.GeneratedAt
 	match := enrichment.Match{SourceProvider: enrichment.SourceUGC, SourceMovieID: "200", MetadataProvider: enrichment.ProviderTMDB, Status: enrichment.StatusMatched, MetadataMovieID: 42, Score: 1, NormalizedSourceTitle: "film a", SourceRuntimeMinutes: 100, Candidates: []enrichment.Candidate{{ID: 42, Title: "L'Invitation", Runtime: 100, Score: 1}}, EvaluatedAt: now, RetryAfter: now.Add(30 * 24 * time.Hour)}
 	metadata := enrichment.Metadata{Provider: enrichment.ProviderTMDB, ProviderMovieID: 42, Locale: enrichment.LocaleFrench, ProviderTitle: "The Invite", LocalizedTitle: "L'Invitation", RuntimeMinutes: 100, Genres: []string{}, FetchedAt: now, RefreshAfter: now.Add(30 * 24 * time.Hour)}
-	if err := enrichment.NewPostgresStore(pool).Publish(t.Context(), match, metadata); err != nil {
+	if err := enrichment.NewPostgresStore(pool).Publish(t.Context(), enrichment.Publication{Match: match, Metadata: metadata}); err != nil {
 		t.Fatal(err)
 	}
 	// The original title remains cache-backed while the primary title keeps override precedence.
