@@ -474,13 +474,6 @@ const visibleShowtimeCount = computed(() =>
     0,
   ),
 )
-// One date holds only advance screenings, or none: the heading tells it once.
-const isAdvanceDate = computed(() =>
-  visibleTheaters.value.some((theater) =>
-    theater.showtimes.some((showtime) => showtime.advance_screening),
-  ),
-)
-
 // The default date lives at the canonical URL.
 function filmDateHref(date: string): string {
   const path = `/film/${encodeURIComponent(canonicalSlug.value)}`
@@ -566,7 +559,7 @@ function showtimeLabel(
   theater: MovieShowtimesTheater,
   timingState: ShowtimeTimingState,
 ): string {
-  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${showtimeTimingSuffix(timingState)}`
+  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${showtime.advance_screening ? `, ${ADVANCE_SCREENING_LABEL}` : ''}${showtimeTimingSuffix(timingState)}`
 }
 
 function bookingLabel(
@@ -1478,12 +1471,6 @@ if (
             >
               {{ formatLongDateWithYear(selectedDate) }}
             </p>
-            <p
-              v-if="isAdvanceDate"
-              class="mt-2 inline-block border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
-            >
-              {{ ADVANCE_SCREENING_LABEL }}
-            </p>
           </div>
           <div
             class="col-start-1 row-start-2 flex min-h-11 min-w-0 flex-wrap items-center gap-3 sm:min-h-0 sm:justify-end sm:self-end"
@@ -1983,7 +1970,8 @@ if (
                       />
                     </div>
                     <div
-                      class="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
+                      class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
+                      :class="showtime.advance_screening ? 'mt-auto pt-5' : 'mt-5'"
                     >
                       <template v-if="showtime.language"
                         ><LanguageText
@@ -2006,6 +1994,13 @@ if (
                       class="mt-2 text-xs font-black"
                       >{{
                         label
+                      }}</span
+                    >
+                    <span
+                      v-if="showtime.advance_screening"
+                      class="-mx-3 -mb-3 mt-3 self-stretch bg-ink px-3 py-1.5 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
+                      >{{
+                        ADVANCE_SCREENING_LABEL
                       }}</span
                     >
                     <ShowtimePastStrike

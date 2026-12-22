@@ -56,8 +56,11 @@ test('film and cinema pages name advance screenings, and stay unchanged otherwis
     expect(await (await request.get(path)).text()).toContain(label)
 
   await openPage(page, filmPath)
-  // One date holds only advance screenings: named once, not on every card.
-  await expect(page.getByText(label, { exact: true })).toHaveCount(1)
+  // Every session card carries the label, and nothing else on the page.
+  const cards = page.locator('.showtime-card')
+  await expect(cards.filter({ hasText: label })).toHaveCount(3)
+  await expect(page.getByText(label, { exact: true })).toHaveCount(3)
+  await expect(cards.first()).toHaveAccessibleName(/Avant-première/)
   await page.screenshot({ path: info.outputPath('film.png'), fullPage: true })
   await page.locator('.showtime-card').first().click()
   const panel = page.locator('#showtime-inspector')
