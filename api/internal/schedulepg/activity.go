@@ -16,7 +16,7 @@ func (s *Store) TheaterActivity(ctx context.Context, query schedule.TheaterActiv
 		return schedule.TheaterActivity{}, err
 	}
 	result := schedule.TheaterActivity{Timezone: schedule.Timezone, Limit: query.Limit, Items: []schedule.ActivityEvent{}, Coverage: schedule.ActivityCoverage{Completeness: "unknown", Bootstrap: "baseline", ReturnMinimumBreakDays: schedule.ActivityReturnMinimumBreakDays}}
-	err = s.historyRead(ctx, func(ctx context.Context, tx pgx.Tx) error {
+	err = s.activityRead(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT transaction_timestamp()`).Scan(&result.GeneratedAt); err != nil {
 			return err
 		}
@@ -79,7 +79,7 @@ func (s *Store) ActivityPreview(ctx context.Context, theaterIDs, excluded []stri
 	if excluded == nil {
 		excluded = []string{}
 	}
-	err := s.historyRead(ctx, func(ctx context.Context, tx pgx.Tx) error {
+	err := s.activityRead(ctx, func(ctx context.Context, tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, activityPreviewSQL, theaterIDs, schedule.HomePreviewLimit, excluded)
 		if err != nil {
 			return err

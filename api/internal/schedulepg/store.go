@@ -18,6 +18,7 @@ const snapshotWriterLockID int64 = 6211428337968315
 type Store struct {
 	pool            *pgxpool.Pool
 	historyCalls    atomic.Int32
+	activityCalls   atomic.Int32
 	historyVerified atomic.Pointer[historyVerified]
 }
 

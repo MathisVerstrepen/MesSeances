@@ -16,6 +16,9 @@ export default defineNuxtConfig({
   experimental: {
     checkOutdatedBuildInterval: false,
     emitRouteChunkError: 'manual',
+    // Cached pages carry their own data: a separate payload made browsers and
+    // crawlers render each page twice. Client navigation still fetches it.
+    payloadExtraction: 'client',
     defaults: {
       nuxtLink: {
         prefetchOn: {
