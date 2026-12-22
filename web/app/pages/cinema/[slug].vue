@@ -79,6 +79,7 @@ const notFound = ref(false)
 const cinemaMovies = ref<CatalogMovie[]>([])
 const discovery = useWatchedCatalog('cinema_city')
 const displayPreferences = useDisplayPreferences()
+const filmLink = useFilmLink()
 let moviesController: AbortController | undefined
 onBeforeUnmount(() => moviesController?.abort())
 // This cinema's films without watched films or the session types the account
@@ -1035,7 +1036,7 @@ useHead(() => ({
               >
                 <MovieCatalogCard
                   :movie="movie"
-                  :to="cinemaMovieTarget(movie.slug, response.theater.id)"
+                  :to="filmLink(cinemaMovieTarget(movie.slug, response.theater.id))"
                 >
                   <template v-if="movie.runtime_minutes <= 0" #release>
                     <p class="text-xs font-bold">
@@ -1305,7 +1306,7 @@ useHead(() => ({
               >
                 <MovieCatalogCard
                   :movie="movie"
-                  :to="cinemaMovieTarget(movie.slug, response.theater.id)"
+                  :to="filmLink(cinemaMovieTarget(movie.slug, response.theater.id))"
                 />
               </li>
             </ul>

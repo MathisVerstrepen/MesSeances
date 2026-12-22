@@ -593,7 +593,7 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
   assert.match(cinema, /v-for="movie in displayedCinemaMovies"/)
   assert.match(
     cinema,
-    /<MovieCatalogCard\s+:movie="movie"\s+:to="cinemaMovieTarget\(movie\.slug, response\.theater\.id\)"/,
+    /<MovieCatalogCard\s+:movie="movie"\s+:to="filmLink\(cinemaMovieTarget\(movie\.slug, response\.theater\.id\)\)"/,
   )
   assert.match(cinema, /Aucun film à l’affiche/)
   assert.match(cinema, /Aucun film ne correspond à la recherche/)

@@ -7,6 +7,8 @@ import {
   PAGE_CACHE_MAX_CHARS,
   PUBLIC_PAGE_CACHE_SECONDS,
   publicPageCacheRoutes,
+  splitFilmBrowserQuery,
+  withBrowserQuery,
 } from '../shared/publicPageCache.ts'
 import { isAccountPrivatePath } from '../shared/accountPrivacy.ts'
 import { createBoundedMemoryDriver } from '../server/utils/boundedMemoryDriver.ts'
@@ -202,6 +204,50 @@ test('production caches only public pages that render without visitor data', asy
   assert.match(
     plugin,
     /getResponseStatus\(event\) >= 500 \? 'no-store' : 'no-cache'/,
+  )
+})
+
+test('film URLs that differ only by cinema selection share one render', () => {
+  assert.deepEqual(
+    splitFilmBrowserQuery(
+      '/film/film-1442?shared_theaters=ugc-25%2Ccgr-3&date=2026-12-24',
+    ),
+    {
+      url: '/film/film-1442?date=2026-12-24',
+      browserQuery: 'shared_theaters=ugc-25%2Ccgr-3',
+    },
+  )
+  assert.equal(
+    splitFilmBrowserQuery('/film/film-1442?shared_theaters=ugc-25')?.url,
+    '/film/film-1442',
+  )
+  assert.equal(
+    splitFilmBrowserQuery(
+      '/film/film-1442/_payload.json?shared_theaters=ugc-25&_b=be880617',
+    )?.url,
+    '/film/film-1442/_payload.json?_b=be880617',
+  )
+  // The server reads every other parameter, and other pages read this one.
+  for (const url of [
+    '/film/film-1442',
+    '/film/film-1442?date=2026-12-24&language=VF',
+    '/film/film-1442?my_shared_theaters=1',
+    '/recherche?shared_theaters=ugc-25',
+    '/films?shared_theaters=ugc-25',
+    '/api/film/x?shared_theaters=ugc-25',
+  ])
+    assert.equal(splitFilmBrowserQuery(url), null, url)
+})
+
+test('a merged film redirect keeps the cinema selection', () => {
+  const selection = 'shared_theaters=ugc-25'
+  assert.equal(
+    withBrowserQuery('/film/film-1', selection),
+    '/film/film-1?shared_theaters=ugc-25',
+  )
+  assert.equal(
+    withBrowserQuery('/film/film-1?date=2026-12-24#schedule', selection),
+    '/film/film-1?date=2026-12-24&shared_theaters=ugc-25#schedule',
   )
 })
 

@@ -55,3 +55,45 @@ test('film headings separate the chain film link from the cinema link', async ({
     page.getByRole('heading', { name: new RegExp(theater.name) }),
   ).toBeVisible()
 })
+
+test('the server links films cleanly and the browser adds the cinema', async ({
+  page,
+  request,
+}) => {
+  for (const [path, watchedCatalog] of [
+    [`/cinema/${theater.slug}`, false],
+    [`/cinema/${theater.slug}?view=films`, false],
+    [`/cinema/${theater.slug}?view=activity`, false],
+    [`/ville/${theater.city_slug}`, true],
+  ] as const) {
+    await request.post('/__playwright/scenario', { data: { watchedCatalog } })
+    const html = await (await request.get(path)).text()
+    expect(html, path).toContain('href="/film/')
+    expect(html, path).not.toMatch(/href="\/film\/[^"]*\?/)
+    await openPage(page, path)
+    await expect(
+      page.locator('main a[href*="?shared_theaters="]').first(),
+      path,
+    ).toBeAttached()
+  }
+})
+
+test('a film page for a cinema selection stays out of search results', async ({
+  page,
+  request,
+}) => {
+  const path = `/film/${movie.slug}`
+  const clean = await request.get(path)
+  expect(clean.headers()['x-robots-tag'] ?? '').not.toContain('noindex')
+  const shared = await request.get(`${path}?shared_theaters=${theater.id}`)
+  expect(shared.status()).toBe(200)
+  expect(shared.headers()['x-robots-tag']).toBe('noindex,follow')
+  // The browser still applies the selection the server did not render, next to
+  // the parameters the server did.
+  for (const query of ['', '&language=ALL', '&sort=next']) {
+    await openPage(page, `${path}?shared_theaters=${theater.id}${query}`)
+    await expect(page).toHaveURL(new RegExp(`shared_theaters=${theater.id}`))
+    await expect(page.locator(`#theater-${theater.id}`)).toBeVisible()
+    await expect(page.locator('#theater-fixture-second')).toHaveCount(0)
+  }
+})
