@@ -138,7 +138,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 				}
 			}
 		}
-		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderTicketingcine, ID: theaterID, ProviderID: site, Slug: theaterID, Name: Clean(p.Name), Address: Clean(p.Address), City: Clean(p.City), PostalCode: Clean(p.ZipCode), AcceptedPasses: []string{}})
+		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderTicketingcine, ID: theaterID, ProviderID: site, Slug: theaterID, Name: cleanHTML(p.Name), Address: cleanHTML(p.Address), City: cleanHTML(p.City), PostalCode: Clean(p.ZipCode), AcceptedPasses: []string{}})
 	}
 	dataset, err := builder.Build("TicketingCiné")
 	if err != nil {

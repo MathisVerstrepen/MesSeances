@@ -15,6 +15,7 @@ import (
 var seededSources = []string{
 	"../database/migrations/086_scare_sources.sql",
 	"../database/migrations/111_paris_area_sources.sql",
+	"../database/migrations/115_missing_provider_cinemas.sql",
 }
 
 // This opt-in contract synchronizes every seeded cinema through proxies

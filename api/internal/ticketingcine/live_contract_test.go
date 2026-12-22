@@ -2,11 +2,14 @@ package ticketingcine
 
 import (
 	"context"
+	"errors"
 	"os"
 	"regexp"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
 )
@@ -16,6 +19,7 @@ var seededSources = []string{
 	"../database/migrations/085_ticketingcine_sources.sql",
 	"../database/migrations/097_ticketingcine_enumerated_sources.sql",
 	"../database/migrations/102_cotecine_moved_cinemas.sql",
+	"../database/migrations/115_missing_provider_cinemas.sql",
 }
 
 // This opt-in contract synchronizes every seeded site through proxies, one
@@ -56,25 +60,35 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 		t.Fatal("timezone unavailable")
 	}
 	now := time.Now()
-	failed := 0
-	for _, match := range sites {
+	var failed, empty atomic.Int32
+	_, err = parallel.MapOrdered(t.Context(), sites, parallel.Options{Workers: 4}, func(ctx context.Context, match []string) (struct{}, error) {
 		site := match[1]
 		client, err := NewClient(ClientConfig{Proxies: proxies, Timeout: 20 * time.Second})
 		if err != nil {
-			t.Fatal("client unavailable")
+			return struct{}{}, err
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
 		dataset, summary, err := Sync(ctx, client, SyncOptions{From: now.In(location).Format(time.DateOnly), Now: now, Sources: []Source{{SiteID: site}}})
-		cancel()
+		if errors.Is(err, schedule.ErrDatasetValidation) && summary.Movies == 0 {
+			// A cinema without any programme cannot form a snapshot alone.
+			empty.Add(1)
+			t.Logf("site %s has no programme", site)
+			return struct{}{}, nil
+		}
 		if err != nil {
-			failed++
+			failed.Add(1)
 			t.Errorf("site %s requests=%d: %v", site, summary.Requests, err)
-			continue
+			return struct{}{}, nil
 		}
 		t.Logf("site %s movies=%d sessions=%d", site, summary.Movies, len(dataset.Showtimes))
+		return struct{}{}, nil
+	})
+	if err != nil {
+		t.Fatal("client unavailable")
 	}
-	t.Logf("sites=%d failed=%d", len(sites), failed)
-	if failed > 0 {
+	t.Logf("sites=%d failed=%d empty=%d", len(sites), failed.Load(), empty.Load())
+	if failed.Load() > 0 {
 		return
 	}
 	// National films are shared across sites, so the combined snapshot also

@@ -7,6 +7,7 @@ package ticketingcine
 import (
 	"encoding/json"
 	"errors"
+	"html"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -214,6 +215,9 @@ func PosterURL(raw, id string) string {
 
 // Clean collapses whitespace.
 func Clean(value string) string { return strings.Join(strings.Fields(value), " ") }
+
+// cleanHTML also decodes the HTML entities some sites leave in their address.
+func cleanHTML(value string) string { return Clean(html.UnescapeString(value)) }
 
 // SiteNumber returns the four digits of an EMSdddd site.
 func SiteNumber(site string) string { return strings.TrimPrefix(site, "EMS") }
