@@ -1,10 +1,12 @@
 package cotecine
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +57,9 @@ func TestClientFetchesOnlyConfiguredProgrammePages(t *testing.T) {
 	if len(requested) != 2 {
 		t.Fatal("invalid website reached the network")
 	}
-	for _, raw := range []string{"https://www.cinema-arvor.fr/seances/?x=1", "https://www.cinema-arvor.fr/seances/#x", "https://www.cinema-arvor.fr/film/1/", "https://www.cinema-arvor.fr/seances"} {
+	for _, raw := range []string{"https://www.cinema-arvor.fr/seances/?x=1", "https://www.cinema-arvor.fr/seances/#x", "https://www.cinema-arvor.fr/film/1/", "https://www.cinema-arvor.fr/seances",
+		"https://www.cinema-arvor.fr/reserver/?modresa_film=1", "https://www.cinema-arvor.fr/reserver/F1/D1/VF/1/", "https://www.cinema-arvor.fr/reserver/ajax/", "https://www.cinema-arvor.fr/reserver/ajax/?modresa_jour=2026-11-25",
+		"https://www.cinema-arvor.fr/reserver/ajax/?modresa_film=1&modresa_jour=", "https://www.cinema-arvor.fr/reserver/ajax/?modresa_film=1&x=1", "http://www.cinema-arvor.fr/reserver/ajax/?modresa_film=1"} {
 		u, err := url.Parse(raw)
 		if err != nil {
 			t.Fatal(err)
@@ -63,5 +67,49 @@ func TestClientFetchesOnlyConfiguredProgrammePages(t *testing.T) {
 		if allowedURL(u) {
 			t.Fatalf("unsafe URL accepted: %s", raw)
 		}
+	}
+}
+
+func TestClientFetchesTicketingFunnel(t *testing.T) {
+	var requested []string
+	answer := func(r *http.Request) (*http.Response, error) {
+		requested = append(requested, r.URL.String()+" "+r.Header.Get("X-Requested-With"))
+		media, body := "application/json", "{}"
+		if r.URL.RawQuery == "" || strings.Contains(r.URL.RawQuery, "=2") {
+			media, body = "text/html; charset=iso-8859-1", "oups"
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {media}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}
+	// The first proxy always fails and must not exhaust the later requests.
+	failures := 0
+	c, err := newClient([]*http.Client{
+		{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { failures++; return nil, errors.New("proxy down") })},
+		{Transport: roundTripFunc(answer)},
+	}, func(context.Context, time.Duration) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	const website = "https://cinema-vad.cotecine.fr/"
+	for _, fetch := range []func() ([]byte, error){
+		func() ([]byte, error) { return c.Ticketing(t.Context(), website) },
+		func() ([]byte, error) { return c.TicketingDays(t.Context(), website, "1") },
+		func() ([]byte, error) { return c.TicketingDays(t.Context(), website, "2") },
+		func() ([]byte, error) { return c.TicketingSessions(t.Context(), website, "1", "2026-11-25") },
+	} {
+		if _, err := fetch(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{
+		website + "reserver/ ",
+		website + "reserver/ajax/?modresa_film=1 XMLHttpRequest",
+		website + "reserver/ajax/?modresa_film=2 XMLHttpRequest",
+		website + "reserver/ajax/?modresa_film=1&modresa_jour=2026-11-25 XMLHttpRequest",
+	}
+	if !slices.Equal(requested, want) || failures != 1 {
+		t.Fatalf("requested=%q failures=%d", requested, failures)
+	}
+	if _, err := c.TicketingDays(t.Context(), website, "1&x=1"); err == nil || len(requested) != len(want) {
+		t.Fatal("invalid film reached the network")
 	}
 }

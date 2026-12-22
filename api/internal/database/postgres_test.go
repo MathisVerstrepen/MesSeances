@@ -170,6 +170,7 @@ func TestEmbeddedMigrations(t *testing.T) {
 		{109, "109_showtime_house_selections.sql"},
 		{110, "110_montmirail_duplicate_source.sql"},
 		{111, "111_paris_area_sources.sql"},
+		{112, "112_cotecine_ticketing_sources.sql"},
 	}
 
 	items, err := embeddedMigrations()

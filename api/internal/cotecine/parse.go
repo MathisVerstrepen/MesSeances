@@ -74,23 +74,22 @@ func decode(body []byte) (string, error) {
 	return string(decoded), nil
 }
 
-// parseProgramme reads a Cinegroup "seances/" page. Every film block must
-// resolve; a session whose version tags are unknown is skipped and counted.
-func parseProgramme(body []byte, src Source, from string, now time.Time, location *time.Location) (programme, error) {
-	var p programme
+// readPage parses a complete Cinegroup page and returns its cinema name, once
+// the page is known to belong to src.
+func readPage(body []byte, src Source) (*html.Node, string, error) {
 	if len(body) == 0 || len(body) > MaxResponseBytes {
-		return p, ErrShape
+		return nil, "", ErrShape
 	}
 	text, err := decode(body)
 	if err != nil {
-		return p, err
+		return nil, "", err
 	}
 	if lower := strings.ToLower(text); !strings.Contains(lower, "</body>") || !strings.Contains(lower, "</html>") {
-		return p, fmt.Errorf("%w: truncated page", ErrShape)
+		return nil, "", fmt.Errorf("%w: truncated page", ErrShape)
 	}
 	doc, err := html.Parse(strings.NewReader(text))
 	if err != nil {
-		return p, ErrShape
+		return nil, "", ErrShape
 	}
 	var script strings.Builder
 	for _, n := range nodes(doc, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "script" }) {
@@ -100,9 +99,20 @@ func parseProgramme(body []byte, src Source, from string, now time.Time, locatio
 	id, ok := uniqueJSONString(theaterIDPattern, script.String())
 	name, okName := uniqueJSONString(theaterNamePattern, script.String())
 	if !ok || !okName || id != src.TheaterID || clean(name) == "" {
-		return p, fmt.Errorf("%w: identity", ErrShape)
+		return nil, "", fmt.Errorf("%w: identity", ErrShape)
 	}
-	p.name = clean(name)
+	return doc, clean(name), nil
+}
+
+// parseProgramme reads a Cinegroup "seances/" page. Every film block must
+// resolve; a session whose version tags are unknown is skipped and counted.
+func parseProgramme(body []byte, src Source, from string, now time.Time, location *time.Location) (programme, error) {
+	var p programme
+	doc, name, err := readPage(body, src)
+	if err != nil {
+		return p, err
+	}
+	p.name = name
 	printBlocks := byClass(doc, "seances_print")
 	if len(printBlocks) != 1 || printBlocks[0].Parent == nil {
 		return p, fmt.Errorf("%w: programme container", ErrShape)
