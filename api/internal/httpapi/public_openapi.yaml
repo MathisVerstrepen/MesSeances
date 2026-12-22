@@ -463,6 +463,12 @@ paths:
           schema:
             type: string
             enum: [catalog, next]
+        - name: fallback
+          in: query
+          description: "Avec `next`, si le film n'a pas de séance à la date demandée dans les cinémas choisis (ou si elle est passée), la réponse porte sur aujourd'hui ou, à défaut, sur le prochain jour de séance. Le champ `date` de la réponse indique le jour retenu. Sans ce paramètre, la date demandée est conservée."
+          schema:
+            type: string
+            enum: [next]
         - $ref: "#/components/parameters/Page"
       responses:
         "200":

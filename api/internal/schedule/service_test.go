@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1410,6 +1411,54 @@ func TestMovieShowtimesBundleBoundsAndNeutralNationwide(t *testing.T) {
 			t.Fatalf("city=%s scoped=%+v national=%+v err=%v clock=%d", city, scoped, national, err, clockCalls)
 		}
 		clockCalls = 0
+	}
+}
+
+func TestMovieShowtimesFallbackDate(t *testing.T) {
+	service := testService(t)
+	query := MovieShowtimesQuery{Slug: "ugc-film-200", Date: "2026-08-15"}
+	reference, err := service.MovieShowtimes(query)
+	if err != nil || len(reference.AvailableDates) == 0 || !slices.Contains(reference.AvailableDates, "2026-08-15") {
+		t.Fatalf("reference=%+v err=%v", reference, err)
+	}
+
+	for _, date := range []string{"2026-08-15", "2026-08-14", "2027-01-01"} {
+		query := MovieShowtimesQuery{Slug: "ugc-film-200", Date: date, Fallback: MovieShowtimesFallbackNext}
+		got, err := service.MovieShowtimes(query)
+		if err != nil || got.Date != "2026-08-15" || !reflect.DeepEqual(got, reference) {
+			t.Fatalf("date=%s got=%+v err=%v", date, got, err)
+		}
+		scoped, nationwide, err := service.MovieShowtimesBundle(query)
+		if err != nil || scoped.Date != "2026-08-15" || nationwide.Date != "2026-08-15" || len(nationwide.Theaters) != len(reference.Theaters) {
+			t.Fatalf("date=%s scoped=%+v nationwide=%+v err=%v", date, scoped, nationwide, err)
+		}
+	}
+
+	unchanged, err := service.MovieShowtimes(MovieShowtimesQuery{Slug: "ugc-film-200", Date: "2027-01-01"})
+	if err != nil || unchanged.Date != "2027-01-01" || len(unchanged.Theaters) != 0 {
+		t.Fatalf("without fallback=%+v err=%v", unchanged, err)
+	}
+	var validation *ValidationError
+	if _, err := service.MovieShowtimes(MovieShowtimesQuery{Slug: "ugc-film-200", Date: "2026-08-15", Fallback: "previous"}); !errors.As(err, &validation) {
+		t.Fatalf("unknown fallback err=%v", err)
+	}
+}
+
+func TestNextScreeningDate(t *testing.T) {
+	dates := []string{"2026-08-13", "2026-08-16", "2026-08-18"}
+	for _, test := range []struct{ name, requested, today, want string }{
+		{"screened", "2026-08-18", "2026-08-15", "2026-08-18"},
+		{"not screened today", "2026-08-15", "2026-08-15", "2026-08-16"},
+		{"today comes first", "2026-08-17", "2026-08-16", "2026-08-16"},
+		{"past screening day", "2026-08-13", "2026-08-15", "2026-08-16"},
+		{"no screening left", "2026-08-13", "2026-08-19", "2026-08-13"},
+	} {
+		if got := nextScreeningDate(dates, test.requested, test.today); got != test.want {
+			t.Errorf("%s: got %s, want %s", test.name, got, test.want)
+		}
+	}
+	if got := nextScreeningDate(nil, "2026-08-15", "2026-08-15"); got != "2026-08-15" {
+		t.Errorf("no dates: got %s", got)
 	}
 }
 

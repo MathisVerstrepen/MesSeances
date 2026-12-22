@@ -298,6 +298,18 @@ type MovieShowtimesPagination struct {
 	HasMore  bool `json:"has_more"`
 }
 
+// MovieShowtimesFallback says which date to answer for when the film has no
+// screening on the requested one in the selected cinemas.
+type MovieShowtimesFallback string
+
+const (
+	// MovieShowtimesFallbackNone keeps the requested date, without showtimes.
+	MovieShowtimesFallbackNone MovieShowtimesFallback = ""
+	// MovieShowtimesFallbackNext answers for today, else the next screening
+	// day, so that a page needs one read. A past date counts as unavailable.
+	MovieShowtimesFallbackNext MovieShowtimesFallback = "next"
+)
+
 type MovieShowtimesSort string
 
 const (
@@ -372,6 +384,7 @@ type MovieShowtimesQuery struct {
 	Language   Language
 	Format     Format
 	Sort       MovieShowtimesSort
+	Fallback   MovieShowtimesFallback
 }
 
 type TheaterShowtimesQuery struct {

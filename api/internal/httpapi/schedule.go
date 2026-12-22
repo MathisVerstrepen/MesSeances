@@ -293,6 +293,7 @@ func (api *API) movieShowtimes(w http.ResponseWriter, r *http.Request) {
 		Language:   schedule.Language(query.Get("language")),
 		Format:     schedule.Format(query.Get("format")),
 		Sort:       schedule.MovieShowtimesSort(query.Get("sort")),
+		Fallback:   schedule.MovieShowtimesFallback(query.Get("fallback")),
 	})
 	if err != nil {
 		writeServiceError(w, err)
