@@ -113,7 +113,7 @@ func parseShows(body []byte) (map[string]show, error) {
 			}
 			genres = append(genres, genre)
 		}
-		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie, selection: showSelection(item.Flag)}
+		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie, selection: showSelection(item.Flag, title)}
 	}
 	return result, nil
 }
@@ -253,12 +253,12 @@ func sessionLabels(tags []string) []schedule.SessionLabel {
 	return schedule.NewSessionLabels(labels...)
 }
 
-func showSelection(flag json.RawMessage) []schedule.SessionLabel {
+func showSelection(flag json.RawMessage, title string) []schedule.SessionLabel {
 	var name string
 	if json.Unmarshal(flag, &name) != nil {
-		return nil
+		name = ""
 	}
-	return schedule.HouseSelection(schedule.ProviderPathe, name)
+	return schedule.PatheSelection(name, title)
 }
 
 func normalizeFormat(tags []string) schedule.Format {

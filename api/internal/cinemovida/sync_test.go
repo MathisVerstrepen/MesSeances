@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -265,6 +266,13 @@ func TestScheduleIdentityConflictsAndBinding(t *testing.T) {
 	rows, err := parse([]showtimeResponse{s, s})
 	if err != nil || len(rows) != 1 {
 		t.Fatal("identical duplicates not collapsed", err)
+	}
+	// The programme of a session is no part of its identity.
+	tagged := s
+	tagged.Tags = append(slices.Clone(s.Tags), "BoostPos.XpEtLabels.CineGouter")
+	rows, err = parse([]showtimeResponse{tagged, s})
+	if err != nil || len(rows) != 1 || !slices.Equal(rows[0].Labels, []schedule.SessionLabel{schedule.SelectionYoungAudience}) {
+		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
 	conflict := s
 	conflict.StartsAt = "2026-10-17T01:05:00+02:00"

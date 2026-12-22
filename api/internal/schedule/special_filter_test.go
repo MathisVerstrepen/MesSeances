@@ -13,19 +13,22 @@ func TestSpecialFilterKeepsWhatSetsASessionApart(t *testing.T) {
 		"team":     {AdvanceScreening: true, Labels: []SessionLabel{LabelFilmTeam, LabelCineClub}},
 		"debate":   {Labels: []SessionLabel{LabelDebate}},
 		"house":    {Labels: []SessionLabel{SelectionUGCFamily}},
+		"classic":  {Classic: true, Labels: []SessionLabel{SelectionMK2Jeunesse}},
 		"lecture":  {Movie: Movie{SpecialScreening: &lecture}},
 	}
 	for filter, want := range map[SpecialFilter][]string{
-		"":             {"advance", "debate", "house", "lecture", "ordinary", "team"},
-		SpecialAny:     {"advance", "debate", "lecture", "team"},
-		SpecialAdvance: {"advance", "team"},
-		"film_team":    {"team"},
-		"cine_club":    {"team"},
-		"debate":       {"debate"},
-		"relaxed":      nil,
-		"cine_concert": nil,
-		"film_lecture": {"lecture"},
-		"surprise":     nil,
+		"":               {"advance", "classic", "debate", "house", "lecture", "ordinary", "team"},
+		SpecialAny:       {"advance", "debate", "lecture", "team"},
+		SpecialAdvance:   {"advance", "team"},
+		"film_team":      {"team"},
+		"cine_club":      {"team"},
+		"debate":         {"debate"},
+		"relaxed":        nil,
+		"cine_concert":   nil,
+		"film_lecture":   {"lecture"},
+		"surprise":       nil,
+		"classics":       {"classic"},
+		"young_audience": {"classic", "house"},
 	} {
 		if err := validateSpecial(filter); err != nil {
 			t.Errorf("%q: %v", filter, err)

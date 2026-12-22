@@ -3,6 +3,7 @@ package grandecran
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,6 +100,13 @@ func TestShowingIdentityRoomsDuplicatesAndTime(t *testing.T) {
 	rows, err := parseSchedule(testJSON(t, response), c, p, map[string]schedule.MovieRecord{m.ProviderID: m}, l, "")
 	if err != nil || len(rows) != 1 {
 		t.Fatal("identical duplicates not collapsed")
+	}
+	// The programme of a session is no part of its identity.
+	tagged := append(slices.Clone(s.Tags), "BoostPos.XpEtLabels.LeCinemaDesEnfants")
+	response[c.ID].Schedule[m.ProviderID]["2026-09-14"][0].Tags = tagged
+	rows, err = parseSchedule(testJSON(t, response), c, p, map[string]schedule.MovieRecord{m.ProviderID: m}, l, "")
+	if err != nil || len(rows) != 1 || !slices.Equal(rows[0].Labels, []schedule.SessionLabel{schedule.SelectionYoungAudience}) {
+		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
 	response[c.ID].Schedule[m.ProviderID]["2026-09-14"][1].Tags = []string{"Localization.Language.French"}
 	if _, err := parseSchedule(testJSON(t, response), c, p, map[string]schedule.MovieRecord{m.ProviderID: m}, l, ""); err == nil {

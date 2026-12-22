@@ -5,7 +5,11 @@ import type {
   SpecialScreening,
 } from '~/types/api'
 import { ADVANCE_SCREENING_LABEL, specialScreeningLabels } from './nonFilm.ts'
-import { isSpecialLabel, specialLabelNames } from './sessionLabels.ts'
+import {
+  isForYoungAudience,
+  isSpecialLabel,
+  specialLabelNames,
+} from './sessionLabels.ts'
 
 /** Values of the « Séances spéciales » list; 'ALL' filters nothing. */
 export type SpecialChoice = 'ALL' | SpecialFilter
@@ -14,6 +18,8 @@ const specialNames = {
   advance_screening: ADVANCE_SCREENING_LABEL,
   ...specialLabelNames,
   ...specialScreeningLabels,
+  classics: 'Classiques et cultes',
+  young_audience: 'Jeune public',
 } satisfies Record<Exclude<SpecialFilter, 'any'>, string>
 
 export const specialOptions: ReadonlyArray<{
@@ -40,12 +46,16 @@ export function specialFilterName(filter: SpecialFilter): string {
 export function matchesSpecial(
   session: {
     advance_screening?: boolean
+    classic?: boolean
     labels?: readonly SessionLabel[]
     movie: Pick<Movie, 'special_screening'>
   },
   choice: SpecialChoice,
 ): boolean {
   if (choice === 'ALL') return true
+  if (choice === 'classics') return session.classic === true
+  if (choice === 'young_audience')
+    return (session.labels ?? []).some(isForYoungAudience)
   const names: Array<SpecialFilter | SpecialScreening> = (
     session.labels ?? []
   ).filter(isSpecialLabel)

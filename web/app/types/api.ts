@@ -343,6 +343,11 @@ export type HouseSelection =
   | 'cineville_bambino'
   | 'cineville_vendredi_frissons'
   | 'telerama'
+  | 'pathe_mini_seance'
+  | 'pathe_cine_hits'
+  | 'hanabi'
+  | 'cine_culte'
+  | 'young_audience'
 
 export type SessionLabel = SpecialLabel | HouseSelection
 
@@ -352,6 +357,8 @@ export type SpecialFilter =
   | 'advance_screening'
   | SpecialLabel
   | SpecialScreening
+  | 'classics'
+  | 'young_audience'
 
 export interface Showtime {
   provider: Provider
@@ -369,6 +376,9 @@ export interface Showtime {
   movie_url: string | null
   /** The film is not released in France yet that day; absent otherwise. */
   advance_screening?: boolean
+  /** The film came out over ten years before, or its cinema files it as a
+   * classic; left out otherwise. */
+  classic?: boolean
   /** What the cinema adds to this session, then its house selection; left out
    * of an ordinary one. */
   labels?: SessionLabel[]

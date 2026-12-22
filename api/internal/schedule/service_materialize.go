@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,6 +55,7 @@ func materializeShowtime(view *SnapshotView, record ShowtimeRecord, adsMinutes i
 	// A game or a talk is named by its own page type.
 	if movie.NonFilm == nil {
 		showtime.Labels = record.Labels
+		showtime.Classic = isClassic(movie, record)
 	}
 	if provider == ProviderOcine && booking == "" {
 		showtime.BookingURL = nil
@@ -73,6 +75,23 @@ func isAdvanceScreening(view *SnapshotView, record ShowtimeRecord) bool {
 	}
 	movie := &view.data.PublicMovies[position]
 	return movie.FrenchReleaseDate != "" && !movie.UpcomingExcluded && record.ServiceDate < movie.FrenchReleaseDate
+}
+
+// classicAgeYears is the age from which any film counts as a classic.
+const classicAgeYears = 10
+
+// isClassic goes by the first release of the film, not by its re-release. A
+// broadcast show or a film lecture is no classic, however old its page says it
+// is, unless its cinema files it as one.
+func isClassic(movie MovieCatalogItem, record ShowtimeRecord) bool {
+	if slices.ContainsFunc(record.Labels, func(label SessionLabel) bool { return slices.Contains(classicSelections, label) }) {
+		return true
+	}
+	if movie.ReleaseDate == nil || movie.LiveShow != nil || movie.SpecialScreening != nil || len(record.ServiceDate) != len(time.DateOnly) {
+		return false
+	}
+	year, err := strconv.Atoi(record.ServiceDate[:4])
+	return err == nil && *movie.ReleaseDate < strconv.Itoa(year-classicAgeYears)+record.ServiceDate[4:]
 }
 
 func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalogItem {

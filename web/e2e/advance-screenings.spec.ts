@@ -15,6 +15,7 @@ function mockTimeline(page: Page, withAdvance = true) {
     duration_minutes: 120,
     // Left out of the JSON of an ordinary session, like the API does.
     advance_screening: advance || undefined,
+    labels: advance ? undefined : ['ugc_family'],
   })
   return page.route('**/api/v1/timeline?**', (route) =>
     route.fulfill({
@@ -185,7 +186,17 @@ test('the planning keeps only the special sessions on request', async ({
   await expect(
     page.getByText('Aucune séance « Ciné-débat » à cette date.'),
   ).toBeVisible()
+  // Programmes of the chains have their own filters, across every chain.
+  await openPage(page, '/planning?special=classics')
+  await expect(
+    page.getByText('Aucune séance « Classiques et cultes » à cette date.'),
+  ).toBeVisible()
+  await openPage(page, '/planning?special=young_audience')
+  await expect(released).toBeVisible()
+  await expect(advance).toHaveCount(0)
   await openPage(page, '/planning?special=advance_screening')
+  // The request must be answered before its route goes away.
+  await expect(advance).toBeVisible()
 
   await page.unroute('**/api/v1/timeline?**')
   await mockTimeline(page, false)

@@ -35,13 +35,18 @@ func TestHouseSelectionReadsTheNamesOfEachChain(t *testing.T) {
 }
 
 func TestEveryHouseSelectionIsKnownAndFollowsTheSpecialLabels(t *testing.T) {
-	named := []SessionLabel{SelectionTelerama}
+	named := []SessionLabel{SelectionTelerama, SelectionMiniSeance, SelectionCineHits, SelectionHanabi, SelectionCineCulte}
 	for _, names := range houseSelectionNames {
 		for name, selection := range names {
 			if name != compactName(name) || !slices.Contains(houseSelections, selection) {
 				t.Errorf("%q gives %q", name, selection)
 			}
 			named = append(named, selection)
+		}
+	}
+	for _, selection := range slices.Concat(classicSelections, youngAudienceSelections) {
+		if !slices.Contains(houseSelections, selection) {
+			t.Errorf("%q belongs to a filter but is no selection", selection)
 		}
 	}
 	for _, selection := range houseSelections {
@@ -51,5 +56,50 @@ func TestEveryHouseSelectionIsKnownAndFollowsTheSpecialLabels(t *testing.T) {
 	}
 	if got := NewSessionLabels(SelectionTelerama, SelectionUGCCulte, LabelCineClub); !slices.Equal(got, []SessionLabel{LabelCineClub, SelectionUGCCulte, SelectionTelerama}) || !validSessionLabels(got) {
 		t.Errorf("labels=%v", got)
+	}
+}
+
+func TestPatheSelectionReadsTheShowTitle(t *testing.T) {
+	for _, test := range []struct {
+		flag, title string
+		want        []SessionLabel
+	}{
+		{"", "Ma mini-séance : Peppa fête Noël", []SessionLabel{SelectionMiniSeance}},
+		{"", "Ma mini-séance Le merveilleux hiver de Tom le chat", []SessionLabel{SelectionMiniSeance}},
+		{"", "La Séance Ciné Hits : SKYFALL", []SessionLabel{SelectionCineHits}},
+		{"Famille", "PINGU", []SessionLabel{SelectionYoungAudience}},
+		{"L'Autre Regard", "Vingt Dieux", []SessionLabel{SelectionAutreRegard}},
+		{"Coup de Cœur", "La séance de trop", nil},
+	} {
+		if got := PatheSelection(test.flag, test.title); !slices.Equal(got, test.want) {
+			t.Errorf("%q: %v", test.title, got)
+		}
+	}
+}
+
+func TestSelectionsFromTextReadsFreeWording(t *testing.T) {
+	for text, want := range map[string][]SessionLabel{
+		"FESTIVAL TÉLÉRAMA":          {SelectionTelerama},
+		"AVANTPREMIERE TELERAMA":     {SelectionTelerama},
+		"LES SAISONS HANABI":         {SelectionHanabi},
+		"Classique":                  nil,
+		"CINÉ-CULTE 6,90€":           {SelectionCineCulte},
+		"Ciné-goûter de Noël":        {SelectionYoungAudience},
+		"dès 4 ans":                  {SelectionYoungAudience},
+		"jeunepublic":                {SelectionYoungAudience},
+		"Mon premier ciné":           {SelectionYoungAudience},
+		"L Enfance De Lart":          {SelectionYoungAudience},
+		"Concert classique":          nil,
+		"Interdit dès 16 ans":        nil,
+		"Ciné-poussette":             nil,
+		"cultissime":                 nil,
+		"Culture et patrimoine":      nil,
+		"Avec équipe":                nil,
+		"Ambassadeurs jeunes cinéma": nil,
+		"":                           nil,
+	} {
+		if got := SelectionsFromText(text); !slices.Equal(got, want) {
+			t.Errorf("%q: %v", text, got)
+		}
 	}
 }

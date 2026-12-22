@@ -31,6 +31,11 @@ const houseSelectionNames = {
   cineville_bambino: 'Ciné-Bambino',
   cineville_vendredi_frissons: 'Vendredi Frissons',
   telerama: 'Festival Télérama',
+  pathe_mini_seance: 'Ma mini-séance',
+  pathe_cine_hits: 'Séance Ciné Hits',
+  hanabi: 'Saisons Hanabi',
+  cine_culte: 'Ciné-culte',
+  young_audience: 'Jeune public',
 } satisfies Record<HouseSelection, string>
 
 const labelNames = {
@@ -44,6 +49,22 @@ export function sessionLabelNames(
 ): string[] {
   // A label added to the API later has no name here yet.
   return (labels ?? []).flatMap((label) => labelNames[label] ?? [])
+}
+
+const youngAudienceSelections: ReadonlySet<SessionLabel> = new Set([
+  'ugc_family',
+  'kinepolis_tout_petits',
+  'kinepolis_matinee_magique',
+  'pathe_mini_seance',
+  'mk2_jeunesse',
+  'cineville_je_decouvre_le_cinema',
+  'cineville_bambino',
+  'young_audience',
+] satisfies HouseSelection[])
+
+/** Whether a label names a programme for children, whatever the chain. */
+export function isForYoungAudience(label: SessionLabel): boolean {
+  return youngAudienceSelections.has(label)
 }
 
 /** Whether a label sets its session apart; a house selection does not. */

@@ -376,7 +376,8 @@ func TestShowFlagGivesTheHouseSelection(t *testing.T) {
 {"slug":"a","title":"A","duration":90,"isMovie":true,"flag":"L'Autre Regard"},
 {"slug":"b","title":"B","duration":90,"isMovie":true,"flag":"Coup de Cœur"},
 {"slug":"c","title":"C","duration":90,"isMovie":true,"flag":{"label":"L'Autre Regard"}},
-{"slug":"d","title":"D","duration":90,"isMovie":true,"flag":null}]}`
+{"slug":"d","title":"D","duration":90,"isMovie":true,"flag":null},
+{"slug":"e","title":"Ma mini-séance : E","duration":45,"isMovie":true}]}`
 	shows, err := parseShows([]byte(body))
 	if err != nil {
 		t.Fatal(err)
@@ -386,6 +387,7 @@ func TestShowFlagGivesTheHouseSelection(t *testing.T) {
 	for slug, want := range map[string][]schedule.SessionLabel{
 		"a": {schedule.LabelFilmTeam, schedule.SelectionAutreRegard},
 		"b": {schedule.LabelFilmTeam}, "c": {schedule.LabelFilmTeam}, "d": {schedule.LabelFilmTeam},
+		"e": {schedule.LabelFilmTeam, schedule.SelectionMiniSeance},
 	} {
 		record, err := parseSession(session, shows[slug], cinema{slug: "rennes"}, "2027-01-07", location)
 		if err != nil || !slices.Equal(record.Labels, want) {

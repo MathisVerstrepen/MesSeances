@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -355,6 +356,12 @@ func TestProgramAndScheduleFailClosed(t *testing.T) {
 	rows, _, err := parseSchedule(scheduleBody("["+duplicate+","+duplicate+"]"), c, map[string][]string{"123": {"2026-10-15"}}, movies, loc, "", "2026-10-15", "2026-10-28")
 	if err != nil || len(rows) != 1 {
 		t.Fatal(err, len(rows))
+	}
+	// The programme of a session is no part of its identity.
+	tagged := strings.Replace(duplicate, `"tags":[`, `"tags":["BoostPos.XpEtLabels.JeunePublic",`, 1)
+	rows, _, err = parseSchedule(scheduleBody("["+tagged+","+duplicate+"]"), c, map[string][]string{"123": {"2026-10-15"}}, movies, loc, "", "2026-10-15", "2026-10-28")
+	if err != nil || len(rows) != 1 || !slices.Equal(rows[0].Labels, []schedule.SessionLabel{schedule.SelectionYoungAudience}) {
+		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
 	if _, _, err := parseSchedule(scheduleBody("["+duplicate+","+fixtureSession("same", "2026-10-15T21:00:00", "")+"]"), c, map[string][]string{"123": {"2026-10-15"}}, movies, loc, "", "2026-10-15", "2026-10-28"); err == nil {
 		t.Fatal("conflicting duplicate accepted")

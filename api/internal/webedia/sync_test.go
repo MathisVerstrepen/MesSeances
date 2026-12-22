@@ -269,23 +269,3 @@ func TestClientRejectsForeignURLsBeforeNetwork(t *testing.T) {
 		t.Fatal("client without proxies accepted")
 	}
 }
-
-func TestSessionLabelsReadTheTagsOfTheCinema(t *testing.T) {
-	for _, test := range []struct {
-		tags []string
-		want []schedule.SessionLabel
-	}{
-		{[]string{"BoostPos.XpEtLabels.CineRencontre"}, []schedule.SessionLabel{schedule.LabelDebate}},
-		{[]string{"BoostPos.Autres.Debat"}, []schedule.SessionLabel{schedule.LabelDebate}},
-		{[]string{"BoostPos.XpEtLabels.CineClub", "BoostPos.XpEtLabels.Cineconcert"}, []schedule.SessionLabel{schedule.LabelCineClub, schedule.LabelCineConcert}},
-		{[]string{"BoostPos.Accessibilite.CineRelax"}, []schedule.SessionLabel{schedule.LabelRelaxed}},
-		{[]string{"BoostPos.XpEtLabels.CineSerein"}, []schedule.SessionLabel{schedule.LabelRelaxed}},
-		{[]string{"BoostPos.XpEtLabels.Debat", "BoostPos.XpEtLabels.AvantPremiereEquipe"}, []schedule.SessionLabel{schedule.LabelFilmTeam}},
-		{[]string{"BoostPos.XpEtLabels.AvantPremiere", "BoostPos.XpEtLabels.KidsClub", "BoostPos.Autres.Soiree", "BoostPos.XpEtLabels.CineGouter"}, nil},
-		{[]string{"Showtime.Event.CineClub", "Localization.Language.French"}, nil},
-	} {
-		if got := sessionLabels(test.tags); !slices.Equal(got, test.want) {
-			t.Errorf("%v: labels=%v", test.tags, got)
-		}
-	}
-}

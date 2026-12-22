@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/schedule"
 )
 
@@ -236,6 +237,8 @@ func parseSchedule(body []byte, c cinema, program map[string][]string, movies ma
 				duplicate := false
 				for _, i := range groups[record.ID] {
 					prior := result[i]
+					// A repeat may carry other tags; the first labels stay.
+					prior.Labels = record.Labels
 					if bookingSession(prior.BookingURL) == bookingSession(record.BookingURL) {
 						if !reflect.DeepEqual(prior, record) {
 							return nil, fmt.Errorf("conflicting showtime identity")
@@ -319,7 +322,7 @@ func parseShowtime(s showtimeResponse, c cinema, m schedule.MovieRecord, date st
 		room = strings.TrimSpace(s.Screen.Name)
 	}
 	id := schedule.CinemovidaShowingID(c.ID, s.ID)
-	return schedule.ShowtimeRecord{Provider: schedule.ProviderCinemovida, ID: "cinemovida-showing-" + id, ProviderShowingID: id, TheaterID: "cinemovida-" + c.ID, ServiceDate: start.Format(time.DateOnly), Movie: m, StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: normalizeFormat(s.Tags), Room: room, BookingURL: booking}, nil
+	return schedule.ShowtimeRecord{Provider: schedule.ProviderCinemovida, ID: "cinemovida-showing-" + id, ProviderShowingID: id, TheaterID: "cinemovida-" + c.ID, ServiceDate: start.Format(time.DateOnly), Movie: m, StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: normalizeFormat(s.Tags), Room: room, BookingURL: booking, Labels: boxoffice.SessionLabels(s.Tags)}, nil
 }
 
 func calendarStart(raw, bucket string, location *time.Location) (time.Time, bool) {
