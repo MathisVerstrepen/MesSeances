@@ -78,7 +78,7 @@ func TestCityProgrammeListsASmallTownByFilm(t *testing.T) {
 			{movie: 4, theater: "ugc-1", date: "2026-08-15", clock: "18:00"},
 			{movie: 3, theater: "ugc-1", date: "2026-08-20", clock: "20:00"},
 		})
-	result, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", ExcludedTypes: []string{"activity"}})
+	result, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1, ExcludedTypes: []string{"activity"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,12 +117,15 @@ func TestCityProgrammeListsASmallTownByFilm(t *testing.T) {
 		"limit":          {CityProgrammeQuery{Limit: 1}, []string{"film-1"}},
 	} {
 		test.query.Slug = "lille"
+		if test.query.Days == 0 {
+			test.query.Days = 1
+		}
 		got, err := service.CityProgramme(test.query)
 		if err != nil || !slices.Equal(cityProgrammeSlugs(got), test.want) {
 			t.Errorf("%s: films=%v want=%v err=%v", name, cityProgrammeSlugs(got), test.want, err)
 		}
 	}
-	filtered, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", TheaterIDs: []string{"ugc-1"}, ExcludedTypes: []string{"activity"}})
+	filtered, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1, TheaterIDs: []string{"ugc-1"}, ExcludedTypes: []string{"activity"}})
 	if err != nil || len(filtered.OtherMovies) != 1 || filtered.Theaters[0].ShowtimeCount != 3 {
 		t.Fatalf("a cinema filter changed the other films or the counts: %+v err=%v", filtered, err)
 	}
@@ -130,13 +133,38 @@ func TestCityProgrammeListsASmallTownByFilm(t *testing.T) {
 
 func TestCityProgrammeOpensOnTheNextScreeningDay(t *testing.T) {
 	service := cityProgrammeService(t, 1, []PublicMovieRecord{cityTestMovie(1, "Film", "2026-08-05")}, []cityTestSession{{movie: 1, theater: "ugc-1", date: "2026-08-18", clock: "20:00"}})
-	day, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille"})
+	day, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1})
 	if err != nil || day.From != "2026-08-18" || day.Total != 1 {
 		t.Fatalf("day=%+v err=%v", day, err)
 	}
 	week, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 7})
 	if err != nil || week.From != "2026-08-15" || week.Through != "2026-08-21" || week.Total != 1 {
 		t.Fatalf("week=%+v err=%v", week, err)
+	}
+	// A cinema closed for the week shows the one it opens again.
+	later := cityProgrammeService(t, 1, []PublicMovieRecord{cityTestMovie(1, "Film", "2026-08-05")}, []cityTestSession{{movie: 1, theater: "ugc-1", date: "2026-08-22", clock: "20:00"}})
+	week, err = later.CityProgramme(CityProgrammeQuery{Slug: "lille"})
+	if err != nil || week.From != "2026-08-22" || week.Through != "2026-08-28" || week.Total != 1 {
+		t.Fatalf("later week=%+v err=%v", week, err)
+	}
+}
+
+func TestCityProgrammeCountsTheBusyFilmsOfAWeek(t *testing.T) {
+	var sessions []cityTestSession
+	for day := range 6 {
+		for hour := range 4 {
+			sessions = append(sessions, cityTestSession{movie: 1, theater: "ugc-1", date: fmt.Sprintf("2026-08-%d", 15+day), clock: fmt.Sprintf("%d:00", 12+hour)})
+		}
+	}
+	sessions = append(sessions, cityTestSession{movie: 2, theater: "ugc-1", date: "2026-08-16", clock: "14:00"})
+	service := cityProgrammeService(t, 1, []PublicMovieRecord{cityTestMovie(1, "Partout", "2026-08-05"), cityTestMovie(2, "Rare", "2026-08-05")}, sessions)
+	week, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille"})
+	if err != nil || week.Compact || len(week.Items) != 2 || week.Items[0].Detailed || week.Items[0].ShowtimeCount != 24 || !week.Items[1].Detailed {
+		t.Fatalf("week=%+v err=%v", week, err)
+	}
+	day, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1})
+	if err != nil || len(day.Items) != 1 || !day.Items[0].Detailed {
+		t.Fatalf("day=%+v err=%v", day, err)
 	}
 }
 

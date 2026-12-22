@@ -11,7 +11,7 @@ const pages = [
     path: '/ville/{slug}',
     label: 'Séances d’une ville',
     description:
-      'Les films et leurs séances par cinéma, sur sept jours dans une grande ville et sur la journée ailleurs. Paramètre date (AAAA-MM-JJ) pour une seule journée. La version Markdown donne une journée, cinéma par cinéma (paramètres date et page).',
+      'Les films et leurs séances par cinéma, sur sept jours. Paramètre date (AAAA-MM-JJ) pour une seule journée. La version Markdown donne une journée, cinéma par cinéma (paramètres date et page).',
   },
   {
     path: '/cinema/{slug}',

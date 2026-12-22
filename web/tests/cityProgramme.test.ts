@@ -88,11 +88,11 @@ function theater(id: string, postalCode: string): CityProgrammeTheater {
   }
 }
 
-test('a city opens on every film of its first day', () => {
+test('a city opens on every film of the week, and keeps a chosen day in its address', () => {
   const view = parseCityView({})
   assert.deepEqual(view, {
     selection: 'all',
-    week: false,
+    week: true,
     date: undefined,
     theaters: [],
     language: 'ALL',
@@ -100,40 +100,27 @@ test('a city opens on every film of its first day', () => {
     sort: 'showtimes',
     page: 1,
   })
-  assert.deepEqual(cityViewQuery({}, view, today), {})
+  assert.deepEqual(cityViewQuery({}, view), {})
   assert.deepEqual(JSON.parse(JSON.stringify(cityProgrammeParams(view, ''))), {
+    days: 7,
     sort: 'showtimes',
     limit: 40,
   })
+  const day = { ...view, week: false, date: today }
+  const query = cityViewQuery({}, day)
+  assert.deepEqual(query, { date: today })
+  assert.deepEqual(parseCityView(query), day)
+  assert.equal(cityProgrammeParams(day, '').days, undefined)
+  // A former explicit week reads the same and loses its parameter.
+  assert.deepEqual(parseCityView({ period: 'week' }), view)
+  assert.deepEqual(cityViewQuery({ period: 'week' }, view), {})
 })
 
-test('classics open on the week, by director, until a day is chosen', () => {
+test('classics open by director', () => {
   const view = parseCityView({ selection: 'classics' })
   assert.equal(view.week, true)
   assert.equal(view.sort, 'cycles')
-  assert.equal(cityProgrammeParams(view, '').days, 7)
-  assert.deepEqual(cityViewQuery({}, view, today), { selection: 'classics' })
-  // The opening day must stay in the address: without it, the week shows.
-  const day = { ...view, week: false, date: today }
-  const query = cityViewQuery({}, day, today)
-  assert.deepEqual(query, { selection: 'classics', date: today })
-  assert.deepEqual(parseCityView(query), day)
-})
-
-test('a dense city opens on the week, and keeps a chosen day in its address', () => {
-  const view = parseCityView({}, true)
-  assert.equal(view.week, true)
-  assert.equal(view.sort, 'showtimes')
-  assert.deepEqual(cityViewQuery({}, view, today, true), {})
-  const day = { ...view, week: false, date: today }
-  const query = cityViewQuery({}, day, today, true)
-  assert.deepEqual(query, { date: today })
-  assert.deepEqual(parseCityView(query, true), day)
-  // An older explicit week reads the same and loses its parameter.
-  assert.deepEqual(parseCityView({ period: 'week' }, true), view)
-  assert.deepEqual(cityViewQuery({ period: 'week' }, view, today, true), {})
-  // The API picks the period: the page asks for none before it knows the city.
-  assert.equal(cityProgrammeParams(parseCityView({}), '').days, undefined)
+  assert.deepEqual(cityViewQuery({}, view), { selection: 'classics' })
 })
 
 test('every view reads back from its address and keeps foreign parameters', () => {
@@ -150,12 +137,10 @@ test('every view reads back from its address and keeps foreign parameters', () =
   const query = cityViewQuery(
     { shared_theaters: 'ugc-25', date: '2026-12-25' },
     { ...view, theaters: [...view.theaters] },
-    today,
   )
   assert.deepEqual(query, {
     shared_theaters: 'ugc-25',
     selection: 'new',
-    period: 'week',
     theaters: 'ugc-25,mk2-1',
     language: 'VOSTFR',
     hours: 'soir',
@@ -163,12 +148,6 @@ test('every view reads back from its address and keeps foreign parameters', () =
     page: '3',
   })
   assert.deepEqual(parseCityView(query), view)
-  // The opening day is left out, any other one is kept.
-  const day = { ...parseCityView({}), date: today }
-  assert.deepEqual(cityViewQuery({}, day, today), {})
-  assert.deepEqual(cityViewQuery({}, { ...day, date: '2026-12-25' }, today), {
-    date: '2026-12-25',
-  })
 })
 
 test('unknown values fall back to the default view', () => {
@@ -218,10 +197,10 @@ test('filters reach the API, for the list and for one opened film', () => {
 })
 
 test('small cities keep the simple layout for a day of every film', () => {
-  const day = parseCityView({})
+  const day = parseCityView({ date: today })
   assert.equal(usesCompactLayout({ compact: false }, day), false)
   assert.equal(usesCompactLayout({ compact: true }, day), true)
-  for (const query of [{ period: 'week' }, { selection: 'new' }])
+  for (const query of [{}, { date: today, selection: 'new' }])
     assert.equal(
       usesCompactLayout({ compact: false }, parseCityView(query)),
       true,

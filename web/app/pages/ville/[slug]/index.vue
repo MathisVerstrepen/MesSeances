@@ -59,6 +59,7 @@ const slug = computed(() => {
   const value = route.params.slug
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
 })
+const requestedView = computed(() => parseCityView(route.query))
 const excludedTypes = computed(() =>
   [...displayPreferences.hiddenElsewhere.value].sort().join(','),
 )
@@ -67,20 +68,19 @@ const excludedTypes = computed(() =>
 const hidesWatched = computed(() => watchedDiscovery.hide.value)
 const params = computed(() =>
   cityProgrammeParams(
-    parseCityView(route.query),
+    requestedView.value,
     excludedTypes.value,
     hidesWatched.value,
   ),
 )
 
 async function loadCity(): Promise<CityState> {
-  const query = route.query
+  const view = requestedView.value
   try {
-    const programme = await api.cityProgramme(slug.value, params.value)
     return {
       kind: 'success',
-      programme,
-      view: parseCityView(query, programme.compact),
+      programme: await api.cityProgramme(slug.value, params.value),
+      view,
     }
   } catch (error) {
     if (isNotFoundError(error)) return { kind: 'not-found' }
@@ -102,9 +102,6 @@ const success = computed(() =>
   state.value?.kind === 'success' ? state.value : null,
 )
 const programme = computed(() => success.value?.programme ?? null)
-const requestedView = computed(() =>
-  parseCityView(route.query, programme.value?.compact),
-)
 const notFound = computed(() => state.value?.kind === 'not-found')
 const upstreamError = computed(() =>
   state.value?.kind === 'upstream-error' ? state.value.errorMessage : '',
@@ -132,12 +129,13 @@ watch(state, () => void redirectToCanonicalCity())
 
 const today = computed(() => todayInParis())
 const cityPath = computed(() => `/ville/${encodeURIComponent(slug.value)}`)
-const defaultDate = computed(
-  () => programme.value?.available_dates[0] ?? today.value,
-)
 const view = computed(() => success.value?.view ?? requestedView.value)
 const compact = computed(
   () => !!programme.value && usesCompactLayout(programme.value, view.value),
+)
+// A small city keeps to its cinemas: no tabs, no version or time filter.
+const fullControls = computed(
+  () => !!programme.value?.compact || view.value.selection !== 'all',
 )
 const theaters = computed(
   () => new Map(programme.value?.theaters.map((item) => [item.id, item])),
@@ -147,12 +145,11 @@ const onlyTheater = computed(() =>
 )
 
 function viewQuery(change: Partial<CityView>) {
-  return cityViewQuery(
-    route.query,
-    { ...requestedView.value, page: 1, ...change },
-    defaultDate.value,
-    programme.value?.compact,
-  )
+  return cityViewQuery(route.query, {
+    ...requestedView.value,
+    page: 1,
+    ...change,
+  })
 }
 function viewHref(change: Partial<CityView>) {
   return router.resolve({ path: cityPath.value, query: viewQuery(change) }).href
@@ -170,7 +167,7 @@ const weekChange = { date: undefined, week: true }
 
 const tabs = computed(() => {
   const current = programme.value
-  if (!current || !compact.value) return []
+  if (!current || !fullControls.value) return []
   const values: {
     value: CityProgrammeSelection
     label: string
@@ -189,9 +186,6 @@ const tabs = computed(() => {
       selection: tab.value,
       sort: defaultCitySort(tab.value),
     }
-    // Classics open on the week, the other tabs keep the period.
-    if (tab.value === 'classics' && requestedView.value.date === undefined)
-      change.week = true
     return {
       ...tab,
       count: current.selections[tab.value],
@@ -226,7 +220,7 @@ const groups = computed(() =>
     : [],
 )
 const otherMovies = computed(() =>
-  compact.value
+  fullControls.value
     ? []
     : watchedDiscovery.filter(
         programme.value?.other_movies ?? [],
@@ -279,6 +273,8 @@ async function loadDay(movie: string, date: string) {
 const summary = computed(() => {
   if (!programme.value) return ''
   const current = { ...programme.value, total: totalMovies.value }
+  // The line above already names the only cinema.
+  if (onlyTheater.value) current.theater_count = 0
   if (hidesWatched.value)
     current.showtime_count = watchedDiscovery
       .filter(current.items, movieSlug)
@@ -311,8 +307,8 @@ const pageTitle = computed(() => {
   const place = `Cinéma ${atPlace(cityName.value)}`
   if (view.value.selection === 'classics')
     return `${place} : films classiques et rétrospectives - MesSeances`
-  if (isDefaultView.value || view.value.week)
-    return `${place} : programme et séances ${view.value.week ? 'de la semaine' : 'du jour'} - MesSeances`
+  if (view.value.week)
+    return `${place} : programme et séances de la semaine - MesSeances`
   return `${place} : séances du ${formatLongDateWithYear(current.from)} - MesSeances`
 })
 const pageDescription = computed(() =>
@@ -324,7 +320,7 @@ const pageDescription = computed(() =>
         programme.value.total,
         view.value.week,
       )
-    : 'Les séances de cinéma du jour, ville par ville.',
+    : 'Les séances de cinéma de la semaine, ville par ville.',
 )
 const robots = computed(() =>
   success.value && isDefaultView.value ? 'index,follow' : 'noindex,follow',
@@ -531,7 +527,7 @@ useHead(() => ({
             :available-dates="programme.available_dates"
             :today="today"
             :date-href="(date) => viewHref(dayChange(date))"
-            :week-tab="compact ? { href: viewHref(weekChange), selected: view.week } : undefined"
+            :week-tab="{ href: viewHref(weekChange), selected: view.week }"
             mobile-tabs="all"
             @select="show(dayChange($event))"
             @select-week="show(weekChange)"
@@ -559,7 +555,7 @@ useHead(() => ({
           </NuxtLink>
         </nav>
         <CityProgrammeFilters
-          v-if="compact"
+          v-if="fullControls"
           :view="requestedView"
           :theaters="programme.theaters"
           @change="show($event, { replace: true })"
@@ -666,12 +662,13 @@ useHead(() => ({
             </div>
             <div
               v-if="week.length"
-              class="hidden grid-cols-[46px_minmax(0,1fr)_138px_520px] gap-x-3.5 border-b-2 border-ink bg-[#f1efe8] px-[18px] py-2 text-xs font-extrabold lg:grid"
+              class="hidden gap-x-3.5 border-b-2 border-ink bg-[#f1efe8] px-[18px] py-2 text-xs font-extrabold lg:grid"
+              :class="onlyTheater ? 'grid-cols-[46px_minmax(0,1fr)_520px]' : 'grid-cols-[46px_minmax(0,1fr)_138px_520px]'"
               aria-hidden="true"
             >
               <span />
               <span>Film</span>
-              <span>Cinéma</span>
+              <span v-if="!onlyTheater">Cinéma</span>
               <div class="grid grid-cols-7 gap-[5px] text-center">
                 <span v-for="date in week" :key="date">{{
                   shortDay(date)
@@ -688,6 +685,7 @@ useHead(() => ({
                 :week="week"
                 :in-cycle="group.cycle"
                 :cycle-theater-id="group.theaterId"
+                :single-cinema="!!onlyTheater"
                 :film-href="filmHref(film)"
                 :cinema-href="cinemaHref"
                 :load-day="loadDay"

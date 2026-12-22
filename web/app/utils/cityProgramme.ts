@@ -82,19 +82,8 @@ export function defaultCitySort(
   return selection === 'classics' ? 'cycles' : 'showtimes'
 }
 
-/**
- * Without a day in the address, a dense city opens on the week. So do classics
- * anywhere: most of them have a single session in it.
- */
-function opensOnWeek(selection: CityProgrammeSelection, dense: boolean) {
-  return dense || selection === 'classics'
-}
-
-/**
- * Whether the city is dense is only known from its programme: before that, the
- * API picks the same period itself.
- */
-export function parseCityView(query: LocationQuery, dense = false): CityView {
+/** Without a day in the address, a city opens on the week. */
+export function parseCityView(query: LocationQuery): CityView {
   const value = (key: string) => singularQueryValue(query[key])
   const selection =
     enumQueryValue(value('selection'), ['new', 'classics']) ?? 'all'
@@ -102,8 +91,7 @@ export function parseCityView(query: LocationQuery, dense = false): CityView {
   const theaters = (value('theaters') ?? '').split(',').filter(Boolean)
   return {
     selection,
-    week:
-      !date && (opensOnWeek(selection, dense) || value('period') === 'week'),
+    week: !date,
     date,
     theaters: [...new Set(theaters)].slice(0, 100),
     language: enumQueryValue(value('language'), queryLanguageValues) ?? 'ALL',
@@ -122,25 +110,16 @@ export function parseCityView(query: LocationQuery, dense = false): CityView {
   }
 }
 
-/** The address of a view. Defaults, and the opening period, are left out. */
+/** The address of a view. Defaults are left out. */
 export function cityViewQuery(
   query: LocationQuery,
   view: CityView,
-  defaultDate: string,
-  dense = false,
 ): LocationQuery {
-  const weekFirst = opensOnWeek(view.selection, dense)
-  const date = view.week
-    ? undefined
-    : weekFirst
-      ? (view.date ?? defaultDate)
-      : view.date === defaultDate
-        ? undefined
-        : view.date
   return mergeOwnedQuery(query, OWNED_QUERY_KEYS, {
     selection: view.selection === 'all' ? undefined : view.selection,
-    period: view.week && !weekFirst ? 'week' : undefined,
-    date,
+    // Former addresses of the week, which is now the default.
+    period: undefined,
+    date: view.week ? undefined : view.date,
     theaters: view.theaters.length ? view.theaters.join(',') : undefined,
     language: view.language === 'ALL' ? undefined : view.language,
     hours: view.hours || undefined,

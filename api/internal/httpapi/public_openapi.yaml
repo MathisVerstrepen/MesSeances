@@ -119,19 +119,19 @@ paths:
       description: |
         Films programmés dans une ville sur une ou plusieurs journées, avec leurs cinémas et leurs séances.
 
-        Dans une ville dense (`compact` à `true` : au moins cinq cinémas, ou dix classiques dans la semaine), les films aux séances trop nombreuses sont seulement comptés (`detailed` à `false`). Demandez leurs séances une journée à la fois avec `movie`.
+        Sur plusieurs journées, ou dans une ville dense (`compact` à `true` : au moins cinq cinémas, ou dix classiques dans la semaine), les films aux séances trop nombreuses sont seulement comptés (`detailed` à `false`). Demandez leurs séances une journée à la fois avec `movie`.
       tags: [Séances]
       parameters:
         - $ref: "#/components/parameters/CitySlugPath"
         - name: date
           in: query
-          description: Première journée à l'heure de Paris. Aujourd'hui si absente, ou la prochaine journée avec une séance quand le programme porte sur une seule journée.
+          description: Première journée à l'heure de Paris. Aujourd'hui si absente, ou la prochaine journée avec une séance quand la période n'en a aucune.
           schema:
             type: string
             format: date
         - name: days
           in: query
-          description: "Nombre de journées consécutives. Si absent : 1 avec `date` ou `movie`, sinon 7 dans une ville dense et 1 ailleurs."
+          description: "Nombre de journées consécutives. Si absent : 1 avec `date` ou `movie`, sinon 7."
           schema:
             type: integer
             minimum: 1

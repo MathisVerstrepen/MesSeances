@@ -14,7 +14,7 @@ import { formatParisTime } from '~/utils/date'
 import { sessionLabel } from '~/utils/nonFilm'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
-// One film of a dense city on a compact row. A rare film shows its sessions,
+// One film on a compact row: any week, or a day in a dense city. A rare film shows its sessions,
 // a widely shown one opens on its cinemas.
 const props = defineProps<{
   film: CityProgrammeMovie
@@ -25,6 +25,8 @@ const props = defineProps<{
   inCycle: boolean
   /** The cinema of the whole cycle, not repeated on small screens. */
   cycleTheaterId: string | null
+  /** The city has one cinema, already named by the page. */
+  singleCinema: boolean
   filmHref: string
   cinemaHref: (slug: string, date?: string) => string
   /** Loads every session of the film on one day. */
@@ -144,9 +146,16 @@ const openLabel = computed(
     >
       <div
         class="grid grid-cols-[42px_minmax(0,1fr)_78px] items-center gap-x-[11px] lg:gap-x-4"
-        :class="isWeek
-          ? 'lg:grid-cols-[46px_minmax(0,1fr)_138px_520px] lg:gap-x-3.5'
-          : 'lg:grid-cols-[46px_minmax(0,1.25fr)_minmax(0,0.95fr)_minmax(0,1.45fr)]'"
+        :class="[
+          isWeek && 'lg:gap-x-3.5',
+          singleCinema
+            ? isWeek
+              ? 'lg:grid-cols-[46px_minmax(0,1fr)_520px]'
+              : 'lg:grid-cols-[46px_minmax(0,1.25fr)_minmax(0,1.45fr)]'
+            : isWeek
+              ? 'lg:grid-cols-[46px_minmax(0,1fr)_138px_520px]'
+              : 'lg:grid-cols-[46px_minmax(0,1.25fr)_minmax(0,0.95fr)_minmax(0,1.45fr)]'
+        ]"
       >
         <div
           class="relative h-[63px] w-[42px] border-2 border-ink bg-[#e4e4e7] lg:h-[69px] lg:w-[46px]"
@@ -197,7 +206,7 @@ const openLabel = computed(
             {{ smallFacts }}
           </p>
           <p
-            v-if="onlyCinema ? onlyCinema.id !== cycleTheaterId : true"
+            v-if="!singleCinema && (!onlyCinema || onlyCinema.id !== cycleTheaterId)"
             class="mt-[3px] text-[13px] leading-snug font-extrabold lg:hidden"
           >
             <NuxtLink
@@ -242,7 +251,10 @@ const openLabel = computed(
         </button>
 
         <!-- Wide screens: the cinema, then the sessions. -->
-        <p class="hidden text-sm leading-tight font-extrabold lg:block">
+        <p
+          v-if="!singleCinema"
+          class="hidden text-sm leading-tight font-extrabold lg:block"
+        >
           <template v-if="cinemas.length <= 2">
             <template v-for="(cinema, index) in cinemas" :key="cinema.id"
               ><template v-if="index"> et </template
@@ -449,6 +461,7 @@ const openLabel = computed(
         :city-slug="citySlug"
         :dated="isWeek && film.detailed"
         :limit="OPENED_THEATERS"
+        :hide-names="singleCinema"
         :cinema-href="cinemaHref"
       />
     </div>

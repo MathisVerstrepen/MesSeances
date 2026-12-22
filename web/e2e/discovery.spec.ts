@@ -124,7 +124,7 @@ test('SSR emits bounded canonical contextual anchors, period labels and scoped c
         `/cinema/${theater.slug}`,
         `/cinema/${encoded(alternativeTheater.slug)}`,
       ],
-      ['9 séances dans 2 cinémas.', 'Les 3 cinémas'],
+      ['6 films dans 2 cinémas, du ', 'Les 3 cinémas'],
     ],
   ] as const) {
     const response = await request.get(path)
@@ -477,6 +477,22 @@ test('a small city lists its films with the sessions of each cinema, then every 
   await expect(
     page.getByRole('heading', { name: headings.city, level: 1 }),
   ).toBeVisible()
+  // It opens on the week, without the tabs and filters of a dense city.
+  const cinemas = page.getByRole('group', { name: 'Cinémas affichés' })
+  await expect(page.getByText(/6 films dans 2 cinémas, du /)).toBeVisible()
+  await expect(
+    page.getByRole('tab', { name: 'Cette semaine' }),
+  ).toHaveAttribute('aria-selected', 'true')
+  await expect(
+    page.getByRole('navigation', { name: 'Films affichés' }),
+  ).toHaveCount(0)
+  await expect(cinemas).toBeVisible()
+  await noOverflow(page)
+  await page.screenshot({ path: testInfo.outputPath('city-small-week.png') })
+
+  await page.getByRole('tab').nth(1).click()
+  await expect(page).toHaveURL(new RegExp(`${cityPath}\\?date=${date}$`))
+  await expect(page.getByText('9 séances dans 2 cinémas.')).toBeVisible()
   const film = page
     .getByRole('listitem')
     .filter({ has: page.getByRole('heading', { name: movie.title }) })
@@ -495,14 +511,13 @@ test('a small city lists its films with the sessions of each cinema, then every 
   expect(new Set(sizes).size).toBe(1)
 
   // One cinema at a time, without leaving a step in the history.
-  const cinemas = page.getByRole('group', { name: 'Cinémas affichés' })
   await cinemas
     .getByRole('button', { name: new RegExp(alternativeTheater.name) })
     .click()
-  await expect(page).toHaveURL(/theaters=fixture-alternative$/)
+  await expect(page).toHaveURL(/theaters=fixture-alternative/)
   await expect(page.locator('.city-box')).toHaveCount(3)
   await cinemas.getByRole('button', { name: 'Tous' }).click()
-  await expect(page).toHaveURL(new RegExp(`${cityPath}$`))
+  await expect(page).toHaveURL(new RegExp(`${cityPath}\\?date=${date}$`))
   await expect(page.locator('.city-box')).toHaveCount(9)
 
   const venues = page.getByRole('region', { name: 'Les 3 cinémas' })

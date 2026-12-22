@@ -51,10 +51,9 @@ const (
 type CityProgrammeQuery struct {
 	Slug string
 	// Date opens the period. Empty means today, or the next date with a
-	// session when Days is 1 and nothing plays today.
+	// session when nothing plays over the period.
 	Date string
-	// Days 0 lets the city decide: without a date nor a film, a dense city
-	// opens on the week and any other one on the day.
+	// Days 0 means the week, or one day with a date or a film.
 	Days        int
 	Selection   CityProgrammeSelection
 	TheaterIDs  []string
@@ -199,15 +198,6 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 	local := now.In(s.location)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, s.location)
 	dates := cityAvailableDates(view, bucket, today.Format(dateLayout))
-	catalog := cityCatalog{view: view, items: make(map[string]MovieCatalogItem), excluded: query.ExcludedTypes}
-	classics := catalog.upcomingClassics(bucket, today)
-	compact := len(bucket.catalogPositions) >= denseCityTheaters || classics >= denseCityClassics
-	if query.Days == 0 {
-		query.Days = 1
-		if compact && query.Date == "" && query.Movie == "" {
-			query.Days = maxCityProgrammeDays
-		}
-	}
 	from, err := s.cityProgrammeStart(query, today, dates)
 	if err != nil {
 		return CityProgramme{}, err
@@ -219,9 +209,12 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 	through := from.AddDate(0, 0, query.Days-1)
 	result := CityProgramme{
 		GeneratedAt: view.data.GeneratedAt, City: City{Name: bucket.city, Slug: bucket.slug}, AvailableDates: dates,
-		From: from.Format(dateLayout), Through: through.Format(dateLayout), Compact: compact, UpcomingClassicCount: classics,
+		From: from.Format(dateLayout), Through: through.Format(dateLayout),
 		Theaters: make([]CityProgrammeTheater, 0, len(bucket.catalogPositions)), Cycles: []CityProgrammeCycle{}, Items: []CityProgrammeMovie{}, OtherMovies: []CityProgrammeOtherMovie{},
 	}
+	catalog := cityCatalog{view: view, items: make(map[string]MovieCatalogItem), excluded: query.ExcludedTypes}
+	result.UpcomingClassicCount = catalog.upcomingClassics(bucket, today)
+	result.Compact = len(bucket.catalogPositions) >= denseCityTheaters || result.UpcomingClassicCount >= denseCityClassics
 
 	movies, playing := make(map[string]*cityProgrammeMovie), make(map[string]bool)
 	newFrom := from.AddDate(0, 0, -cityProgrammeNewDays).Format(dateLayout)
@@ -299,7 +292,7 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 	}
 	sortCityProgramme(view, selected, query.Sort, result.Cycles, cycles)
 	for _, movie := range selected[:min(query.Limit, len(selected))] {
-		detailed := !result.Compact || query.Movie != "" || cityMovieFitsInline(view, movie.sessions, query.Days)
+		detailed := !result.Compact && query.Days == 1 || query.Movie != "" || cityMovieFitsInline(view, movie.sessions, query.Days)
 		item := materializeCityMovie(view, movie, detailed)
 		if director, ok := cycles[movie.item.Slug]; ok {
 			item.CycleDirectorID = &director
@@ -313,7 +306,13 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 }
 
 func validateCityProgrammeQuery(query *CityProgrammeQuery) error {
-	if query.Days < 0 || query.Days > maxCityProgrammeDays {
+	if query.Days == 0 {
+		query.Days = maxCityProgrammeDays
+		if query.Date != "" || query.Movie != "" {
+			query.Days = 1
+		}
+	}
+	if query.Days < 1 || query.Days > maxCityProgrammeDays {
 		return invalid("Le paramètre days doit être compris entre 1 et 7.")
 	}
 	if query.Limit == 0 {
@@ -351,12 +350,12 @@ func validateCityProgrammeQuery(query *CityProgrammeQuery) error {
 }
 
 // cityProgrammeStart opens the period on the requested date, else on today. A
-// single day moves on to the next date with a session.
+// period without any session moves on to the next date with one.
 func (s *Service) cityProgrammeStart(query CityProgrammeQuery, today time.Time, dates []string) (time.Time, error) {
 	if query.Date != "" {
 		return s.parseDate(query.Date)
 	}
-	if query.Days == 1 && len(dates) > 0 {
+	if len(dates) > 0 && dates[0] > today.AddDate(0, 0, query.Days-1).Format(dateLayout) {
 		return s.parseDate(dates[0])
 	}
 	return today, nil

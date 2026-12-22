@@ -754,9 +754,9 @@ export function cityProgramme(
   if (!detail) return null
   const [main] = detail.theaters
   const from = query.get('date') || date
-  // Like the API, a dense city opens on the week.
-  const weekFirst = films && !query.has('date') && !query.has('movie')
-  const days = Number(query.get('days') || (weekFirst ? 7 : 1))
+  // Like the API, a city opens on the week.
+  const oneDay = query.has('date') || query.has('movie')
+  const days = Number(query.get('days') || (oneDay ? 1 : 7))
   const through = new Date(`${from}T12:00:00Z`)
   through.setUTCDate(through.getUTCDate() + days - 1)
   const inPeriod = from === date && mode !== 'empty'

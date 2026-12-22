@@ -3,7 +3,7 @@ import type { CityProgrammeMovie, CityProgrammeTheater } from '~/types/api'
 import { compactRuntime } from '~/utils/cityProgramme'
 import { sessionLabel } from '~/utils/nonFilm'
 
-// A film of a small city: the film on the left, every session on the right.
+// A film of a small city on one day: the film on the left, every session on the right.
 const props = defineProps<{
   film: CityProgrammeMovie
   theaters: ReadonlyMap<string, CityProgrammeTheater>
