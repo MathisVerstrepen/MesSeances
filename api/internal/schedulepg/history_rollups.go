@@ -13,8 +13,12 @@ import (
 // consumption and counters commit together: cancellation/crashes/retries cannot
 // lose or double-apply changes. Writers take the same singleton lock before
 // touching the queue, so coverage and counters describe one database snapshot.
-// The only raw-history scan is the initial backfill (or explicit rebuild).
+// The only raw-history scans are the initial backfill (or explicit rebuild) and
+// the one-time marking of sessions withdrawn before migration 116.
 func (s *Store) ProcessHistoryStatistics(ctx context.Context) (bool, error) {
+	if err := s.markWithdrawnHistory(ctx); err != nil {
+		return false, err
+	}
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return false, err
@@ -57,6 +61,45 @@ func (s *Store) ProcessHistoryStatistics(ctx context.Context) (bool, error) {
 	return true, tx.Commit(ctx)
 }
 
+// markWithdrawnHistory marks, once per database, the sessions withdrawn before
+// publications recorded it. Sighting times prove a withdrawal: another session
+// of the same theater and date was first or last seen after the session's last
+// sighting and before its start, so a publication covered that day without it.
+// The capture trigger queues the corrections as ordinary deltas, so the current
+// statistics stay available meanwhile. It takes the publication lock first,
+// like every writer, and never holds the statistics lock while waiting for it.
+func (s *Store) markWithdrawnHistory(ctx context.Context) error {
+	var marked bool
+	if err := s.pool.QueryRow(ctx, `SELECT withdrawn_marked FROM screening_statistics_state WHERE singleton`).Scan(&marked); err != nil || marked {
+		return err
+	}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer rollbackScheduleTx(tx)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", snapshotWriterLockID); err != nil {
+		return err
+	}
+	if err := tx.QueryRow(ctx, `SELECT withdrawn_marked FROM screening_statistics_state WHERE singleton`).Scan(&marked); err != nil || marked {
+		return err
+	}
+	for _, statement := range []string{
+		`SET LOCAL work_mem='64MB'`,
+		`WITH sightings AS MATERIALIZED (
+ SELECT DISTINCT theater_id,service_date,seen_at FROM screening_history_showtimes CROSS JOIN LATERAL (VALUES (first_seen_at),(last_seen_at)) v(seen_at)
+)
+UPDATE screening_history_showtimes h SET withdrawn=true
+WHERE NOT h.withdrawn AND EXISTS (SELECT 1 FROM sightings x WHERE x.theater_id=h.theater_id AND x.service_date=h.service_date AND x.seen_at>h.last_seen_at AND x.seen_at<h.start_time)`,
+		`UPDATE screening_statistics_state SET withdrawn_marked=true WHERE singleton`,
+	} {
+		if _, err := tx.Exec(ctx, statement); err != nil {
+			return fmt.Errorf("mark withdrawn history: %w", err)
+		}
+	}
+	return tx.Commit(ctx)
+}
+
 type historyRollup struct {
 	table string
 	keys  string
@@ -81,7 +124,7 @@ func backfillHistoryStatistics(ctx context.Context, tx pgx.Tx) error {
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO screening_statistics_hourly(provider,movie_provider_id,theater_id,language,format,service_date,hour,showtime_count)
  SELECT provider,movie_provider_id,theater_id,language,format,service_date,extract(hour FROM start_time AT TIME ZONE 'Europe/Paris')::smallint,count(*)
- FROM screening_history_showtimes GROUP BY 1,2,3,4,5,6,7`)
+ FROM screening_history_showtimes WHERE NOT withdrawn GROUP BY 1,2,3,4,5,6,7`)
 	if err != nil {
 		return err
 	}

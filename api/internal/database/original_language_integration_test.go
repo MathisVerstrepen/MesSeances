@@ -128,7 +128,7 @@ func originalLanguageMigrationState(t *testing.T, ctx context.Context, pool *pgx
     (SELECT jsonb_agg(to_jsonb(m)-'original_language'-'metacritic_id'-'non_film_category'-'non_film_kind' ORDER BY id) FROM public_movies m),
     (SELECT jsonb_agg(to_jsonb(m)-'original_language'-'metacritic_id'-'directors' ORDER BY provider_movie_id) FROM movie_metadata_cache m),
     (SELECT jsonb_agg(to_jsonb(s)-'labels' ORDER BY id) FROM showtimes s),
-    (SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM screening_history_showtimes s),
+    (SELECT jsonb_agg(to_jsonb(s)-'withdrawn' ORDER BY id) FROM screening_history_showtimes s),
     (SELECT jsonb_agg(to_jsonb(s) ORDER BY source_provider,source_movie_id) FROM public_movie_sources s)
 )::text`).Scan(&state); err != nil {
 		t.Fatal(err)
