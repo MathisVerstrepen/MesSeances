@@ -27,6 +27,8 @@ import { languageLabel, queryLanguageValues } from './showtimeFilters.ts'
 export const CITY_PAGE_SIZE = 40
 /** The « Classiques » tab shows from this many classics in the week. */
 export const CITY_CLASSICS_TAB_MINIMUM = 10
+/** Tabs, filters and sort show from this many films in the week. */
+const CITY_CONTROLS_MINIMUM = 15
 const CITY_MAX_MOVIES = 400
 /** Links to a film keep the cinemas showing it most, not a whole big city. */
 const FILM_LINK_THEATERS = 10
@@ -165,12 +167,37 @@ export function cityMovieParams(
   return { ...cityFilterParams(view, excludedTypes), movie, date }
 }
 
-/** A dense city, or any view a small one has no simple layout for. */
+/**
+ * Rows for a dense city, a week, or films grouped by director. Elsewhere a day
+ * shows every session, cinema by cinema.
+ */
 export function usesCompactLayout(
   programme: Pick<CityProgrammeResponse, 'compact'>,
-  view: Pick<CityView, 'week' | 'selection'>,
+  view: Pick<CityView, 'week' | 'selection' | 'sort'>,
 ): boolean {
-  return programme.compact || view.week || view.selection !== 'all'
+  return (
+    programme.compact ||
+    view.week ||
+    view.selection === 'classics' ||
+    view.sort === 'cycles'
+  )
+}
+
+/**
+ * Tabs, filters and sort, instead of plain cinema buttons. The films of the
+ * week decide, so that a quiet day keeps them; so does a view using them.
+ */
+export function showsCityControls(
+  programme: Pick<CityProgrammeResponse, 'compact' | 'upcoming_movie_count'>,
+  view: Pick<CityView, 'selection' | 'language' | 'hours'>,
+): boolean {
+  return (
+    programme.compact ||
+    programme.upcoming_movie_count >= CITY_CONTROLS_MINIMUM ||
+    view.selection !== 'all' ||
+    view.language !== 'ALL' ||
+    view.hours !== ''
+  )
 }
 
 /** « 19e », « 1er », for the cities the post office splits; '' elsewhere. */

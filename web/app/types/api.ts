@@ -1230,6 +1230,7 @@ export interface CityProgrammeResponse {
   through: string
   /** Dense city: the sessions of its busiest films are only counted. */
   compact: boolean
+  upcoming_movie_count: number
   upcoming_classic_count: number
   theaters: CityProgrammeTheater[]
   selections: Record<CityProgrammeSelection, number>

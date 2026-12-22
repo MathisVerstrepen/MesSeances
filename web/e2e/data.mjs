@@ -748,7 +748,12 @@ const programmeHour = (index) => String(14 + (index % 8)).padStart(2, '0')
 export function cityProgramme(
   slug,
   query,
-  { mode = 'populated', films = null, advance = false } = {},
+  {
+    mode = 'populated',
+    films = null,
+    advance = false,
+    weekMovies = undefined,
+  } = {},
 ) {
   const detail = cityDetail(slug, mode)
   if (!detail) return null
@@ -840,6 +845,7 @@ export function cityProgramme(
     from,
     through: through.toISOString().slice(0, 10),
     compact: films !== null,
+    upcoming_movie_count: weekMovies ?? inventory.length,
     upcoming_classic_count: 0,
     theaters: detail.theaters
       .map((venue) => ({

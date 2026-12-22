@@ -77,6 +77,9 @@ type CityProgramme struct {
 	// Compact tells that the city is dense: films whose sessions are too many
 	// to list are only counted.
 	Compact bool `json:"compact"`
+	// UpcomingMovieCount counts the films of the coming week, whatever the
+	// filters.
+	UpcomingMovieCount int `json:"upcoming_movie_count"`
 	// UpcomingClassicCount counts the classics of the coming week, whatever
 	// the filters.
 	UpcomingClassicCount int                     `json:"upcoming_classic_count"`
@@ -213,7 +216,7 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 		Theaters: make([]CityProgrammeTheater, 0, len(bucket.catalogPositions)), Cycles: []CityProgrammeCycle{}, Items: []CityProgrammeMovie{}, OtherMovies: []CityProgrammeOtherMovie{},
 	}
 	catalog := cityCatalog{view: view, items: make(map[string]MovieCatalogItem), excluded: query.ExcludedTypes}
-	result.UpcomingClassicCount = catalog.upcomingClassics(bucket, today)
+	result.UpcomingMovieCount, result.UpcomingClassicCount = catalog.upcoming(bucket, today)
 	result.Compact = len(bucket.catalogPositions) >= denseCityTheaters || result.UpcomingClassicCount >= denseCityClassics
 
 	movies, playing := make(map[string]*cityProgrammeMovie), make(map[string]bool)
@@ -422,8 +425,9 @@ func (c cityCatalog) item(slug string, record MovieRecord) (MovieCatalogItem, bo
 	return item, item.SpecialScreening == nil || !slices.Contains(c.excluded, string(*item.SpecialScreening))
 }
 
-func (c cityCatalog) upcomingClassics(bucket cityBucket, today time.Time) int {
-	classics := make(map[string]bool)
+// upcoming counts the films of the coming week, and the classics among them.
+func (c cityCatalog) upcoming(bucket cityBucket, today time.Time) (int, int) {
+	movies, classics := make(map[string]bool), make(map[string]bool)
 	for _, position := range bucket.catalogPositions {
 		for day := range maxCityProgrammeDays {
 			for _, showing := range c.view.theaterDate[theaterDateKey{theaterID: c.view.data.Theaters[position].ID, date: today.AddDate(0, 0, day).Format(dateLayout)}] {
@@ -432,13 +436,16 @@ func (c cityCatalog) upcomingClassics(bucket cityBucket, today time.Time) int {
 				if classics[slug] {
 					continue
 				}
-				if item, listed := c.item(slug, record.Movie); listed && isCityClassic(item, record) {
-					classics[slug] = true
+				if item, listed := c.item(slug, record.Movie); listed {
+					movies[slug] = true
+					if isCityClassic(item, record) {
+						classics[slug] = true
+					}
 				}
 			}
 		}
 	}
-	return len(classics)
+	return len(movies), len(classics)
 }
 
 // otherMovies lists the most shown films of the city that are not playing over

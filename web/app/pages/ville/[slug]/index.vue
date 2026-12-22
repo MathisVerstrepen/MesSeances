@@ -29,6 +29,7 @@ import {
   parseCityView,
   periodDates,
   shortDay,
+  showsCityControls,
   usesCompactLayout,
 } from '~/utils/cityProgramme'
 import {
@@ -133,9 +134,8 @@ const view = computed(() => success.value?.view ?? requestedView.value)
 const compact = computed(
   () => !!programme.value && usesCompactLayout(programme.value, view.value),
 )
-// A small city keeps to its cinemas: no tabs, no version or time filter.
 const fullControls = computed(
-  () => !!programme.value?.compact || view.value.selection !== 'all',
+  () => !!programme.value && showsCityControls(programme.value, view.value),
 )
 const theaters = computed(
   () => new Map(programme.value?.theaters.map((item) => [item.id, item])),
@@ -220,7 +220,7 @@ const groups = computed(() =>
     : [],
 )
 const otherMovies = computed(() =>
-  fullControls.value
+  view.value.selection !== 'all'
     ? []
     : watchedDiscovery.filter(
         programme.value?.other_movies ?? [],
@@ -279,8 +279,10 @@ const summary = computed(() => {
     current.showtime_count = watchedDiscovery
       .filter(current.items, movieSlug)
       .reduce((sum, film) => sum + film.showtime_count, 0)
-  if (!onlyTheater.value || compact.value)
-    return citySummary(current, view.value, compact.value)
+  // Films count where they can be filtered, sessions on a day elsewhere.
+  const countsMovies = compact.value || fullControls.value
+  if (!onlyTheater.value || countsMovies)
+    return citySummary(current, view.value, countsMovies)
   const count = `${current.showtime_count} séance${current.showtime_count > 1 ? 's' : ''}`
   if (current.from === today.value) return `${count} aujourd’hui.`
   return current.from === addCalendarDays(today.value, 1)

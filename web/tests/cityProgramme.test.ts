@@ -21,6 +21,7 @@ import {
   periodLabel,
   sessionBoxText,
   shortDay,
+  showsCityControls,
   soleVersion,
   theaterWithDistrict,
   usesCompactLayout,
@@ -200,11 +201,31 @@ test('small cities keep the simple layout for a day of every film', () => {
   const day = parseCityView({ date: today })
   assert.equal(usesCompactLayout({ compact: false }, day), false)
   assert.equal(usesCompactLayout({ compact: true }, day), true)
-  for (const query of [{}, { date: today, selection: 'new' }])
+  for (const query of [
+    {},
+    { date: today, selection: 'classics' },
+    { date: today, sort: 'cycles' },
+  ])
     assert.equal(
       usesCompactLayout({ compact: false }, parseCityView(query)),
       true,
     )
+})
+
+test('tabs and filters show from fifteen films in the week, or once used', () => {
+  const view = parseCityView({ date: today })
+  const shows = (count: number, compact = false, query = {}) =>
+    showsCityControls(
+      { compact, upcoming_movie_count: count },
+      { ...view, ...query },
+    )
+  assert.equal(shows(14), false)
+  assert.equal(shows(15), true)
+  assert.equal(shows(3, true), true)
+  assert.equal(shows(3, false, { selection: 'new' }), true)
+  assert.equal(shows(3, false, { language: 'VF' }), true)
+  assert.equal(shows(3, false, { hours: 'soir' }), true)
+  assert.equal(shows(3, false, { theaters: ['ugc-25'] }), false)
 })
 
 test('districts exist only for Paris, Lyon and Marseille', () => {

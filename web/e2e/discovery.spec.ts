@@ -580,6 +580,49 @@ test('a dense city lists compact rows with tabs, week and filters in its address
   await expect(page.getByText(/72 films dans 1 cinéma, du /)).toBeVisible()
 })
 
+test('a small city with many films gets the tabs, filters and sort of a dense one', async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await request.post('/__playwright/scenario', { data: { cityWeekMovies: 15 } })
+  await openPage(page, cityPath)
+  const tabs = page.getByRole('navigation', { name: 'Films affichés' })
+  await expect(tabs.getByRole('link')).toHaveCount(2)
+  await expect(
+    page.getByRole('button', { name: /^Trier : plus de séances/ }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('group', { name: 'Cinémas affichés' }),
+  ).toHaveCount(0)
+  await noOverflow(page)
+
+  // A day keeps them, above every session cinema by cinema.
+  await page.getByRole('tab').nth(1).click()
+  await expect(page.getByText(/: 6 films dans 2 cinémas\.$/)).toBeVisible()
+  await expect(tabs).toBeVisible()
+  await expect(page.locator('.city-box')).toHaveCount(9)
+  await tabs.getByRole('link', { name: /^Nouveautés/ }).click()
+  await expect(page).toHaveURL(/selection=new&date=/)
+  await expect(page.locator('.city-box')).toHaveCount(9)
+
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: /^Filtres/ }).click()
+    const dialog = page.getByRole('dialog', { name: 'Filtres' })
+    await dialog
+      .getByRole('checkbox', { name: new RegExp(alternativeTheater.name) })
+      .check()
+    await dialog.getByRole('button', { name: 'Appliquer' }).click()
+  } else {
+    await page.getByRole('button', { name: 'Cinémas', exact: true }).click()
+    await page
+      .getByRole('checkbox', { name: new RegExp(alternativeTheater.name) })
+      .check()
+  }
+  await expect(page).toHaveURL(/theaters=fixture-alternative/)
+  await expect(page.locator('.city-box')).toHaveCount(3)
+})
+
 test('a dense city filters from a bottom sheet on phones', async ({
   page,
   request,

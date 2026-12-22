@@ -9,7 +9,7 @@ import {
 import { languageOptionTitle } from '~/utils/languageGlossary'
 import { queryLanguageOptions } from '~/utils/showtimeFilters'
 
-// The filters of a dense city on phones: the same bottom sheet as « Filtres
+// The filters of a city on phones: the same bottom sheet as « Filtres
 // avancés » on the films page. Mount it with v-if and unmount it to close.
 type CityFilters = Pick<CityView, 'theaters' | 'language' | 'hours'>
 const props = defineProps<{
@@ -26,6 +26,8 @@ const draft = ref<CityFilters>({
   language: props.view.language,
   hours: props.view.hours,
 })
+// Full height with the cinema search, so that typing does not resize it.
+const isTall = computed(() => props.theaters.length > 12)
 const theaterOptions = computed(() =>
   props.theaters.map((theater) => ({
     value: theater.id,
@@ -64,7 +66,8 @@ function clear() {
     @keydown="keepFocusWithin"
   >
     <form
-      class="flex h-[calc(100dvh-1rem)] min-h-0 w-full flex-col overflow-hidden border-2 border-b-0 border-ink bg-[#f8f7f2] shadow-[0_-8px_0_#27272a]"
+      class="flex max-h-[calc(100dvh-1rem)] min-h-0 w-full flex-col overflow-hidden border-2 border-b-0 border-ink bg-[#f8f7f2] shadow-[0_-8px_0_#27272a]"
+      :class="isTall ? 'h-full' : undefined"
       @submit.prevent="apply"
     >
       <header
@@ -138,7 +141,7 @@ function clear() {
             </option>
           </select>
         </label>
-        <div>
+        <div v-if="theaters.length > 1">
           <h3
             class="mb-3 font-mono text-[0.65rem] font-extrabold uppercase tracking-[0.16em]"
           >

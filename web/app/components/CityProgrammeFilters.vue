@@ -70,6 +70,7 @@ function sortBy(sort: CityProgrammeSort | undefined) {
   <div class="border-t-2 border-ink bg-surface">
     <div class="hidden flex-wrap gap-2 px-7 py-3 sm:flex">
       <CityFilterMenu
+        v-if="theaters.length > 1"
         id="city-theaters"
         :label="theaterLabel"
         :active="view.theaters.length > 0"

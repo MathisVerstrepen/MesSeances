@@ -125,8 +125,12 @@ func TestCityProgrammeListsASmallTownByFilm(t *testing.T) {
 			t.Errorf("%s: films=%v want=%v err=%v", name, cityProgrammeSlugs(got), test.want, err)
 		}
 	}
+	// The count of the week ignores the day and the filters.
+	if result.UpcomingMovieCount != 3 || result.UpcomingClassicCount != 1 {
+		t.Fatalf("upcoming=%d classics=%d", result.UpcomingMovieCount, result.UpcomingClassicCount)
+	}
 	filtered, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1, TheaterIDs: []string{"ugc-1"}, ExcludedTypes: []string{"activity"}})
-	if err != nil || len(filtered.OtherMovies) != 1 || filtered.Theaters[0].ShowtimeCount != 3 {
+	if err != nil || len(filtered.OtherMovies) != 1 || filtered.Theaters[0].ShowtimeCount != 3 || filtered.UpcomingMovieCount != 3 {
 		t.Fatalf("a cinema filter changed the other films or the counts: %+v err=%v", filtered, err)
 	}
 }
@@ -237,7 +241,7 @@ func TestCityProgrammeGroupsClassicsByCycle(t *testing.T) {
 	if err != nil || !slices.Equal(cityProgrammeSlugs(result), []string{"film-3", "film-2", "film-1", "film-5", "film-4"}) {
 		t.Fatalf("films=%v err=%v", cityProgrammeSlugs(result), err)
 	}
-	if result.UpcomingClassicCount != 5 || len(result.Cycles) != 1 || result.Cycles[0].Director != ozu || result.Cycles[0].MovieCount != 3 || !slices.Equal(result.Cycles[0].TheaterIDs, []string{"ugc-1"}) {
+	if result.UpcomingMovieCount != 6 || result.UpcomingClassicCount != 5 || len(result.Cycles) != 1 || result.Cycles[0].Director != ozu || result.Cycles[0].MovieCount != 3 || !slices.Equal(result.Cycles[0].TheaterIDs, []string{"ugc-1"}) {
 		t.Fatalf("cycles=%+v count=%d", result.Cycles, result.UpcomingClassicCount)
 	}
 	if result.Items[0].CycleDirectorID == nil || *result.Items[0].CycleDirectorID != 10 || result.Items[4].CycleDirectorID != nil {

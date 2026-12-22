@@ -737,7 +737,7 @@ components:
             $ref: "#/components/schemas/MovieCatalogItem"
     CityProgramme:
       type: object
-      required: [generated_at, city, available_dates, from, through, compact, upcoming_classic_count, theaters, selections, showtime_count, theater_count, total, cycles, items, other_movies]
+      required: [generated_at, city, available_dates, from, through, compact, upcoming_movie_count, upcoming_classic_count, theaters, selections, showtime_count, theater_count, total, cycles, items, other_movies]
       properties:
         generated_at:
           type: string
@@ -758,6 +758,9 @@ components:
         compact:
           type: boolean
           description: Ville dense, dont les films aux séances trop nombreuses sont seulement comptés.
+        upcoming_movie_count:
+          type: integer
+          description: Films des sept prochains jours, quels que soient les filtres.
         upcoming_classic_count:
           type: integer
           description: Classiques des sept prochains jours, quels que soient les filtres.
