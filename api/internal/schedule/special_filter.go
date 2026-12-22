@@ -8,6 +8,7 @@ import (
 
 // SpecialFilter keeps the sessions that something sets apart: one session
 // label, one special screening, SpecialAdvance or SpecialAny. Empty keeps all.
+// A house selection alone does not set a session apart.
 type SpecialFilter string
 
 const (
@@ -34,7 +35,7 @@ func (f SpecialFilter) matches(showtime Showtime) bool {
 	case "":
 		return true
 	case SpecialAny:
-		return showtime.AdvanceScreening || len(showtime.Labels) > 0 || showtime.Movie.SpecialScreening != nil
+		return showtime.AdvanceScreening || slices.ContainsFunc(showtime.Labels, isSpecialLabel) || showtime.Movie.SpecialScreening != nil
 	case SpecialAdvance:
 		return showtime.AdvanceScreening
 	default:
@@ -42,3 +43,5 @@ func (f SpecialFilter) matches(showtime Showtime) bool {
 			showtime.Movie.SpecialScreening != nil && string(*showtime.Movie.SpecialScreening) == string(f)
 	}
 }
+
+func isSpecialLabel(label SessionLabel) bool { return slices.Contains(specialLabels, label) }

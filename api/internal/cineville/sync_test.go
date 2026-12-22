@@ -523,9 +523,10 @@ func TestSyncReadsLabelsFromTheNamesOfEachCinema(t *testing.T) {
 		names []json.RawMessage
 		want  []schedule.SessionLabel
 	}{
-		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"cinedebat"}`), json.RawMessage(`{"id_attribut":54,"nom":"cultissime"}`)}, []schedule.SessionLabel{schedule.LabelDebate}},
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"cinedebat"}`), json.RawMessage(`{"id_attribut":54,"nom":"cultissime"}`)}, []schedule.SessionLabel{schedule.LabelDebate, schedule.SelectionCultissime}},
 		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"cinedebat"}`), json.RawMessage(`{"id_attribut":54,"nom":"AVPEquipe"}`)}, []schedule.SessionLabel{schedule.LabelFilmTeam}},
-		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"bambino"}`), json.RawMessage(`{"id_attribut":55,"nom":"cineclub"}`)}, nil},
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"bambino"}`), json.RawMessage(`{"id_attribut":55,"nom":"cineclub"}`)}, []schedule.SessionLabel{schedule.SelectionBambino}},
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"Je decouvre le cinema"}`), json.RawMessage(`{"id_attribut":54,"nom":"laser"}`)}, []schedule.SessionLabel{schedule.SelectionJeDecouvreLeCinema}},
 		{[]json.RawMessage{json.RawMessage(`"unreadable"`), json.RawMessage(`{"id_attribut":53,"nom":12}`)}, nil},
 	} {
 		p := fixturePage(fixtureCinema())

@@ -5,14 +5,14 @@ import type {
   SpecialScreening,
 } from '~/types/api'
 import { ADVANCE_SCREENING_LABEL, specialScreeningLabels } from './nonFilm.ts'
-import { labelNames } from './sessionLabels.ts'
+import { isSpecialLabel, specialLabelNames } from './sessionLabels.ts'
 
 /** Values of the « Séances spéciales » list; 'ALL' filters nothing. */
 export type SpecialChoice = 'ALL' | SpecialFilter
 
 const specialNames = {
   advance_screening: ADVANCE_SCREENING_LABEL,
-  ...labelNames,
+  ...specialLabelNames,
   ...specialScreeningLabels,
 } satisfies Record<Exclude<SpecialFilter, 'any'>, string>
 
@@ -46,9 +46,9 @@ export function matchesSpecial(
   choice: SpecialChoice,
 ): boolean {
   if (choice === 'ALL') return true
-  const names: Array<SpecialFilter | SpecialScreening> = [
-    ...(session.labels ?? []),
-  ]
+  const names: Array<SpecialFilter | SpecialScreening> = (
+    session.labels ?? []
+  ).filter(isSpecialLabel)
   if (session.advance_screening) names.push('advance_screening')
   if (session.movie.special_screening)
     names.push(session.movie.special_screening)

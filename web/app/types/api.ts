@@ -313,18 +313,44 @@ export interface CatalogDirector extends MovieDirector {
   movie_count: number
 }
 
-export type SessionLabel =
+/** What a cinema adds to one session of a film. */
+export type SpecialLabel =
   | 'film_team'
   | 'debate'
   | 'cine_club'
   | 'relaxed'
   | 'cine_concert'
 
+/** The programme a chain files a film or a session under. */
+export type HouseSelection =
+  | 'ugc_culte'
+  | 'ugc_family'
+  | 'ugc_decouvre'
+  | 'ugc_frissonne'
+  | 'ugc_docs'
+  | 'kinepolis_kultissime'
+  | 'kinepolis_classiques'
+  | 'kinepolis_tout_petits'
+  | 'kinepolis_matinee_magique'
+  | 'kinepolis_cine_dailleurs'
+  | 'pathe_autre_regard'
+  | 'mk2_jeunesse'
+  | 'mk2_revelation'
+  | 'cineville_cultissime'
+  | 'cineville_cultanim'
+  | 'cineville_japanimation'
+  | 'cineville_je_decouvre_le_cinema'
+  | 'cineville_bambino'
+  | 'cineville_vendredi_frissons'
+  | 'telerama'
+
+export type SessionLabel = SpecialLabel | HouseSelection
+
 /** Values of `special` on the slot search. */
 export type SpecialFilter =
   | 'any'
   | 'advance_screening'
-  | SessionLabel
+  | SpecialLabel
   | SpecialScreening
 
 export interface Showtime {
@@ -343,7 +369,8 @@ export interface Showtime {
   movie_url: string | null
   /** The film is not released in France yet that day; absent otherwise. */
   advance_screening?: boolean
-  /** What the cinema adds to this session; left out of an ordinary one. */
+  /** What the cinema adds to this session, then its house selection; left out
+   * of an ordinary one. */
   labels?: SessionLabel[]
 }
 

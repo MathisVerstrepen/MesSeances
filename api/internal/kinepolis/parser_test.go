@@ -422,11 +422,17 @@ func TestSessionEventsGiveLabels(t *testing.T) {
 		{"debate on the film", nil, event("Ciné Débat", true), []schedule.SessionLabel{schedule.LabelDebate}},
 		{"relaxed", event("Ciné Relax", true), nil, []schedule.SessionLabel{schedule.LabelRelaxed}},
 		{"inactive", event("Ciné Débat", false), nil, nil},
-		{"house selection", event("Kultissime", true), event("Séance Tout-petits", true), nil},
+		{"house selection", event("Kultissime", true), event("Séance Tout-petits", true), []schedule.SessionLabel{schedule.SelectionKultissime}},
+		{"selection of the film", nil, event("Séance Tout-petits", true), []schedule.SessionLabel{schedule.SelectionToutPetits}},
+		{"other festival", event("Festival", true), nil, nil},
+		{"concert", event("Concert", true), nil, nil},
 		{"no event", map[string]any{}, map[string]any{"event": map[string]any{"code": "0000000035"}}, nil},
 	} {
-		if got := sessionLabels(test.session, test.film); !slices.Equal(got, test.want) {
+		if got := sessionLabels("Film", test.session, test.film); !slices.Equal(got, test.want) {
 			t.Errorf("%s: labels=%v", test.name, got)
 		}
+	}
+	if got := sessionLabels("Telerama AP : Film", event("Festival", true), nil); !slices.Equal(got, []schedule.SessionLabel{schedule.SelectionTelerama}) {
+		t.Errorf("Télérama festival: labels=%v", got)
 	}
 }

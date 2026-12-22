@@ -204,20 +204,20 @@ test('each session carries what its cinema adds to it', async ({
     data: {
       watchedCatalog: true,
       advanceScreenings: true,
-      sessionLabels: ['film_team', 'cine_club'],
+      sessionLabels: ['film_team', 'cine_club', 'ugc_culte'],
     },
   })
   await openPage(page, `/film/${movie.slug}`)
   const cards = page.locator('.showtime-card')
-  const band = 'Avant-première · Équipe du film · Ciné-club'
+  const band = 'Avant-première · Équipe du film · Ciné-club · UGC Culte'
   await expect(cards.first().getByText(band, { exact: true })).toBeVisible()
   await expect(cards.first()).toHaveAccessibleName(
-    /, Avant-première, Équipe du film, Ciné-club/,
+    /, Avant-première, Équipe du film, Ciné-club, UGC Culte/,
   )
   await page.screenshot({ path: info.outputPath('labels-film.png') })
   await cards.first().click()
   const panel = page.locator('#showtime-inspector')
-  for (const name of [label, 'Équipe du film', 'Ciné-club'])
+  for (const name of [label, 'Équipe du film', 'Ciné-club', 'UGC Culte'])
     await expect(panel.getByText(name, { exact: true })).toBeVisible()
   await page.screenshot({ path: info.outputPath('labels-panel.png') })
 
@@ -228,7 +228,7 @@ test('each session carries what its cinema adds to it', async ({
   ] as const) {
     await openPage(page, path)
     const session = page
-      .getByText('Équipe du film · Ciné-club', { exact: true })
+      .getByText('Équipe du film · Ciné-club · UGC Culte', { exact: true })
       .first()
     await session.scrollIntoViewIfNeeded()
     await expect(session).toBeVisible()
@@ -247,7 +247,10 @@ test('search results carry the session labels in every layout', async ({
         ordinary,
         {
           ...labeled,
-          showtime: { ...labeled.showtime, labels: ['debate'] },
+          showtime: {
+            ...labeled.showtime,
+            labels: ['debate', 'cineville_je_decouvre_le_cinema'],
+          },
         },
       ],
     })
@@ -267,7 +270,9 @@ test('search results carry the session labels in every layout', async ({
         name: 'Résultats de recherche',
       })
       await expect(
-        results.getByText('Ciné-débat', { exact: true }),
+        results.getByText('Ciné-débat · Je découvre le cinéma', {
+          exact: true,
+        }),
       ).toHaveCount(1)
       await page.screenshot({
         path: info.outputPath(`labels-${grouping}-${layout}.png`),

@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -974,3 +976,29 @@ func TestParserAcceptsCountsAboveFormerLimits(t *testing.T) {
 		}
 	})
 }
+
+func TestParseShowingsReadsTheHouseSelection(t *testing.T) {
+	body, err := io.ReadAll(fixture(t, "showings.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tag, want := range map[string][]schedule.SessionLabel{
+		"Sélection UGC Culte": {schedule.SelectionUGCCulte},
+		"UGC Aime":            nil,
+		"Nouveau label":       nil,
+	} {
+		span := `<span class="film-tag text-uppercase">` + "\n " + tag + "\n </span>"
+		tagged := blockOpening.ReplaceAllString(string(body), "${0}"+span+span)
+		records, err := ParseShowings(strings.NewReader(tagged), Cinema{ProviderID: "25"}, "2026-08-15")
+		if err != nil || len(records) != 2 {
+			t.Fatalf("%s: records=%d err=%v", tag, len(records), err)
+		}
+		for _, record := range records {
+			if !slices.Equal(record.Labels, want) {
+				t.Errorf("%s: labels=%v", tag, record.Labels)
+			}
+		}
+	}
+}
+
+var blockOpening = regexp.MustCompile(`<[a-z]+[^>]*id="bloc-showing-film-[0-9]+"[^>]*>`)

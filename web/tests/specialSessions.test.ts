@@ -55,6 +55,8 @@ test('keeps the sessions the filter names', () => {
   ] as const)
     assert.equal(matchesSpecial(team, choice), true, choice)
   assert.equal(matchesSpecial(team, 'debate'), false)
+  const selection = { movie: film, labels: ['ugc_family'] as const }
+  assert.equal(matchesSpecial(selection, 'any'), false)
   assert.equal(matchesSpecial({ movie: lecture }, 'any'), true)
   assert.equal(matchesSpecial({ movie: lecture }, 'film_lecture'), true)
   assert.equal(matchesSpecial({ movie: lecture }, 'surprise'), false)
