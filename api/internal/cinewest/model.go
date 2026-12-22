@@ -118,11 +118,12 @@ type ticketProgram struct {
 	Events []ticketEvent `json:"events"`
 }
 type ticketEvent struct {
-	ID       string          `json:"id"`
-	Title    string          `json:"title"`
-	Duration minutes         `json:"duration"`
-	Poster   string          `json:"bill_url"`
-	Sessions []ticketSession `json:"sessions"`
+	ID       string               `json:"id"`
+	Title    string               `json:"title"`
+	Duration minutes              `json:"duration"`
+	Poster   string               `json:"bill_url"`
+	TMDBID   ticketingcine.TMDBID `json:"tmdb_id"`
+	Sessions []ticketSession      `json:"sessions"`
 }
 type ticketSession struct {
 	ID        string             `json:"id"`

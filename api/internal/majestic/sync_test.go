@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/ticketingcine"
 )
 
 type fixtureGetter struct {
@@ -297,6 +298,27 @@ func TestMajesticOwnWebsiteSessionWidgetBooking(t *testing.T) {
 		}
 		if !found {
 			t.Fatal("website session booking lost", booking)
+		}
+	}
+}
+
+func TestMajesticCarriesTMDBLink(t *testing.T) {
+	g := fixtures(t)
+	for i, link := range []ticketingcine.TMDBID{42, 7} {
+		p, err := parseProgram(g.bodies[sites[i+1]], sites[i+1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Events[0].TMDBID = link
+		setProgram(t, g, sites[i+1], p)
+	}
+	d, _, err := runFixture(t, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range d.Showtimes {
+		if s.Movie.SourceTMDBID != 42 {
+			t.Fatalf("movie=%+v", s.Movie)
 		}
 	}
 }

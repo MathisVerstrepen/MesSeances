@@ -106,6 +106,9 @@ type Movie struct {
 	// LastShowingAt orders a matcher run: a movie whose showings end first may
 	// be gone from the next sync, which then never offers it to the matcher.
 	LastShowingAt time.Time
+	// SourceTMDBID is the TMDB movie the provider links to the film, 0 when it
+	// names none (source_claim.go).
+	SourceTMDBID int64
 }
 
 // UpcomingTitle is a TMDB movie announced for a French theatrical release. Its
