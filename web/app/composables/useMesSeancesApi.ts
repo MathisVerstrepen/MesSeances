@@ -353,7 +353,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       return apiFetch<MovieShowtimesBundleResponse>(
         `${apiBase}/api/v1/internal/movies/${encodeURIComponent(slug)}/showtimes-bundle`,
         {
-          query: queryValues({ date, ...filters }),
+          query: queryValues({ date, ...filters, fallback: 'next' }),
           retry: false,
         },
       )

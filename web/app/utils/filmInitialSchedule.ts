@@ -38,6 +38,7 @@ interface InitialFilmScheduleOptions {
   today: string
   fetchScoped?: (date: string) => Promise<MovieShowtimesResponse>
   fetchNationwide: (date: string) => Promise<MovieShowtimesResponse>
+  // Answers for the next screening day by itself when the date has none.
   fetchBundle?: (date: string) => Promise<MovieShowtimesBundleResponse>
 }
 
@@ -80,15 +81,13 @@ export async function loadInitialFilmSchedule(
     options
 
   if (fetchBundle) {
-    let bundle = await fetchBundle(requestedDate)
-    const dates = availableDates(bundle.scoped, today)
-    const resolvedDate = selectedDate(dates, requestedDate, today)
-    if (!dates.includes(requestedDate) && dates.length > 0)
-      bundle = await fetchBundle(resolvedDate)
+    // One read per page: each one spends the visitor's rendering budget, and a
+    // refused second read would waste the first.
+    const { scoped, nationwide } = await fetchBundle(requestedDate)
     return {
-      scoped: bundle.scoped,
-      nationwide: bundle.nationwide,
-      selectedDate: resolvedDate,
+      scoped,
+      nationwide,
+      selectedDate: availableDates(scoped, today).length ? scoped.date : today,
     }
   }
 

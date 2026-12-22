@@ -35,6 +35,7 @@ interface MovieShowtimesQuery {
   date: string
   city?: string
   page?: number
+  fallback?: 'next'
 }
 
 interface UpstreamFailure {
@@ -107,26 +108,15 @@ async function render(
       pageCount,
     })
   }
-  const fetchSchedule = (date: string) => {
-    const query: MovieShowtimesQuery = { date }
-    if (request.city) query.city = request.city
-    if (request.page) query.page = request.page
-    return $fetch<MovieShowtimesResponse>(
-      `${apiBase}/api/v1/movies/${slug}/showtimes`,
-      { headers, retry: false, query },
-    )
-  }
-  const today = todayInParis()
-  let schedule = await fetchSchedule(request.date ?? today)
-  const firstDate = schedule.available_dates[0]
+  const query: MovieShowtimesQuery = { date: request.date ?? todayInParis() }
   // Like the HTML page, an undated request opens on the next screening day.
-  if (
-    !request.date &&
-    firstDate &&
-    firstDate !== schedule.date &&
-    !schedule.available_dates.includes(today)
+  if (!request.date) query.fallback = 'next'
+  if (request.city) query.city = request.city
+  if (request.page) query.page = request.page
+  const schedule = await $fetch<MovieShowtimesResponse>(
+    `${apiBase}/api/v1/movies/${slug}/showtimes`,
+    { headers, retry: false, query },
   )
-    schedule = await fetchSchedule(firstDate)
   return renderFilmMarkdown(siteUrl, schedule, request)
 }
 
