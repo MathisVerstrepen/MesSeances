@@ -22,6 +22,13 @@ func TestKnownConsumerMatchesOnlyDeclaredPrefixes(t *testing.T) {
 		{userAgent: "EXAMEDIA2", want: ""},
 		{userAgent: "Mozilla/5.0 EXAMEDIA", want: ""},
 		{userAgent: "EXAMED", want: ""},
+		{userAgent: "Vixeo (+https://vixeo.app)", want: "vixeo"},
+		{userAgent: "Vixeos/1.0", want: ""},
+		{userAgent: "Raccord/1.0 (local cinema schedule reader)", want: "raccord"},
+		{userAgent: "Raccordement/1.0", want: ""},
+		{userAgent: "RadarCine/3.0 (outil personnel, usage prive non commercial)", want: "radarcine"},
+		{userAgent: "CineNight/0.6 (cinema showtimes)", want: "cinenight"},
+		{userAgent: "CineNightly/1.0", want: ""},
 		{userAgent: "", want: ""},
 	} {
 		if got := knownConsumer(test.userAgent); got != test.want {
