@@ -26,6 +26,8 @@ test('offers every badge a session can carry', () => {
     'cine_concert',
     'film_lecture',
     'surprise',
+    'classics',
+    'young_audience',
   ])
   assert.deepEqual(
     specialOptions.slice(0, 4).map((option) => option.label),
@@ -57,6 +59,12 @@ test('keeps the sessions the filter names', () => {
   assert.equal(matchesSpecial(team, 'debate'), false)
   const selection = { movie: film, labels: ['ugc_family'] as const }
   assert.equal(matchesSpecial(selection, 'any'), false)
+  assert.equal(matchesSpecial(selection, 'young_audience'), true)
+  assert.equal(matchesSpecial(selection, 'classics'), false)
+  const classic = { movie: film, classic: true, labels: ['ugc_culte'] as const }
+  assert.equal(matchesSpecial(classic, 'classics'), true)
+  assert.equal(matchesSpecial(classic, 'any'), false)
+  assert.equal(matchesSpecial(classic, 'young_audience'), false)
   assert.equal(matchesSpecial({ movie: lecture }, 'any'), true)
   assert.equal(matchesSpecial({ movie: lecture }, 'film_lecture'), true)
   assert.equal(matchesSpecial({ movie: lecture }, 'surprise'), false)
@@ -65,6 +73,7 @@ test('keeps the sessions the filter names', () => {
 test('names the filter and an empty programme', () => {
   assert.equal(specialFilterName('any'), 'Séances spéciales')
   assert.equal(specialFilterName('relaxed'), 'Ciné-relax')
+  assert.equal(specialFilterName('classics'), 'Classiques et cultes')
   assert.equal(
     emptySpecialMessage('any', false),
     'Aucune séance spéciale à cette date.',

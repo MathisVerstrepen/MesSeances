@@ -14,6 +14,10 @@ type SpecialFilter string
 const (
 	SpecialAny     SpecialFilter = "any"
 	SpecialAdvance SpecialFilter = "advance_screening"
+	// SpecialClassics and SpecialYoungAudience gather the programmes of every
+	// chain; SpecialAny leaves them out.
+	SpecialClassics      SpecialFilter = "classics"
+	SpecialYoungAudience SpecialFilter = "young_audience"
 )
 
 // specialFilters lists every accepted value in documentation order.
@@ -21,11 +25,12 @@ var specialFilters = []SpecialFilter{
 	SpecialAny, SpecialAdvance,
 	SpecialFilter(LabelFilmTeam), SpecialFilter(LabelDebate), SpecialFilter(LabelCineClub), SpecialFilter(LabelRelaxed), SpecialFilter(LabelCineConcert),
 	SpecialFilter(nonfilm.KindFilmLecture), SpecialFilter(nonfilm.KindSurprise),
+	SpecialClassics, SpecialYoungAudience,
 }
 
 func validateSpecial(filter SpecialFilter) error {
 	if filter != "" && !slices.Contains(specialFilters, filter) {
-		return invalid("Le paramètre special doit être any, advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture ou surprise.")
+		return invalid("Le paramètre special doit être any, advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise, classics ou young_audience.")
 	}
 	return nil
 }
@@ -38,6 +43,10 @@ func (f SpecialFilter) matches(showtime Showtime) bool {
 		return showtime.AdvanceScreening || slices.ContainsFunc(showtime.Labels, isSpecialLabel) || showtime.Movie.SpecialScreening != nil
 	case SpecialAdvance:
 		return showtime.AdvanceScreening
+	case SpecialClassics:
+		return showtime.Classic
+	case SpecialYoungAudience:
+		return slices.ContainsFunc(showtime.Labels, func(label SessionLabel) bool { return slices.Contains(youngAudienceSelections, label) })
 	default:
 		return slices.Contains(showtime.Labels, SessionLabel(f)) ||
 			showtime.Movie.SpecialScreening != nil && string(*showtime.Movie.SpecialScreening) == string(f)

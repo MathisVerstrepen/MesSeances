@@ -201,7 +201,7 @@ func Labels(r Row) []schedule.SessionLabel {
 	if liveshow.Normalize(event) == liveshow.Normalize(Text(r.Title)) {
 		return nil
 	}
-	return schedule.SessionLabelsFromText(event, "")
+	return schedule.NewSessionLabels(append(schedule.SessionLabelsFromText(event, ""), schedule.SelectionsFromText(event)...)...)
 }
 
 // Genres splits the comma-separated genre list. The dataset serializes a

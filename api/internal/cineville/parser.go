@@ -577,6 +577,7 @@ func sessionLabels(s session, names map[string]string) []schedule.SessionLabel {
 	for _, id := range attributeIDs(s) {
 		labels = append(labels, schedule.SessionLabelsFromText(names[id], "")...)
 		labels = append(labels, schedule.HouseSelection(schedule.ProviderCineville, names[id])...)
+		labels = append(labels, schedule.SelectionsFromText(names[id])...)
 	}
 	return schedule.NewSessionLabels(labels...)
 }

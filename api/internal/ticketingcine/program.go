@@ -122,7 +122,8 @@ func (n *Note) UnmarshalJSON(b []byte) error {
 
 // Labels reads the session labels a cinema writes in its headline and comment.
 func Labels(headline, comment Note) []schedule.SessionLabel {
-	return schedule.SessionLabelsFromText(string(headline), string(comment))
+	labels := schedule.SessionLabelsFromText(string(headline), string(comment))
+	return schedule.NewSessionLabels(append(labels, schedule.SelectionsFromText(string(headline))...)...)
 }
 
 // ProgramRequestBody is the JSON-RPC get_prog request for site.
