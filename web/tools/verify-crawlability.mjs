@@ -13,24 +13,17 @@ const siteUrl = origin(
   process.env.SITE_URL ?? 'http://localhost:3000',
   'SITE_URL',
 )
-const expectUpstreamFailure = process.env.EXPECT_UPSTREAM_FAILURE === '1'
-const expectSeoOnlyFailure = process.env.EXPECT_SEO_ONLY_FAILURE === '1'
-const expectSsrSuccess = process.env.EXPECT_SSR_SUCCESS === '1'
-const expectSitemapFixture = process.env.EXPECT_SITEMAP_FIXTURE === '1'
 const API_PAGE_SIZE = 100
 const CATALOG_PAGE_SIZE = 24
+// Child sitemaps read from the API, then the static one.
+const API_SITEMAPS = [
+  '/sitemaps/films.xml',
+  '/sitemaps/cinemas.xml',
+  '/sitemaps/cities.xml',
+]
+const SITEMAPS = [...API_SITEMAPS, '/sitemaps/articles.xml']
 const FIXTURE_INTERNAL_SECRET = 'a'.repeat(64)
 const REQUEST_ID_PATTERN = /^[0-9a-f]{32}$/
-
-assert(
-  [
-    expectUpstreamFailure,
-    expectSeoOnlyFailure,
-    expectSsrSuccess,
-    expectSitemapFixture,
-  ].filter(Boolean).length <= 1,
-  'EXPECT_UPSTREAM_FAILURE, EXPECT_SEO_ONLY_FAILURE, EXPECT_SSR_SUCCESS, and EXPECT_SITEMAP_FIXTURE are mutually exclusive',
-)
 
 function origin(value, name) {
   const parsed = new URL(value)
@@ -276,9 +269,10 @@ function assertStableInternalLinks(html, path) {
       !/^\/(?:film|cinema|ville)\//.test(target.pathname)
     )
       continue
+    // Date tabs are links on purpose, so that agents discover dated URLs.
     assert(
-      !target.search && !target.hash,
-      `${path}: stable internal link contains query or fragment: ${anchor.href}`,
+      /^(?:\?date=\d{4}-\d{2}-\d{2})?$/.test(target.search) && !target.hash,
+      `${path}: internal link contains an unexpected query or fragment: ${anchor.href}`,
     )
     assert(
       !target.pathname.includes('/screening'),
@@ -949,6 +943,16 @@ function verifyErrorPolicy(result, path, expectedStatus) {
   )
 }
 
+// Crawlers must read a failed API call as "come back later".
+function verifyTemporaryFailure(result, path) {
+  verifyErrorPolicy(result, path, 503)
+  assert(
+    /^[1-9]\d*$/.test(result.response.headers.get('retry-after') ?? '') &&
+      result.response.headers.get('cache-control') === 'no-store',
+    `${path}: temporary failure must send Retry-After and no-store`,
+  )
+}
+
 async function fetchMovieInventory(includeEnded) {
   const items = []
   let page = 1
@@ -1231,14 +1235,10 @@ async function verifyDiscovery(allCatalog, inventory) {
     index.body.endsWith('\n') && index.body.includes('<sitemapindex'),
     '/sitemap.xml: invalid sitemap index',
   )
-  const expectedChildren = [
-    '/sitemaps/films.xml',
-    '/sitemaps/cinemas.xml',
-    '/sitemaps/cities.xml',
-  ].map((path) => `${siteUrl}${path}`)
+  const expectedChildren = API_SITEMAPS.map((path) => `${siteUrl}${path}`)
   assert(
     JSON.stringify(sitemapIndexLocations(index.body)) ===
-      JSON.stringify(expectedChildren),
+      JSON.stringify(SITEMAPS.map((path) => `${siteUrl}${path}`)),
     '/sitemap.xml: child sitemap order or set mismatch',
   )
   assert(
@@ -1737,19 +1737,38 @@ function verifyEventNodes(actual, expected, path) {
   }
 }
 
+const FILM_EVENT_KEYS = [
+  '@type',
+  'name',
+  'eventStatus',
+  'eventAttendanceMode',
+  'startDate',
+  'endDate',
+  'location',
+  'workPresented',
+]
+// Present only when the source gives the language, format, booking or image.
+const OPTIONAL_FILM_EVENT_KEYS = [
+  'inLanguage',
+  'subtitleLanguage',
+  'videoFormat',
+  'offers',
+  'image',
+]
+
 function filmEventFacts(event) {
-  return JSON.stringify({
-    startDate: event.startDate,
-    endDate: event.endDate,
-    location: event.location,
-    workPresented: event.workPresented,
-  })
+  return JSON.stringify(
+    ['name', 'startDate', 'endDate', 'location', 'workPresented'].map(
+      (key) => event[key],
+    ),
+  )
 }
 
-function verifyCompactFilmEvents(actual, schedule, movieId, path) {
+function verifyFilmEvents(actual, schedule, movieId, path) {
   const expected = schedule.theaters.flatMap((theater) => {
     const theaterId = `${siteUrl}/cinema/${encodeURIComponent(theater.slug)}#cinema`
     return theater.showtimes.map((showtime) => ({
+      name: `${showtime.movie.title.trim()} à ${theater.name.trim()}`,
       startDate: showtime.start_time,
       endDate: showtime.end_time,
       location: { '@id': theaterId },
@@ -1758,30 +1777,24 @@ function verifyCompactFilmEvents(actual, schedule, movieId, path) {
   })
   assert(
     actual.length === expected.length,
-    `${path}: expected all ${expected.length} nationwide ScreeningEvent nodes, received ${actual.length}`,
+    `${path}: expected all ${expected.length} ScreeningEvent nodes, received ${actual.length}`,
   )
   for (const [index, event] of actual.entries()) {
+    const keys = Object.keys(event)
     assert(
-      JSON.stringify(Object.keys(event).sort()) ===
-        JSON.stringify(
-          ['@type', 'startDate', 'endDate', 'location', 'workPresented'].sort(),
+      FILM_EVENT_KEYS.every((key) => keys.includes(key)) &&
+        keys.every(
+          (key) =>
+            FILM_EVENT_KEYS.includes(key) ||
+            OPTIONAL_FILM_EVENT_KEYS.includes(key),
         ),
-      `${path}: compact ScreeningEvent ${index + 1} keys mismatch`,
-    )
-    assert(
-      event['@type'] === 'ScreeningEvent',
-      `${path}: compact ScreeningEvent ${index + 1} type mismatch`,
-    )
-    assert(
-      !('@id' in event) && !('name' in event),
-      `${path}: compact ScreeningEvent ${index + 1} repeats identity or name`,
+      `${path}: ScreeningEvent ${index + 1} keys mismatch: ${keys.join(', ')}`,
     )
   }
-  const actualFacts = actual.map(filmEventFacts).sort()
-  const expectedFacts = expected.map(filmEventFacts).sort()
   assert(
-    JSON.stringify(actualFacts) === JSON.stringify(expectedFacts),
-    `${path}: nationwide ScreeningEvent multiset mismatch`,
+    JSON.stringify(actual.map(filmEventFacts).sort()) ===
+      JSON.stringify(expected.map(filmEventFacts).sort()),
+    `${path}: ScreeningEvent facts mismatch`,
   )
 }
 
@@ -1825,7 +1838,7 @@ function verifyFilmJsonLd(html, movie, schedule, path) {
     urls: [`${siteUrl}/`, `${siteUrl}/films`, canonicalUrl],
   })
 
-  verifyCompactFilmEvents(
+  verifyFilmEvents(
     nodesOfType(nodes, 'ScreeningEvent'),
     schedule,
     movieId,
@@ -1849,13 +1862,11 @@ function verifyFilmJsonLd(html, movie, schedule, path) {
       (node) => node['@id'] === `${theaterUrl}#cinema`,
     )
     assert(
-      JSON.stringify(theater) ===
-        JSON.stringify({
-          '@type': 'MovieTheater',
-          '@id': `${theaterUrl}#cinema`,
-          name: expectedTheater.name,
-          url: theaterUrl,
-        }),
+      theater?.['@type'] === 'MovieTheater' &&
+        theater.name === expectedTheater.name &&
+        theater.url === theaterUrl &&
+        theater.address?.['@type'] === 'PostalAddress' &&
+        theater.address.addressLocality === expectedTheater.city,
       `${path}: MovieTheater ${expectedTheater.slug} mismatch`,
     )
   }
@@ -2341,15 +2352,14 @@ function filmShowtimeCount(schedule) {
   )
 }
 
-async function fetchFilmSchedule(slug, date, city) {
-  const query = new URLSearchParams({ date })
-  if (city) query.set('city', city)
+async function fetchFilmSchedule(slug, date) {
+  const query = new URLSearchParams({ date, fallback: 'next' })
   const result = await get(
     `${apiUrl}/api/v1/movies/${encodeURIComponent(slug)}/showtimes?${query}`,
   )
   assert(
     result.response.status === 200,
-    `API film fixture ${slug} ${date}${city ? ` ${city}` : ' nationwide'}: expected 200, received ${result.response.status}`,
+    `API film fixture ${slug} ${date}: expected 200, received ${result.response.status}`,
   )
   const schedule = JSON.parse(result.body)
   assert(
@@ -2366,59 +2376,17 @@ async function fetchFilmSchedule(slug, date, city) {
 }
 
 async function resolveFilmFixture(movie, today) {
-  let paris = await fetchFilmSchedule(movie.slug, today, 'Paris')
-  const dates = nonPastAvailableDates(paris, today)
-  const resolvedDate = resolvedAvailableDate(dates, today, today)
-  if (!dates.includes(today) && dates.length > 0)
-    paris = await fetchFilmSchedule(movie.slug, resolvedDate, 'Paris')
-  const nationwide = await fetchFilmSchedule(movie.slug, resolvedDate)
-  assert(
-    paris.date === resolvedDate,
-    `Film fixture ${movie.slug}: Paris response date ${paris.date} differs from resolved ${resolvedDate}`,
+  const schedule = await fetchFilmSchedule(movie.slug, today)
+  const resolvedDate = resolvedAvailableDate(
+    nonPastAvailableDates(schedule, today),
+    today,
+    today,
   )
   assert(
-    nationwide.date === resolvedDate,
-    `Film fixture ${movie.slug}: nationwide response date ${nationwide.date} differs from Paris-resolved ${resolvedDate}`,
+    schedule.date === resolvedDate,
+    `Film fixture ${movie.slug}: response date ${schedule.date} differs from resolved ${resolvedDate}`,
   )
-  return {
-    movie: paris.movie,
-    requestedDate: today,
-    resolvedDate,
-    paris,
-    nationwide,
-  }
-}
-
-function nationwideOnlyMarkers(fixture) {
-  const parisTheaterIds = new Set(
-    fixture.paris.theaters.map((theater) => theater.id),
-  )
-  const parisTheaterSlugs = new Set(
-    fixture.paris.theaters.map((theater) => theater.slug),
-  )
-  const parisShowtimeIds = new Set(
-    fixture.paris.theaters.flatMap((theater) =>
-      theater.showtimes.map((showtime) => showtime.id),
-    ),
-  )
-  const markers = []
-  for (const theater of fixture.nationwide.theaters) {
-    if (theater.showtimes.length && !parisTheaterIds.has(theater.id))
-      markers.push({ type: 'theater ID', value: theater.id })
-    if (theater.showtimes.length && !parisTheaterSlugs.has(theater.slug))
-      markers.push({ type: 'theater slug', value: theater.slug })
-    for (const showtime of theater.showtimes) {
-      if (!parisShowtimeIds.has(showtime.id))
-        markers.push({ type: 'showtime ID', value: showtime.id })
-    }
-  }
-  return [
-    ...new Map(
-      markers
-        .filter((marker) => String(marker.value).length >= 4)
-        .map((marker) => [`${marker.type}:${marker.value}`, marker]),
-    ).values(),
-  ]
+  return { movie: schedule.movie, requestedDate: today, resolvedDate, schedule }
 }
 
 async function discoverFilmFixture(catalog, preferredMovie, today) {
@@ -2426,23 +2394,14 @@ async function discoverFilmFixture(catalog, preferredMovie, today) {
     preferredMovie,
     ...catalog.items.filter((movie) => movie.slug !== preferredMovie.slug),
   ]
-  let best = null
+  let first = null
   for (const candidate of candidates) {
     const fixture = await resolveFilmFixture(candidate, today)
-    const parisEvents = filmShowtimeCount(fixture.paris)
-    const nationwideEvents = filmShowtimeCount(fixture.nationwide)
-    const markers = nationwideOnlyMarkers(fixture)
-    const score =
-      Number(parisEvents > 0) * 1000 +
-      Number(nationwideEvents > 0) * 100 +
-      Number(markers.length > 0) * 10 +
-      Math.min(parisEvents, 9)
-    if (!best || score > best.score) best = { ...fixture, markers, score }
-    if (parisEvents > 0 && nationwideEvents > 0 && markers.length > 0)
-      return { ...fixture, markers }
+    if (filmShowtimeCount(fixture.schedule) > 0) return fixture
+    first ??= fixture
   }
-  assert(best, 'No film fixture could be resolved')
-  return best
+  assert(first, 'No film fixture could be resolved')
+  return first
 }
 
 function openingTags(html) {
@@ -2459,17 +2418,12 @@ function classCount(html, className) {
   ).length
 }
 
-function verifyFilmRuntimeIsolation(page, fixture, path) {
+function verifyFilmHydration(page, fixture, path) {
   assert(
     page.response.status === 200,
     `${path}: expected 200, received ${page.response.status}`,
   )
-  assert(
-    fixture.paris.date === fixture.resolvedDate &&
-      fixture.nationwide.date === fixture.resolvedDate,
-    `${path}: Paris/nationwide date alignment mismatch`,
-  )
-  const { state, key, payloadBytes } = filmPayloadState(
+  const { state, payloadBytes } = filmPayloadState(
     page.body,
     fixture.movie.slug,
     path,
@@ -2477,7 +2431,13 @@ function verifyFilmRuntimeIsolation(page, fixture, path) {
   assert(
     JSON.stringify(Object.keys(state).sort()) ===
       JSON.stringify(
-        ['kind', 'schedule', 'selectedDate', 'errorMessage'].sort(),
+        [
+          'kind',
+          'schedule',
+          'nationwide',
+          'selectedDate',
+          'errorMessage',
+        ].sort(),
       ),
     `${path}: film async-data state keys mismatch`,
   )
@@ -2487,110 +2447,99 @@ function verifyFilmRuntimeIsolation(page, fixture, path) {
   )
   assert(
     state.selectedDate === fixture.resolvedDate,
-    `${path}: hydration selected date ${state.selectedDate} differs from Paris-resolved ${fixture.resolvedDate}`,
+    `${path}: hydration selected date ${state.selectedDate} differs from resolved ${fixture.resolvedDate}`,
   )
-  assert(
-    state.schedule?.date === fixture.resolvedDate,
-    `${path}: hydrated Paris schedule date mismatch`,
-  )
-  assert(
-    JSON.stringify(state.schedule) === JSON.stringify(fixture.paris),
-    `${path}: hydration schedule is not exact Paris-scoped response`,
-  )
+  for (const scope of ['schedule', 'nationwide'])
+    assert(
+      JSON.stringify(state[scope]) === JSON.stringify(fixture.schedule),
+      `${path}: hydrated ${scope} is not the exact API response`,
+    )
 
-  const expectedTheaters = fixture.paris.theaters.filter(
+  const theaters = fixture.schedule.theaters.filter(
     (theater) => theater.showtimes.length,
   ).length
-  const expectedShowtimes = filmShowtimeCount(fixture.paris)
+  const events = filmShowtimeCount(fixture.schedule)
   assert(
-    classCount(page.body, 'theater-section') === expectedTheaters,
-    `${path}: SSR theater section count is not Paris scoped`,
+    classCount(page.body, 'theater-section') === theaters,
+    `${path}: SSR theater section count mismatch`,
   )
   assert(
-    classCount(page.body, 'showtime-card') === expectedShowtimes,
-    `${path}: SSR showtime card count is not Paris scoped`,
+    classCount(page.body, 'showtime-card') === events,
+    `${path}: SSR showtime card count mismatch`,
   )
-
-  const stripped = decodeHtml(withoutJsonLd(page.body))
-  const serializedState = JSON.stringify(state)
-  if (fixture.markers.length === 0) {
-    console.log(
-      `Unconfirmed coverage: ${path} has no nationwide-only theater/showtime marker outside Paris scope.`,
-    )
-  } else {
-    for (const marker of fixture.markers) {
-      assert(
-        !stripped.includes(marker.value),
-        `${path}: nationwide-only ${marker.type} leaked outside JSON-LD: ${marker.value}`,
-      )
-      assert(
-        !serializedState.includes(marker.value),
-        `${path}: nationwide-only ${marker.type} leaked into Nuxt hydration: ${marker.value}`,
-      )
-    }
-  }
-  return {
-    payloadBytes,
-    payloadKey: key,
-    parisTheaters: expectedTheaters,
-    parisEvents: expectedShowtimes,
-    nationwideMarkers: fixture.markers.length,
-  }
+  return { payloadBytes, theaters, events }
 }
 
 async function verifyFailureMode() {
-  for (const path of [
-    '/',
-    '/films',
-    '/cinemas',
-    '/film/upstream-check',
-    '/cinema/upstream-check',
-    '/ville/upstream-check',
-  ]) {
-    const result = await get(`${webUrl}${path}`)
-    verifyErrorPolicy(result, path, 502)
-    const text = visibleText(result.body)
-    assert(
-      text.includes('Impossible de joindre le service'),
-      `${path}: recoverable French upstream error is missing`,
-    )
-    assert(
-      !text.includes('Film introuvable'),
-      `${path}: upstream failure was rendered as film not found`,
-    )
-    verifyGlobalGraph(result.body)
-    assert(
-      nodesOfType(graphNodes(result.body), 'BreadcrumbList').length === 0,
-      `${path}: upstream failure emitted BreadcrumbList`,
-    )
-    assertNoItemList(result.body, path)
-  }
-  const index = await get(`${webUrl}/sitemap.xml`, 'application/xml')
-  assert(
-    index.response.status === 200 && index.body.includes('<sitemapindex'),
-    `/sitemap.xml: static index must remain available during upstream failure`,
+  // A port that was just free refuses connections.
+  const server = await startBuiltServer(
+    `http://127.0.0.1:${await availablePort()}`,
   )
-  for (const path of [
-    '/sitemaps/films.xml',
-    '/sitemaps/cinemas.xml',
-    '/sitemaps/cities.xml',
-  ]) {
-    const child = await get(`${webUrl}${path}`, 'application/xml')
-    assert(
-      child.response.status === 503,
-      `${path}: expected 503, received ${child.response.status}`,
-    )
-    assert(
-      !child.body.includes('<urlset'),
-      `${path}: partial URL set returned on upstream failure`,
-    )
-    assert(
-      child.response.headers.get('x-robots-tag') === 'noindex,follow',
-      `${path}: missing error X-Robots-Tag`,
-    )
+  try {
+    for (const path of [
+      '/',
+      '/films',
+      '/cinemas',
+      '/film/upstream-check',
+      '/cinema/upstream-check',
+      '/ville/upstream-check',
+    ]) {
+      const result = await waitForBuiltPage(
+        `${server.origin}${path}`,
+        server.child,
+        server.output,
+      )
+      verifyTemporaryFailure(result, path)
+      const text = visibleText(result.body)
+      // The directory keeps its skeleton until the browser has loaded the
+      // visitor's selection: its error is only in the hydration payload.
+      assert(
+        (path === '/cinemas' ? result.body : text).includes(
+          'Impossible de joindre le service',
+        ),
+        `${path}: recoverable French upstream error is missing`,
+      )
+      assert(
+        !text.includes('Film introuvable'),
+        `${path}: upstream failure was rendered as film not found`,
+      )
+      verifyGlobalGraph(result.body)
+      assert(
+        nodesOfType(graphNodes(result.body), 'BreadcrumbList').length === 0,
+        `${path}: upstream failure emitted BreadcrumbList`,
+      )
+      assertNoItemList(result.body, path)
+    }
+    for (const [path, element] of [
+      ['/sitemap.xml', '<sitemapindex'],
+      ['/sitemaps/articles.xml', '<urlset'],
+    ]) {
+      const result = await get(`${server.origin}${path}`, 'application/xml')
+      assert(
+        result.response.status === 200 && result.body.includes(element),
+        `${path}: static sitemap must remain available during upstream failure`,
+      )
+    }
+    for (const path of API_SITEMAPS) {
+      const child = await get(`${server.origin}${path}`, 'application/xml')
+      assert(
+        child.response.status === 503,
+        `${path}: expected 503, received ${child.response.status}`,
+      )
+      assert(
+        !child.body.includes('<urlset'),
+        `${path}: partial URL set returned on upstream failure`,
+      )
+      assert(
+        child.response.headers.get('x-robots-tag') === 'noindex,follow',
+        `${path}: missing error X-Robots-Tag`,
+      )
+    }
+  } finally {
+    await stopChild(server.child)
   }
   console.log(
-    'Crawlability upstream-failure checks passed (6 rendered 502 routes, static sitemap index 200, and three non-partial child sitemap 503 responses).',
+    'Crawlability upstream-failure checks passed (6 rendered 503 routes, static sitemaps 200, and three non-partial API sitemap 503 responses).',
   )
 }
 
@@ -2623,6 +2572,32 @@ async function availablePort() {
   return address.port
 }
 
+// Fields of the API response that the fixtures below do not vary.
+function fixtureScheduleBase(date, availableDates, theaterCount) {
+  return {
+    discovery: {
+      window: {
+        from: date,
+        through: addCalendarDays(date, 6),
+        timezone: 'Europe/Paris',
+      },
+      cities: [],
+    },
+    catalog_revision: 'crawlability-fixture-revision-1',
+    release_status: availableDates.length ? 'showing' : 'ended',
+    currently_screened: availableDates.length > 0,
+    available_dates: availableDates,
+    available_languages: availableDates.length ? ['VOSTFR'] : [],
+    available_formats: availableDates.length ? ['2D'] : [],
+    pagination: {
+      page: 1,
+      page_size: 10,
+      total: theaterCount,
+      has_more: false,
+    },
+  }
+}
+
 function fixtureMovieSchedule(date) {
   const movie = {
     slug: 'film-990001',
@@ -2653,11 +2628,10 @@ function fixtureMovieSchedule(date) {
     booking_url: null,
   }
   return {
+    ...fixtureScheduleBase(date, [date], 1),
     movie,
     backdrop_url: null,
     date,
-    currently_screened: true,
-    available_dates: [date],
     theaters: [
       {
         provider: 'ugc',
@@ -2678,7 +2652,8 @@ function addCalendarDays(date, days) {
   return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, '0')}-${String(value.getUTCDate()).padStart(2, '0')}`
 }
 
-function successfulFixtureSchedules(requestedDate) {
+// A film without a screening on the requested day: the API answers for the next.
+function successfulFixtureSchedule(requestedDate) {
   const resolvedDate = addCalendarDays(requestedDate, 1)
   const movie = {
     slug: 'film-990002',
@@ -2738,69 +2713,27 @@ function successfulFixtureSchedules(requestedDate) {
       showtime('lyon-only-showtime-990002', '21:37:00', '23:29:00', 'pathe'),
     ],
   }
-  const base = {
-    movie,
-    backdrop_url: 'https://image.tmdb.org/t/p/w780/fixture-990002.jpg',
-    currently_screened: true,
-    available_dates: [resolvedDate],
-  }
-  const initialParis = { ...base, date: requestedDate, theaters: [] }
-  const initialNationwide = {
-    ...base,
-    date: requestedDate,
-    theaters: [
-      {
-        provider: 'cgr',
-        id: 'discarded-theater-success-990002',
-        slug: 'discarded-theater-success-990002',
-        name: 'Cinéma fixture national date initiale',
-        city: 'Bordeaux',
-        city_slug: 'bordeaux',
-        showtimes: [
-          {
-            ...showtime(
-              'discarded-showtime-success-990002',
-              '16:00:00',
-              '17:52:00',
-              'cgr',
-            ),
-            start_time: `${requestedDate}T16:00:00+02:00`,
-            end_time: `${requestedDate}T17:52:00+02:00`,
-          },
-        ],
-      },
-    ],
-  }
-  const paris = { ...base, date: resolvedDate, theaters: [parisTheater] }
-  const nationwide = {
-    ...base,
-    date: resolvedDate,
-    theaters: [structuredClone(parisTheater), lyonTheater],
-  }
   return {
     requestedDate,
     resolvedDate,
     movie,
-    initialParis,
-    initialNationwide,
-    paris,
-    nationwide,
-    discardedMarkers: [
-      'discarded-theater-success-990002',
-      'discarded-showtime-success-990002',
-    ],
-    nationwideEventMarkers: [
-      lyonTheater.showtimes[0].start_time,
-      lyonTheater.showtimes[1].start_time,
-    ],
+    schedule: {
+      ...fixtureScheduleBase(requestedDate, [resolvedDate], 2),
+      movie,
+      backdrop_url: 'https://image.tmdb.org/t/p/w780/fixture-990002.jpg',
+      date: resolvedDate,
+      theaters: [parisTheater, lyonTheater],
+    },
   }
 }
 
 function sitemapFixtureData(date) {
-  const generatedAt = `${date}T10:00:00Z`
-  const catalogRevision = 'sitemap-fixture-revision-1'
+  const asOf = `${date}T10:00:00Z`
+  const lastmod = addCalendarDays(date, -1) + 'T09:00:00Z'
   const baseMovie = {
+    original_language: null,
     runtime_minutes: 100,
+    updated_at: lastmod,
     poster_url: null,
     tmdb_id: null,
     imdb_id: null,
@@ -2812,31 +2745,12 @@ function sitemapFixtureData(date) {
     ...baseMovie,
     slug: 'film-991001',
     title: 'Film fixture actuel',
-    updated_at: `${date}T12:00:00Z`,
     showtime_count: 2,
   }
-  const pageOneFillers = Array.from({ length: 23 }, (_, index) => ({
-    ...baseMovie,
-    slug: `film-${992001 + index}`,
-    title: `Film fixture actuel page un ${index + 1}`,
-    updated_at: `${date}T09:00:00Z`,
-    genres: ['Drame'],
-    showtime_count: 1,
-  }))
-  const offPageCurrent = {
-    ...baseMovie,
-    slug: 'film-992024',
-    title: 'Film fixture actuel hors page',
-    updated_at: `${date}T14:00:00Z`,
-    genres: ['Genre hors première page'],
-    showtime_count: 1,
-  }
-  const currentMovies = [current, ...pageOneFillers, offPageCurrent]
   const richEnded = {
     ...baseMovie,
     slug: 'film-991002',
     title: 'Film fixture terminé riche',
-    updated_at: `${date}T08:00:00Z`,
     poster_url: 'https://image.tmdb.org/t/p/w500/sitemap-rich-ended.jpg',
     overview: 'Film terminé avec des informations éditoriales durables.',
     release_date: date,
@@ -2846,67 +2760,56 @@ function sitemapFixtureData(date) {
     ...baseMovie,
     slug: 'film-991003',
     title: 'Film fixture terminé mince',
-    updated_at: `${date}T07:00:00Z`,
     overview: 'Résumé sans identité externe.',
     release_date: date,
     genres: ['Drame'],
   }
-  const cityInventory = {
-    generated_at: generatedAt,
-    items: [
-      {
-        name: 'Paris',
-        slug: 'paris',
-        theaters: [
-          {
-            provider: 'ugc',
-            id: 'ugc-sitemap-fixture',
-            slug: 'ugc-sitemap-fixture',
-            name: 'UGC Sitemap Fixture',
-          },
-        ],
-      },
-    ],
-  }
-  const catalogPage = (items, pageSize, total = items.length) => ({
-    items,
-    available_genres: ['Drame'],
-    page: 1,
-    page_size: pageSize,
-    total,
-    generated_at: generatedAt,
-    catalog_revision: catalogRevision,
-  })
+  const movies = [current, richEnded, thinEnded]
   const endedSchedule = (movie) => ({
+    ...fixtureScheduleBase(date, [], 0),
     movie,
     backdrop_url: null,
     date,
-    currently_screened: false,
-    available_dates: [],
     theaters: [],
   })
   return {
-    generatedAt,
-    catalogRevision,
+    date,
+    lastmod,
     current,
-    currentMovies,
-    offPageCurrent,
     richEnded,
     thinEnded,
-    allCatalog: catalogPage(
-      [...currentMovies, richEnded, thinEnded],
-      API_PAGE_SIZE,
-    ),
-    homepageCatalog: catalogPage(
-      currentMovies.slice(0, 6),
-      6,
-      currentMovies.length,
-    ),
-    filmsCatalog: {
-      ...catalogPage(currentMovies.slice(0, 24), 24, currentMovies.length),
-      available_genres: ['Drame', 'Genre hors première page'],
+    sitemapData: {
+      as_of: asOf,
+      revision: 'sitemap-fixture-revision-1',
+      movies,
+      movie_total: movies.length,
+      cities: {
+        generated_at: asOf,
+        items: [
+          {
+            name: 'Paris',
+            slug: 'paris',
+            theaters: [
+              {
+                provider: 'ugc',
+                id: 'ugc-sitemap-fixture',
+                slug: 'ugc-sitemap-fixture',
+                name: 'UGC Sitemap Fixture',
+              },
+            ],
+          },
+        ],
+      },
+      upcoming_available: true,
+      // A page the API has not dated yet is listed without lastmod.
+      lastmod_by_path: {
+        '/film/film-991001': lastmod,
+        '/film/film-991002': null,
+        '/film/film-991003': lastmod,
+        '/cinema/ugc-sitemap-fixture': lastmod,
+        '/ville/paris/cinemas': lastmod,
+      },
     },
-    cityInventory,
     schedules: new Map([
       [richEnded.slug, endedSchedule(richEnded)],
       [thinEnded.slug, endedSchedule(thinEnded)],
@@ -2914,7 +2817,19 @@ function sitemapFixtureData(date) {
   }
 }
 
-async function verifySitemapFixtureMode() {
+// Film pages cover the whole country and read the API once, leaving it the
+// choice of the next screening day.
+function isFilmPageRead(target, date) {
+  return (
+    target.searchParams.get('date') === date &&
+    target.searchParams.get('fallback') === 'next' &&
+    !target.searchParams.has('city') &&
+    !target.searchParams.has('theaters')
+  )
+}
+
+// Starts the production build on its own port, against the given API origin.
+async function startBuiltServer(apiOrigin) {
   const builtServerPath = fileURLToPath(
     new URL('../.output/server/index.mjs', import.meta.url),
   )
@@ -2922,10 +2837,38 @@ async function verifySitemapFixtureMode() {
     await access(builtServerPath)
   } catch {
     throw new Error(
-      `Sitemap fixture mode requires current Nuxt build at ${builtServerPath}; run npm --prefix web run build first`,
+      `This mode requires the current Nuxt build at ${builtServerPath}; run npm --prefix web run build first`,
     )
   }
+  const port = await availablePort()
+  let logs = ''
+  const child = spawn(process.execPath, [builtServerPath], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: {
+      ...process.env,
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      NITRO_HOST: '127.0.0.1',
+      NITRO_PORT: String(port),
+      NUXT_API_BASE: apiOrigin,
+      NUXT_INTERNAL_API_SHARED_SECRET: FIXTURE_INTERNAL_SECRET,
+      NUXT_PUBLIC_API_BASE: apiOrigin,
+      NUXT_PUBLIC_SITE_URL: siteUrl,
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  for (const stream of [child.stdout, child.stderr])
+    stream.on('data', (chunk) => {
+      logs += chunk
+    })
+  return {
+    child,
+    origin: `http://127.0.0.1:${port}`,
+    output: () => logs.trim().slice(-4000),
+  }
+}
 
+async function verifySitemapFixtureMode() {
   const fixture = sitemapFixtureData(todayInParis())
   let healthy = false
   let requestCount = 0
@@ -2964,62 +2907,17 @@ async function verifySitemapFixtureMode() {
       response.end(JSON.stringify({ error: { code: 'method_not_allowed' } }))
       return
     }
-    if (target.pathname === '/api/v1/movies') {
-      let payload
-      if (
-        target.searchParams.get('include_ended') === 'true' &&
-        target.searchParams.get('sort') === 'title_asc' &&
-        target.searchParams.get('page') === '1' &&
-        target.searchParams.get('page_size') === String(API_PAGE_SIZE)
-      )
-        payload = fixture.allCatalog
-      else if (
-        target.searchParams.get('currently_screened') === 'true' &&
-        target.searchParams.get('sort') === 'showtimes_desc' &&
-        target.searchParams.get('page') === '1' &&
-        target.searchParams.get('page_size') === '6'
-      )
-        payload = fixture.homepageCatalog
-      else if (
-        target.searchParams.get('currently_screened') === 'true' &&
-        target.searchParams.get('sort') === 'showtimes_desc' &&
-        target.searchParams.get('page') === '1' &&
-        target.searchParams.get('page_size') === '24'
-      )
-        payload = fixture.filmsCatalog
-      if (payload) {
-        response.statusCode = 200
-        response.end(JSON.stringify(payload))
-        return
-      }
-    }
-    if (target.pathname === '/api/v1/cities' && !target.search) {
+    if (target.pathname === '/api/v1/sitemap-data' && !target.search) {
       response.statusCode = 200
-      response.end(JSON.stringify(fixture.cityInventory))
+      response.end(JSON.stringify(fixture.sitemapData))
       return
     }
-    const scheduleMatch =
-      /^\/api\/v1\/movies\/(film-99100[23])\/showtimes$/.exec(target.pathname)
-    if (
-      scheduleMatch &&
-      target.searchParams.get('date') === fixture.richEnded.release_date &&
-      !target.searchParams.has('theaters')
-    ) {
-      const schedule = fixture.schedules.get(scheduleMatch[1])
-      response.statusCode = 200
-      response.end(JSON.stringify(schedule))
-      return
-    }
-    const bundleMatch =
-      /^\/api\/v1\/internal\/movies\/(film-99100[23])\/showtimes-bundle$/.exec(
+    const schedule = fixture.schedules.get(
+      /^\/api\/v1\/internal\/movies\/([^/]+)\/showtimes-bundle$/.exec(
         target.pathname,
-      )
-    if (
-      bundleMatch &&
-      target.searchParams.get('date') === fixture.richEnded.release_date &&
-      target.searchParams.get('city') === 'Paris'
-    ) {
-      const schedule = fixture.schedules.get(bundleMatch[1])
+      )?.[1],
+    )
+    if (schedule && isFilmPageRead(target, fixture.date)) {
       response.statusCode = 200
       response.end(JSON.stringify({ scoped: schedule, nationwide: schedule }))
       return
@@ -3032,32 +2930,9 @@ async function verifySitemapFixtureMode() {
   try {
     const apiAddress = await listen(mockApi)
     const privateApiOrigin = `http://127.0.0.1:${apiAddress.port}`
-    const port = await availablePort()
-    const fixtureWebOrigin = `http://127.0.0.1:${port}`
-    let stdout = ''
-    let stderr = ''
-    child = spawn(process.execPath, [builtServerPath], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: {
-        ...process.env,
-        HOST: '127.0.0.1',
-        PORT: String(port),
-        NITRO_HOST: '127.0.0.1',
-        NITRO_PORT: String(port),
-        NUXT_API_BASE: privateApiOrigin,
-        NUXT_INTERNAL_API_SHARED_SECRET: FIXTURE_INTERNAL_SECRET,
-        NUXT_PUBLIC_API_BASE: privateApiOrigin,
-        NUXT_PUBLIC_SITE_URL: siteUrl,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk
-    })
-    const output = () => `${stdout}${stderr}`.trim().slice(-4000)
+    const server = await startBuiltServer(privateApiOrigin)
+    child = server.child
+    const { origin: fixtureWebOrigin, output } = server
     const index = await waitForBuiltPage(
       `${fixtureWebOrigin}/sitemap.xml`,
       child,
@@ -3073,31 +2948,12 @@ async function verifySitemapFixtureMode() {
     )
     assert(
       JSON.stringify(sitemapIndexLocations(index.body)) ===
-        JSON.stringify([
-          `${siteUrl}/sitemaps/films.xml`,
-          `${siteUrl}/sitemaps/cinemas.xml`,
-          `${siteUrl}/sitemaps/cities.xml`,
-        ]),
+        JSON.stringify(SITEMAPS.map((path) => `${siteUrl}${path}`)),
       'Sitemap fixture: index children mismatch',
     )
     assert(requestCount === 0, 'Sitemap fixture: static index contacted API')
 
-    const childPaths = [
-      '/sitemaps/films.xml',
-      '/sitemaps/cinemas.xml',
-      '/sitemaps/cities.xml',
-    ]
-    const coldRequestCounts = new Map([
-      ['/sitemaps/films.xml', 3],
-      ['/sitemaps/cinemas.xml', 1],
-      ['/sitemaps/cities.xml', 1],
-    ])
-    const successfulRequestCounts = new Map([
-      ['/sitemaps/films.xml', 3],
-      ['/sitemaps/cinemas.xml', 1],
-      ['/sitemaps/cities.xml', 1],
-    ])
-    for (const path of childPaths) {
+    for (const path of API_SITEMAPS) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         const before = requestCount
         const failedPair = await Promise.all([
@@ -3119,7 +2975,7 @@ async function verifySitemapFixtureMode() {
           `Sitemap fixture: ${path} failure returned partial URL set`,
         )
         assert(
-          requestCount - before === coldRequestCounts.get(path),
+          requestCount - before === 1,
           `Sitemap fixture: ${path} cold failure pair ${attempt} was not exactly coalesced`,
         )
         const responseIds = failedPair.map((failed) =>
@@ -3142,7 +2998,7 @@ async function verifySitemapFixtureMode() {
 
     healthy = true
     const successfulChildren = []
-    for (const path of childPaths) {
+    for (const path of API_SITEMAPS) {
       const before = requestCount
       const result = await get(
         `${fixtureWebOrigin}${path}?variant=seed`,
@@ -3163,7 +3019,7 @@ async function verifySitemapFixtureMode() {
         `Sitemap fixture: ${path} response request ID invalid`,
       )
       assert(
-        requestCount - before === successfulRequestCounts.get(path),
+        requestCount - before === 1,
         `Sitemap fixture: ${path} success request count mismatch`,
       )
       assert(
@@ -3177,66 +3033,42 @@ async function verifySitemapFixtureMode() {
     const [films, cinemas, cities] = successfulChildren.map((result) =>
       sitemapEntries(result.body),
     )
-    const expectedFilmEntries = [
-      { loc: `${siteUrl}/`, lastmod: fixture.current.updated_at },
-      { loc: `${siteUrl}/films`, lastmod: fixture.offPageCurrent.updated_at },
-      ...[...fixture.currentMovies, fixture.richEnded]
-        .map((movie) => ({
-          loc: `${siteUrl}/film/${movie.slug}`,
-          lastmod:
-            movie.showtime_count > 0
-              ? laterTimestamp(movie.updated_at, fixture.generatedAt)
-              : movie.updated_at,
-        }))
-        .sort((left, right) => left.loc.localeCompare(right.loc)),
-    ]
-    assert(
-      JSON.stringify(films) === JSON.stringify(expectedFilmEntries),
-      'Sitemap fixture: film inventory or source timestamps mismatch',
-    )
-    assert(
-      fixture.filmsCatalog.items.length === 24 &&
-        !fixture.filmsCatalog.items.some(
-          (movie) => movie.slug === fixture.offPageCurrent.slug,
-        ),
-      'Sitemap fixture: updated current movie must remain off page one',
-    )
-    assert(
-      fixture.filmsCatalog.available_genres.includes(
-        'Genre hors première page',
-      ),
-      'Sitemap fixture: off-page genre must affect rendered catalog metadata',
-    )
-    assert(
-      films.find((entry) => entry.loc === `${siteUrl}/films`)?.lastmod ===
-        fixture.offPageCurrent.updated_at,
-      'Sitemap fixture: off-page current metadata update did not advance /films lastmod',
-    )
-    assert(
-      JSON.stringify(cinemas) ===
-        JSON.stringify([
-          { loc: `${siteUrl}/cinemas`, lastmod: fixture.generatedAt },
-          {
-            loc: `${siteUrl}/cinema/ugc-sitemap-fixture`,
-            lastmod: fixture.generatedAt,
-          },
-        ]),
-      'Sitemap fixture: cinema inventory or source timestamps mismatch',
-    )
-    assert(
-      JSON.stringify(cities) ===
-        JSON.stringify([
-          {
-            loc: `${siteUrl}/ville/paris`,
-            lastmod: fixture.generatedAt,
-          },
-        ]),
-      'Sitemap fixture: city inventory or source timestamps mismatch',
-    )
+    for (const [name, entries, expected] of [
+      [
+        'film',
+        films,
+        [
+          ['/', null],
+          ['/films', null],
+          [`/film/${fixture.current.slug}`, fixture.lastmod],
+          [`/film/${fixture.richEnded.slug}`, null],
+          ['/films/prochainement', null],
+        ],
+      ],
+      [
+        'cinema',
+        cinemas,
+        [
+          ['/cinemas', null],
+          ['/cinema/ugc-sitemap-fixture', fixture.lastmod],
+        ],
+      ],
+      ['city', cities, [['/ville/paris', fixture.lastmod]]],
+    ])
+      assert(
+        JSON.stringify(entries) ===
+          JSON.stringify(
+            expected.map(([path, lastmod]) => ({
+              loc: `${siteUrl}${path}`,
+              lastmod,
+            })),
+          ),
+        `Sitemap fixture: ${name} inventory or lastmod mismatch`,
+      )
 
     const afterMisses = requestCount
     await get(`${fixtureWebOrigin}/sitemap.xml`, 'application/xml')
-    for (const path of childPaths)
+    for (const path of API_SITEMAPS)
       await get(
         `${fixtureWebOrigin}${path}?variant=cached-query`,
         'application/xml',
@@ -3278,9 +3110,8 @@ async function verifySitemapFixtureMode() {
       'Sitemap fixture: excluded utility or thin-film URL present',
     )
     assert(
-      requests.some((request) => request.pathname === '/api/v1/movies') &&
-        requests.some((request) => request.pathname === '/api/v1/cities'),
-      'Sitemap fixture: production API routes were not exercised',
+      requests.some((request) => request.pathname === '/api/v1/sitemap-data'),
+      'Sitemap fixture: production API route was not exercised',
     )
     assert(
       requests.every(
@@ -3294,7 +3125,7 @@ async function verifySitemapFixtureMode() {
       'Sitemap fixture: secret entered captured fixture output',
     )
     console.log(
-      `Crawlability sitemap-fixture checks passed (static index, 6 coalesced cold-failure pairs, 3 cached SWR child successes, authenticated request correlation, off-page current-film lastmod, utility noindex, and rich/thin ended-film parity; ${requestCount} API requests).`,
+      `Crawlability sitemap-fixture checks passed (static index, 6 coalesced cold-failure pairs, 3 cached SWR child successes, authenticated request correlation, utility noindex, and rich/thin ended-film parity; ${requestCount} API requests).`,
     )
   } finally {
     if (child) await stopChild(child)
@@ -3333,17 +3164,6 @@ async function waitForBuiltPage(url, child, output, headers = {}) {
 }
 
 async function verifySeoOnlyFailureMode() {
-  const builtServerPath = fileURLToPath(
-    new URL('../.output/server/index.mjs', import.meta.url),
-  )
-  try {
-    await access(builtServerPath)
-  } catch {
-    throw new Error(
-      `SEO-only failure mode requires current Nuxt build at ${builtServerPath}; run npm --prefix web run build first`,
-    )
-  }
-
   const fixtureDate = todayInParis()
   const schedule = fixtureMovieSchedule(fixtureDate)
   const requests = []
@@ -3378,15 +3198,7 @@ async function verifySeoOnlyFailureMode() {
       response.end(JSON.stringify({ error: { code: 'not_found' } }))
       return
     }
-    if (target.searchParams.get('date') !== fixtureDate) {
-      response.statusCode = 400
-      response.end(JSON.stringify({ error: { code: 'invalid_date' } }))
-      return
-    }
-    if (
-      target.searchParams.get('city') === 'Paris' &&
-      !target.searchParams.has('theaters')
-    ) {
+    if (isFilmPageRead(target, fixtureDate)) {
       response.statusCode = 502
       response.end(
         JSON.stringify({
@@ -3404,32 +3216,9 @@ async function verifySeoOnlyFailureMode() {
   try {
     const apiAddress = await listen(mockApi)
     const privateApiOrigin = `http://127.0.0.1:${apiAddress.port}`
-    const port = await availablePort()
-    const fixtureWebOrigin = `http://127.0.0.1:${port}`
-    let stdout = ''
-    let stderr = ''
-    child = spawn(process.execPath, [builtServerPath], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: {
-        ...process.env,
-        HOST: '127.0.0.1',
-        PORT: String(port),
-        NITRO_HOST: '127.0.0.1',
-        NITRO_PORT: String(port),
-        NUXT_API_BASE: privateApiOrigin,
-        NUXT_INTERNAL_API_SHARED_SECRET: FIXTURE_INTERNAL_SECRET,
-        NUXT_PUBLIC_API_BASE: privateApiOrigin,
-        NUXT_PUBLIC_SITE_URL: siteUrl,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk
-    })
-    const output = () => `${stdout}${stderr}`.trim().slice(-4000)
+    const server = await startBuiltServer(privateApiOrigin)
+    child = server.child
+    const { origin: fixtureWebOrigin, output } = server
     const path = `/film/${schedule.movie.slug}`
     const page = await waitForBuiltPage(
       `${fixtureWebOrigin}${path}`,
@@ -3437,7 +3226,7 @@ async function verifySeoOnlyFailureMode() {
       output,
     )
 
-    verifyErrorPolicy(page, path, 502)
+    verifyTemporaryFailure(page, path)
     const text = visibleText(page.body)
     const expectedMessage =
       'Impossible de joindre le service. Vérifiez que l’API est démarrée, puis réessayez.'
@@ -3516,12 +3305,6 @@ async function verifySeoOnlyFailureMode() {
       `SEO-only mode expected one bundle request, received ${fixtureRequests.length}`,
     )
     assert(
-      fixtureRequests[0].query.date === fixtureDate &&
-        fixtureRequests[0].query.city === 'Paris' &&
-        fixtureRequests[0].query.theaters === undefined,
-      'SEO-only mode observed unexpected bundle query',
-    )
-    assert(
       fixtureRequests[0].authenticated &&
         REQUEST_ID_PATTERN.test(fixtureRequests[0].requestId),
       'SEO-only mode bundle auth or request ID missing',
@@ -3537,7 +3320,7 @@ async function verifySeoOnlyFailureMode() {
       'SEO-only mode exposed fixture secret',
     )
     console.log(
-      `Crawlability SEO-only failure checks passed (one authenticated bundle 502 -> film HTTP 502; payload ${payloadBytes} bytes; correlated request ID; no film graph, schedule payload, or secret exposure).`,
+      `Crawlability SEO-only failure checks passed (one authenticated bundle 502 -> film HTTP 503; payload ${payloadBytes} bytes; correlated request ID; no film graph, schedule payload, or secret exposure).`,
     )
   } finally {
     if (child) await stopChild(child)
@@ -3546,23 +3329,7 @@ async function verifySeoOnlyFailureMode() {
 }
 
 async function verifySsrSuccessMode() {
-  const builtServerPath = fileURLToPath(
-    new URL('../.output/server/index.mjs', import.meta.url),
-  )
-  try {
-    await access(builtServerPath)
-  } catch {
-    throw new Error(
-      `SSR success mode requires current Nuxt build at ${builtServerPath}; run npm --prefix web run build first`,
-    )
-  }
-
-  const fixture = successfulFixtureSchedules(todayInParis())
-  fixture.markers = nationwideOnlyMarkers(fixture)
-  assert(
-    fixture.markers.length > 0,
-    'SSR success fixture must contain nationwide-only theater/showtime markers',
-  )
+  const fixture = successfulFixtureSchedule(todayInParis())
   const requests = []
   const mockApi = createServer((request, response) => {
     const target = new URL(request.url ?? '/', 'http://127.0.0.1')
@@ -3588,65 +3355,34 @@ async function verifySsrSuccessMode() {
     if (
       request.method !== 'GET' ||
       target.pathname !==
-        `/api/v1/internal/movies/${fixture.movie.slug}/showtimes-bundle` ||
-      target.searchParams.has('theaters')
+        `/api/v1/internal/movies/${fixture.movie.slug}/showtimes-bundle`
     ) {
       response.statusCode = 404
       response.end(JSON.stringify({ error: { code: 'not_found' } }))
       return
     }
 
-    const date = target.searchParams.get('date')
-    const city = target.searchParams.get('city')
-    let bundle
-    if (city === 'Paris' && date === fixture.requestedDate)
-      bundle = {
-        scoped: fixture.initialParis,
-        nationwide: fixture.initialNationwide,
-      }
-    else if (city === 'Paris' && date === fixture.resolvedDate)
-      bundle = { scoped: fixture.paris, nationwide: fixture.nationwide }
-    if (!bundle) {
+    if (!isFilmPageRead(target, fixture.requestedDate)) {
       response.statusCode = 400
-      response.end(
-        JSON.stringify({ error: { code: 'unexpected_scope_or_date' } }),
-      )
+      response.end(JSON.stringify({ error: { code: 'unexpected_read' } }))
       return
     }
     response.statusCode = 200
-    response.end(JSON.stringify(bundle))
+    response.end(
+      JSON.stringify({
+        scoped: fixture.schedule,
+        nationwide: fixture.schedule,
+      }),
+    )
   })
 
   let child
   try {
     const apiAddress = await listen(mockApi)
     const privateApiOrigin = `http://127.0.0.1:${apiAddress.port}`
-    const port = await availablePort()
-    const fixtureWebOrigin = `http://127.0.0.1:${port}`
-    let stdout = ''
-    let stderr = ''
-    child = spawn(process.execPath, [builtServerPath], {
-      cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: {
-        ...process.env,
-        HOST: '127.0.0.1',
-        PORT: String(port),
-        NITRO_HOST: '127.0.0.1',
-        NITRO_PORT: String(port),
-        NUXT_API_BASE: privateApiOrigin,
-        NUXT_INTERNAL_API_SHARED_SECRET: FIXTURE_INTERNAL_SECRET,
-        NUXT_PUBLIC_API_BASE: privateApiOrigin,
-        NUXT_PUBLIC_SITE_URL: siteUrl,
-      },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk
-    })
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk
-    })
-    const output = () => `${stdout}${stderr}`.trim().slice(-4000)
+    const server = await startBuiltServer(privateApiOrigin)
+    child = server.child
+    const { origin: fixtureWebOrigin, output } = server
     const path = `/film/${fixture.movie.slug}`
     const visitorRequestId = 'f'.repeat(32)
     const page = await waitForBuiltPage(
@@ -3660,76 +3396,19 @@ async function verifySsrSuccessMode() {
     const graphEvidence = verifyFilmJsonLd(
       page.body,
       fixture.movie,
-      fixture.nationwide,
+      fixture.schedule,
       path,
     )
-    const runtimeEvidence = verifyFilmRuntimeIsolation(page, fixture, path)
-    assert(
-      fixture.resolvedDate !== fixture.requestedDate,
-      `${path}: fixture did not exercise Paris date fallback`,
-    )
-
-    const filmScript = one(
-      jsonLdScripts(page.body).filter((script) =>
-        script.body.includes(`${siteUrl}${path}#movie`),
-      ),
-      `${path}: successful inline film JSON-LD`,
-    )
-    const outsideJsonLd = decodeHtml(withoutJsonLd(page.body))
-    const { state } = filmPayloadState(page.body, fixture.movie.slug, path)
-    const serializedState = JSON.stringify(state)
-    for (const marker of fixture.discardedMarkers) {
-      assert(
-        !filmScript.body.includes(marker),
-        `${path}: discarded initial-date nationwide marker entered final JSON-LD: ${marker}`,
-      )
-      assert(
-        !outsideJsonLd.includes(marker),
-        `${path}: discarded initial-date nationwide marker leaked outside JSON-LD: ${marker}`,
-      )
-      assert(
-        !serializedState.includes(marker),
-        `${path}: discarded initial-date nationwide marker leaked into hydration: ${marker}`,
-      )
-    }
-    for (const marker of fixture.nationwideEventMarkers) {
-      assert(
-        filmScript.body.includes(marker),
-        `${path}: nationwide-only showtime fact missing from inline JSON-LD: ${marker}`,
-      )
-      assert(
-        !outsideJsonLd.includes(marker),
-        `${path}: nationwide-only showtime fact leaked outside JSON-LD: ${marker}`,
-      )
-      assert(
-        !serializedState.includes(marker),
-        `${path}: nationwide-only showtime fact leaked into hydration: ${marker}`,
-      )
-    }
+    const runtimeEvidence = verifyFilmHydration(page, fixture, path)
 
     const fixtureRequests = requests.filter(
       (request) =>
         request.pathname ===
         `/api/v1/internal/movies/${fixture.movie.slug}/showtimes-bundle`,
     )
-    const expectedRequests = [
-      { date: fixture.requestedDate, city: 'Paris' },
-      { date: fixture.resolvedDate, city: 'Paris' },
-    ]
-    for (const expected of expectedRequests) {
-      assert(
-        fixtureRequests.some(
-          (request) =>
-            request.query.date === expected.date &&
-            request.query.city === expected.city &&
-            request.query.theaters === undefined,
-        ),
-        `${path}: missing bundle request for ${expected.date}`,
-      )
-    }
     assert(
-      fixtureRequests.length === expectedRequests.length,
-      `${path}: expected ${expectedRequests.length} distinct-date bundle requests, received ${fixtureRequests.length}`,
+      fixtureRequests.length === 1,
+      `${path}: expected one bundle request, received ${fixtureRequests.length}`,
     )
     const responseRequestId = page.response.headers.get('x-request-id')
     assert(
@@ -3751,7 +3430,7 @@ async function verifySsrSuccessMode() {
       `${path}: internal secret leaked into response, hydration, or fixture output`,
     )
     console.log(
-      `Crawlability SSR-success checks passed (${fixture.requestedDate} -> Paris fallback ${fixture.resolvedDate}; 2 authenticated distinct-date bundle requests; fresh correlated request ID; HTTP 200; Paris UI/hydration ${runtimeEvidence.parisTheaters} theater(s)/${runtimeEvidence.parisEvents} event(s); nationwide JSON-LD ${graphEvidence.theaterCount} theater(s)/${graphEvidence.eventCount} event(s), ${graphEvidence.jsonLdBytes} UTF-8 bytes; Nuxt payload ${runtimeEvidence.payloadBytes} bytes; ${runtimeEvidence.nationwideMarkers} nationwide-only identity marker(s) and ${fixture.nationwideEventMarkers.length} showtime fact marker(s) isolated; no secret exposure).`,
+      `Crawlability SSR-success checks passed (${fixture.requestedDate} -> next screening day ${fixture.resolvedDate} in one authenticated bundle request; fresh correlated request ID; HTTP 200; UI/hydration ${runtimeEvidence.theaters} theater(s)/${runtimeEvidence.events} event(s); JSON-LD ${graphEvidence.theaterCount} theater(s)/${graphEvidence.eventCount} event(s), ${graphEvidence.jsonLdBytes} UTF-8 bytes; Nuxt payload ${runtimeEvidence.payloadBytes} bytes; no secret exposure).`,
     )
   } finally {
     if (child) await stopChild(child)
@@ -3871,19 +3550,15 @@ async function verifyNormalMode() {
   const graphEvidence = verifyFilmJsonLd(
     filmPage.body,
     filmFixture.movie,
-    filmFixture.nationwide,
+    filmFixture.schedule,
     filmPath,
   )
-  const runtimeEvidence = verifyFilmRuntimeIsolation(
-    filmPage,
-    filmFixture,
-    filmPath,
-  )
+  const runtimeEvidence = verifyFilmHydration(filmPage, filmFixture, filmPath)
   const filmHrefs = tags(filmPage.body, 'a').map(
     (anchor) => new URL(anchor.href, webUrl),
   )
   const cityTargets = new Set()
-  for (const scheduleTheater of filmFixture.paris.theaters) {
+  for (const scheduleTheater of filmFixture.schedule.theaters) {
     assert(
       String(scheduleTheater.city_slug ?? '').trim(),
       `${filmPath}: API theater city_slug missing`,
@@ -3900,7 +3575,7 @@ async function verifyNormalMode() {
     )
   }
   console.log(
-    `Film SSR fixture: ${filmFixture.movie.slug}; resolved ${filmFixture.resolvedDate}; Paris UI ${runtimeEvidence.parisTheaters} theater(s)/${runtimeEvidence.parisEvents} event(s); nationwide JSON-LD ${graphEvidence.theaterCount} theater(s)/${graphEvidence.eventCount} event(s), ${graphEvidence.jsonLdBytes} UTF-8 bytes; Nuxt payload ${runtimeEvidence.payloadBytes} bytes; ${runtimeEvidence.nationwideMarkers} nationwide-only marker(s) absent outside JSON-LD.`,
+    `Film SSR fixture: ${filmFixture.movie.slug}; resolved ${filmFixture.resolvedDate}; UI ${runtimeEvidence.theaters} theater(s)/${runtimeEvidence.events} event(s); JSON-LD ${graphEvidence.theaterCount} theater(s)/${graphEvidence.eventCount} event(s), ${graphEvidence.jsonLdBytes} UTF-8 bytes; Nuxt payload ${runtimeEvidence.payloadBytes} bytes.`,
   )
 
   const entityDescriptions = new Set()
@@ -4101,12 +3776,13 @@ async function verifyNormalMode() {
   )
 }
 
-await (expectSitemapFixture
-  ? verifySitemapFixtureMode()
-  : expectSsrSuccess
-    ? verifySsrSuccessMode()
-    : expectSeoOnlyFailure
-      ? verifySeoOnlyFailureMode()
-      : expectUpstreamFailure
-        ? verifyFailureMode()
-        : verifyNormalMode())
+const BUILD_MODES = [
+  verifySitemapFixtureMode,
+  verifySsrSuccessMode,
+  verifySeoOnlyFailureMode,
+  verifyFailureMode,
+]
+
+if (process.argv.includes('--build')) {
+  for (const verify of BUILD_MODES) await verify()
+} else await verifyNormalMode()

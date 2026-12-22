@@ -402,14 +402,16 @@ For a deliberate proxy-only Megarama full-chain contract smoke, run from `api/` 
 MEGARAMA_LIVE_PROXY_FILE=/absolute/path/to/proxies.txt go test ./internal/megarama -run '^TestProxyFullSyncContractIntegration$' -count=1 -v
 ```
 
-With the API and Nuxt already running from the current build, both configured with the same internal secret so sitemaps render, verify exact entity titles, breadcrumb and catalog `ItemList` structured data, current-only `/films` discovery, all-canonical sitemap inventory without `lastmod`, contextual entity links, historical redirects, and crawler error behavior:
+Check what crawlers receive from the production web build:
 
 ```sh
-npm --prefix web run verify:crawlability
-EXPECT_UPSTREAM_FAILURE=1 npm --prefix web run verify:crawlability
+npm --prefix web run build
+npm --prefix web run verify:crawlability:build
 ```
 
-Run the failure mode with Nuxt configured against an intentionally unavailable API origin. Neither command starts services or triggers provider/TMDB requests.
+The command starts the build itself against fixture APIs on loopback ports, without the Go API, a database or provider/TMDB requests. It covers sitemaps (static index, one authenticated API read per child, coalesced failures, `lastmod`), film pages (a single API read that falls back to the next screening day, JSON-LD, hydration), robots policies, and the `503` answers with `Retry-After` when the API fails or is unreachable. CI runs it after the build on release pull requests.
+
+`npm --prefix web run verify:crawlability` walks a running API and Nuxt with real data instead. It is not part of CI and is behind the current site: it still expects the former `robots.txt` and sitemap dates, and reads every city and cinema through the public API, whose rate limit refuses that many requests.
 
 ### Core Web Vitals benchmark
 

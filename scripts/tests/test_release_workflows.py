@@ -129,7 +129,7 @@ class ReleaseWorkflowBootstrapTests(unittest.TestCase):
     def test_slow_ci_checks_require_a_same_repository_release_pull_request(self):
         workflows = {
             "go.yml": ("      - name: Race test", "    name: Go CI / integration"),
-            "frontend.yml": ("      - name: Build", "    name: Frontend CI / browser"),
+            "frontend.yml": ("      - name: Build", "      - name: Crawlability", "    name: Frontend CI / browser"),
         }
         for filename, gated_checks in workflows.items():
             with self.subTest(workflow=filename):

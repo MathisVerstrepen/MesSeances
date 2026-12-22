@@ -16,6 +16,7 @@
     "test:accounts:server": "node tools/account-browser-server.mjs",
     "typecheck": "nuxt typecheck",
     "verify:crawlability": "node tools/verify-crawlability.mjs",
+    "verify:crawlability:build": "node tools/verify-crawlability.mjs --build",
     "web-vitals": "lhci autorun --config=./lighthouserc.cjs",
     "postinstall": "nuxt prepare",
     "test:browser": "node ./node_modules/@playwright/test/cli.js test",
