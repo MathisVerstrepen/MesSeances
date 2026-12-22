@@ -174,6 +174,35 @@ func TestMontmirailDuplicateSourceMigrationIntegration(t *testing.T) {
 	}
 }
 
+// Migration 117 corrects two seeded addresses in place, keeping the operator's
+// enabled state and every other parameter.
+func TestOutdatedCinemaAddressesMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "sync_sources_addresses_")
+	if err := RunMigrationsThrough(ctx, pool, 116); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sync_sources SET enabled = true WHERE provider = 'cinedigital' AND source_key = 'villedieucinema'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []struct {
+		provider, key, name, params string
+		enabled                     bool
+	}{
+		{"cinedigital", "villedieucinema", "Villedieu Cinéma (Villedieu-les-Poêles-Rouffigny)", `{"name": "Villedieu Cinéma", "address": "14 rue des Costils", "postal_code": "50800", "city": "Villedieu-les-Poêles-Rouffigny"}`, true},
+		{"cotecine", "3999", "Marcel Pagnol (Cotignac)", `{"address": "8 rue Saint-Joseph", "postal_code": "83570", "city": "Cotignac", "mode": "ticketing"}`, false},
+	} {
+		var matches bool
+		if err := pool.QueryRow(ctx, `SELECT name = $3 AND params = $4::jsonb AND enabled = $5 FROM sync_sources WHERE provider = $1 AND source_key = $2`, want.provider, want.key, want.name, want.params, want.enabled).Scan(&matches); err != nil || !matches {
+			t.Fatalf("source %s:%s matches=%t err=%v", want.provider, want.key, matches, err)
+		}
+	}
+}
+
 func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
