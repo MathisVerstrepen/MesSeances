@@ -289,6 +289,11 @@ func run(ctx context.Context) error {
 		defer polling.Done()
 		runSyncRunRetention(workerCtx, runStore, logger, time.Now)
 	}()
+	if syncConfig.Sync.FailureWebhookURL != "" {
+		webhook := synccontrol.NewFailureWebhook(syncConfig.Sync.FailureWebhookURL, syncConfig.Sync.FailureWebhookSecret, runStore, logger)
+		polling.Add(1)
+		go func() { defer polling.Done(); webhook.Run(workerCtx) }()
+	}
 	go func() {
 		defer polling.Done()
 		runShortlinkRetention(workerCtx, shortlinkStore, logger, time.Now)

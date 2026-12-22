@@ -181,3 +181,25 @@ func TestLoadAPISyncTimingDefaultsAndBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadAPISyncFailureWebhook(t *testing.T) {
+	const target = "http://host.docker.internal:8644/webhooks/messeances-sync"
+	secret := strings.Repeat("0123456789abcdef", 4)
+	loaded, err := Load(APISync, environment(map[string]string{"SYNC_FAILURE_WEBHOOK_URL": target, "SYNC_FAILURE_WEBHOOK_SECRET": secret}))
+	if err != nil || loaded.Sync.FailureWebhookURL != target || loaded.Sync.FailureWebhookSecret != secret {
+		t.Fatalf("webhook not loaded: err=%v", err)
+	}
+	for _, values := range []map[string]string{
+		{"SYNC_FAILURE_WEBHOOK_URL": target},
+		{"SYNC_FAILURE_WEBHOOK_SECRET": secret},
+		{"SYNC_FAILURE_WEBHOOK_URL": target, "SYNC_FAILURE_WEBHOOK_SECRET": "short"},
+		{"SYNC_FAILURE_WEBHOOK_URL": "ftp://example.com/hook", "SYNC_FAILURE_WEBHOOK_SECRET": secret},
+		{"SYNC_FAILURE_WEBHOOK_URL": "/webhooks/messeances-sync", "SYNC_FAILURE_WEBHOOK_SECRET": secret},
+		{"SYNC_FAILURE_WEBHOOK_URL": "https://user:password@example.com/hook", "SYNC_FAILURE_WEBHOOK_SECRET": secret},
+		{"SYNC_FAILURE_WEBHOOK_URL": "https://example.com/hook#fragment", "SYNC_FAILURE_WEBHOOK_SECRET": secret},
+	} {
+		if _, err := Load(APISync, environment(values)); err == nil || err.Error() != "configuration error" {
+			t.Fatalf("values=%v err=%v", values, err)
+		}
+	}
+}
