@@ -1412,6 +1412,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                     <TheaterName
                       :name="theaterDisplayName(theater)"
                       :provider="theater.provider"
+                      :theater-id="theater.id"
                       class="min-w-0 font-bold leading-tight"
                     />
                     <span

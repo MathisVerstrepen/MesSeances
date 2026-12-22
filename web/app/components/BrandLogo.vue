@@ -12,6 +12,13 @@ import majesticLogo from '~/assets/brands/majestic_logo.svg?no-inline'
 import cineodeLogo from '~/assets/brands/cineode_logo.svg?no-inline'
 import cinemovidaLogo from '~/assets/brands/cinemovida_logo.svg?no-inline'
 import ocineLogo from '~/assets/brands/ocine_logo.svg?no-inline'
+import confluencesLogo from '~/assets/brands/confluences_logo.svg?no-inline'
+import cineplanetLogo from '~/assets/brands/cineplanet_logo.svg?no-inline'
+import cineparadisLogo from '~/assets/brands/cineparadis_logo.svg?no-inline'
+import dulacLogo from '~/assets/brands/dulac_logo.svg?no-inline'
+import grandclubLogo from '~/assets/brands/grandclub_logo.svg?no-inline'
+import utopiaLogoLarge from '~/assets/imgs/utopia_logo_large.webp?no-inline'
+import utopiaLogoSmall from '~/assets/brands/utopia_logo_small.svg?no-inline'
 import independentLogo from '~/assets/brands/independent_logo.svg?no-inline'
 import megaramaLogoSmall from '~/assets/imgs/megarama_logo_small.webp?no-inline'
 import imaxLogoLarge from '~/assets/imgs/imax_logo_large.webp?no-inline'
@@ -48,6 +55,12 @@ type Brand =
   | 'Cinéode'
   | 'Ciné-Movida'
   | 'Ociné'
+  | 'Utopia'
+  | 'Confluences'
+  | 'Cineplanet'
+  | 'Cinéparadis'
+  | 'Dulac Cinémas'
+  | 'Le Grand Club'
   | 'Indépendant'
   | 'IMAX'
   | 'KINEPOLIS'
@@ -89,6 +102,12 @@ const sources = {
   Cinéode: { inline: cineodeLogo, display: cineodeLogo },
   'Ciné-Movida': { inline: cinemovidaLogo, display: cinemovidaLogo },
   Ociné: { inline: ocineLogo, display: ocineLogo },
+  Utopia: { inline: utopiaLogoSmall, display: utopiaLogoLarge },
+  Confluences: { inline: confluencesLogo, display: confluencesLogo },
+  Cineplanet: { inline: cineplanetLogo, display: cineplanetLogo },
+  Cinéparadis: { inline: cineparadisLogo, display: cineparadisLogo },
+  'Dulac Cinémas': { inline: dulacLogo, display: dulacLogo },
+  'Le Grand Club': { inline: grandclubLogo, display: grandclubLogo },
   Indépendant: { inline: independentLogo, display: independentLogo },
   IMAX: { inline: imaxLogoSmall, display: imaxLogoLarge },
   KINEPOLIS: { inline: kinepolisLogoSmall, display: kinepolisLogoLarge },
@@ -115,6 +134,10 @@ const filledBrands: ReadonlySet<Brand> = new Set([
   'Véo Cinémas',
   'Majestic Cinémas',
   'Ociné',
+  'Utopia',
+  'Confluences',
+  'Cineplanet',
+  'Le Grand Club',
   'Indépendant',
   'KINEPOLIS',
   'PATHE',
@@ -138,6 +161,12 @@ const accessibleNames = {
   Cinéode: 'Cinéode',
   'Ciné-Movida': 'Ciné-Movida',
   Ociné: 'Ociné',
+  Utopia: 'Utopia',
+  Confluences: 'Cinéma Confluences',
+  Cineplanet: 'Cineplanet',
+  Cinéparadis: 'Cinéparadis',
+  'Dulac Cinémas': 'Dulac Cinémas',
+  'Le Grand Club': 'Le Grand Club',
   Indépendant: 'Cinéma indépendant',
   IMAX: 'IMAX',
   KINEPOLIS: 'Kinepolis',
@@ -150,6 +179,44 @@ const accessibleNames = {
   ICE: 'ICE',
   INFINITY_VISION: 'Infinity Vision',
 } satisfies Record<Brand, string>
+
+// Brands of cinemas read through a ticketing platform: two-line or detailed
+// logos, taller than the text to stay readable.
+const cinemaBrandSizes: ReadonlyMap<
+  Brand,
+  Record<'inline' | 'display', string>
+> = new Map([
+  [
+    'Utopia',
+    { inline: 'h-[1.6em] w-auto align-middle', display: 'w-44 sm:w-52' },
+  ],
+  [
+    'Confluences',
+    { inline: 'h-[1.6em] w-auto align-middle', display: 'w-36 sm:w-40' },
+  ],
+  [
+    'Cineplanet',
+    {
+      inline: 'h-[2em] w-[2em] align-middle',
+      display: 'aspect-square w-20 sm:w-24',
+    },
+  ],
+  [
+    'Cinéparadis',
+    { inline: 'h-[1.6em] w-auto align-middle', display: 'w-28 sm:w-32' },
+  ],
+  [
+    'Dulac Cinémas',
+    { inline: 'h-[1.4em] w-auto align-middle', display: 'w-36 sm:w-40' },
+  ],
+  [
+    'Le Grand Club',
+    { inline: 'h-[1.6em] w-auto align-middle', display: 'w-28 sm:w-32' },
+  ],
+])
+const cinemaBrandSize = computed(
+  () => cinemaBrandSizes.get(props.brand)?.[props.variant],
+)
 </script>
 
 <template>
@@ -162,7 +229,9 @@ const accessibleNames = {
     :alt="decorative ? '' : accessibleNames[brand]"
     :aria-hidden="decorative ? 'true' : undefined"
     class="inline-block max-w-full shrink-0 select-none object-contain"
-    :class="[whitened ? 'brightness-0 invert' : '', brand === 'Grand Ecran' ? 'bg-ink' : brand === 'Noé Cinémas' ? 'bg-white' : '', brand === 'Ociné'
+    :class="[whitened ? 'brightness-0 invert' : '', brand === 'Grand Ecran' ? 'bg-ink' : brand === 'Noé Cinémas' ? 'bg-white' : '', cinemaBrandSize
+      ? cinemaBrandSize
+      : brand === 'Ociné'
       ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.6em] w-auto align-middle')
       : brand === 'Indépendant'
       ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.15em] w-auto align-[-0.18em]')

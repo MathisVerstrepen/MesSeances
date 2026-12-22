@@ -333,9 +333,9 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         transmet un événement « filtres_films » : si une recherche par titre est
         utilisée (jamais son texte), le nombre de genres par tranche (jamais
         lesquels), l’usage d’un filtre de réalisateur (jamais lequel), la durée
-        et la période choisies par catégorie, la portée des cinémas, le tri et
-        une tranche du nombre de films trouvés. Le simple changement de page des
-        résultats n’est pas mesuré.
+        et la période choisies par catégorie, le type de séances spéciales, la
+        portée des cinémas, le tri et une tranche du nombre de films trouvés. Le
+        simple changement de page des résultats n’est pas mesuré.
       </p>
       <p>
         Ces trois événements portent les mêmes données techniques qu’une visite,

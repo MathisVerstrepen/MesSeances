@@ -445,6 +445,7 @@ function formatRoom(room: string) {
       <TheaterName
         :name="result.theaterName"
         :provider="result.provider"
+        :theater-id="result.theaterId"
         :movie-url="result.movieUrl"
         :movie-title="result.movieTitle"
         compact

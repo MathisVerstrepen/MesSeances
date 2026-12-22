@@ -6,7 +6,9 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { computed, createSSRApp, defineComponent, h, type Component } from 'vue'
 import ts from 'typescript'
-import type { Provider } from '../app/types/api.ts'
+import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
+import * as cinemaChains from '../app/utils/cinemaChains.ts'
+import type { CinemaChain, Provider } from '../app/types/api.ts'
 
 const require = createRequire(import.meta.url)
 const source = (path: string) =>
@@ -27,7 +29,13 @@ async function component(name: string): Promise<Component> {
   }).outputText
   const exports: ComponentModule = {}
   const localRequire = (id: string) =>
-    id.startsWith('~/assets/') ? { __esModule: true, default: id } : require(id)
+    id.startsWith('~/assets/')
+      ? { __esModule: true, default: id }
+      : id === '~/utils/cinemaBrands'
+        ? cinemaBrands
+        : id === '~/utils/cinemaChains'
+          ? cinemaChains
+          : require(id)
   new Function('require', 'exports', 'computed', compiled)(
     localRequire,
     exports,
@@ -53,6 +61,8 @@ async function render(
     movieUrl?: string | null
     movieTitle?: string
     compact?: boolean
+    theaterId?: string
+    chain?: CinemaChain
   } = {},
 ) {
   const app = createSSRApp(TheaterName!, { name, provider, ...options })
@@ -419,4 +429,31 @@ test('all public theater-name surfaces supply provider metadata, while timeline 
     /<BrandedText\s+v-if="mode === 'theater'"\s+:text="item\.showtime\.movie\.title"/,
   )
   assert.match(timeline, /<BrandedText v-else :text="row\.label"/)
+})
+
+test('a cinema of a known brand shows its brand, not the independent badge', async () => {
+  const branded = await render("L'Arlequin", 'ticketingcine', {
+    theaterId: 'ticketingcine-EMS0820',
+    movieUrl: 'https://example.test/film',
+    movieTitle: 'Film',
+    cinemaUrl: '/cinema/arlequin',
+  })
+  assert.match(branded, /dulac_logo\.svg/)
+  // The film link still names the site it opens.
+  assert.match(branded, /Voir Film sur TicketingCiné/)
+  const independent = await render('Le Rex', 'ticketingcine', {
+    theaterId: 'ticketingcine-EMS0963',
+  })
+  assert.match(independent, /independent_logo\.svg/)
+  const chain = await render('Le Grand Club', 'ticketingcine', {
+    chain: 'grandclub',
+  })
+  assert.match(chain, /grandclub_logo\.svg/)
+  assert.match(chain, /alt(?:="")? /)
+  const hero = await render('Cineplanet Alès', 'webedia', {
+    theaterId: 'webedia-P3010',
+    variant: 'hero',
+  })
+  assert.match(hero, /cineplanet_logo\.svg/)
+  assert.match(hero, /h-20 w-20/)
 })

@@ -168,6 +168,7 @@ func TestEmbeddedMigrations(t *testing.T) {
 		{107, "107_reduced_session_types.sql"},
 		{108, "108_showtime_labels.sql"},
 		{109, "109_showtime_house_selections.sql"},
+		{110, "110_montmirail_duplicate_source.sql"},
 	}
 
 	items, err := embeddedMigrations()

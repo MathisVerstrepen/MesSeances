@@ -23,7 +23,7 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 		t.Fatal("ticketingcine provider not registered", err)
 	}
 	var seeded, enabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='ticketingcine' AND source_key ~ '^EMS[0-9]{4}$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&seeded, &enabled); err != nil || seeded != 134+481+1 || enabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='ticketingcine' AND source_key ~ '^EMS[0-9]{4}$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&seeded, &enabled); err != nil || seeded != 134+481+1-1 || enabled != 0 {
 		t.Fatal("seeded TicketingCiné sources", seeded, enabled, err)
 	}
 	var scare, scareEnabled int
@@ -129,6 +129,47 @@ func TestCotecineMovedCinemasMigrationIntegration(t *testing.T) {
 	}
 }
 
+// Migration 110 drops the TicketingCiné copy of a Cinéode cinema and takes its
+// recorded sessions out of the statistics once, leaving other cinemas alone.
+func TestMontmirailDuplicateSourceMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "sync_sources_montmirail_")
+	if err := RunMigrationsThrough(ctx, pool, 109); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`UPDATE sync_sources SET enabled = true WHERE provider = 'ticketingcine' AND source_key IN ('EMS0791', 'EMS0963')`,
+		`INSERT INTO public_movies (identity_anchor_provider, identity_anchor_source_movie_id, title, runtime_minutes) VALUES ('ticketingcine', '1', 'Film', 100)`,
+		`INSERT INTO public_movie_sources (source_provider, source_movie_id, public_movie_id, source_slug, title, runtime_minutes) SELECT 'ticketingcine', '1', id, 'film', 'Film', 100 FROM public_movies`,
+		`INSERT INTO screening_history_theaters (provider, id, provider_id, slug, name, address, city, postal_code, city_slug, city_name, passes, last_observed_at)
+			SELECT 'ticketingcine', id, split_part(id, '-', 2), id, id, '', 'Ville', '51210', 'ville', 'Ville', '{}', now() FROM unnest(ARRAY['ticketingcine-EMS0791', 'ticketingcine-EMS0963']) id`,
+		`INSERT INTO screening_history_showtimes (id, provider, provider_showing_id, theater_id, movie_provider_id, service_date, start_time, end_time, first_part_duration_minutes, language, provider_version, format, room, booking_url, first_seen_at, last_seen_at, source_generated_at, last_generation)
+			SELECT 'ticketingcine-showing-' || provider_id || '-1', 'ticketingcine', provider_id || '-1', id, '1', '2026-12-10', '2026-12-10T20:00:00+01:00', '2026-12-10T22:00:00+01:00', 0, 'VF', 'VF', '2D', '1', 'https://example.test/', now(), now(), now(), 1 FROM screening_history_theaters`,
+		`DELETE FROM screening_statistics_pending`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(statement, err)
+		}
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var sources, sessions, delta int
+	var kept, corrected string
+	if err := pool.QueryRow(ctx, `SELECT
+		(SELECT count(*) FROM sync_sources WHERE source_key = 'EMS0791'),
+		(SELECT count(*) FROM screening_history_showtimes),
+		(SELECT min(theater_id) FROM screening_history_showtimes),
+		(SELECT sum(delta) FROM screening_statistics_pending),
+		(SELECT min(theater_id) FROM screening_statistics_pending)`).Scan(&sources, &sessions, &kept, &delta, &corrected); err != nil {
+		t.Fatal(err)
+	}
+	if sources != 0 || sessions != 1 || kept != "ticketingcine-EMS0963" || delta != -1 || corrected != "ticketingcine-EMS0791" {
+		t.Fatalf("sources=%d sessions=%d kept=%s delta=%d corrected=%s", sources, sessions, kept, delta, corrected)
+	}
+}
+
 func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -138,7 +179,7 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	}
 	store := syncsource.NewPostgresStore(pool)
 	all, err := store.List(ctx)
-	if err != nil || len(all) != 134+481+1+94+67+4+24-5 || all[0].Provider != schedule.ProviderCotecine || all[0].Enabled {
+	if err != nil || len(all) != 134+481+1-1+94+67+4+24-5 || all[0].Provider != schedule.ProviderCotecine || all[0].Enabled {
 		t.Fatalf("list=%d first=%+v err=%v", len(all), all[0], err)
 	}
 	updated, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0963", true)
@@ -155,10 +196,10 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	if err != nil || len(enabled) != 94 {
 		t.Fatalf("enabled=%d err=%v", len(enabled), err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1+67+4+24-5-1 {
+	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+24-5-1 {
 		t.Fatalf("all bulk=%d err=%v", n, err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1+94+67+4+24-5 {
+	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+67+4+24-5 {
 		t.Fatalf("disable all=%d err=%v", n, err)
 	}
 }

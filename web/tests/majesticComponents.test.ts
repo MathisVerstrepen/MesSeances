@@ -7,6 +7,8 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { computed, createSSRApp, type Component } from 'vue'
 import ts from 'typescript'
+import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
+import * as cinemaChains from '../app/utils/cinemaChains.ts'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
 import {
   THEATER_PROVIDER_LABELS,
@@ -51,9 +53,13 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/bookingUrl'
-        ? { safeBookingUrl }
-        : require(id)
+      : id === '~/utils/cinemaBrands'
+        ? cinemaBrands
+        : id === '~/utils/cinemaChains'
+          ? cinemaChains
+          : id === '~/utils/bookingUrl'
+            ? { safeBookingUrl }
+            : require(id)
   new Function('require', 'exports', 'computed', compiled)(
     localRequire,
     exports,
@@ -232,7 +238,7 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
   assert.deepEqual(
     buildTheaterFeatureCollection([theater], new Set([theater.id])).features[0]!
       .properties,
-    { id: theater.id, provider: 'majestic', favorite: true },
+    { id: theater.id, provider: 'majestic', chain: 'majestic', favorite: true },
   )
   assert.equal(
     publicCinemaImageUrl(

@@ -33,7 +33,7 @@ func TestCotecineIdentitiesAndURLs(t *testing.T) {
 			t.Fatalf("poster %q", raw)
 		}
 	}
-	if recordProvider("", "cotecine-1824") != ProviderCotecine || PublicChain(ProviderCotecine) != ChainIndependent {
+	if recordProvider("", "cotecine-1824") != ProviderCotecine || PublicChain(ProviderCotecine, "cotecine-496") != ChainIndependent {
 		t.Fatal("provider resolution")
 	}
 }

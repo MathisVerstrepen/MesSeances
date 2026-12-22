@@ -71,7 +71,7 @@ SELECT jsonb_build_object('options',jsonb_build_object(
  'theaters',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='theater'),'[]'),
  'genres',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='genre'),'[]'),
  'passes',coalesce((SELECT jsonb_agg(item ORDER BY position) FROM chosen WHERE kind='pass'),'[]'),
- 'chains',coalesce((SELECT jsonb_agg(provider ORDER BY provider) FROM (SELECT DISTINCT provider FROM theaters) c),'[]'),
+ 'chains',coalesce((SELECT jsonb_agg(chain ORDER BY chain) FROM (SELECT DISTINCT ` + historyPublicChainSQL + ` chain FROM theaters t) c),'[]'),
  'languages',coalesce((SELECT jsonb_agg(language ORDER BY language) FROM (SELECT DISTINCT language FROM observed) l),'[]'),
  'formats',coalesce((SELECT jsonb_agg(format ORDER BY format) FROM (SELECT DISTINCT format FROM observed) f),'[]')),
  'limits',jsonb_build_object('options',jsonb_build_object(

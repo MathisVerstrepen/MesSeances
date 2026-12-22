@@ -53,6 +53,7 @@ import {
 } from '~/utils/routeQuery'
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { specialFilterName, specialOptions } from '~/utils/specialSessions'
 
 const PAGE_SIZE = 24
 const DEFAULT_SORT: MovieSort = 'showtimes_desc'
@@ -66,6 +67,7 @@ const OWNED_QUERY_KEYS = [
   'date',
   'date_to',
   'all_theaters',
+  'special',
 ] as const
 const EMPTY_FILTERS: MovieCatalogFilters = { genres: [] }
 const DURATION_OPTIONS = [
@@ -404,6 +406,7 @@ const advancedFilterCount = computed(
     (appliedFilters.value.directors?.length ?? 0) +
     Number(Boolean(appliedFilters.value.allTheaters)) +
     Number(Boolean(appliedFilters.value.duration)) +
+    Number(Boolean(appliedFilters.value.special)) +
     Number(Boolean(appliedFilters.value.date)),
 )
 const advancedFiltersButtonLabel = computed(() => {
@@ -471,6 +474,9 @@ const appliedFilterSummary = computed(() => {
   )
   if (duration)
     items.push(`durée : ${duration.label.toLocaleLowerCase('fr-FR')}`)
+  if (filters.special === 'any') items.push('séances spéciales seulement')
+  else if (filters.special)
+    items.push(`type de séance : ${specialFilterName(filters.special)}`)
   if (filters.date === 'today') items.push('séances : aujourd’hui')
   else if (filters.date === 'tomorrow') items.push('séances : demain')
   else if (filters.date === 'weekend') items.push('séances : ce week-end')
@@ -500,6 +506,7 @@ function buildMoviesQuery(theaters?: string): MoviesQuery {
     search: appliedSearch.value || undefined,
     genres: filterQuery.genres,
     duration: appliedFilters.value.duration,
+    special: filterQuery.special,
     date: filterQuery.date,
     date_to: filterQuery.date_to,
     sort: sort.value,
@@ -1437,6 +1444,25 @@ useHead(() => ({
                     </div>
                   </fieldset>
                 </div>
+
+                <label class="block min-w-0">
+                  <span
+                    class="mb-3 block font-mono text-[0.65rem] font-extrabold uppercase tracking-[0.16em]"
+                    >Séances spéciales</span
+                  >
+                  <select
+                    v-model="draftFilters.special"
+                    class="h-[3.25rem] w-full rounded-none border-2 border-ink bg-surface px-3 text-sm font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-ink"
+                  >
+                    <option
+                      v-for="option in specialOptions"
+                      :key="option.value"
+                      :value="option.value"
+                    >
+                      {{ option.label }}
+                    </option>
+                  </select>
+                </label>
 
                 <fieldset
                   class="min-w-0"

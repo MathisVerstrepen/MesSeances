@@ -275,7 +275,7 @@ func statisticsInventory(ctx context.Context, view *SnapshotView) (StatisticsOpt
 		item := StatisticsTheaterOption{ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: city.city, CitySlug: city.slug, Chain: recordProvider(theater.Provider, theater.ID), Passes: statisticsSortedKeys(theaterPasses)}
 		theaters[item.ID] = item
 		options.Theaters = append(options.Theaters, item)
-		chains[PublicChain(item.Chain)] = true
+		chains[PublicChain(item.Chain, item.ID)] = true
 	}
 	for chain := range chains {
 		options.Chains = append(options.Chains, chain)
@@ -331,7 +331,7 @@ func statisticsMatches(filters statisticsFilters, window Window, showing Showtim
 	_, genre := movie.genres[query.Genre]
 	return showing.ServiceDate >= window.From && showing.ServiceDate <= window.Through &&
 		(len(filters.cities) == 0 || filters.cities[theater.CitySlug]) && (len(filters.theaters) == 0 || filters.theaters[theater.ID]) &&
-		chainMatches(query.Chain, theater.Chain) && (query.Language == "" || query.Language == language) &&
+		chainMatches(query.Chain, theater.Chain, theater.ID) && (query.Language == "" || query.Language == language) &&
 		(query.Format == "" || query.Format == format) && (query.Genre == "" || genre) &&
 		(query.Pass == "" || slices.Contains(theater.Passes, query.Pass))
 }

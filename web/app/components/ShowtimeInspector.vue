@@ -205,6 +205,7 @@ const backdropStyle = computed(() => {
                 <TheaterName
                   :name="item.theaterName"
                   :provider="item.theaterProvider"
+                  :theater-id="item.theaterId"
                   :cinema-url="links?.cinema || undefined"
                   :movie-url="item.movieUrl"
                   :movie-title="item.movieTitle"

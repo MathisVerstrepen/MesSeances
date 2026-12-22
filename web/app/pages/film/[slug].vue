@@ -1899,6 +1899,7 @@ if (
                   <TheaterName
                     :name="theaterDisplayName(theater)"
                     :provider="theater.provider"
+                    :theater-id="theater.id"
                     :cinema-url="`/cinema/${encodeURIComponent(theater.slug)}`"
                     :movie-url="theater.movie_url"
                     :movie-title="schedule.movie.title"
