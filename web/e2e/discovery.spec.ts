@@ -477,6 +477,12 @@ test('a small city lists its films with the sessions of each cinema, then every 
   await expect(
     page.getByRole('heading', { name: headings.city, level: 1 }),
   ).toBeVisible()
+  await expect(
+    page
+      .getByRole('group', { name: 'Cinémas affichés' })
+      .getByRole('button', { name: new RegExp(theater.name) })
+      .locator('img'),
+  ).toBeVisible()
   // It opens on the week, without the tabs and filters of a dense city.
   const cinemas = page.getByRole('group', { name: 'Cinémas affichés' })
   await expect(page.getByText(/6 films dans 2 cinémas, du /)).toBeVisible()
@@ -660,6 +666,9 @@ test('a dense city filters from a bottom sheet on phones', async ({
   await trigger.click()
   await expect(version).toHaveValue('ALL')
   await version.selectOption('VOSTFR')
+  await expect(
+    dialog.locator('label').filter({ hasText: theater.name }).locator('img'),
+  ).toBeVisible()
   await dialog.getByRole('checkbox', { name: new RegExp(theater.name) }).check()
   await dialog.getByRole('button', { name: 'Appliquer' }).click()
   await expect(dialog).toHaveCount(0)

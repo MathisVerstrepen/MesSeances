@@ -1,9 +1,17 @@
 <script setup lang="ts" generic="Value extends string">
+import type { Provider } from '~/types/api'
+
 // The choices of one filter: radio buttons, or checkboxes when several apply.
 const props = defineProps<{
   name: string
   legend: string
-  options: readonly { value: Value; label: string; count?: number }[]
+  options: readonly {
+    value: Value
+    label: string
+    count?: number
+    /** Set on cinemas, to show their logo. */
+    provider?: Provider
+  }[]
   selected: readonly Value[]
   multiple?: boolean
 }>()
@@ -70,7 +78,14 @@ function choose(value: Value) {
         class="size-4 shrink-0 accent-ink"
         @change="choose(option.value)"
       >
-      <span class="grow">{{ option.label }}</span>
+      <TheaterName
+        v-if="option.provider"
+        :name="option.label"
+        :provider="option.provider"
+        :theater-id="option.value"
+        class="grow"
+      />
+      <span v-else class="grow">{{ option.label }}</span>
       <small v-if="option.count !== undefined" class="text-xs text-muted">{{
         option.count
       }}</small>

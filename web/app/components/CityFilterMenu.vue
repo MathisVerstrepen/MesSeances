@@ -3,7 +3,13 @@ import { ChevronDown } from '@lucide/vue'
 
 // A filter button and the panel it opens; the panel stays open while the
 // visitor makes several choices.
-const props = defineProps<{ id: string; label: string; active?: boolean }>()
+const props = defineProps<{
+  id: string
+  label: string
+  active?: boolean
+  /** Room for a logo and a long name on one line. */
+  wide?: boolean
+}>()
 
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -67,7 +73,8 @@ defineExpose({ close })
     <div
       v-if="isOpen"
       :id="panelId"
-      class="absolute top-full left-0 z-30 mt-1.5 max-h-[60vh] w-72 overflow-y-auto border-2 border-ink bg-surface shadow-[5px_5px_0_#27272a]"
+      class="absolute top-full left-0 z-30 mt-1.5 max-h-[60vh] overflow-y-auto border-2 border-ink bg-surface shadow-[5px_5px_0_#27272a]"
+      :class="wide ? 'w-96' : 'w-72'"
     >
       <slot :close="() => close({ restoreFocus: true })" />
     </div>

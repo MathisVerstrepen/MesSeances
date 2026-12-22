@@ -8,6 +8,7 @@ import {
   theaterWithDistrict,
 } from '~/utils/cityProgramme'
 import { queryLanguageOptions } from '~/utils/showtimeFilters'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const props = defineProps<{
   view: CityView
@@ -18,8 +19,12 @@ const emit = defineEmits<{ change: [change: Partial<CityView>] }>()
 const theaterOptions = computed(() =>
   props.theaters.map((theater) => ({
     value: theater.id,
-    label: theaterWithDistrict(theater),
+    label: theaterWithDistrict({
+      ...theater,
+      name: theaterDisplayName(theater),
+    }),
     count: theater.showtime_count,
+    provider: theater.provider,
   })),
 )
 const sortOptions = (
@@ -72,6 +77,7 @@ function sortBy(sort: CityProgrammeSort | undefined) {
       <CityFilterMenu
         v-if="theaters.length > 1"
         id="city-theaters"
+        wide
         :label="theaterLabel"
         :active="view.theaters.length > 0"
       >

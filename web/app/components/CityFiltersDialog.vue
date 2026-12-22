@@ -8,6 +8,7 @@ import {
 } from '~/utils/cityProgramme'
 import { languageOptionTitle } from '~/utils/languageGlossary'
 import { queryLanguageOptions } from '~/utils/showtimeFilters'
+import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 // The filters of a city on phones: the same bottom sheet as « Filtres
 // avancés » on the films page. Mount it with v-if and unmount it to close.
@@ -31,8 +32,12 @@ const isTall = computed(() => props.theaters.length > 12)
 const theaterOptions = computed(() =>
   props.theaters.map((theater) => ({
     value: theater.id,
-    label: theaterWithDistrict(theater),
+    label: theaterWithDistrict({
+      ...theater,
+      name: theaterDisplayName(theater),
+    }),
     count: theater.showtime_count,
+    provider: theater.provider,
   })),
 )
 

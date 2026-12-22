@@ -586,8 +586,12 @@ useHead(() => ({
             :aria-pressed="requestedView.theaters.includes(theater.id)"
             @click="show({ theaters: [theater.id] }, { replace: true })"
           >
-            {{ theaterDisplayName(theater)
-            }}<small class="ml-1.5 text-xs opacity-70">{{
+            <TheaterName
+              :name="theaterDisplayName(theater)"
+              :provider="theater.provider"
+              :theater-id="theater.id"
+              :white-logo="requestedView.theaters.includes(theater.id)"
+            /><small class="ml-1.5 text-xs opacity-70">{{
               theater.showtime_count
             }}</small>
           </button>
