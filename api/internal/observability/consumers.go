@@ -10,6 +10,14 @@ import "strings"
 var knownConsumers = []struct{ prefix, name string }{
 	// examedia.fr sends "EXAMEDIA (+https://examedia.fr)".
 	{prefix: "examedia", name: "examedia"},
+	// vixeo.app sends "Vixeo (+https://vixeo.app)".
+	{prefix: "vixeo", name: "vixeo"},
+	// Sends "Raccord/1.0 (local cinema schedule reader)".
+	{prefix: "raccord", name: "raccord"},
+	// Sends "RadarCine/3.0 (outil personnel, ...)".
+	{prefix: "radarcine", name: "radarcine"},
+	// Sends "CineNight/0.6 (cinema showtimes)".
+	{prefix: "cinenight", name: "cinenight"},
 }
 
 // knownConsumer returns the consumer label of a User-Agent, or an empty string.
