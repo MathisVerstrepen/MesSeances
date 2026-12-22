@@ -335,7 +335,7 @@ func TestSyncRegularCatalogRowWinsOverEventContextRow(t *testing.T) {
 	if err != nil || len(d.Showtimes) != 1 {
 		t.Fatalf("data=%+v err=%v", d, err)
 	}
-	if m := d.Showtimes[0].Movie; m.Title != "Do the Right Thing" || m.RuntimeMinutes != 120 || m.ReleaseDate != "2026-12-12" || m.Overview != "Event synopsis" || m.SourcePageURL != "https://www.mk2.com/film/do-the-right-thing-lundis-du-centre-pompidou" || m.PosterURL != schedule.MK2PosterPrefix+m.ProviderID || !reflect.DeepEqual(m.Genres, []string{"Drame"}) {
+	if m := d.Showtimes[0].Movie; m.Title != "Do the Right Thing" || m.RuntimeMinutes != 120 || m.ReleaseDate != "2026-12-13" || m.Overview != "Event synopsis" || m.SourcePageURL != "https://www.mk2.com/film/do-the-right-thing-lundis-du-centre-pompidou" || m.PosterURL != schedule.MK2PosterPrefix+m.ProviderID || !reflect.DeepEqual(m.Genres, []string{"Drame"}) {
 		t.Fatalf("movie=%+v", m)
 	}
 
@@ -411,6 +411,24 @@ func TestSyncCatalogRuntimePrecedenceAndUnknownEnd(t *testing.T) {
 			r := d.Showtimes[0]
 			if r.Movie.RuntimeMinutes != tc.want || !r.EndTime.Equal(r.StartTime) {
 				t.Fatalf("runtime=%d want=%d unknown_end=%t", r.Movie.RuntimeMinutes, tc.want, r.EndTime.Equal(r.StartTime))
+			}
+		})
+	}
+}
+
+func TestParseMovieReleaseDateIsTheParisDay(t *testing.T) {
+	for _, tc := range []struct{ name, opening, want string }{
+		{"winter midnight in Paris", "2027-02-09T23:00:00.000Z", "2027-02-10"},
+		{"summer midnight in Paris", "2026-08-25T22:00:00.000Z", "2026-08-26"},
+		{"new year", "2026-12-31T23:00:00.000Z", "2027-01-01"},
+		{"explicit offset", "2026-10-11T00:00:00+02:00", "2026-10-11"},
+		{"missing", "", ""},
+		{"malformed", "2027-02-10", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			movie, err := parseMovie(film{ID: "HO1", Title: "Title", OpeningDate: tc.opening})
+			if err != nil || movie.ReleaseDate != tc.want {
+				t.Fatalf("release date=%q err=%v, want %q", movie.ReleaseDate, err, tc.want)
 			}
 		})
 	}

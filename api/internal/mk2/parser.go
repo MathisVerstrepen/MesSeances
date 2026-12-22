@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"messeances/api/internal/schedule"
@@ -103,6 +104,24 @@ func normalizeCinema(c cinema) (cinema, error) {
 	}
 	return c, nil
 }
+
+var parisLocation = sync.OnceValues(func() (*time.Location, error) { return time.LoadLocation(schedule.Timezone) })
+
+// parseOpeningDate returns the release day in Paris. mk2 sends midnight in
+// Paris as a UTC instant, whose own date is the day before. Missing and
+// malformed values leave the date empty.
+func parseOpeningDate(value string) (string, error) {
+	date, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return "", nil
+	}
+	location, err := parisLocation()
+	if err != nil {
+		return "", err
+	}
+	return date.In(location).Format(time.DateOnly), nil
+}
+
 func parseMovie(f film) (schedule.MovieRecord, error) {
 	m := schedule.MovieRecord{Provider: schedule.ProviderMK2, ProviderID: f.ID, Slug: "mk2-film-" + f.ID, Title: strings.TrimSpace(f.Title), Overview: strings.TrimSpace(f.Synopsis)}
 	if !schedule.ValidMK2Identity("movie", f.ID) {
@@ -123,9 +142,11 @@ func parseMovie(f film) (schedule.MovieRecord, error) {
 	if schedule.ValidMK2PosterURL(f.Poster) && f.Poster == schedule.MK2PosterPrefix+f.ID {
 		m.PosterURL = f.Poster
 	}
-	if date, err := time.Parse(time.RFC3339, f.OpeningDate); err == nil {
-		m.ReleaseDate = date.Format(time.DateOnly)
+	releaseDate, err := parseOpeningDate(f.OpeningDate)
+	if err != nil {
+		return m, payloadError(OperationFilms)
 	}
+	m.ReleaseDate = releaseDate
 	seen := map[string]bool{}
 	for _, g := range f.Genres {
 		name := strings.TrimSpace(g.Name)
