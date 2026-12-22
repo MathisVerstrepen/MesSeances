@@ -802,6 +802,27 @@ func TestCitiesTransportContracts(t *testing.T) {
 	assertAPIError(t, performRequest(t, handler, "/api/v1/cities/inconnue"), http.StatusNotFound, "not_found", "Ville introuvable.")
 }
 
+func TestCityProgrammeTransportContracts(t *testing.T) {
+	handler := testHandler(t)
+	response := performRequest(t, handler, "/api/v1/cities/lille/programme?date=2026-08-15&days=2&selection=all&theaters=ugc-25&language=VOSTFR&start_after=12:00&start_before=02:00&exclude_types=activity&sort=title&limit=5")
+	if response.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	var programme schedule.CityProgramme
+	if err := json.Unmarshal(response.Body.Bytes(), &programme); err != nil {
+		t.Fatal(err)
+	}
+	if programme.City.Slug != "lille" || programme.Through != "2026-08-16" || programme.Total != 1 || len(programme.Items) != 1 || programme.Items[0].Movie.Slug != "tmdb-film-42" || len(programme.Items[0].Theaters[0].Showtimes) != 1 {
+		t.Fatalf("programme=%+v", programme)
+	}
+	if !strings.Contains(response.Body.String(), "\"cycles\":[]") || !strings.Contains(response.Body.String(), "\"other_movies\":[]") {
+		t.Fatalf("empty lists must be arrays: %s", response.Body.String())
+	}
+	assertAPIError(t, performRequest(t, handler, "/api/v1/cities/inconnue/programme"), http.StatusNotFound, "not_found", "Ville introuvable.")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/cities/lille/programme?days=semaine"), http.StatusBadRequest, "invalid_query", "Le paramètre days doit être un entier positif.")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/cities/lille/programme?sort=random"), http.StatusBadRequest, "invalid_query", "Le paramètre sort doit être showtimes, next, title ou cycles.")
+}
+
 func TestTheaterShowtimesTransportContracts(t *testing.T) {
 	handler := testHandler(t)
 	response := performRequest(t, handler, "/api/v1/theaters/ugc-lille/showtimes")
