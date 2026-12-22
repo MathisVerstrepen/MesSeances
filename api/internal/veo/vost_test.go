@@ -1,6 +1,7 @@
 package veo
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestSyncCasteliaVOST(t *testing.T) {
 		t.Run(flags.name, func(t *testing.T) {
 			f := &fixtureGetter{modify: func(op Operation, _ string, b []byte) ([]byte, error) {
 				if op == OperationCastelia {
-					b = []byte(strings.NewReplacer(`"version":"VO"`, `"version":"VOST"`, `"features":["ST"]`, `"features":[`+flags.features+`]`, `https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg`, ``).Replace(string(b)))
+					b = []byte(strings.NewReplacer(`"version":"VO"`, `"version":"VOST","headline":"Ciné-débat"`, `"features":["ST"]`, `"features":[`+flags.features+`]`, `https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg`, ``).Replace(string(b)))
 				}
 				return b, nil
 			}}
@@ -30,6 +31,9 @@ func TestSyncCasteliaVOST(t *testing.T) {
 				found = true
 				if r.Language != schedule.LanguageVOSTFR || r.ProviderVersion != "VOST" || r.Format != schedule.Format3D {
 					t.Fatalf("unexpected VOST mapping: %+v", r)
+				}
+				if !slices.Equal(r.Labels, []schedule.SessionLabel{schedule.LabelDebate}) {
+					t.Fatalf("labels=%v", r.Labels)
 				}
 			}
 			if !found {

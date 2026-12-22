@@ -1,5 +1,6 @@
 import type {
   Provider,
+  SessionLabel,
   SessionType,
   ShowtimeFormat,
   ShowtimeLanguage,
@@ -25,6 +26,8 @@ export interface ShowtimeResultViewModel {
   movieSessionType?: SessionType | null
   /** Session held before the film's French release. */
   advanceScreening?: boolean
+  /** What the cinema adds to this session. */
+  labels?: readonly SessionLabel[]
   theaterName: string
   theaterId: string
   theaterSlug: string

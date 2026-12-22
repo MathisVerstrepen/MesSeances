@@ -18,7 +18,7 @@ import {
 import { formatRuntime } from '~/utils/formats'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl } from '~/utils/safeImageUrl'
-import { ADVANCE_SCREENING_LABEL } from '~/utils/nonFilm'
+import { sessionNotes } from '~/utils/sessionLabels'
 import { inspectorLinks } from '~/utils/showtimeInspector'
 import { showtimeTimingState } from '~/utils/showtimeTiming'
 
@@ -29,6 +29,14 @@ const props = defineProps<{
 const route = useRoute()
 const now = useShowtimeClock()
 const item = computed(() => props.controller.selected.value)
+const notes = computed(() =>
+  item.value
+    ? sessionNotes({
+        advance_screening: item.value.advanceScreening,
+        labels: item.value.labels,
+      })
+    : [],
+)
 const titleId = computed(() => `${props.controller.panelId}-title`)
 const timingState = computed(() =>
   item.value
@@ -154,11 +162,13 @@ const backdropStyle = computed(() => {
             >
               {{ item.movieTitle }}
             </h2>
-            <p
-              v-if="item.advanceScreening"
-              class="mt-3 inline-block border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
-            >
-              {{ ADVANCE_SCREENING_LABEL }}
+            <p v-if="notes.length > 0" class="mt-3 flex flex-wrap gap-2">
+              <SessionNotes
+                v-for="note in notes"
+                :key="note"
+                :names="[note]"
+                class="px-2 py-1.5"
+              />
             </p>
             <p
               v-if="item.movieRuntimeMinutes > 0"

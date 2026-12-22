@@ -19,11 +19,11 @@ import {
 } from '../../app/utils/date.ts'
 import { formatLabel, formatRuntime } from '../../app/utils/formats.ts'
 import {
-  ADVANCE_SCREENING_LABEL,
   defaultReducedTypes,
   withoutHiddenSessions,
 } from '../../app/utils/nonFilm.ts'
 import { safePosterUrl } from '../../app/utils/safeImageUrl.ts'
+import { sessionNotes } from '../../app/utils/sessionLabels.ts'
 import { resolveShowtimeEnd } from '../../app/utils/showtimeEnd.ts'
 import { languageLabel } from '../../app/utils/showtimeFilters.ts'
 import { absoluteSiteUrl } from '../../app/utils/siteUrl.ts'
@@ -153,7 +153,7 @@ function showtimeLine(
   if (showtime.language)
     parts.push(languageLabel(showtime.language, originalLanguage))
   if (showtime.format) parts.push(formatLabel(showtime.format))
-  if (showtime.advance_screening) parts.push(ADVANCE_SCREENING_LABEL)
+  parts.push(...sessionNotes(showtime))
   if (showtime.room.trim()) parts.push(markdownText(showtime.room))
   const booking = safeBookingUrl(
     showtime.booking_url,

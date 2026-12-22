@@ -251,16 +251,21 @@ test('film Markdown lists facts, dated showtimes per theater and navigation link
   assert.ok(body.endsWith('\n'))
 })
 
-test('film Markdown names advance screenings', () => {
+test('film Markdown names advance screenings and session labels', () => {
   const current = schedule()
   for (const theater of current.theaters)
-    for (const showtime of theater.showtimes) showtime.advance_screening = true
+    for (const showtime of theater.showtimes) {
+      showtime.advance_screening = true
+      showtime.labels = ['film_team']
+    }
   const body = renderFilmMarkdown(site, current, {
     kind: 'film',
     slug: 'film-42',
   })
   assert.ok(
-    body.includes('\n- 18h00 → 19h58 · VOSTFR · 2D · Avant-première · Salle 1'),
+    body.includes(
+      '\n- 18h00 → 19h58 · VOSTFR · 2D · Avant-première · Équipe du film · Salle 1',
+    ),
   )
 })
 

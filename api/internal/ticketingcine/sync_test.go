@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -52,7 +53,7 @@ func siteProgram(site string) Program {
 	return Program{Name: "Cinéma " + site, Address: "1 rue du Cinéma", City: "Ville", ZipCode: "59000", Events: []Event{
 		{ID: "ABCDE", Title: " Film  national ", Duration: 100, BillURL: "https://images.monnaie-services.com/movie_poster/120/FRABCDE/ABCDEFG1.webp", Sessions: []Session{
 			{ID: "emsx" + n + "00000001", Date: "202610162030", HallName: "Salle 1", Version: "VOST", FirstPartDuration: 10, BookingURL: "https://www.ticketingcine.com/" + site + "/FRABCDE#showsession?id=emsx" + n + "00000001&ps=ticketingcine"},
-			{ID: "emsx" + n + "00000002", Date: "202610170030", HallName: "Salle ICE", Version: "VF", BookingURL: "https://cinema.example/reserver"},
+			{ID: "emsx" + n + "00000002", Date: "202610170030", HallName: "Salle ICE", Version: "VF", BookingURL: "https://cinema.example/reserver", Headline: "AVEC EQUIPE"},
 			{ID: "emsx" + n + "00000003", Date: "202610151800", HallName: "Salle 1", Version: "VF"},
 		}},
 		{ID: "emsx" + n + "HC42", Title: "Ciné-débat", Sessions: []Session{
@@ -109,6 +110,10 @@ func TestSyncBuildsValidatedSnapshotFromSources(t *testing.T) {
 	overnight := byID["emsx123400000002"]
 	if overnight.ServiceDate != "2026-10-16" || overnight.Format != schedule.FormatICE || overnight.BookingURL != "https://www.ticketingcine.com?EMS1234#showsession?id=emsx123400000002" {
 		t.Fatalf("overnight session=%+v", overnight)
+	}
+	// Labels come from the notes of a session, never from its title.
+	if !slices.Equal(overnight.Labels, []schedule.SessionLabel{schedule.LabelFilmTeam}) || bound.Labels != nil || byID["emsx004200000004"].Labels != nil {
+		t.Fatalf("labels=%v/%v", overnight.Labels, bound.Labels)
 	}
 	if _, ok := byID["emsx123400000003"]; ok {
 		t.Fatal("past session published")
@@ -227,5 +232,27 @@ func TestClientRejectsInvalidSiteBeforeNetwork(t *testing.T) {
 	}
 	if _, err := NewClient(ClientConfig{}); err == nil {
 		t.Fatal("client without proxies accepted")
+	}
+}
+
+func TestNotesGiveLabelsAndNeverFailTheProgramme(t *testing.T) {
+	for _, test := range []struct {
+		notes string
+		want  []schedule.SessionLabel
+	}{
+		{`"headline":"Avec équipe","comment":null`, []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{`"headline":"","comment":"La séance sera suivie d'un échange autour du film"`, []schedule.SessionLabel{schedule.LabelDebate}},
+		{`"headline":12,"comment":["Ciné-débat"]`, nil},
+		{`"version":"VF"`, nil},
+	} {
+		body := `{"jsonrpc":"2.0","id":1,"result":{"schedule":{"events":[{"sessions":[{` + test.notes + `}]}]}}}`
+		program, err := DecodeProgram([]byte(body))
+		if err != nil {
+			t.Fatalf("%s: %v", test.notes, err)
+		}
+		session := program.Events[0].Sessions[0]
+		if got := Labels(session.Headline, session.Comment); !slices.Equal(got, test.want) {
+			t.Errorf("%s: labels=%v", test.notes, got)
+		}
 	}
 }

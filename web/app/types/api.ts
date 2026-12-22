@@ -313,6 +313,13 @@ export interface CatalogDirector extends MovieDirector {
   movie_count: number
 }
 
+export type SessionLabel =
+  | 'film_team'
+  | 'debate'
+  | 'cine_club'
+  | 'relaxed'
+  | 'cine_concert'
+
 export interface Showtime {
   provider: Provider
   id: string
@@ -329,6 +336,8 @@ export interface Showtime {
   movie_url: string | null
   /** The film is not released in France yet that day; absent otherwise. */
   advance_screening?: boolean
+  /** What the cinema adds to this session; left out of an ordinary one. */
+  labels?: SessionLabel[]
 }
 
 export interface TimelineShowtime extends Showtime {

@@ -7,6 +7,7 @@ import (
 
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/ticketingcine"
 )
 
 type Getter interface {
@@ -87,7 +88,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 					booking = schedule.MajesticWebsite(site)
 				}
 				builder.ExtendWindow(date)
-				if err := builder.AddShowtime(schedule.ShowtimeRecord{Provider: schedule.ProviderMajestic, ID: "majestic-showing-" + s.ID, ProviderShowingID: s.ID, TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPartDuration), Language: language, ProviderVersion: version, Format: format, Room: s.HallName, BookingURL: booking}); err != nil {
+				if err := builder.AddShowtime(schedule.ShowtimeRecord{Provider: schedule.ProviderMajestic, ID: "majestic-showing-" + s.ID, ProviderShowingID: s.ID, TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPartDuration), Language: language, ProviderVersion: version, Format: format, Room: s.HallName, BookingURL: booking, Labels: ticketingcine.Labels(s.Headline, s.Comment)}); err != nil {
 					return result, summary, fmt.Errorf("%w: duplicate Majestic showing", schedule.ErrDatasetValidation)
 				}
 			}

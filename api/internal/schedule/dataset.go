@@ -174,6 +174,8 @@ type ShowtimeRecord struct {
 	Format                   Format      `json:"format"`
 	Room                     string      `json:"room"`
 	BookingURL               string      `json:"booking_url"`
+	// Labels are what the cinema adds to this session, in canonical order.
+	Labels []SessionLabel `json:"labels,omitempty"`
 }
 
 func cloneDataset(in Dataset) Dataset {

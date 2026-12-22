@@ -70,6 +70,15 @@ test('timeline and result showtimes describe the same panel item', () => {
     ).advanceScreening,
     true,
   )
+  assert.deepEqual(item.labels, [])
+  assert.deepEqual(
+    timelineInspectorItem(
+      { ...showtime, labels: ['debate'] },
+      theater,
+      '2026-12-02',
+    ).labels,
+    ['debate'],
+  )
   // The cinema logo of the panel opens the film on the cinema's own source.
   assert.equal(item.movieUrl, 'https://www.ugc.fr/film.html?id=1')
   assert.deepEqual(item.end, {
