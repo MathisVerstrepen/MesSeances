@@ -222,6 +222,7 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(noStorePublicTheaterImages, expensiveReads).Get("/api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}", api.publicTheaterImage)
 	router.With(api.requireSchedule, publicReadCache(briefPublicRead)).Get("/api/v1/cities", api.cities)
 	router.With(api.requireSchedule, publicReadCache(revalidatedPublicRead)).Get("/api/v1/cities/{slug}", api.city)
+	router.With(api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/cities/{slug}/programme", api.cityProgramme)
 	router.With(api.requireCatalog, expensiveReads, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies", api.movies)
 	// Each read loads the whole schedule from PostgreSQL and records page
 	// changes under a row lock: only server-side Nuxt, which caches it, may call it.

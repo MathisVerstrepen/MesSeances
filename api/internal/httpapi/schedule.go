@@ -153,6 +153,40 @@ func (api *API) city(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// cityProgramme lists the films of a city by film, over one or several days.
+func (api *API) cityProgramme(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	programme := schedule.CityProgrammeQuery{
+		Slug:          chi.URLParam(r, "slug"),
+		Date:          query.Get("date"),
+		Selection:     schedule.CityProgrammeSelection(query.Get("selection")),
+		TheaterIDs:    parseCSVQuery(query, "theaters"),
+		Language:      schedule.Language(query.Get("language")),
+		StartAfter:    query.Get("start_after"),
+		StartBefore:   query.Get("start_before"),
+		ExcludedTypes: parseCSVQuery(query, "exclude_types"),
+		Sort:          schedule.CityProgrammeSort(query.Get("sort")),
+		Movie:         query.Get("movie"),
+	}
+	for name, target := range map[string]*int{"days": &programme.Days, "limit": &programme.Limit} {
+		if !query.Has(name) {
+			continue
+		}
+		value, err := strconv.Atoi(query.Get(name))
+		if err != nil || value < 1 {
+			writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre "+name+" doit être un entier positif.")
+			return
+		}
+		*target = value
+	}
+	result, err := api.schedule.CityProgramme(programme)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	screeningSummary := false

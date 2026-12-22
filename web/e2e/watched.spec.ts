@@ -322,7 +322,7 @@ for (const policy of policies)
     }
   })
 
-test('films and city walk hidden-only first and final public pages before local 24 slicing, totals, clamp and browser history', async ({
+test('films walk hidden-only first and final public pages before local 24 slicing, totals, clamp and browser history', async ({
   page,
   request,
 }) => {
@@ -330,25 +330,24 @@ test('films and city walk hidden-only first and final public pages before local 
     watchedCatalog: true,
     watchedSlugs: hiddenWatchedSlugs,
   })
-  for (const path of ['/films', '/ville/lille/cinemas']) {
-    await openPage(page, `${path}?sort=title_asc&page=99`)
-    await expect(page).toHaveURL(
-      new RegExp(`${path.replaceAll('/', '\\/')}\\?sort=title_asc&page=2$`),
-    )
-    await expect(page.locator('[data-catalog-movie]')).toHaveCount(6)
-    await expect(page.getByText('30 films', { exact: true })).toBeVisible()
-    await expect(
-      page.locator('[data-catalog-movie="film-watched-129"]'),
-    ).toBeVisible()
-    expect(await page.locator(badge).count()).toBe(0)
-    await page
-      .getByRole('link', { name: /Précédent/ })
-      .last()
-      .click()
-    await expect(page.locator('[data-catalog-movie]')).toHaveCount(24)
-    await page.goBack()
-    await expect(page.locator('[data-catalog-movie]')).toHaveCount(6)
-  }
+  const path = '/films'
+  await openPage(page, `${path}?sort=title_asc&page=99`)
+  await expect(page).toHaveURL(
+    new RegExp(`${path.replaceAll('/', '\\/')}\\?sort=title_asc&page=2$`),
+  )
+  await expect(page.locator('[data-catalog-movie]')).toHaveCount(6)
+  await expect(page.getByText('30 films', { exact: true })).toBeVisible()
+  await expect(
+    page.locator('[data-catalog-movie="film-watched-129"]'),
+  ).toBeVisible()
+  expect(await page.locator(badge).count()).toBe(0)
+  await page
+    .getByRole('link', { name: /Précédent/ })
+    .last()
+    .click()
+  await expect(page.locator('[data-catalog-movie]')).toHaveCount(24)
+  await page.goBack()
+  await expect(page.locator('[data-catalog-movie]')).toHaveCount(6)
   const queries = (await state(request)).publicQueries.filter(
     (item: { path: string }) => item.path === '/api/v1/movies',
   )
@@ -366,6 +365,44 @@ test('films and city walk hidden-only first and final public pages before local 
         item.query.sort === 'title_asc',
     ),
   ).toBe(true)
+})
+
+test('a city hides watched films from its list, its counts and its first page', async ({
+  page,
+  request,
+}) => {
+  await seed(request, {
+    watchedCatalog: true,
+    watchedSlugs: hiddenWatchedSlugs,
+  })
+  await openPage(page, '/ville/lille')
+  const films = page.locator('#city-programme h3')
+  await expect(films).toHaveCount(30)
+  await expect(films.first()).toContainText('Inédit')
+  await expect(page.getByText(/30 films dans 1 cinéma, du /)).toBeVisible()
+  await expect(page.locator(badge)).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: 'Voir plus de films' }),
+  ).toHaveCount(0)
+})
+test('a city adds films in place while it hides watched ones', async ({
+  page,
+  request,
+}) => {
+  await seed(request, {
+    watchedCatalog: true,
+    watchedSlugs: hiddenWatchedSlugs.slice(0, 10),
+  })
+  await openPage(page, '/ville/lille')
+  const films = page.locator('#city-programme h3')
+  await expect(page.getByText(/220 films dans 1 cinéma, du /)).toBeVisible()
+  await expect(films).toHaveCount(40)
+  const more = page.getByRole('link', { name: 'Voir plus de films' })
+  await more.click()
+  await expect(page).toHaveURL(/\/ville\/lille\?page=2$/)
+  await expect(films).toHaveCount(80)
+  await more.click()
+  await expect(films).toHaveCount(120)
 })
 test('home retains its SSR poster list during watched readiness and personalized movie refresh', async ({
   page,

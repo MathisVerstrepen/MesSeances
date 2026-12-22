@@ -524,7 +524,7 @@ const currentCity = computed(() => {
 const cityPage = computed(() => {
   const city = currentCity.value
   return city
-    ? { name: city.name, to: `/ville/${encodeURIComponent(city.slug)}/cinemas` }
+    ? { name: city.name, to: `/ville/${encodeURIComponent(city.slug)}` }
     : null
 })
 

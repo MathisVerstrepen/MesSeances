@@ -151,7 +151,7 @@ Results are stored as `matched`, `ambiguous`, or `not_found`. Failed requests le
 
 The unfiltered `GET /api/v1/theaters` catalog is encoded once per schedule snapshot and photo metadata set, then served pre-compressed with brotli (quality 10) or gzip according to `Accept-Encoding`, so the reverse proxy does not compress it again. It carries a strong `ETag` per encoding and `Cache-Control: max-age=300`: every page load reads it before the first personalized request, so browsers reuse it for five minutes without a round trip, then revalidate and receive `304` while the catalog is unchanged. Photo metadata is still read on every request, so photo changes and removals reach browsers within those five minutes. Requests filtered by `city` or `chain` keep `Cache-Control: no-store` and no ETag.
 
-Other public catalog reads carry a strong `ETag` hashed from the response body and answer `304` to a matching `If-None-Match` (weak comparison, since the reverse proxy marks compressed tags weak); the server still computes each response. `/api/v1/movies`, `/api/v1/movies/upcoming`, `/api/v1/movies/{slug}/showtimes` and `/api/v1/cities/{slug}` use `Cache-Control: no-cache`: clients walk them page by page and require one catalog revision, and some fields depend on the current time, so a cached page must never be reused without revalidation. `/api/v1/timeline`, `/api/v1/search/slot` and `/api/v1/cities` depend only on the published schedule and use `max-age=60`. Errors and responses that set their own policy (`no-store` while the schedule is unavailable) carry no validator.
+Other public catalog reads carry a strong `ETag` hashed from the response body and answer `304` to a matching `If-None-Match` (weak comparison, since the reverse proxy marks compressed tags weak); the server still computes each response. `/api/v1/movies`, `/api/v1/movies/upcoming`, `/api/v1/movies/{slug}/showtimes` and `/api/v1/cities/{slug}` use `Cache-Control: no-cache`: clients walk them page by page and require one catalog revision, and some fields depend on the current time, so a cached page must never be reused without revalidation. `/api/v1/timeline`, `/api/v1/search/slot`, `/api/v1/cities` and `/api/v1/cities/{slug}/programme` depend only on the published schedule and the day, and use `max-age=60`. Errors and responses that set their own policy (`no-store` while the schedule is unavailable) carry no validator.
 
 The web build writes brotli (quality 11) and gzip copies of public assets over 1 KB (`nitro.compressPublicAssets`), and Nitro serves the copy the browser accepts with `Vary: Accept-Encoding`; the reverse proxy leaves already-encoded responses alone and compresses dynamic HTML and JSON. Nitro labels scripts `text/javascript`, so the proxy's compressible types must include it.
 
@@ -257,11 +257,34 @@ The authenticated `/admin/sync` operational journal retains the original failure
 
 Backend operational logs use JSON on stderr. Prometheus metrics are available without application authentication at `GET /metrics` on the API listener. Restrict this endpoint with deployment network or reverse-proxy controls; production Compose keeps the API host binding on loopback. The `messeances_http_request_duration_seconds` histogram has buckets up to 180 seconds, the API write timeout, so slow routes keep a measurable p95 instead of landing past the 10-second default.
 
-Each `http_request_completed` log line also reports the PostgreSQL work done for that request: `db_statements` counts statements, including `BEGIN`, `COMMIT` and each statement of a batch, and `db_duration` sums their time in seconds, including reading the rows. Statements that a handler runs concurrently are summed, so `db_duration` can exceed `duration`. Work outside a request context, such as syncs and background workers, is not attributed. A high `db_statements` on a list route usually means one query per item (N+1). Prometheus gets the same figures per method and route, for every request including those that run no statement: `messeances_http_request_db_duration_seconds` uses the HTTP duration buckets, and `messeances_http_request_db_statements` has buckets from 0 to 1000 statements. For example, `sum by (route) (rate(messeances_http_request_db_duration_seconds_sum[1h])) / sum by (route) (rate(messeances_http_request_duration_seconds_sum[1h]))` gives the share of each route's handling time spent in PostgreSQL, which can exceed 1 when statements run concurrently. On production, read them with `docker logs --since 1h messeances-production-api-1 2>&1 | jq -c 'select(.msg == "http_request_completed") | {route, duration, db_statements, db_duration}'`.
+Each `http_request_completed` log line also reports the PostgreSQL work done for that request: `db_statements` counts statements, including `BEGIN`, `COMMIT` and each statement of a batch, and `db_duration` sums their time in seconds, including reading the rows. Statements that a handler runs concurrently are summed, so `db_duration` can exceed `duration`. Work outside a request context is reported by background task instead (see below). A high `db_statements` on a list route usually means one query per item (N+1). Prometheus gets the same figures per method and route, for every request including those that run no statement: `messeances_http_request_db_duration_seconds` uses the HTTP duration buckets, and `messeances_http_request_db_statements` has buckets from 0 to 1000 statements. For example, `sum by (route) (rate(messeances_http_request_db_duration_seconds_sum[1h])) / sum by (route) (rate(messeances_http_request_duration_seconds_sum[1h]))` gives the share of each route's handling time spent in PostgreSQL, which can exceed 1 when statements run concurrently. On production, read them with `docker logs --since 1h messeances-production-api-1 2>&1 | jq -c 'select(.msg == "http_request_completed") | {route, duration, db_statements, db_duration}'`.
+
+PostgreSQL work outside requests goes to `messeances_background_db_duration_seconds_total{task}` and `messeances_background_db_statements_total{task}`: schedule reloads, history workers, provider syncs, account workers and startup. Name a new worker with `observability.WithBackgroundTask`; unnamed work is counted as `other`. A statement is counted when it ends. Reloads run by a request, such as an admin edit, stay attributed to that request.
+
+`messeances_schedule_reload_last_stage_duration_seconds{stage}` holds the stages of the last schedule reload (`load`, `week_history`, `view`), and `messeances_schedule_load_limit_seconds` the time after which `load` is abandoned. The `MesseancesScheduleReloadNearLimit` alert (`deploy/prometheus/messeances.rules.yml`) fires when `load` takes more than 70% of that limit.
+
+The web service exposes its own metrics at `/metrics` on `NUXT_METRICS_PORT` (9464 in production Compose; disabled when empty). That port is separate from the public one and must never be published: Prometheus reads it from the Compose network, as job `messeances-web` with targets `web:9464` and `web-standby:9464`. `messeances_web_render_duration_seconds{page,kind}` measures server renders, API calls included, and `messeances_web_responses_total{page,kind,status,source}` tells renders from page cache answers. `kind` separates full pages from the payloads of in-site navigation. Health checks count as `home` responses.
 
 `messeances_http_consumer_requests_total{consumer,route,status}` counts the requests of known third-party sites that use the public API. A site is recognized by the `User-Agent` prefix it declares, listed in `knownConsumers` (`api/internal/observability/consumers.go`): today `examedia` (`EXAMEDIA (+https://examedia.fr)`), `vixeo` (`Vixeo (+https://vixeo.app)`), `raccord` (`Raccord/1.0`), `radarcine` (`RadarCine/3.0`) and `cinenight` (`CineNight/0.6`). Other clients are not counted there; compare with `messeances_http_requests_total` for the overall traffic. Add a consumer to that list when another site starts using the API; the raw `User-Agent` never becomes a label, so series stay bounded. A `User-Agent` is self-declared and can be copied, so this metric measures volume only and grants nothing. For example, `sum by (route) (increase(messeances_http_consumer_requests_total{consumer="examedia"}[24h]))` gives that site's requests per route over the last day.
 
 For local diagnostics, `SERVER_TIMING_ENABLED=true` adds the same figures to a `Server-Timing: db;dur=<ms>;desc="<n> statements"` response header, shown in the browser developer tools' Timing tab. It covers only statements run before the response's first write. Statement counts can reveal which code path ran, for example whether an account exists, so production Compose does not pass this variable and it must stay off on public deployments.
+
+## Production deployment
+
+`make prod` pulls the images, then replaces the API, `web` and `web-standby` one after the other, each step waiting for healthy containers. A single `docker compose up` for everything stops both web containers at once: use it only when an interruption is acceptable. If the new `web` never becomes healthy, the command stops there and `web-standby` keeps serving the previous version. `IMAGE_TAG=X.Y.Z make prod` deploys a given version the same way.
+
+`web-standby` is the same image on its own loopback port (`WEB_STANDBY_PUBLISHED_PORT`). It only receives traffic if the reverse proxy lists it as a backup, which this repository does not configure:
+
+```nginx
+upstream messeances_web {
+    keepalive 16;
+    # Never marked as down: a refused connection moves on to the backup at once.
+    server 127.0.0.1:3000 max_fails=0;
+    server 127.0.0.1:3002 max_fails=0 backup;
+}
+```
+
+Start `web-standby` before adding it to Nginx. The API still has a single instance: while it restarts, for a few seconds, its routes answer `502` and pages missing from the page cache answer `503`.
 
 ## Production analytics
 
@@ -321,7 +344,7 @@ sudo journalctl --vacuum-time=30d
 ```sh
 sudo systemd-analyze cat-config systemd/journald.conf | grep -E '^(MaxRetentionSec=30day|MaxFileSec=1day)$'
 sudo journalctl --disk-usage
-for service in postgres umami-postgres umami umami-retention api web; do
+for service in postgres umami-postgres umami umami-retention api web web-standby; do
   container_id="$(docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml ps -q "$service")"
   test -n "$container_id"
   test "$(docker inspect --format '{{.HostConfig.LogConfig.Type}}' "$container_id")" = journald
@@ -399,7 +422,7 @@ make web-vitals URL="http://localhost:3000/" RUNS=3 CHROME_BIN="/absolute/path/t
 make web-vitals URL="http://localhost:3000/films" RUNS=3 CHROME_BIN="/absolute/path/to/chrome"
 make web-vitals URL="http://localhost:3000/film/<current-film-slug>" RUNS=3 CHROME_BIN="/absolute/path/to/chrome"
 make web-vitals URL="http://localhost:3000/cinema/<current-cinema-slug>" RUNS=3 CHROME_BIN="/absolute/path/to/chrome"
-make web-vitals URL="http://localhost:3000/ville/<current-city-slug>/cinemas" RUNS=3 CHROME_BIN="/absolute/path/to/chrome"
+make web-vitals URL="http://localhost:3000/ville/<current-city-slug>" RUNS=3 CHROME_BIN="/absolute/path/to/chrome"
 ```
 
 Local HTML and JSON reports are written under `web/.lighthouseci/reports/` and ignored by Git. Record exact URL, report filenames, and median LCP, CLS, and TBT for each template separately. Do not average templates together, and report threshold failures unchanged.

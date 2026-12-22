@@ -16,8 +16,16 @@ API_URL ?= http://localhost:8080
 CHROME_BIN ?= google-chrome
 RUNS ?= 3
 
+PROD_COMPOSE = docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml
+
+# One `up` for everything would stop web and web-standby together. In steps, one
+# of them always answers, and a new web that fails to start leaves the old
+# standby serving.
 prod:
-	docker compose --env-file deploy/.env.production -f deploy/compose.production.yaml up -d --wait --pull always
+	$(PROD_COMPOSE) pull
+	$(PROD_COMPOSE) up -d --wait api
+	$(PROD_COMPOSE) up -d --wait --no-deps web
+	$(PROD_COMPOSE) up -d --wait
 
 install:
 	cd api && go mod download

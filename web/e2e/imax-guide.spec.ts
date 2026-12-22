@@ -527,10 +527,10 @@ test('guide highlights Odysseum and sends the full cinema list to the IMAX direc
   )
   await expect(
     venues.getByRole('link', { name: 'Montpellier', exact: true }).first(),
-  ).toHaveAttribute('href', '/ville/montpellier/cinemas')
+  ).toHaveAttribute('href', '/ville/montpellier')
   await expect(
     spotlight.getByRole('link', { name: 'Montpellier', exact: true }),
-  ).toHaveAttribute('href', '/ville/montpellier/cinemas')
+  ).toHaveAttribute('href', '/ville/montpellier')
   const otherFormats = venues.getByRole('region', {
     name: 'Les autres expériences IMAX en France',
     exact: true,

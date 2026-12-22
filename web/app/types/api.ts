@@ -1151,6 +1151,108 @@ export interface CitiesResponse {
   items: CityInventoryItem[]
 }
 
+export type CityProgrammeSelection = 'all' | 'new' | 'classics'
+export type CityProgrammeSort = 'showtimes' | 'next' | 'title' | 'cycles'
+
+export interface CityProgrammeQuery {
+  date?: string
+  days?: number
+  selection?: CityProgrammeSelection
+  theaters?: string
+  language?: QueryLanguage
+  start_after?: string
+  start_before?: string
+  /** Hidden session types, comma separated. */
+  exclude_types?: string
+  sort?: CityProgrammeSort
+  limit?: number
+  /** One film, with all its sessions. */
+  movie?: string
+}
+
+/** A session without what its film and its cinema already say. */
+export type CityProgrammeShowtime = Pick<
+  Showtime,
+  | 'provider'
+  | 'id'
+  | 'start_time'
+  | 'end_time'
+  | 'estimated_end_time'
+  | 'estimated_end_ads_minutes'
+  | 'language'
+  | 'format'
+  | 'room'
+  | 'booking_url'
+  | 'advance_screening'
+  | 'labels'
+> & { date: string }
+
+export interface CityProgrammeTheater {
+  provider: Provider
+  id: string
+  slug: string
+  name: string
+  address: string
+  postal_code: string
+  city: string
+  /** Sessions of the period, whatever the chosen cinemas. */
+  showtime_count: number
+}
+
+export interface CityProgrammeMovieTheater {
+  id: string
+  showtime_count: number
+  movie_url: string | null
+  showtimes: CityProgrammeShowtime[]
+}
+
+export interface CityProgrammeMovie {
+  movie: Movie
+  poster_url: string | null
+  backdrop_url: string | null
+  release_date: string | null
+  directors: MovieDirector[]
+  /** Every session is held before the French release; absent otherwise. */
+  advance_screening?: boolean
+  cycle_director_id: number | null
+  showtime_count: number
+  first_start_time: string
+  last_start_time: string
+  days: { date: string; showtime_count: number }[]
+  /** Whether the cinemas carry their sessions; only counted otherwise. */
+  detailed: boolean
+  theaters: CityProgrammeMovieTheater[]
+}
+
+export interface CityProgrammeResponse {
+  generated_at: string
+  city: City
+  available_dates: string[]
+  from: string
+  through: string
+  /** Dense city: the sessions of its busiest films are only counted. */
+  compact: boolean
+  upcoming_movie_count: number
+  upcoming_classic_count: number
+  theaters: CityProgrammeTheater[]
+  selections: Record<CityProgrammeSelection, number>
+  showtime_count: number
+  theater_count: number
+  total: number
+  cycles: {
+    director: MovieDirector
+    movie_count: number
+    theater_ids: string[]
+  }[]
+  items: CityProgrammeMovie[]
+  other_movies: {
+    slug: string
+    title: string
+    poster_url: string | null
+    next_date: string
+  }[]
+}
+
 export interface CityDetailResponse {
   generated_at: string
   city: City

@@ -113,10 +113,10 @@ test('film links from a cinema context never drop that cinema', async () => {
     assert.doesNotMatch(value, /`\/film\/\$\{/, path)
     assert.match(value, /\b(?:filmTarget|cinemaMovieTarget)\(/, path)
   }
-  // The city day keeps the section's cinema; search groups keep its cinemas.
+  // The city keeps the cinemas showing the film; search groups keep theirs.
   assert.match(
     await read('pages/ville/[slug]/index.vue'),
-    /filmHref\(group\.movie\.slug, section\.theater\.id\)/,
+    /filmTarget\(\s*film\.movie\.slug,\s*filmLinkTheaters\(film\)/,
   )
   assert.match(
     await read('pages/recherche.vue'),

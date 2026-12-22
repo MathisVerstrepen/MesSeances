@@ -144,6 +144,10 @@ func TestArrondissementLinksResolveToTheirCity(t *testing.T) {
 		if err != nil || detail.City != (City{Name: "Paris", Slug: "paris"}) || len(detail.Theaters) != 2 {
 			t.Fatalf("City(%q)=%+v err=%v", slug, detail.City, err)
 		}
+		programme, err := service.CityProgramme(CityProgrammeQuery{Slug: slug})
+		if err != nil || programme.City != detail.City || len(programme.Theaters) != 2 {
+			t.Fatalf("CityProgramme(%q)=%+v err=%v", slug, programme.City, err)
+		}
 	}
 	for _, city := range []string{"paris", "paris-10e-arrondissement", "Paris 10e arrondissement"} {
 		if theaters := service.Theaters(TheaterCatalogQuery{City: city}); len(theaters) != 2 || theaters[0].City != "Paris" || theaters[1].CitySlug != "paris" {

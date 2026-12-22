@@ -741,6 +741,135 @@ export function cityDetail(slug, mode = 'populated') {
     },
   }
 }
+const programmeHour = (index) => String(14 + (index % 8)).padStart(2, '0')
+// The films of a city: every discovery film at its main cinema, three of them
+// at the second one, on the fixture day only. Longer lists come from `films`,
+// each film then having one session at the main cinema.
+export function cityProgramme(
+  slug,
+  query,
+  {
+    mode = 'populated',
+    films = null,
+    advance = false,
+    weekMovies = undefined,
+  } = {},
+) {
+  const detail = cityDetail(slug, mode)
+  if (!detail) return null
+  const [main] = detail.theaters
+  const from = query.get('date') || date
+  // Like the API, a city opens on the week.
+  const oneDay = query.has('date') || query.has('movie')
+  const days = Number(query.get('days') || (oneDay ? 1 : 7))
+  const through = new Date(`${from}T12:00:00Z`)
+  through.setUTCDate(through.getUTCDate() + days - 1)
+  const inPeriod = from === date && mode !== 'empty'
+  const requested = query.get('theaters')?.split(',')
+  const session = (index, venue) => ({
+    provider: venue.provider,
+    id: `fixture-city-${venue.id}-${index}`,
+    date,
+    start_time: `${date}T${programmeHour(index)}:00:00+02:00`,
+    end_time: `${date}T${programmeHour(index)}:59:00+02:00`,
+    estimated_end_time: null,
+    estimated_end_ads_minutes: null,
+    language: index % 2 ? 'VOSTFR' : 'VF',
+    format: index === 1 ? 'IMAX' : '2D',
+    room: '1',
+    booking_url:
+      index === 0 ? 'https://www.ugc.fr/reservationSeances.html?id=1' : null,
+  })
+  const venuesOf = (index) =>
+    detail.theaters.filter(
+      (venue) =>
+        venue.id === main.id ||
+        (!films && index < 3 && venue.id === alternativeTheater.id),
+    )
+  const inventory = (films ?? discoveryMovies).map((entry, index) => ({
+    entry,
+    venues: venuesOf(index).map((venue) => ({
+      id: venue.id,
+      showtime_count: 1,
+      movie_url: 'https://www.ugc.fr/film.html?id=17747',
+      showtimes: [session(index, venue)],
+    })),
+  }))
+  const items = inventory
+    .filter(
+      ({ entry }) => !query.get('movie') || entry.slug === query.get('movie'),
+    )
+    .map(({ entry, venues }) => {
+      const theaters = venues.filter(
+        (venue) =>
+          (!requested || requested.includes(venue.id)) &&
+          (!query.get('language') ||
+            venue.showtimes[0].language === query.get('language')),
+      )
+      return {
+        movie: entry,
+        poster_url: null,
+        backdrop_url: null,
+        release_date: entry.release_date,
+        directors: [{ id: 1, name: 'Agnès Fixture' }],
+        advance_screening: advance || undefined,
+        cycle_director_id: null,
+        showtime_count: theaters.length,
+        first_start_time: theaters[0]?.showtimes[0].start_time,
+        last_start_time: theaters.at(-1)?.showtimes[0].start_time,
+        days: [{ date, showtime_count: theaters.length }],
+        detailed: true,
+        theaters,
+      }
+    })
+    .filter((item) => inPeriod && item.theaters.length > 0)
+  if (query.get('sort') === 'title')
+    items.sort((left, right) =>
+      left.movie.title.localeCompare(right.movie.title, 'fr'),
+    )
+  const count = (venue) =>
+    inPeriod
+      ? inventory.filter(({ venues }) =>
+          venues.some(({ id }) => id === venue.id),
+        ).length
+      : 0
+  const selections = {
+    all: inPeriod ? inventory.length : 0,
+    new: inPeriod ? inventory.length : 0,
+    classics: 0,
+  }
+  return {
+    generated_at: generatedAt,
+    city: { ...detail.city, theaters: undefined },
+    available_dates: mode === 'empty' ? [] : [date],
+    from,
+    through: through.toISOString().slice(0, 10),
+    compact: films !== null,
+    upcoming_movie_count: weekMovies ?? inventory.length,
+    upcoming_classic_count: 0,
+    theaters: detail.theaters
+      .map((venue) => ({
+        provider: venue.provider,
+        id: venue.id,
+        slug: venue.slug,
+        name: venue.name,
+        address: venue.address,
+        postal_code: venue.postal_code,
+        city: venue.city,
+        showtime_count: count(venue),
+      }))
+      .sort((left, right) => right.showtime_count - left.showtime_count),
+    selections,
+    showtime_count: items.reduce((sum, item) => sum + item.showtime_count, 0),
+    theater_count: new Set(
+      items.flatMap((item) => item.theaters.map((venue) => venue.id)),
+    ).size,
+    total: items.length,
+    cycles: [],
+    items: items.slice(0, Number(query.get('limit') || 40)),
+    other_movies: [],
+  }
+}
 export function movieSchedule(slug, query, mode = 'populated') {
   const canonicalSlug = slug === 'merged-film' ? movie.slug : slug
   const candidate =

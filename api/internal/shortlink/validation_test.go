@@ -25,6 +25,9 @@ func TestValidTargetAcceptsSupportedRoutesAndQueries(t *testing.T) {
 		"/cinema/ugc-lille?date=2026-08-22",
 		"/cinema/ugc-lille?view=films",
 		"/cinema/ugc-lille?date=2026-08-22&grouping=movie&layout=lines&view=films&shared_theaters=ugc-25%2Ckinepolis_42",
+		"/ville/villeneuve-d_ascq",
+		"/ville/paris?selection=classics&date=2026-12-23&theaters=ugc-25%2Cmk2-1&language=VOSTFR&hours=soir&sort=title&page=2",
+		"/ville/paris?period=week",
 		"/ville/villeneuve-d_ascq/cinemas",
 	} {
 		if !ValidTarget(target) {
@@ -89,7 +92,7 @@ func TestValidTargetRejectsUnsupportedOrUnsafeTargets(t *testing.T) {
 	for _, target := range []string{
 		"", "planning", "//evil.example/x", "/\\evil", "https://evil.example/", "/films#x",
 		"/films/", "/film//x", "/film/.", "/film/..", "/film/%2e%2e", "/film/caf%C3%A9", "/film/-slug", "/film/slug!",
-		"/cinemas", "/cinemas?q=Lille", "/cinemas?%71=Lille", "/cinemas?shared_theaters=ugc-25", "/cinemas?q=Lille&shared_theaters=ugc-25", "/credits?q=x", "/admin", "/ville/lille/cinemas/extra",
+		"/cinemas", "/cinemas?q=Lille", "/cinemas?%71=Lille", "/cinemas?shared_theaters=ugc-25", "/cinemas?q=Lille&shared_theaters=ugc-25", "/credits?q=x", "/admin", "/ville/lille/cinemas/extra", "/ville/-lille", "/ville/lille?unknown=x", "/ville/lille/cinemas?date=2026-12-23",
 		"/?q=x", "/films?unknown=x", "/cinema/ugc-lille?unknown=x", "/films?q=x&q=y", "/films?q=x&%71=y", "/films?", "/films?q=x&",
 		"/films?q=%", "/films?q=%0A", "/films?q=%00", "/films?%0A=x", "/films?q=x\r\nInjected:x",
 		"/films?unsupported_date=2026-08-22", strings.Repeat("/", 2049), "/films?q=" + strings.Repeat("x", 2048),
@@ -111,7 +114,7 @@ func TestValidTargetPreservesBoundaryAndEncodedValues(t *testing.T) {
 	}
 }
 
-func TestValidTargetAcceptsSharedTheatersOnSevenShareRoutes(t *testing.T) {
+func TestValidTargetAcceptsSharedTheatersOnEveryShareRoute(t *testing.T) {
 	for _, target := range []string{
 		"/planning?shared_theaters=ugc-25%2Ckinepolis_42",
 		"/recherche?date=2026-08-22&shared_theaters=ugc-25,kinepolis_42",
@@ -119,6 +122,7 @@ func TestValidTargetAcceptsSharedTheatersOnSevenShareRoutes(t *testing.T) {
 		"/credits?shared_theaters=ugc-25,kinepolis_42",
 		"/film/ugc-film-42?shared_theaters=ugc-25,kinepolis_42",
 		"/cinema/ugc-lille?date=2026-08-22&shared_theaters=ugc-25,kinepolis_42",
+		"/ville/lille?selection=new&shared_theaters=ugc-25,kinepolis_42",
 		"/ville/lille/cinemas?shared_theaters=ugc-25,kinepolis_42",
 	} {
 		if !ValidTarget(target) {
