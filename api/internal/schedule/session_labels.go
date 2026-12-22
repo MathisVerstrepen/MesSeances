@@ -50,8 +50,9 @@ func NewSessionLabels(labels ...SessionLabel) []SessionLabel {
 // The patterns read text normalized by liveshow.Normalize: lowercase words
 // without accents, separated by single spaces.
 var (
-	// AVEC EQUIPE, VENUE D'EQUIPE, Visite d'équipe, PRESENCE DE L'EQUIPE.
-	teamVisit = regexp.MustCompile(`\b(?:avec|venue|visite|presence|rencontre)(?: avec| de)?(?: l| d| une partie de l)? equipe\b`)
+	// AVEC EQUIPE, VENUE D'EQUIPE, Visite d'équipe, PRESENCE DE L'EQUIPE, AVPEquipe
+	// and the misspelt « avant premiere equpe » of a Cinéville cinema.
+	teamVisit = regexp.MustCompile(`\b(?:avec|venue|visite|presence|rencontre|avp|avant premiere)(?: avec| de)?(?: l| d| une partie de l)? ?equi?pe\b`)
 	filmTeam  = regexp.MustCompile(`\bequipe (?:du |de )?(?:film|tournage)\b`)
 	// Reprise coup de coeur avec l'équipe du cinéma: another team.
 	otherTeam  = regexp.MustCompile(`^ (?:d|de|des|du|municipale|pedagogique|educative|soignante|medicale)\b`)
@@ -77,7 +78,7 @@ var (
 	mascot = regexp.MustCompile(`\b(?:pere noel|mascottes?)\b`)
 
 	cineClub    = regexp.MustCompile(`\bcine ?clubs?\b`)
-	relaxed     = regexp.MustCompile(`\b(?:cine ?relax|seances? relax|cine ma difference|tous ensemble au cinem\w*)\b`)
+	relaxed     = regexp.MustCompile(`\b(?:cine ?relax|cine ?serein|seances? relax|cine ma difference|tous ensemble au cinem\w*)\b`)
 	cineConcert = regexp.MustCompile(`\bcine ?concerts?\b`)
 )
 

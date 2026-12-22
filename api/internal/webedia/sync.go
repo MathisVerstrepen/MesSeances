@@ -401,6 +401,7 @@ func showtimeRecord(theaterSourceID, theaterID string, m schedule.MovieRecord, d
 		Provider: schedule.ProviderWebedia, ID: string(schedule.ProviderWebedia) + "-showing-" + id, ProviderShowingID: id,
 		TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end,
 		Language: language, ProviderVersion: version, Format: boxoffice.NormalizeFormat(s.Tags), Room: room, BookingURL: booking,
+		Labels: sessionLabels(s.Tags),
 	}, true
 }
 
@@ -436,6 +437,23 @@ func normalizeVersion(tags []string) (schedule.Language, string, bool) {
 		}
 	}
 	return "", "", false
+}
+
+// exhibitorTag is a label a cinema defines itself, BoostPos.XpEtLabels.CineRencontre
+// or BoostPos.Autres.Debat; its group varies from one site to the next.
+var exhibitorTag = regexp.MustCompile(`^BoostPos\.[A-Za-z]+\.([A-Za-z0-9]+)$`)
+
+var wordBoundary = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+
+// sessionLabels reads the session labels among the tags of one session.
+func sessionLabels(tags []string) []schedule.SessionLabel {
+	var labels []schedule.SessionLabel
+	for _, tag := range tags {
+		if match := exhibitorTag.FindStringSubmatch(tag); match != nil {
+			labels = append(labels, schedule.SessionLabelsFromText(wordBoundary.ReplaceAllString(match[1], "$1 $2"), "")...)
+		}
+	}
+	return schedule.NewSessionLabels(labels...)
 }
 
 func genres(raw json.RawMessage) []string {

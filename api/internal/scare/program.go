@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"messeances/api/internal/liveshow"
 	"messeances/api/internal/schedule"
 )
 
@@ -52,6 +53,7 @@ type Row struct {
 	Version    string      `json:"filmversion"`
 	Audio      string      `json:"filmaudio"`
 	BookingURL string      `json:"showurl"`
+	Event      string      `json:"evenement"`
 }
 
 // Page is one data-fair page.
@@ -190,6 +192,16 @@ func BookingURL(raw string) string {
 		return raw
 	}
 	return ""
+}
+
+// Labels reads the session labels of the event a cinema names. Many platforms
+// repeat the film title there, which says nothing about the session.
+func Labels(r Row) []schedule.SessionLabel {
+	event := Text(r.Event)
+	if liveshow.Normalize(event) == liveshow.Normalize(Text(r.Title)) {
+		return nil
+	}
+	return schedule.SessionLabelsFromText(event, "")
 }
 
 // Genres splits the comma-separated genre list. The dataset serializes a

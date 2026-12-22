@@ -61,6 +61,7 @@ func TestSyncPaginatesAndMapsRows(t *testing.T) {
 	silent["filmversion"], silent["filmduration"] = "VERSION_MUET", 94
 	local := row("1854", "12", "F2", "Film local", "2026-11-27T00:30:00+0100")
 	local["filmversion"], local["filmaudio"], local["showend"] = "VERSION_LOCAL", "ST,7.1", "2026-11-27T02:10:00+0100"
+	local["evenement"] = "Ciné - D&eacute;bat"
 	g := &fixtureGetter{pages: [][]byte{
 		page(t, next, row("1854", "11", "F1", "  Grand  film ", "2026-11-25T14:00:00+0100"), local),
 		page(t, "", silent, row("1000035", "a99", "F1", "Autre", "2026-11-25T18:00:00+01:00")),
@@ -68,6 +69,9 @@ func TestSyncPaginatesAndMapsRows(t *testing.T) {
 	data, summary, err := run(g, "1854", "1000035")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(g.queries[0].URL(), "evenement") {
+		t.Fatal("the event is not requested")
 	}
 	if len(g.queries) != 2 || g.queries[1].After != "1854,1795628700000,40,190619" || !strings.Contains(g.queries[0].URL(), "cineid_in=1854%2C1000035") || !strings.Contains(g.queries[0].URL(), "showstart_gte=2026-11-25") {
 		t.Fatalf("queries=%+v", g.queries)
@@ -90,6 +94,9 @@ func TestSyncPaginatesAndMapsRows(t *testing.T) {
 	overnight := byID["1854-12"]
 	if overnight.ServiceDate != "2026-11-26" || overnight.Language != schedule.LanguageVFSTF || !overnight.EndTime.Equal(overnight.StartTime.Add(100*time.Minute)) {
 		t.Fatalf("overnight=%+v", overnight)
+	}
+	if !slices.Equal(overnight.Labels, []schedule.SessionLabel{schedule.LabelDebate}) || first.Labels != nil {
+		t.Fatalf("labels=%v/%v", overnight.Labels, first.Labels)
 	}
 	mute := byID["1854-13"]
 	if mute.Language != "" || mute.ProviderVersion != "VERSION_MUET" || !strings.HasPrefix(mute.Movie.ProviderID, "1854-t") || mute.Movie.RuntimeMinutes != 94 {
@@ -250,6 +257,26 @@ func TestGenresDropsNullPlaceholder(t *testing.T) {
 	} {
 		if got := Genres(raw); !slices.Equal(got, want) {
 			t.Fatalf("Genres(%q)=%q want %q", raw, got, want)
+		}
+	}
+}
+
+// The events are those published on 2026-12-22.
+func TestLabelsReadTheEventUnlessItIsTheTitle(t *testing.T) {
+	for _, test := range []struct {
+		title, event string
+		want         []schedule.SessionLabel
+	}{
+		{"Grande Chamaille", "Grande Chamaille + présence équipe du film", []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{"Film", "Avant-première : rencontre réalisateur", []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{"Film", "Discussion", []schedule.SessionLabel{schedule.LabelDebate}},
+		{"Film", "Ciné - Club", []schedule.SessionLabel{schedule.LabelCineClub}},
+		{"Le Grand Débat", "LE GRAND DEBAT", nil},
+		{"Film", "RDV DU MARDI 3€ SENIOR", nil},
+		{"Film", "", nil},
+	} {
+		if got := Labels(Row{Title: test.title, Event: test.event}); !slices.Equal(got, test.want) {
+			t.Errorf("%s / %s: labels=%v", test.title, test.event, got)
 		}
 	}
 }
