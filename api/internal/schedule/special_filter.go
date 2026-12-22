@@ -53,4 +53,22 @@ func (f SpecialFilter) matches(showtime Showtime) bool {
 	}
 }
 
+// recordMatcher tells which snapshot sessions the filter keeps, without
+// materializing them. The sessions of activities, talks and on-site shows are
+// for the caller to leave out.
+func (f SpecialFilter) recordMatcher(view *SnapshotView) func(slug string, record ShowtimeRecord) bool {
+	if f == "" {
+		return func(string, ShowtimeRecord) bool { return true }
+	}
+	movies := make(map[string]MovieCatalogItem)
+	return func(slug string, record ShowtimeRecord) bool {
+		movie, ok := movies[slug]
+		if !ok {
+			movie = materializeCatalogMovie(view, record.Movie)
+			movies[slug] = movie
+		}
+		return f.matches(Showtime{Movie: Movie{SpecialScreening: movie.SpecialScreening}, AdvanceScreening: isAdvanceScreening(view, record), Labels: record.Labels, Classic: isClassic(movie, record)})
+	}
+}
+
 func isSpecialLabel(label SessionLabel) bool { return slices.Contains(specialLabels, label) }

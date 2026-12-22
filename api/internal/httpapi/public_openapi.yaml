@@ -248,6 +248,12 @@ paths:
           description: Projections particulières à retirer du catalogue, séparées par des virgules parmi `film_lecture` (ciné-conférences) et `surprise` (films surprise).
           schema:
             type: string
+        - name: special
+          in: query
+          description: "Ne garde que les films qui ont une séance spéciale à venir dans les cinémas et la période demandés : `any` pour toutes, ou un seul type, avec les valeurs de `/api/v1/search/slot`. `showtime_count` ne compte que ces séances, et `include_ended` n'a plus d'effet. Incompatible avec `screening_summary`."
+          schema:
+            type: string
+            enum: [any, advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise, classics, young_audience]
         - name: date
           in: query
           description: Début de la période de séances considérée.

@@ -20,6 +20,7 @@ test('accepts every supported route and owned query key', () => {
     '/recherche?theaters=ugc-25&special=any',
     '/recherche?theaters=ugc-25%2Cugc-26&date=2026-08-22&start_after=18%3A00&finish_before=23%3A00&language=VF&format=2D&include_ads=true&buffer_ads=20&grouping=movie&layout=grid',
     '/films?q=Am%C3%A9lie+Poulain&sort=title&page=2&genres=Animation%2CDrame&duration=medium&date=2026-08-22&date_to=2026-08-24&all_theaters=1',
+    '/films?directors=137427&special=classics',
     '/credits',
     '/film/ugc-film-42?date=2026-08-22&language=VF&format=2D&sort=time',
     '/cinema/ugc-lille?date=2026-08-22',
@@ -67,7 +68,7 @@ test('accepts overlap search links while rejecting duplicates and other routes',
     true,
   )
   assert.equal(isValidShortLinkTarget('/films?allow_overlap=1'), false)
-  assert.equal(isValidShortLinkTarget('/films?special=any'), false)
+  assert.equal(isValidShortLinkTarget('/credits?special=any'), false)
   assert.equal(
     isValidShortLinkTarget('/recherche?allow_overlap=1&allow_overlap=0'),
     false,

@@ -404,3 +404,61 @@ test('genres collapse to two rows with an inline expansion action and preserve h
   await trigger.click()
   await assertTwoRows()
 })
+
+test('special sessions filter the catalogue and stay in the URL', async ({
+  page,
+}, testInfo) => {
+  await openCatalog(page)
+  const requested = (special: string | null) =>
+    page.waitForRequest((request) => {
+      const url = new URL(request.url())
+      return (
+        url.pathname === '/api/v1/movies' &&
+        url.searchParams.get('special') === special
+      )
+    })
+  const trigger = page.getByRole('button', {
+    name: /Afficher les filtres avancés/,
+  })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: 'Filtres avancés' })
+  const special = dialog.getByRole('combobox', { name: 'Séances spéciales' })
+  await expect(special).toHaveValue('ALL')
+  await special.selectOption({ label: 'Classiques et cultes' })
+  await special.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('film-special.png') })
+  const filtered = requested('classics')
+  await dialog.getByRole('button', { name: 'Appliquer', exact: true }).click()
+  await filtered
+  await expect(page).toHaveURL('/films?special=classics')
+  await expect(trigger).toHaveAccessibleName(
+    'Afficher les filtres avancés (1 actif)',
+  )
+  await trigger.click()
+  await expect(special).toHaveValue('classics')
+  const cleared = requested(null)
+  await dialog.getByRole('button', { name: 'Effacer les filtres' }).click()
+  await cleared
+  await expect(page).toHaveURL('/films')
+  await expect(special).toHaveValue('ALL')
+})
+
+test('an empty special catalogue names the filter', async ({ page }) => {
+  await page.route(/\/api\/v1\/movies(?:\?|$)/, (route) =>
+    route.fulfill({
+      json: {
+        items: [],
+        available_genres: [],
+        page: 1,
+        page_size: 24,
+        total: 0,
+        generated_at: generatedAt,
+        catalog_revision: 'filter-fixture',
+      },
+    }),
+  )
+  await openPage(page, '/films?special=cine_club&all_theaters=1')
+  await expect(
+    page.getByText('type de séance : Ciné-club', { exact: false }),
+  ).toBeVisible()
+})
