@@ -87,13 +87,13 @@ func TestMatchedCorrectionIntegration(t *testing.T) {
 	match := func(provider, id, title string, runtime int, tmdbID int64) Match {
 		return Match{SourceProvider: provider, SourceMovieID: id, MetadataProvider: ProviderTMDB, Status: StatusMatched, MetadataMovieID: tmdbID, Score: .8, NormalizedSourceTitle: NormalizeTitle(title), SourceRuntimeMinutes: runtime, Candidates: []Candidate{{ID: tmdbID, Title: "Candidate conservé", Score: .8}}, EvaluatedAt: fixtureNow, RetryAfter: fixtureNow.Add(metadataTTL)}
 	}
-	if err := store.Publish(ctx, match(SourceUGC, "10", "Bravo corrected source", 90, 42), oldMetadata); err != nil {
+	if err := store.Publish(ctx, Publication{Match: match(SourceUGC, "10", "Bravo corrected source", 90, 42), Metadata: oldMetadata}); err != nil {
 		t.Fatal("publish corrected-source fixture failed")
 	}
-	if err := store.Publish(ctx, match(SourceKinepolis, "K10", "Delta remaining source", 93, 42), oldMetadata); err != nil {
+	if err := store.Publish(ctx, Publication{Match: match(SourceKinepolis, "K10", "Delta remaining source", 93, 42), Metadata: oldMetadata}); err != nil {
 		t.Fatal("publish old-identity peer fixture failed")
 	}
-	if err := store.Publish(ctx, match(SourceUGC, "11", "Charlie target source", 91, 99), staleReplacement); err != nil {
+	if err := store.Publish(ctx, Publication{Match: match(SourceUGC, "11", "Charlie target source", 91, 99), Metadata: staleReplacement}); err != nil {
 		t.Fatal("publish replacement-identity peer fixture failed")
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO movie_matches (source_provider,source_movie_id,metadata_provider,status,metadata_movie_id,score,normalized_source_title,source_runtime_minutes,candidates,evaluated_at,retry_after,updated_at)

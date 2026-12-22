@@ -190,7 +190,7 @@ func historyOriginalLanguage(t *testing.T, pool *pgxpool.Pool, source string, tm
 	t.Helper()
 	match := enrichment.Match{SourceProvider: enrichment.SourceUGC, SourceMovieID: source, MetadataProvider: enrichment.ProviderTMDB, Status: enrichment.StatusMatched, MetadataMovieID: tmdbID, Score: 1, NormalizedSourceTitle: "fixture", SourceRuntimeMinutes: 100, Candidates: []enrichment.Candidate{{ID: tmdbID, Title: "Fixture", Runtime: 100, Score: 1}}, EvaluatedAt: now, RetryAfter: now.Add(30 * 24 * time.Hour)}
 	metadata := enrichment.Metadata{Provider: enrichment.ProviderTMDB, ProviderMovieID: tmdbID, Locale: enrichment.LocaleFrench, ProviderTitle: "Fixture", LocalizedTitle: "Fixture", OriginalLanguage: language, RuntimeMinutes: 100, Genres: []string{}, FetchedAt: now, RefreshAfter: now.Add(30 * 24 * time.Hour)}
-	if err := enrichment.NewPostgresStore(pool).Publish(t.Context(), match, metadata); err != nil {
+	if err := enrichment.NewPostgresStore(pool).Publish(t.Context(), enrichment.Publication{Match: match, Metadata: metadata}); err != nil {
 		t.Fatal(err)
 	}
 }

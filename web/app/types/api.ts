@@ -728,7 +728,8 @@ export interface AdminPendingMatch {
   source_detail_url: string
   status: AdminPendingMatchStatus
   candidates: AdminTMDBCandidate[]
-  evaluated_at: string
+  /** Null for a film no TMDB matching run ever evaluated. */
+  evaluated_at: string | null
   updated_at?: string
   current_match?: AdminTMDBCandidate
 }

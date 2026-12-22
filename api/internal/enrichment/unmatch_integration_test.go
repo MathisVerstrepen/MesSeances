@@ -56,7 +56,7 @@ func TestUnmatchIntegration(t *testing.T) {
 	for _, id := range []string{"10", "11"} {
 		title := map[string]string{"10": "LE CID (COMEDIE-FRANCAISE)", "11": "LE CID"}[id]
 		match := Match{SourceProvider: SourceUGC, SourceMovieID: id, MetadataProvider: ProviderTMDB, Status: StatusMatched, MetadataMovieID: 1341468, Score: .98, NormalizedSourceTitle: NormalizeTitle(title), SourceRuntimeMinutes: 140, Candidates: []Candidate{{ID: 1341468, Title: "Le Cid", Score: .98}}, EvaluatedAt: fixtureNow, RetryAfter: fixtureNow.Add(metadataTTL)}
-		if err := store.Publish(ctx, match, older); err != nil {
+		if err := store.Publish(ctx, Publication{Match: match, Metadata: older}); err != nil {
 			t.Fatalf("publish matched fixture %s failed: %v", id, err)
 		}
 	}

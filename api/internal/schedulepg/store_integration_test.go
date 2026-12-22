@@ -261,7 +261,7 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		match := enrichment.Match{SourceProvider: enrichment.SourceUGC, SourceMovieID: "200", MetadataProvider: enrichment.ProviderTMDB, Status: enrichment.StatusMatched, MetadataMovieID: 42, Score: 1, NormalizedSourceTitle: "film a", SourceRuntimeMinutes: 100, Candidates: []enrichment.Candidate{{ID: 42, Title: "Film A", Runtime: 100, Score: 1}}, EvaluatedAt: now, RetryAfter: now.Add(30 * 24 * time.Hour)}
 		metadata := enrichment.Metadata{Provider: enrichment.ProviderTMDB, ProviderMovieID: 42, IMDBID: "tt1234567", Locale: enrichment.LocaleFrench, ProviderTitle: "Film A", LocalizedTitle: "Film A", Overview: "Résumé", ReleaseDate: "2026-01-02", PosterURL: "https://image.tmdb.org/t/p/w500/a.jpg", BackdropURL: "https://image.tmdb.org/t/p/w780/a.jpg", TrailerVFYouTubeKey: "FRoff123456", TrailerVOYouTubeKey: "ENoff123456", RuntimeMinutes: 100, Genres: []string{"Drame"}, FetchedAt: now, RefreshAfter: now.Add(30 * 24 * time.Hour)}
 		metadata.MetacriticID, metadata.MetacriticChecked = "movie/film-a", true
-		if err := enrichment.NewPostgresStore(pool).Publish(ctx, match, metadata); err != nil {
+		if err := enrichment.NewPostgresStore(pool).Publish(ctx, enrichment.Publication{Match: match, Metadata: metadata}); err != nil {
 			t.Fatal(err)
 		}
 		loaded, revision, err := store.Load(ctx)
@@ -717,7 +717,7 @@ func TestOriginalLanguagePublicationIntegration(t *testing.T) {
 	metadata := enrichment.Metadata{Provider: enrichment.ProviderTMDB, ProviderMovieID: 42, Locale: enrichment.LocaleFrench, ProviderTitle: "Film A", LocalizedTitle: "Film A", RuntimeMinutes: 100, Genres: []string{}, FetchedAt: now, RefreshAfter: now.Add(30 * 24 * time.Hour)}
 	for _, original := range []string{"", "fr", "en", ""} {
 		metadata.OriginalLanguage = original
-		if err := enrichment.NewPostgresStore(pool).Publish(ctx, match, metadata); err != nil {
+		if err := enrichment.NewPostgresStore(pool).Publish(ctx, enrichment.Publication{Match: match, Metadata: metadata}); err != nil {
 			t.Fatal(err)
 		}
 		loaded, _, err := store.Load(ctx)
@@ -822,7 +822,7 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 		return enrichment.Match{SourceProvider: provider, SourceMovieID: id, MetadataProvider: enrichment.ProviderTMDB, Status: enrichment.StatusMatched, MetadataMovieID: 42, Score: 1, NormalizedSourceTitle: "film a", SourceRuntimeMinutes: 100, Candidates: []enrichment.Candidate{{ID: 42, Title: "Film A", Runtime: 100, Score: 1}}, EvaluatedAt: now, RetryAfter: now.Add(24 * time.Hour)}
 	}
 	enrichmentStore := enrichment.NewPostgresStore(pool)
-	if err := enrichmentStore.Publish(ctx, match(enrichment.SourceUGC, "200"), metadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: match(enrichment.SourceUGC, "200"), Metadata: metadata}); err != nil {
 		t.Fatalf("publish UGC identity evidence: %v", err)
 	}
 	pathe.Showtimes[0].Movie.ProviderID = "film-b"
@@ -845,7 +845,7 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 	if loadedCGR == nil || loadedCGR.Movie.RuntimeMinutes != 0 || !loadedCGR.EndTime.Equal(loadedCGR.StartTime) || loadedCGR.Room != "" || loadedCGR.Language != schedule.Language("SPANISH") {
 		t.Fatalf("loaded CGR showing=%+v", loadedCGR)
 	}
-	if err := enrichmentStore.Publish(ctx, match(enrichment.SourcePathe, "film-b"), metadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: match(enrichment.SourcePathe, "film-b"), Metadata: metadata}); err != nil {
 		t.Fatalf("publish Pathé identity evidence: %v", err)
 	}
 	var anchorProvider, anchorID string
@@ -916,12 +916,12 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 	megaramaMetadata := metadata
 	megaramaMetadata.ProviderMovieID = 43
 	megaramaMetadata.RuntimeMinutes = 123
-	if err := enrichmentStore.Publish(ctx, megaramaMatch, megaramaMetadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: megaramaMatch, Metadata: megaramaMetadata}); err != nil {
 		t.Fatalf("Megarama TMDB match: %v", err)
 	}
 	assertMegaramaEnd(133)
 	megaramaMetadata.RuntimeMinutes = 0
-	if err := enrichmentStore.Publish(ctx, megaramaMatch, megaramaMetadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: megaramaMatch, Metadata: megaramaMetadata}); err != nil {
 		t.Fatal(err)
 	}
 	assertMegaramaEnd(0)
@@ -983,7 +983,7 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 	cinevilleMatch.Candidates = []enrichment.Candidate{{ID: 44, Title: "Event", Runtime: 123, Score: 1}}
 	cinevilleMetadata := metadata
 	cinevilleMetadata.ProviderMovieID, cinevilleMetadata.RuntimeMinutes = 44, 123
-	if err := enrichmentStore.Publish(ctx, cinevilleMatch, cinevilleMetadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: cinevilleMatch, Metadata: cinevilleMetadata}); err != nil {
 		t.Fatal(err)
 	}
 	assertCineville(123)
@@ -1043,7 +1043,7 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 	mk2Match.Candidates = []enrichment.Candidate{{ID: 45, Title: "Silent", Runtime: 123, Score: 1}}
 	mk2Metadata := metadata
 	mk2Metadata.ProviderMovieID, mk2Metadata.RuntimeMinutes = 45, 123
-	if err := enrichmentStore.Publish(ctx, mk2Match, mk2Metadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: mk2Match, Metadata: mk2Metadata}); err != nil {
 		t.Fatal(err)
 	}
 	assertMK2(123)
@@ -1116,7 +1116,7 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 	grandMatch.Candidates = []enrichment.Candidate{{ID: 46, Title: "Event", Runtime: 123, Score: 1}}
 	grandMetadata := metadata
 	grandMetadata.ProviderMovieID, grandMetadata.RuntimeMinutes = 46, 123
-	if err := enrichmentStore.Publish(ctx, grandMatch, grandMetadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: grandMatch, Metadata: grandMetadata}); err != nil {
 		t.Fatal(err)
 	}
 	assertGrand(123)
@@ -1192,7 +1192,7 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 	noeMatch.Candidates = []enrichment.Candidate{{ID: 47, Title: "Noé independent film", Runtime: 123, Score: 1}}
 	noeMetadata := metadata
 	noeMetadata.ProviderMovieID, noeMetadata.RuntimeMinutes = 47, 123
-	if err := enrichmentStore.Publish(ctx, noeMatch, noeMetadata); err != nil {
+	if err := enrichmentStore.Publish(ctx, enrichment.Publication{Match: noeMatch, Metadata: noeMetadata}); err != nil {
 		t.Fatal(err)
 	}
 	assertNoe(123)

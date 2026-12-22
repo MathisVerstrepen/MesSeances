@@ -36,8 +36,8 @@ func capUndatedLiveShowCandidates(scores []scoredCandidate, showing time.Time) {
 
 // datedForLiveShow reports whether a TMDB movie already known to the store is
 // released close enough to a live-show broadcast to be reused for it.
-func (m *Matcher) datedForLiveShow(ctx context.Context, tmdbID int64, showing time.Time) (bool, error) {
-	metadata, found, err := m.store.Metadata(ctx, ProviderTMDB, tmdbID, LocaleFrench)
+func datedForLiveShow(ctx context.Context, batch *publicationBatch, tmdbID int64, showing time.Time) (bool, error) {
+	metadata, found, err := batch.metadata(ctx, tmdbID)
 	if err != nil || !found {
 		return false, err
 	}

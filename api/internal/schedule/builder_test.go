@@ -123,14 +123,14 @@ func TestSyncLocationValidatesCanonicalDates(t *testing.T) {
 	}
 }
 
-func TestDatasetBuilderKeepsFirstTMDBLink(t *testing.T) {
+func TestDatasetBuilderKeepsFirstFilmLinks(t *testing.T) {
 	b := NewDatasetBuilder(ProviderMajestic, "2026-08-15", time.Now(), BuilderOptions{})
-	for _, link := range []int64{0, 42, 7} {
-		if !b.MergeMovie(MovieRecord{ProviderID: "m", Title: "Film", SourceTMDBID: link}) {
+	for index, link := range []int64{0, 42, 7} {
+		if !b.MergeMovie(MovieRecord{ProviderID: "m", Title: "Film", SourceTMDBID: link, SourceAllocineID: []string{"", "a", "b"}[index]}) {
 			t.Fatalf("link %d conflicts", link)
 		}
 	}
-	if got := b.Movie("m").SourceTMDBID; got != 42 {
-		t.Fatalf("link=%d", got)
+	if got := b.Movie("m"); got.SourceTMDBID != 42 || got.SourceAllocineID != "a" {
+		t.Fatalf("movie=%+v", got)
 	}
 }
