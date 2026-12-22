@@ -41,7 +41,12 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 		if err != nil {
 			t.Fatal("seeded sources migration unavailable")
 		}
-		sites = append(sites, regexp.MustCompile(`'(EMS[0-9]{4})'`).FindAllStringSubmatch(string(migration), -1)...)
+		for _, site := range regexp.MustCompile(`'(EMS[0-9]{4})'`).FindAllStringSubmatch(string(migration), -1) {
+			// Migration 110 dropped this duplicate of a Cinéode cinema.
+			if site[1] != "EMS0791" {
+				sites = append(sites, site)
+			}
+		}
 	}
 	if len(sites) == 0 {
 		t.Fatal("no seeded site")
