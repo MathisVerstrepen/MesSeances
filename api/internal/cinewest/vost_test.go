@@ -20,6 +20,10 @@ func TestSyncTicketVOST(t *testing.T) {
 			s := &p.Events[0].Sessions[0]
 			s.Version, s.Formats, s.Features = "VOST", flags.formats, append(flags.features, "video_imax", "video_3d")
 			s.Comment = "En présence du réalisateur"
+			// The same session repeated with another note must not fail the sync.
+			again := *s
+			again.Comment = ""
+			p.Events[0].Sessions = append(p.Events[0].Sessions, again)
 			setFixtureTicketProgram(f, "EMS1378", p)
 			d, err := syncFixture(t, f)
 			if err != nil {

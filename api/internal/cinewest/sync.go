@@ -78,6 +78,8 @@ func Sync(ctx context.Context, fetcher Fetcher, options SyncOptions) (result sch
 		dates := map[string]bool{}
 		for _, s := range p.shows {
 			if old, ok := seen[s.ID]; ok {
+				// A repeat may word its notes differently; the first labels stay.
+				old.Labels = s.Labels
 				if !reflect.DeepEqual(old, s) {
 					return result, summary, errShape
 				}

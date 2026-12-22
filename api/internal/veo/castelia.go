@@ -113,6 +113,8 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 			}
 			row := schedule.ShowtimeRecord{Provider: schedule.ProviderVeo, ID: "veo-showing-" + showing, ProviderShowingID: showing, TheaterID: t.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPart), Language: language, ProviderVersion: version, Format: format, Room: strings.TrimSpace(s.Room), BookingURL: booking, Labels: ticketingcine.Labels(s.Headline, s.Comment)}
 			if prior, ok := seen[row.ID]; ok {
+				// A repeat may word its notes differently; the first labels stay.
+				prior.Labels = row.Labels
 				if !reflect.DeepEqual(prior, row) {
 					return bad()
 				}

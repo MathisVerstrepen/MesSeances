@@ -1,6 +1,8 @@
 package veo
 
 import (
+	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ func TestSyncCasteliaVOST(t *testing.T) {
 			f := &fixtureGetter{modify: func(op Operation, _ string, b []byte) ([]byte, error) {
 				if op == OperationCastelia {
 					b = []byte(strings.NewReplacer(`"version":"VO"`, `"version":"VOST","headline":"Ciné-débat"`, `"features":["ST"]`, `"features":[`+flags.features+`]`, `https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg`, ``).Replace(string(b)))
+					b = repeatFirstSession(t, b)
 				}
 				return b, nil
 			}}
@@ -41,4 +44,39 @@ func TestSyncCasteliaVOST(t *testing.T) {
 			}
 		})
 	}
+}
+
+// repeatFirstSession lists a session twice, the second time without its note.
+func repeatFirstSession(t *testing.T, body []byte) []byte {
+	t.Helper()
+	var program map[string]any
+	if err := json.Unmarshal(body, &program); err != nil {
+		t.Fatal(err)
+	}
+	repeated := false
+	var visit func(value any)
+	visit = func(value any) {
+		switch v := value.(type) {
+		case map[string]any:
+			if sessions, ok := v["sessions"].([]any); ok && len(sessions) > 0 && !repeated {
+				again := maps.Clone(sessions[0].(map[string]any))
+				delete(again, "headline")
+				v["sessions"], repeated = append(sessions, again), true
+				return
+			}
+			for _, child := range v {
+				visit(child)
+			}
+		case []any:
+			for _, child := range v {
+				visit(child)
+			}
+		}
+	}
+	visit(program)
+	encoded, err := json.Marshal(program)
+	if err != nil || !repeated {
+		t.Fatalf("no session to repeat: %v", err)
+	}
+	return encoded
 }
