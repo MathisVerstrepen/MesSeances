@@ -148,6 +148,9 @@ test('city cinemas order by programme size and drop unused fields', () => {
   const advance = session('z', 'film-2', '2026-11-28T14:00:00Z')
   advance.advance_screening = true
   assert.equal(compactCityShowtime(advance).advance_screening, true)
+  assert.equal(Object.hasOwn(compact, 'labels'), false)
+  advance.labels = ['film_team']
+  assert.deepEqual(compactCityShowtime(advance).labels, ['film_team'])
 })
 
 test('city film artwork is kept once per film, first safe URL wins', () => {

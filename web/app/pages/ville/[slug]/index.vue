@@ -35,6 +35,7 @@ import {
   singularQueryValue,
 } from '~/utils/routeQuery'
 import { sessionLabel } from '~/utils/nonFilm'
+import { sessionLabelNames, spokenNotes } from '~/utils/sessionLabels'
 import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
 import { showtimeInspectorItem } from '~/utils/showtimeInspector'
 import { languageLabel } from '~/utils/showtimeFilters'
@@ -655,8 +656,8 @@ useHead(() => ({
                     :showtime-id="showtime.id"
                     :theater-id="section.theater.id"
                     :start-time="showtime.start_time"
-                    :aria-label="`Réserver ${group.movie.title} à ${label.start}`"
-                    :details-label="`${group.movie.title} à ${label.start}`"
+                    :aria-label="`Réserver ${group.movie.title} à ${label.start}${spokenNotes(sessionLabelNames(showtime.labels))}`"
+                    :details-label="`${group.movie.title} à ${label.start}${spokenNotes(sessionLabelNames(showtime.labels))}`"
                     :details-controls="showtimeInspector.panelId"
                     :details-expanded="showtimeInspector.isOpen(inspector.key)"
                     unstyled
@@ -671,6 +672,9 @@ useHead(() => ({
                       v-if="label.details"
                       :text="label.details"
                       :focusable="false"
+                    /><SessionNotes
+                      :names="sessionLabelNames(showtime.labels)"
+                      class="mt-1 self-start px-1.5 py-1"
                     />
                   </BookingLink>
                 </li>

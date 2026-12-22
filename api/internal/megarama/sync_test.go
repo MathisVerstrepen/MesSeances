@@ -3,6 +3,7 @@ package megarama
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -77,6 +78,15 @@ func TestSyncCompleteDeterministicDataset(t *testing.T) {
 	second, _, err := runFixture(t, g)
 	if err != nil || second.Showtimes[0].ID != r.ID {
 		t.Fatal("unstable repeat")
+	}
+}
+
+func TestSyncReadsSessionLabels(t *testing.T) {
+	g := syncFixture()
+	g.programs["EMS0565"] = strings.Replace(programFixture, `"first_part_duration":10`, `"first_part_duration":10,"headline":"AVEC EQUIPE CINE-DEBAT","comment":"ACCÈS PMR"`, 1)
+	d, _, err := runFixture(t, g)
+	if err != nil || !slices.Equal(d.Showtimes[0].Labels, []schedule.SessionLabel{schedule.LabelFilmTeam}) {
+		t.Fatalf("labels=%+v err=%v", d.Showtimes, err)
 	}
 }
 

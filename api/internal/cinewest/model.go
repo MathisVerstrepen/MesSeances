@@ -3,6 +3,7 @@ package cinewest
 import (
 	"encoding/json"
 	"errors"
+	"messeances/api/internal/ticketingcine"
 	"strconv"
 	"strings"
 )
@@ -124,12 +125,14 @@ type ticketEvent struct {
 	Sessions []ticketSession `json:"sessions"`
 }
 type ticketSession struct {
-	ID        string   `json:"id"`
-	Date      string   `json:"date"`
-	Room      string   `json:"hall_name"`
-	Version   string   `json:"version"`
-	Features  []string `json:"features"`
-	Formats   string   `json:"formats"`
-	FirstPart minutes  `json:"first_part_duration"`
-	Booking   string   `json:"booking_url"`
+	ID        string             `json:"id"`
+	Date      string             `json:"date"`
+	Room      string             `json:"hall_name"`
+	Version   string             `json:"version"`
+	Features  []string           `json:"features"`
+	Formats   string             `json:"formats"`
+	FirstPart minutes            `json:"first_part_duration"`
+	Booking   string             `json:"booking_url"`
+	Headline  ticketingcine.Note `json:"headline"`
+	Comment   ticketingcine.Note `json:"comment"`
 }

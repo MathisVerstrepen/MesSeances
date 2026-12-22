@@ -176,7 +176,7 @@ func loadShowtimeAggregate(ctx context.Context, tx pgx.Tx, version int64, movies
 	}
 	showtimes := []schedule.ShowtimeRecord{}
 	referencedMovies := map[string]bool{}
-	rows, err := tx.Query(ctx, `SELECT provider, id, provider_showing_id, service_date, theater_id, movie_provider_id, start_time, end_time, language, provider_version, format, room, booking_url, first_part_duration_minutes FROM showtimes WHERE generation_id=$1 ORDER BY theater_id, service_date, start_time, id`, version)
+	rows, err := tx.Query(ctx, `SELECT provider, id, provider_showing_id, service_date, theater_id, movie_provider_id, start_time, end_time, language, provider_version, format, room, booking_url, first_part_duration_minutes, labels FROM showtimes WHERE generation_id=$1 ORDER BY theater_id, service_date, start_time, id`, version)
 	if err != nil {
 		return nil, fmt.Errorf("read showtimes failed")
 	}
@@ -185,11 +185,15 @@ func loadShowtimeAggregate(ctx context.Context, tx pgx.Tx, version int64, movies
 		var date time.Time
 		var movieID string
 		var provider, language, format string
-		if err := rows.Scan(&provider, &showing.ID, &showing.ProviderShowingID, &date, &showing.TheaterID, &movieID, &showing.StartTime, &showing.EndTime, &language, &showing.ProviderVersion, &format, &showing.Room, &showing.BookingURL, &showing.FirstPartDurationMinutes); err != nil {
+		var labels []string
+		if err := rows.Scan(&provider, &showing.ID, &showing.ProviderShowingID, &date, &showing.TheaterID, &movieID, &showing.StartTime, &showing.EndTime, &language, &showing.ProviderVersion, &format, &showing.Room, &showing.BookingURL, &showing.FirstPartDurationMinutes, &labels); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("read showtimes failed")
 		}
 		showing.Provider, showing.Language, showing.Format = schedule.Provider(provider), schedule.Language(language), schedule.Format(format)
+		for _, label := range labels {
+			showing.Labels = append(showing.Labels, schedule.SessionLabel(label))
+		}
 		movieKey := string(showing.Provider) + "\x00" + movieID
 		movie, ok := movies[movieKey]
 		if !ok {

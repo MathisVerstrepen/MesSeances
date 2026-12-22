@@ -51,6 +51,10 @@ func materializeShowtime(view *SnapshotView, record ShowtimeRecord, adsMinutes i
 	provider := recordProvider(record.Provider, record.ID)
 	movie := materializeCatalogMovie(view, record.Movie)
 	showtime := Showtime{Provider: provider, ID: record.ID, Movie: Movie{Slug: movie.Slug, Title: movie.Title, OriginalTitle: movie.OriginalTitle, RuntimeMinutes: movie.RuntimeMinutes, UpdatedAt: movie.UpdatedAt, OriginalLanguage: movie.OriginalLanguage, NonFilm: movie.NonFilm, SpecialScreening: movie.SpecialScreening}, StartTime: record.StartTime.UTC(), EndTime: effectiveRecordEnd(view, record).UTC(), Language: record.Language, Format: record.Format, Room: record.Room, BookingURL: &booking, AdvanceScreening: isAdvanceScreening(view, record)}
+	// A game or a talk is named by its own page type.
+	if movie.NonFilm == nil {
+		showtime.Labels = record.Labels
+	}
 	if provider == ProviderOcine && booking == "" {
 		showtime.BookingURL = nil
 	}

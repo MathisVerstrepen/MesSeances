@@ -103,6 +103,26 @@ type Session struct {
 	Formats           string   `json:"formats"`
 	FirstPartDuration Minutes  `json:"first_part_duration"`
 	BookingURL        string   `json:"booking_url"`
+	Headline          Note     `json:"headline"`
+	Comment           Note     `json:"comment"`
+}
+
+// Note is optional display text; any other JSON type reads as empty rather
+// than failing the programme.
+type Note string
+
+func (n *Note) UnmarshalJSON(b []byte) error {
+	var value string
+	if json.Unmarshal(b, &value) != nil {
+		value = ""
+	}
+	*n = Note(value)
+	return nil
+}
+
+// Labels reads the session labels a cinema writes in its headline and comment.
+func Labels(headline, comment Note) []schedule.SessionLabel {
+	return schedule.SessionLabelsFromText(string(headline), string(comment))
 }
 
 // ProgramRequestBody is the JSON-RPC get_prog request for site.

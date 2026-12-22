@@ -28,6 +28,11 @@ func TestProviderRegistryMigrationPreservesEveryProviderIntegration(t *testing.T
 	pool := newHistoryPoolWith(t, func(ctx context.Context, pool *pgxpool.Pool) error {
 		return database.RunMigrationsThrough(ctx, pool, 82)
 	})
+	// The current store writes the labels of migration 108, which adds its own
+	// column below.
+	if _, err := pool.Exec(ctx, `ALTER TABLE showtimes ADD COLUMN labels text[]`); err != nil {
+		t.Fatal(err)
+	}
 	store := NewStore(pool)
 	datasets := registryFixtureDatasets()
 	covered := map[schedule.Provider]bool{}
@@ -64,6 +69,9 @@ func TestProviderRegistryMigrationPreservesEveryProviderIntegration(t *testing.T
 	}
 	beforeCounts := counts()
 
+	if _, err := pool.Exec(ctx, `ALTER TABLE showtimes DROP COLUMN labels`); err != nil {
+		t.Fatal(err)
+	}
 	if err := database.RunMigrations(ctx, pool); err != nil {
 		t.Fatal("registry migration on populated schema", err)
 	}

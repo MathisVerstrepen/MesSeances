@@ -131,6 +131,9 @@ func validateDataset(data Dataset, requireComplete, allowEmptyPublication bool) 
 		if len(showing.ID) > maxIdentityLength || len(showing.ProviderShowingID) > maxIdentityLength || len(showing.ServiceDate) > maxShortFieldLength || len(showing.TheaterID) > maxIdentityLength || len(showing.Movie.ProviderID) > maxIdentityLength || len(showing.Movie.Slug) > maxIdentityLength || len(showing.Movie.Title) > maxNameAndTitleLength || len(showing.Movie.PosterURL) > maxURLLength || len(showing.Movie.Overview) > 10000 || len(showing.Movie.Genres) > 32 || len(showing.Language) > maxShortFieldLength || len(showing.ProviderVersion) > maxShortFieldLength || len(showing.Format) > maxShortFieldLength || len(showing.Room) > maxShortFieldLength || len(showing.BookingURL) > maxURLLength {
 			return fmt.Errorf("showing field limit exceeded")
 		}
+		if !validSessionLabels(showing.Labels) {
+			return fmt.Errorf("invalid showing labels")
+		}
 		theater, ok := theaters[showing.TheaterID]
 		providerShowingKey := string(provider) + "\x00" + showing.ProviderShowingID
 		if !ok || provider != recordProvider(theater.Provider, theater.ID) || data.Provider != ProviderCombined && provider != data.Provider || showing.ID == "" || showing.ProviderShowingID == "" || showing.ID != string(provider)+"-showing-"+showing.ProviderShowingID || !validProviderIdentity(provider, "showing", showing.ProviderShowingID) || showings[showing.ID] || providerShowings[providerShowingKey] {

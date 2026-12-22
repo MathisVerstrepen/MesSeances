@@ -14,6 +14,7 @@ import {
 } from '~/utils/showtimeTiming'
 import { posterImageSources, safeBackdropUrl } from '~/utils/safeImageUrl'
 import { sessionLabel } from '~/utils/nonFilm'
+import { sessionLabelNames, spokenNotes } from '~/utils/sessionLabels'
 
 const props = withDefaults(
   defineProps<{
@@ -31,6 +32,8 @@ const props = withDefaults(
 const kindLabel = computed(() =>
   sessionLabel(props.result.movieSessionType, props.result.advanceScreening),
 )
+// « Équipe du film », « Ciné-club »… belong to this session alone.
+const labelNames = computed(() => sessionLabelNames(props.result.labels))
 
 const emit = defineEmits<{
   toggleSelection: [key: string]
@@ -114,7 +117,7 @@ const filmUrl = computed(() =>
 )
 
 function showtimeLabel() {
-  const timing = showtimeTimingSuffix(timingState.value)
+  const timing = `${spokenNotes(labelNames.value)}${showtimeTimingSuffix(timingState.value)}`
   if (props.scope === 'single-theater')
     return `Séance de ${props.result.movieTitle} à ${formatParisTime(props.result.advertisedStartTime)} au ${props.result.theaterName}${timing}`
   return `${props.result.movieTitle}, séance annoncée à ${formatParisTime(props.result.advertisedStartTime)} au cinéma ${props.result.theaterName}${timing}`
@@ -168,7 +171,8 @@ function formatRoom(room: string) {
         ><span v-else-if="result.end" class="w-14" aria-hidden="true" />
       </div>
       <div
-        class="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
+        class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
+        :class="labelNames.length > 0 ? 'mt-auto pt-5' : 'mt-5'"
       >
         <template v-if="result.language"
           ><LanguageText
@@ -185,6 +189,10 @@ function formatRoom(room: string) {
       <span v-if="!available" class="mt-2 text-xs font-black"
         >Réservation indisponible</span
       >
+      <SessionNotes
+        :names="labelNames"
+        class="-mx-3 -mb-3 mt-3 self-stretch px-3 py-1.5"
+      />
       <ShowtimePastStrike v-if="timingState === 'past'" class="text-muted" />
     </BookingLink>
     <span
@@ -306,6 +314,7 @@ function formatRoom(room: string) {
         kind === 'website' ? label : available ? 'Réserver' : 'Réservation indisponible'
       }}</template>
     </BookingLink>
+    <SessionNotes :names="labelNames" class="-mx-3 -mb-3 mt-3 px-3 py-1.5" />
     <ShowtimePastStrike v-if="timingState === 'past'" class="text-muted" />
   </article>
 
@@ -478,6 +487,7 @@ function formatRoom(room: string) {
         kind === 'website' ? label : available ? 'Réserver' : 'Réservation indisponible'
       }}</template>
     </BookingLink>
+    <SessionNotes :names="labelNames" class="-mx-3 -mb-3 mt-3 px-3 py-1.5" />
     <ShowtimePastStrike v-if="timingState === 'past'" class="text-muted" />
   </article>
 </template>

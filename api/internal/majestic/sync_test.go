@@ -1,10 +1,12 @@
 package majestic
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -172,6 +174,25 @@ func TestMajesticInvalidCinemaAbortsWholeDataset(t *testing.T) {
 	cancel()
 	if _, _, err := Sync(ctx, fixtures(t), SyncOptions{From: "2026-10-16", Now: time.Now()}); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancellation lost", err)
+	}
+}
+
+func TestMajesticSessionLabels(t *testing.T) {
+	g := fixtures(t)
+	labeled := sites[0]
+	g.bodies[labeled] = bytes.Replace(g.bodies[labeled], []byte(`"headline":""`), []byte(`"headline":"Venue d'équipe"`), 1)
+	d, _, err := runFixture(t, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range d.Showtimes {
+		want := []schedule.SessionLabel{schedule.LabelFilmTeam}
+		if r.TheaterID != "majestic-"+labeled {
+			want = nil
+		}
+		if !slices.Equal(r.Labels, want) {
+			t.Errorf("%s: labels=%v", r.TheaterID, r.Labels)
+		}
 	}
 }
 

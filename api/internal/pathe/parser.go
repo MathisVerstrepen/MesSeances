@@ -211,6 +211,7 @@ func parseSession(item sessionResponse, movie show, theater cinema, advertisedDa
 		Format:          normalizeFormat(item.Tags),
 		Room:            room,
 		BookingURL:      bookingURL,
+		Labels:          sessionLabels(item.Tags),
 	}, nil
 }
 
@@ -234,6 +235,21 @@ func normalizeVersion(raw string) (schedule.Language, string, error) {
 	default:
 		return "", "", fmt.Errorf("showtime has unknown version")
 	}
+}
+
+// sessionLabels maps the tags of one session. CINADAPT names the relaxed
+// screenings of Ciné Relax and of partner associations.
+func sessionLabels(tags []string) []schedule.SessionLabel {
+	var labels []schedule.SessionLabel
+	for _, tag := range tags {
+		switch strings.ToLower(tag) {
+		case "avp-equipe", "equipe":
+			labels = append(labels, schedule.LabelFilmTeam)
+		case "cinadapt":
+			labels = append(labels, schedule.LabelRelaxed)
+		}
+	}
+	return schedule.NewSessionLabels(labels...)
 }
 
 func normalizeFormat(tags []string) schedule.Format {

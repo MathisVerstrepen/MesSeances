@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -345,5 +346,27 @@ func TestSessionProviderEndTimeAndFallback(t *testing.T) {
 				t.Fatalf("fallback record=%+v", record)
 			}
 		})
+	}
+}
+
+func TestSessionTagsGiveLabels(t *testing.T) {
+	for _, test := range []struct {
+		tags []string
+		want []schedule.SessionLabel
+	}{
+		{[]string{"DEFAULT", "avp-equipe", "pmr", "AVP"}, []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{[]string{"equipe", "DEFAULT"}, []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{[]string{"CINADAPT", "DEFAULT", "GRETA", "hearing-impaired", "pmr"}, []schedule.SessionLabel{schedule.LabelRelaxed}},
+		{[]string{"AVP", "DEFAULT", "SEANCESPECIALE", "live", "cinekids"}, nil},
+	} {
+		if got := sessionLabels(test.tags); !slices.Equal(got, test.want) {
+			t.Errorf("%v: labels=%v", test.tags, got)
+		}
+	}
+	location, _ := time.LoadLocation(schedule.Timezone)
+	session := sessionResponse{Time: "2027-01-07 20:00:00", Version: "vf", Tags: []string{"avp-equipe"}, RefCmd: "https://s.pathe.fr/fr/V1S42/booking", AuditoriumName: json.RawMessage(`"2"`)}
+	record, err := parseSession(session, show{slug: "film", title: "Film", runtime: 90, isMovie: true}, cinema{slug: "rennes"}, "2027-01-07", location)
+	if err != nil || !slices.Equal(record.Labels, []schedule.SessionLabel{schedule.LabelFilmTeam}) {
+		t.Fatalf("record=%+v err=%v", record, err)
 	}
 }

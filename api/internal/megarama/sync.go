@@ -9,6 +9,7 @@ import (
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
+	"messeances/api/internal/ticketingcine"
 )
 
 type Getter interface {
@@ -141,7 +142,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 				if clean(s.Version) == "VOF" || clean(s.Version) == "VOST" {
 					version = clean(s.Version)
 				}
-				if err := builder.AddShowtime(schedule.ShowtimeRecord{Provider: schedule.ProviderMegarama, ID: "megarama-showing-" + s.ID, ProviderShowingID: s.ID, TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPartDuration), Language: language, ProviderVersion: version, Format: format, Room: clean(s.HallName), BookingURL: booking}); err != nil {
+				if err := builder.AddShowtime(schedule.ShowtimeRecord{Provider: schedule.ProviderMegarama, ID: "megarama-showing-" + s.ID, ProviderShowingID: s.ID, TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPartDuration), Language: language, ProviderVersion: version, Format: format, Room: clean(s.HallName), BookingURL: booking, Labels: ticketingcine.Labels(s.Headline, s.Comment)}); err != nil {
 					return result, summary, fmt.Errorf("%w: duplicate Megarama showing", schedule.ErrDatasetValidation)
 				}
 			}

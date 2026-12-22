@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -406,4 +407,26 @@ func withCatalogComplexes(t *testing.T, body []byte) []byte {
 	result := append([]byte(nil), body[:start]...)
 	result = append(result, encoded...)
 	return append(result, body[end:]...)
+}
+
+func TestSessionEventsGiveLabels(t *testing.T) {
+	event := func(name string, active bool) map[string]any {
+		return map[string]any{"event": map[string]any{"name": name, "isActive": active}}
+	}
+	for _, test := range []struct {
+		name          string
+		session, film map[string]any
+		want          []schedule.SessionLabel
+	}{
+		{"team visit", event("Visite d'équipe", true), nil, []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{"debate on the film", nil, event("Ciné Débat", true), []schedule.SessionLabel{schedule.LabelDebate}},
+		{"relaxed", event("Ciné Relax", true), nil, []schedule.SessionLabel{schedule.LabelRelaxed}},
+		{"inactive", event("Ciné Débat", false), nil, nil},
+		{"house selection", event("Kultissime", true), event("Séance Tout-petits", true), nil},
+		{"no event", map[string]any{}, map[string]any{"event": map[string]any{"code": "0000000035"}}, nil},
+	} {
+		if got := sessionLabels(test.session, test.film); !slices.Equal(got, test.want) {
+			t.Errorf("%s: labels=%v", test.name, got)
+		}
+	}
 }

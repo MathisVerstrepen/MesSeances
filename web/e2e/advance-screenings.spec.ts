@@ -189,3 +189,84 @@ test('the planning keeps only advance screenings on request', async ({
     page.getByText('Aucune avant-première à cette date.'),
   ).toBeVisible()
 })
+
+test('each session carries what its cinema adds to it', async ({
+  page,
+  request,
+}, info) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await request.post('/__playwright/scenario', {
+    data: {
+      watchedCatalog: true,
+      advanceScreenings: true,
+      sessionLabels: ['film_team', 'cine_club'],
+    },
+  })
+  await openPage(page, `/film/${movie.slug}`)
+  const cards = page.locator('.showtime-card')
+  const band = 'Avant-première · Équipe du film · Ciné-club'
+  await expect(cards.first().getByText(band, { exact: true })).toBeVisible()
+  await expect(cards.first()).toHaveAccessibleName(
+    /, Avant-première, Équipe du film, Ciné-club/,
+  )
+  await page.screenshot({ path: info.outputPath('labels-film.png') })
+  await cards.first().click()
+  const panel = page.locator('#showtime-inspector')
+  for (const name of [label, 'Équipe du film', 'Ciné-club'])
+    await expect(panel.getByText(name, { exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('labels-panel.png') })
+
+  // Elsewhere the film already says « Avant-première »: a session adds the rest.
+  for (const [name, path] of [
+    ['cinema', `/cinema/${theater.slug}`],
+    ['city', `/ville/${theater.city_slug}`],
+  ] as const) {
+    await openPage(page, path)
+    const session = page
+      .getByText('Équipe du film · Ciné-club', { exact: true })
+      .first()
+    await session.scrollIntoViewIfNeeded()
+    await expect(session).toBeVisible()
+    await page.screenshot({ path: info.outputPath(`labels-${name}.png`) })
+  }
+})
+
+test('search results carry the session labels in every layout', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  await page.route('**/api/v1/search/slot?**', (route) => {
+    const [ordinary, labeled] = slotResults()
+    return route.fulfill({
+      json: [
+        ordinary,
+        {
+          ...labeled,
+          showtime: { ...labeled.showtime, labels: ['debate'] },
+        },
+      ],
+    })
+  })
+  for (const grouping of ['movie', 'chronological'])
+    for (const layout of ['lines', 'boxes']) {
+      const query = new URLSearchParams({
+        theaters: theater.id,
+        date,
+        start_after: '12:00',
+        finish_before: '18:00',
+        grouping,
+        layout,
+      })
+      await openPage(page, `/recherche?${query}`)
+      const results = page.getByRole('region', {
+        name: 'Résultats de recherche',
+      })
+      await expect(
+        results.getByText('Ciné-débat', { exact: true }),
+      ).toHaveCount(1)
+      await page.screenshot({
+        path: info.outputPath(`labels-${grouping}-${layout}.png`),
+        fullPage: true,
+      })
+    }
+})

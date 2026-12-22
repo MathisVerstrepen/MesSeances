@@ -131,6 +131,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 					TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end,
 					FirstPartDurationMinutes: int(s.FirstPartDuration), Language: language, ProviderVersion: version, Format: format,
 					Room: Clean(s.HallName), BookingURL: bookingURL(s.BookingURL, site, s.ID, m.ProviderID),
+					Labels: Labels(s.Headline, s.Comment),
 				}
 				if err := builder.AddShowtime(showing); err != nil {
 					return result, summary, fmt.Errorf("%w: duplicate TicketingCiné session", schedule.ErrDatasetValidation)

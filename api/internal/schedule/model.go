@@ -86,6 +86,9 @@ type Showtime struct {
 	// AdvanceScreening tells that the film is not released in France yet on the
 	// session's service date.
 	AdvanceScreening bool `json:"advance_screening,omitempty"`
+	// Labels are what the cinema adds to this session of a film: a visit of the
+	// film team, a debate, a ciné-club, a relaxed screening or live music.
+	Labels []SessionLabel `json:"labels,omitempty"`
 }
 
 type TimelineShowtime struct {

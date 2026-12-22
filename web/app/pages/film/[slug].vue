@@ -43,7 +43,8 @@ import {
 } from '~/utils/filmInitialSchedule'
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { liveShowLabel } from '~/utils/liveShow'
-import { ADVANCE_SCREENING_LABEL, sessionTypeLabel } from '~/utils/nonFilm'
+import { sessionTypeLabel } from '~/utils/nonFilm'
+import { sessionNotes, spokenNotes } from '~/utils/sessionLabels'
 import { isIndexableMovie } from '~/utils/movieIndexability'
 import { buildMovieExternalLinks } from '~/utils/movieExternalLinks'
 import { movieOriginalTitleSubtitle } from '~/utils/movieCatalogPresentation'
@@ -559,7 +560,7 @@ function showtimeLabel(
   theater: MovieShowtimesTheater,
   timingState: ShowtimeTimingState,
 ): string {
-  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${showtime.advance_screening ? `, ${ADVANCE_SCREENING_LABEL}` : ''}${showtimeTimingSuffix(timingState)}`
+  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${spokenNotes(sessionNotes(showtime))}${showtimeTimingSuffix(timingState)}`
 }
 
 function bookingLabel(
@@ -1971,7 +1972,7 @@ if (
                     </div>
                     <div
                       class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
-                      :class="showtime.advance_screening ? 'mt-auto pt-5' : 'mt-5'"
+                      :class="sessionNotes(showtime).length > 0 ? 'mt-auto pt-5' : 'mt-5'"
                     >
                       <template v-if="showtime.language"
                         ><LanguageText
@@ -1996,13 +1997,10 @@ if (
                         label
                       }}</span
                     >
-                    <span
-                      v-if="showtime.advance_screening"
-                      class="-mx-3 -mb-3 mt-3 self-stretch bg-ink px-3 py-1.5 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
-                      >{{
-                        ADVANCE_SCREENING_LABEL
-                      }}</span
-                    >
+                    <SessionNotes
+                      :names="sessionNotes(showtime)"
+                      class="-mx-3 -mb-3 mt-3 self-stretch px-3 py-1.5"
+                    />
                     <ShowtimePastStrike
                       v-if="showtime.timingState === 'past'"
                       class="text-muted"
