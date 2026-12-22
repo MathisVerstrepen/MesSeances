@@ -7,18 +7,18 @@ if [ "$#" -ne 2 ]; then
   exit 2
 fi
 
-version=2.13.1
-# From the upstream golangci-lint-2.13.1-checksums.txt release asset.
+version=2.16.0
+# From the upstream golangci-lint-2.16.0-checksums.txt release asset.
 case "$(uname -s):$(uname -m)" in
   Linux:x86_64)
     arch=amd64
-    asset_id=522396872
-    checksum=b17bfbc9d4aaa48be7f4f1ce3240bc3d8200c870c072bacf15c26219e2cfb9cc
+    asset_id=855358433
+    checksum=9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758
     ;;
   Linux:aarch64)
     arch=arm64
-    asset_id=522396912
-    checksum=908317c23db18448f924e853b3d8a659fd919614cd438f224810a4053daa2607
+    asset_id=855358713
+    checksum=528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066
     ;;
   *) printf 'Unsupported CI linter platform\n' >&2; exit 1 ;;
 esac

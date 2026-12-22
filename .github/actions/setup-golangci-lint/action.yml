@@ -8,7 +8,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/golangci-lint-archive
-        key: golangci-lint-archive-v1-${{ runner.os }}-${{ runner.arch }}-v2.13.1-${{ hashFiles('scripts/install-ci-golangci-lint.sh') }}
+        key: golangci-lint-archive-v1-${{ runner.os }}-${{ runner.arch }}-v2.16.0-${{ hashFiles('scripts/install-ci-golangci-lint.sh') }}
 
     - name: Install verified linter
       shell: bash

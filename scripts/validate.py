@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOL_PINS = {
     "gotestsum": ("gotest.tools/gotestsum", "v1.13.0"),
     "golangci-lint": (
-        "github.com/golangci/golangci-lint/v2", "v2.13.1"
+        "github.com/golangci/golangci-lint/v2", "v2.16.0"
     ),
 }
 INSTALL_MODULES = {

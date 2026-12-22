@@ -18,7 +18,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALLER = ROOT / "scripts/install-ci-golangci-lint.sh"
-VERSION = "2.13.1"
+VERSION = "2.16.0"
 
 
 class CILinterInstallerTests(unittest.TestCase):
@@ -179,7 +179,7 @@ sys.exit(status)
         self.assert_no_install_or_partials()
 
     def test_wrong_executable_version_is_rejected(self):
-        self.make_archive(version="2.13.10")
+        self.make_archive(version="2.16.01")
         result = self.run_installer()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Installed linter version mismatch", result.stderr)
@@ -213,7 +213,7 @@ sys.exit(status)
         self.assertTrue(self.marker.exists())
         self.assertEqual(json.loads(self.api_calls.read_text()), [
             "api", "--hostname", "github.com",
-            "repos/golangci/golangci-lint/releases/assets/522396872",
+            "repos/golangci/golangci-lint/releases/assets/855358433",
             "--header", "Accept: application/octet-stream",
         ])
         self.calls.unlink()
@@ -241,13 +241,13 @@ sys.exit(status)
         self.stub.joinpath("uname").write_text(
             '#!/bin/sh\nif [ "$1" = -s ]; then echo Linux; else echo aarch64; fi\n'
         )
-        self.make_archive(version="2.13.10", arch="arm64")
+        self.make_archive(version="2.16.01", arch="arm64")
         self.env["CURL_FORCE_ERROR"] = "22"
         self.env["GH_FIXTURE_EXIT"] = "0"
         result = self.run_installer()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Installed linter version mismatch", result.stderr)
-        self.assertIn("repos/golangci/golangci-lint/releases/assets/522396912", json.loads(self.api_calls.read_text()))
+        self.assertIn("repos/golangci/golangci-lint/releases/assets/855358713", json.loads(self.api_calls.read_text()))
         self.assert_no_install_or_partials()
 
     def test_api_timeout_preserves_failure_and_cleans_partial_download(self):
