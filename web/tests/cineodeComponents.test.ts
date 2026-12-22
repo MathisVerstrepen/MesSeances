@@ -104,8 +104,18 @@ async function component(name: string): Promise<Component> {
     'watch',
     'onMounted',
     'nextTick',
+    'useFilmLink',
     compiled,
-  )(localRequire, exports, computed, ref, watch, onMounted, nextTick)
+  )(
+    localRequire,
+    exports,
+    computed,
+    ref,
+    watch,
+    onMounted,
+    nextTick,
+    () => (target: string) => target,
+  )
   assert.ok(exports.default)
   return exports.default
 }

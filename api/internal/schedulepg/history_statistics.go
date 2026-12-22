@@ -293,9 +293,7 @@ func (s *Store) HistoryRevision(ctx context.Context) (schedule.HistoryRevision, 
 	return revision, err
 }
 
-func readHistoryRevision(ctx context.Context, db interface {
-	QueryRow(context.Context, string, ...any) pgx.Row
-}) (schedule.HistoryRevision, error) {
+func readHistoryRevision(ctx context.Context, db rowQuerier) (schedule.HistoryRevision, error) {
 	var revision schedule.HistoryRevision
 	err := db.QueryRow(ctx, `SELECT h.applied_revision,h.processed_at,coalesce(s.version,0),e.version
  FROM screening_statistics_state h CROSS JOIN movie_enrichment_state e LEFT JOIN schedule_snapshot s ON s.singleton

@@ -2,8 +2,10 @@ package schedulepg
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,6 +38,15 @@ func observePublicPages(t *testing.T, observer *SitemapObserver) schedule.Sitema
 	return result
 }
 
+func publicPagesSource(t *testing.T, store *Store) *schedule.PostgresSource {
+	t.Helper()
+	source, err := schedule.NewPostgresSource(t.Context(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return source
+}
+
 func publicPagesLedger(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var value string
@@ -52,6 +63,11 @@ func publicPagesMetadata(now time.Time) (enrichment.Match, enrichment.Metadata) 
 }
 
 func TestPublicPageContentPublicationPersistenceIntegration(t *testing.T) {
+	t.Run("loaded", func(t *testing.T) { testPublicPageContentPublicationPersistenceIntegration(t, false) })
+	t.Run("in memory", func(t *testing.T) { testPublicPageContentPublicationPersistenceIntegration(t, true) })
+}
+
+func testPublicPageContentPublicationPersistenceIntegration(t *testing.T, inMemory bool) {
 	pool := newHistoryPool(t)
 	store := NewStore(pool)
 	data := testDataset()
@@ -63,6 +79,9 @@ func TestPublicPageContentPublicationPersistenceIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	observer := &SitemapObserver{Store: store, Now: func() time.Time { return now }}
+	if inMemory {
+		observer.Source = publicPagesSource(t, store)
+	}
 	baseline := observePublicPages(t, observer)
 	for _, date := range baseline.LastmodByPath {
 		if date != nil {
@@ -152,11 +171,19 @@ func TestPublicPageContentPublicationPersistenceIntegration(t *testing.T) {
 }
 
 func TestPublicPageContentRollbackClockAndImagesIntegration(t *testing.T) {
+	t.Run("loaded", func(t *testing.T) { testPublicPageContentRollbackClockAndImagesIntegration(t, false) })
+	t.Run("in memory", func(t *testing.T) { testPublicPageContentRollbackClockAndImagesIntegration(t, true) })
+}
+
+func testPublicPageContentRollbackClockAndImagesIntegration(t *testing.T, inMemory bool) {
 	pool := newHistoryPool(t)
 	store := NewStore(pool)
 	historyPublish(t, store, testDataset())
 	now := time.Date(2026, 8, 15, 8, 0, 0, 0, time.UTC)
 	observer := &SitemapObserver{Store: store, PublicImages: true, Now: func() time.Time { return now }}
+	if inMemory {
+		observer.Source = publicPagesSource(t, store)
+	}
 	baseline := observePublicPages(t, observer)
 	historyExec(t, pool, `INSERT INTO theater_images(provider,provider_theater_id,image_revision,file_key,width,height,size_bytes) VALUES('ugc','25',1,$1,800,600,1000)`, strings.Repeat("a", 32)+".webp")
 	now = now.Add(time.Minute)
@@ -223,6 +250,57 @@ func TestPublicPageContentRollbackClockAndImagesIntegration(t *testing.T) {
 	}
 	if publicPagesLedger(t, pool) != ledger {
 		t.Fatal("unavailable tombstoned ledger")
+	}
+}
+
+type showtimeReadTrace struct{ reads atomic.Int32 }
+
+func (tr *showtimeReadTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(data.SQL, "FROM showtimes") {
+		tr.reads.Add(1)
+	}
+	return ctx
+}
+func (*showtimeReadTrace) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+type staleSitemapSource struct{ view *schedule.SnapshotView }
+
+func (s staleSitemapSource) Snapshot() *schedule.SnapshotView { return s.view }
+func (staleSitemapSource) Refresh(context.Context) error      { return errors.New("refresh failed") }
+
+func TestPublicPageContentReusesCurrentSnapshotIntegration(t *testing.T) {
+	trace := &showtimeReadTrace{}
+	pool := newHistoryPool(t, trace)
+	store := NewStore(pool)
+	data := testDataset()
+	historyPublish(t, store, data)
+	now := time.Date(2026, 8, 15, 8, 0, 0, 0, time.UTC)
+	source := publicPagesSource(t, store)
+	stale := staleSitemapSource{view: source.Snapshot()}
+	observe := func(source SitemapSource, reads int32) schedule.SitemapData {
+		t.Helper()
+		trace.reads.Store(0)
+		result := observePublicPages(t, &SitemapObserver{Store: store, Now: func() time.Time { return now }, Source: source})
+		if got := trace.reads.Load(); got != reads {
+			t.Fatalf("showtime reads=%d want=%d", got, reads)
+		}
+		return result
+	}
+	loaded := observe(nil, 1)
+	if reused := observe(source, 0); !reflect.DeepEqual(reused, loaded) {
+		t.Fatalf("in-memory observation differs: %+v want %+v", reused, loaded)
+	}
+	// A new publication is loaded once, for the source and the sitemap.
+	data.Theaters[0].Name = "Renamed"
+	historyPublish(t, store, data)
+	now = now.Add(time.Minute)
+	renamed := observe(source, 1)
+	if renamed.Revision == loaded.Revision || source.Snapshot() == stale.view {
+		t.Fatal("publication not observed")
+	}
+	// A source left behind is never used.
+	if fallback := observe(stale, 1); !reflect.DeepEqual(fallback, renamed) {
+		t.Fatalf("stale source used: %+v want %+v", fallback, renamed)
 	}
 }
 

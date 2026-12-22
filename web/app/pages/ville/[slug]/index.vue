@@ -208,12 +208,10 @@ function cinemaHref(cinemaSlug: string): string {
 }
 
 // The film at the section's cinema on the shown day, like the cinema page.
+const filmLink = useFilmLink()
 function filmHref(filmSlug: string, theaterId: string): string {
-  return filmTarget(
-    filmSlug,
-    [theaterId],
-    success.value?.date ?? null,
-    today.value,
+  return filmLink(
+    filmTarget(filmSlug, [theaterId], success.value?.date ?? null, today.value),
   )
 }
 

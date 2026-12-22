@@ -141,7 +141,7 @@ test('cinema date changes replace history while grouping, layout, and view tabs 
 })
 
 // Execute the cinema page's display-query boundary with actual Vue reactivity.
-function cinemaDisplay(query: LocationQuery) {
+function cinemaDisplay(query: LocationQuery, linksReady = { value: true }) {
   const script = cinema.match(
     /<script setup lang="ts">([\s\S]*?)<\/script>/,
   )![1]!
@@ -190,6 +190,7 @@ function cinemaDisplay(query: LocationQuery) {
     mergeOwnedQuery,
     singularQueryValue,
     todayInParis: () => '2026-10-10',
+    linksReady,
   }
   // SAFETY: The selected page declarations and explicit return expose exactly these reactive query bindings.
   const display = new Function(
@@ -218,6 +219,20 @@ test('cinema defaults to boxes except for a singular explicit lines query', () =
     assert.equal(cinemaDisplay({ layout }).resultLayout.value, 'boxes')
   }
   assert.equal(cinemaDisplay({ layout: 'lines' }).resultLayout.value, 'lines')
+})
+
+test('the server leaves the day out of the cinema view links', () => {
+  const query = { date: '2026-10-11', layout: 'lines' }
+  assert.deepEqual(cinemaDisplay(query).viewQuery('films'), {
+    ...query,
+    view: 'films',
+  })
+  const display = cinemaDisplay(query, { value: false })
+  assert.deepEqual(display.viewQuery('films'), {
+    layout: 'lines',
+    view: 'films',
+  })
+  assert.deepEqual(display.viewQuery('showtimes'), { layout: 'lines' })
 })
 
 test('cinema keeps explicit lines across date, grouping and tabs; boxes removes layout only', async () => {
