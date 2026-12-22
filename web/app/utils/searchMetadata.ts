@@ -56,6 +56,9 @@ export function buildSearchMetaDescription(query: LocationQuery): string {
   const filters = [
     language && language !== 'ALL' ? languageLabel(language) : null,
     format && format !== 'ALL' ? formatLabel(format) : null,
+    singularQueryValue(query.advance_screening) === '1'
+      ? 'avant-premières'
+      : null,
   ].filter((value): value is string => value !== null)
 
   if (filters.length > 0) description += ` Filtres : ${filters.join(', ')}.`

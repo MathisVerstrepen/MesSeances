@@ -43,6 +43,19 @@ export function sessionTypeLabel(
   return ''
 }
 
+/** Badge of a session held before the film's French release. */
+export const ADVANCE_SCREENING_LABEL = 'Avant-première'
+
+/** Badge of one session: the type of its page, else « Avant-première ». */
+export function sessionLabel(
+  type: SessionType | null | undefined,
+  advanceScreening: boolean | undefined,
+): string {
+  return (
+    sessionTypeLabel(type) || (advanceScreening ? ADVANCE_SCREENING_LABEL : '')
+  )
+}
+
 /** Session types an account can hide or reduce, in display order. */
 export const hideableSessionTypes: ReadonlyArray<{
   value: HideableSessionType

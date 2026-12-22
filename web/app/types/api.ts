@@ -327,6 +327,8 @@ export interface Showtime {
   booking_url: string | null
   /** Film page on the screening cinema's own website, when known. */
   movie_url: string | null
+  /** The film is not released in France yet that day; absent otherwise. */
+  advance_screening?: boolean
 }
 
 export interface TimelineShowtime extends Showtime {
@@ -1043,6 +1045,7 @@ export interface SlotQuery {
   include_ads?: boolean
   language?: QueryLanguage
   format?: QueryFormat
+  advance_screening?: boolean
 }
 
 export interface Theater {

@@ -172,6 +172,7 @@ const searchEventValues = {
   format: ['tous', ...Object.values(slotFormats)],
   pubs: ['incluses', 'exclues'],
   chevauchement: ['oui', 'non'],
+  avant_premieres: ['oui', 'non'],
   declencheur: ['formulaire', 'lien'],
 } as const
 type SearchEventValues = typeof searchEventValues
@@ -521,6 +522,7 @@ export type SlotSearch = {
   format: QueryFormat
   includeAds: boolean
   allowOverlap: boolean
+  advanceOnly: boolean
   /** Launched from the form, rather than opened from a link or history. */
   submitted: boolean
 }
@@ -573,6 +575,7 @@ export function searchEventData(search: SlotSearch): SearchEventData | null {
     format: search.format === 'ALL' ? 'tous' : search.format,
     pubs: search.includeAds ? 'incluses' : 'exclues',
     chevauchement: search.allowOverlap ? 'oui' : 'non',
+    avant_premieres: search.advanceOnly ? 'oui' : 'non',
     declencheur: search.submitted ? 'formulaire' : 'lien',
   }
 }

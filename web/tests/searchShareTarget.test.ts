@@ -57,6 +57,31 @@ test('builds a deterministic complete target with explicit default values', () =
   )
 })
 
+test('keeps the advance screening filter in shared searches', () => {
+  const target = buildCompleteSearchShareTarget({
+    theaterIds: ['ugc-25'],
+    date: '2026-12-23',
+    startAfter: '18:00',
+    finishBefore: '23:30',
+    language: 'ALL',
+    format: 'ALL',
+    includeAds: true,
+    advanceOnly: true,
+    bufferAds: 15,
+    grouping: 'movie',
+    layout: 'lines',
+    selectedShowtimeKeys: [],
+    selectedOnly: false,
+  })
+  assert.equal(
+    new URL(target, 'https://messeances.fr').searchParams.get(
+      'advance_screening',
+    ),
+    '1',
+  )
+  assert.equal(isValidShortLinkTarget(target), true)
+})
+
 test('shares Megarama theater identities and selected sessions through the existing short-link contract', () => {
   const theaterIds = ['megarama-EMS0565', 'ugc-25']
   const selectedShowtimeKeys = [

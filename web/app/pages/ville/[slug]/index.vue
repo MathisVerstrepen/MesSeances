@@ -34,6 +34,7 @@ import {
   positiveSafeInteger,
   singularQueryValue,
 } from '~/utils/routeQuery'
+import { sessionLabel } from '~/utils/nonFilm'
 import { resolveShowtimeEnd } from '~/utils/showtimeEnd'
 import { showtimeInspectorItem } from '~/utils/showtimeInspector'
 import { languageLabel } from '~/utils/showtimeFilters'
@@ -637,6 +638,7 @@ useHead(() => ({
                 :href="filmHref(group.movie.slug, section.theater.id)"
                 :media="success.timeline?.media[group.movie.slug]"
                 :showtime-count="group.showtimes.length"
+                :kind-label="sessionLabel(group.movie, group.showtimes[0]?.showtime.advance_screening)"
                 class="border-b-2 border-ink sm:border-r-2 sm:border-b-0"
               />
               <ul

@@ -50,12 +50,25 @@ func materializeShowtime(view *SnapshotView, record ShowtimeRecord, adsMinutes i
 	booking := record.BookingURL
 	provider := recordProvider(record.Provider, record.ID)
 	movie := materializeCatalogMovie(view, record.Movie)
-	showtime := Showtime{Provider: provider, ID: record.ID, Movie: Movie{Slug: movie.Slug, Title: movie.Title, OriginalTitle: movie.OriginalTitle, RuntimeMinutes: movie.RuntimeMinutes, UpdatedAt: movie.UpdatedAt, OriginalLanguage: movie.OriginalLanguage, NonFilm: movie.NonFilm, SpecialScreening: movie.SpecialScreening}, StartTime: record.StartTime.UTC(), EndTime: effectiveRecordEnd(view, record).UTC(), Language: record.Language, Format: record.Format, Room: record.Room, BookingURL: &booking}
+	showtime := Showtime{Provider: provider, ID: record.ID, Movie: Movie{Slug: movie.Slug, Title: movie.Title, OriginalTitle: movie.OriginalTitle, RuntimeMinutes: movie.RuntimeMinutes, UpdatedAt: movie.UpdatedAt, OriginalLanguage: movie.OriginalLanguage, NonFilm: movie.NonFilm, SpecialScreening: movie.SpecialScreening}, StartTime: record.StartTime.UTC(), EndTime: effectiveRecordEnd(view, record).UTC(), Language: record.Language, Format: record.Format, Room: record.Room, BookingURL: &booking, AdvanceScreening: isAdvanceScreening(view, record)}
 	if provider == ProviderOcine && booking == "" {
 		showtime.BookingURL = nil
 	}
 	showtime.EstimatedEndTime, showtime.EstimatedEndAdsMinutes = estimateShowtimeEnd(showtime, adsMinutes)
 	return showtime
+}
+
+// isAdvanceScreening compares the service date with the film's first French
+// theatrical date on TMDB. Without that date, or when an administrator set the
+// release aside, a session is never announced as an advance screening. A
+// re-release keeps its first, past date.
+func isAdvanceScreening(view *SnapshotView, record ShowtimeRecord) bool {
+	position, ok := view.publicMovieByID[record.Movie.PublicMovieID]
+	if !ok {
+		return false
+	}
+	movie := &view.data.PublicMovies[position]
+	return movie.FrenchReleaseDate != "" && !movie.UpcomingExcluded && record.ServiceDate < movie.FrenchReleaseDate
 }
 
 func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalogItem {

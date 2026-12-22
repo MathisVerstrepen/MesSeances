@@ -12,6 +12,7 @@ import { theaterDisplayName } from '~/utils/theaterDisplayName'
 interface SettingsQuery {
   mode?: string
   format?: string
+  advance_screening?: string
   language?: string
   zoom?: string
   shared_theaters?: string
@@ -20,6 +21,7 @@ interface SettingsQuery {
 const props = defineProps<{
   mode: 'theater' | 'movie'
   format: QueryFormat
+  advanceOnly: boolean
   language: Language
   zoom: 15 | 30 | 60
   theaterIds: readonly string[]
@@ -41,6 +43,7 @@ const theaterListOpen = ref(false)
 const validationMessage = ref('')
 const draftMode = ref(props.mode)
 const draftFormat = ref(props.format)
+const draftAdvanceOnly = ref(props.advanceOnly)
 const draftLanguage = ref(props.language)
 const draftZoom = ref(props.zoom)
 const draftTheaterIds = ref<string[]>([])
@@ -66,6 +69,7 @@ let active = true
 function resetDraft() {
   draftMode.value = props.mode
   draftFormat.value = props.format
+  draftAdvanceOnly.value = props.advanceOnly
   draftLanguage.value = props.language
   draftZoom.value = props.zoom
   draftTheaterIds.value = [...effectiveTheaterIds.value]
@@ -155,6 +159,7 @@ function apply() {
   const values: SettingsQuery = {
     mode: draftMode.value === 'theater' ? undefined : draftMode.value,
     format: draftFormat.value === 'ALL' ? undefined : draftFormat.value,
+    advance_screening: draftAdvanceOnly.value ? '1' : undefined,
     language: draftLanguage.value === 'ALL' ? undefined : draftLanguage.value,
     zoom: draftZoom.value === 30 ? undefined : String(draftZoom.value),
   }
@@ -178,6 +183,7 @@ watch(
   () => [
     props.mode,
     props.format,
+    props.advanceOnly,
     props.language,
     props.zoom,
     props.theaterIds,
@@ -426,6 +432,23 @@ onBeforeUnmount(() => {
                   {{ option.label }}
                 </option>
               </select>
+            </label>
+
+            <label
+              class="flex min-h-12 cursor-pointer items-center gap-3 border-2 border-ink bg-surface px-3 py-2.5 text-sm font-bold hover:bg-[#e8e6de]"
+            >
+              <input
+                v-model="draftAdvanceOnly"
+                type="checkbox"
+                class="peer sr-only"
+              >
+              <span
+                class="grid size-5 shrink-0 place-items-center border-2 border-ink bg-surface peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ink peer-checked:bg-ink peer-checked:text-white"
+                aria-hidden="true"
+              >
+                <Check v-if="draftAdvanceOnly" :size="14" stroke-width="3" />
+              </span>
+              Avant-premières seulement
             </label>
 
             <fieldset>

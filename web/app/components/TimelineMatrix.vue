@@ -9,6 +9,7 @@ import type {
 } from '~/types/api'
 import { formatParisTime, todayInParis } from '~/utils/date'
 import { formatLabel } from '~/utils/formats'
+import { ADVANCE_SCREENING_LABEL } from '~/utils/nonFilm'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { formatTheaterDistance } from '~/utils/theaterDistance'
@@ -41,6 +42,8 @@ const props = defineProps<{
   timeline: TimelineResponse
   mode: TimelineMode
   formatFilter: QueryFormat
+  /** Only the sessions held before the film's French release. */
+  advanceOnly?: boolean
   zoom: TimelineZoom
   // Nearby mode: each theater row adds its distance after the city.
   distances?: ReadonlyMap<string, number | null>
@@ -85,10 +88,18 @@ const hourLabels = computed(() => {
   )
 })
 
-function matchesFormat(format: string) {
+function matchesFilters(showtime: TimelineShowtime) {
+  if (props.advanceOnly && !showtime.advance_screening) return false
   if (props.formatFilter === 'ALL') return true
-  return format.toUpperCase() === props.formatFilter
+  return showtime.format.toUpperCase() === props.formatFilter
 }
+
+const emptyMessage = computed(() => {
+  if (!props.advanceOnly) return 'Aucune séance pour ce format.'
+  return props.formatFilter === 'ALL'
+    ? 'Aucune avant-première à cette date.'
+    : 'Aucune avant-première pour ce format à cette date.'
+})
 
 function createRow(
   id: string,
@@ -138,7 +149,7 @@ function theaterLocation(id: string, city: string) {
 const rows = computed<TimelineRow[]>(() => {
   const placed = props.timeline.theaters.flatMap((theater) =>
     theater.showtimes
-      .filter((showtime) => matchesFormat(showtime.format))
+      .filter(matchesFilters)
       .map((showtime) => ({ showtime, theater })),
   )
   if (props.mode === 'theater') {
@@ -401,7 +412,7 @@ onBeforeUnmount(() => {
       class="timeline-state font-extrabold"
     >
       <template #icon><Film :size="30" aria-hidden="true" /></template>
-      <p>Aucune séance pour ce format.</p>
+      <p>{{ emptyMessage }}</p>
     </EditorialStatePanel>
 
     <div
@@ -490,7 +501,7 @@ onBeforeUnmount(() => {
               timingState(item.showtime.start_time) === 'past' ? 'opacity-[0.72] [filter:grayscale(0.8)_saturate(0.25)]' : ''
             ]"
             :style="[{ top: `calc(var(--timeline-row-heading-height) + ${16 + item.lane * 80}px)`, left: `calc(var(--timeline-label-width) + ${item.showtime.start_offset_minutes * pixelsPerMinute}px)`, width: `${item.width}px` }, planningImageStyle(item.showtime.backdrop_url, item.showtime.poster_url)]"
-            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
+            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${item.showtime.advance_screening ? `, ${ADVANCE_SCREENING_LABEL}` : ''}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
             :aria-expanded="isSelected(item)"
             aria-controls="timeline-showtime-inspector"
             @click="selectShowtime(item, $event)"
@@ -537,6 +548,9 @@ onBeforeUnmount(() => {
                 :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
                 decorative
               />
+              <template v-if="item.showtime.advance_screening">
+                · {{ ADVANCE_SCREENING_LABEL }}</template
+              >
             </span>
             <ShowtimePastStrike
               v-if="timingState(item.showtime.start_time) === 'past'"

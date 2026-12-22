@@ -18,6 +18,7 @@ import {
 import { formatRuntime } from '~/utils/formats'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl } from '~/utils/safeImageUrl'
+import { ADVANCE_SCREENING_LABEL } from '~/utils/nonFilm'
 import { inspectorLinks } from '~/utils/showtimeInspector'
 import { showtimeTimingState } from '~/utils/showtimeTiming'
 
@@ -153,6 +154,12 @@ const backdropStyle = computed(() => {
             >
               {{ item.movieTitle }}
             </h2>
+            <p
+              v-if="item.advanceScreening"
+              class="mt-3 inline-block border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
+            >
+              {{ ADVANCE_SCREENING_LABEL }}
+            </p>
             <p
               v-if="item.movieRuntimeMinutes > 0"
               class="mt-3 font-mono text-[10px] font-black uppercase tracking-[0.1em] text-ink"

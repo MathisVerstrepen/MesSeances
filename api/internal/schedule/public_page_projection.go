@@ -74,6 +74,7 @@ type pageSession struct {
 	Format                                       Format
 	Room                                         string
 	BookingURL                                   *string
+	AdvanceScreening                             bool `json:",omitempty"`
 }
 
 type pageSessionVenue struct {
@@ -203,7 +204,7 @@ func BuildSitemapProjection(view *SnapshotView, now time.Time, images map[string
 		showing := materializeShowtime(view, record, DefaultBufferAdsMinutes)
 		poster, backdrop := materializeMovieMedia(view, record.Movie)
 		theater := materializeTheater(view, position)
-		session := pageSession{Provider: showing.Provider, ID: showing.ID, Date: record.ServiceDate, Venue: pageSessionVenue{Provider: theater.Provider, ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: theater.CitySlug}, Movie: pageMovieCard{Slug: showing.Movie.Slug, Title: showing.Movie.Title, RuntimeMinutes: showing.Movie.RuntimeMinutes, PosterURL: poster, NonFilm: showing.Movie.NonFilm, SpecialScreening: showing.Movie.SpecialScreening}, OriginalTitle: showing.Movie.OriginalTitle, OriginalLanguage: showing.Movie.OriginalLanguage, BackdropURL: backdrop, Start: showing.StartTime, End: showing.EndTime, EstimatedEnd: showing.EstimatedEndTime, EstimatedAds: showing.EstimatedEndAdsMinutes, Language: showing.Language, Format: showing.Format, Room: showing.Room, BookingURL: showing.BookingURL}
+		session := pageSession{Provider: showing.Provider, ID: showing.ID, Date: record.ServiceDate, Venue: pageSessionVenue{Provider: theater.Provider, ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: theater.CitySlug}, Movie: pageMovieCard{Slug: showing.Movie.Slug, Title: showing.Movie.Title, RuntimeMinutes: showing.Movie.RuntimeMinutes, PosterURL: poster, NonFilm: showing.Movie.NonFilm, SpecialScreening: showing.Movie.SpecialScreening}, OriginalTitle: showing.Movie.OriginalTitle, OriginalLanguage: showing.Movie.OriginalLanguage, BackdropURL: backdrop, Start: showing.StartTime, End: showing.EndTime, EstimatedEnd: showing.EstimatedEndTime, EstimatedAds: showing.EstimatedEndAdsMinutes, Language: showing.Language, Format: showing.Format, Room: showing.Room, BookingURL: showing.BookingURL, AdvanceScreening: showing.AdvanceScreening}
 		movieProgramme[slug] = append(movieProgramme[slug], session)
 		theaterProgramme[position] = append(theaterProgramme[position], session)
 	}

@@ -83,6 +83,9 @@ type Showtime struct {
 	BookingURL             *string    `json:"booking_url"`
 	// MovieURL is the film page on the screening cinema's own source.
 	MovieURL *string `json:"movie_url"`
+	// AdvanceScreening tells that the film is not released in France yet on the
+	// session's service date.
+	AdvanceScreening bool `json:"advance_screening,omitempty"`
 }
 
 type TimelineShowtime struct {
@@ -378,4 +381,6 @@ type SlotQuery struct {
 	IncludeAds   bool
 	Language     Language
 	Format       Format
+	// AdvanceScreening keeps only the sessions held before the French release.
+	AdvanceScreening bool
 }
