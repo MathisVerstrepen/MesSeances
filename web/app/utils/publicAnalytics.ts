@@ -41,8 +41,6 @@ export function publicAnalyticsPage(path: string, matched = true) {
     return { path, title: 'Cinéma' }
   if (/^\/ville\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path))
     return { path, title: 'Séances par ville' }
-  if (/^\/ville\/[a-z0-9]+(?:-[a-z0-9]+)*\/cinemas$/.test(path))
-    return { path, title: 'Cinémas par ville' }
   return null
 }
 
@@ -681,7 +679,7 @@ const loadRoutes: readonly [RegExp, LoadEventData['ressource']][] = [
   [/^theaters\/activity-preview$/, 'activite_cinema'],
   [/^theaters\/[^/]+\/showtimes$/, 'seances_cinema'],
   [/^theaters\/[^/]+\/activity$/, 'activite_cinema'],
-  [/^cities(?:\/[^/]+)?$/, 'villes'],
+  [/^cities(?:\/[^/]+(?:\/programme)?)?$/, 'villes'],
   [/^timeline$/, 'planning'],
   [/^search\/slot$/, 'recherche'],
   [/^statistics(?:\/history(?:\/options)?)?$/, 'statistiques'],

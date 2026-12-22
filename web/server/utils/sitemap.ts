@@ -197,11 +197,9 @@ export function buildCitySitemapEntries(
 ): SitemapEntry[] {
   const { citySlugs } = validateSitemapData(data)
   if (!data.cities) throw new Error('Local sitemap unavailable')
-  // The day page changes with the same programme as the city directory.
-  return citySlugs.flatMap((slug) => {
+  return citySlugs.map((slug) => {
     const path = `/ville/${encodeURIComponent(slug)}`
-    const directory = detailEntry(data, `${path}/cinemas`)
-    return [{ ...directory, path }, directory]
+    return { ...detailEntry(data, `${path}/cinemas`), path }
   })
 }
 
@@ -328,6 +326,7 @@ export function validateSitemapData(
     ...inventory.theaterSlugs.map(
       (slug) => `/cinema/${encodeURIComponent(slug)}`,
     ),
+    // The API still records city changes under their former directory path.
     ...inventory.citySlugs.map(
       (slug) => `/ville/${encodeURIComponent(slug)}/cinemas`,
     ),

@@ -122,7 +122,7 @@ for (const mode of ['cities', 'theaters'] as const) {
         assert.match(
           anchors[0]![1]!,
           new RegExp(
-            `href="${mode === 'cities' ? '/ville/' : '/cinema/'}${encodeURIComponent(expectedSlug)}${mode === 'cities' ? '/cinemas' : ''}"`,
+            `href="${mode === 'cities' ? '/ville/' : '/cinema/'}${encodeURIComponent(expectedSlug)}"`,
           ),
         )
         assert.equal(

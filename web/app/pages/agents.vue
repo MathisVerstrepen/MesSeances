@@ -42,6 +42,11 @@ const endpoints = [
     description: 'Cinémas d’une ville et films qui y sont programmés.',
   },
   {
+    path: '/api/v1/cities/{slug}/programme',
+    description:
+      'Films d’une ville et leurs séances par cinéma : date, days (1 à 7), selection (nouveautés, classiques).',
+  },
+  {
     path: '/api/v1/theaters',
     description: 'Annuaire des cinémas ; filtres city et chain.',
   },

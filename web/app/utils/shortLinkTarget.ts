@@ -13,6 +13,7 @@ type RoutePattern =
   | '/credits'
   | '/film/:slug'
   | '/cinema/:slug'
+  | '/ville/:slug'
   | '/ville/:slug/cinemas'
 
 const QUERY_KEYS = {
@@ -71,6 +72,18 @@ const QUERY_KEYS = {
     'view',
     SHARED_THEATERS_KEY,
   ]),
+  '/ville/:slug': new Set([
+    'selection',
+    'period',
+    'date',
+    'theaters',
+    'language',
+    'hours',
+    'sort',
+    'page',
+    SHARED_THEATERS_KEY,
+  ]),
+  // Merged into the page of the city; links shared before still open it.
   '/ville/:slug/cinemas': new Set([SHARED_THEATERS_KEY]),
 } satisfies Record<RoutePattern, ReadonlySet<string>>
 
@@ -155,6 +168,12 @@ function routePattern(path: string): RoutePattern | null {
     SLUG_PATTERN.test(segments[1]!)
   )
     return '/cinema/:slug'
+  if (
+    segments.length === 2 &&
+    segments[0] === 'ville' &&
+    SLUG_PATTERN.test(segments[1]!)
+  )
+    return '/ville/:slug'
   if (
     segments.length === 3 &&
     segments[0] === 'ville' &&

@@ -1,20 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {
-  cityDescription,
-  cityShowtimesDescription,
-} from '../app/utils/entityDescriptions.ts'
-
-test('builds French city descriptions with stored counts and correct plurals', () => {
-  assert.equal(
-    cityDescription('Lille', 1, 1),
-    'À Lille, 1 cinéma programme actuellement 1 film.',
-  )
-  assert.equal(
-    cityDescription('Roubaix', 2, 0),
-    'À Roubaix, 2 cinémas programment actuellement 0 films.',
-  )
-})
+import { cityShowtimesDescription } from '../app/utils/entityDescriptions.ts'
 
 test('city descriptions lead with the films on screen', () => {
   assert.equal(
@@ -26,6 +12,11 @@ test('city descriptions lead with the films on screen', () => {
       'Moulin',
     ]),
     'Séances de cinéma à Lille : horaires du jour dans 3 cinémas. À l’affiche : Hunger Games, Billie, Jupiter et 2 autres films. Versions VF et VOSTFR, réservation.',
+  )
+  // A page listing only its first films still counts them all.
+  assert.equal(
+    cityShowtimesDescription('Dole', 1, ['Billie', 'Jupiter'], 13),
+    'Séances de cinéma à Dole : horaires du jour dans 1 cinéma. À l’affiche : Billie, Jupiter et 11 autres films. Versions VF et VOSTFR, réservation.',
   )
   assert.equal(
     cityShowtimesDescription('Agen', 1, []),

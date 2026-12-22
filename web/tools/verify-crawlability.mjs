@@ -1095,12 +1095,23 @@ async function fetchCityDetails(inventory) {
       `API city ${city.slug}: generation mismatch`,
     )
     assert(
-      detail.city?.slug === city.slug &&
-        Array.isArray(detail.theaters) &&
-        Array.isArray(detail.movies),
+      detail.city?.slug === city.slug && Array.isArray(detail.theaters),
       `API city ${city.slug}: malformed detail`,
     )
-    details.push(detail)
+    // The page lists the first films of its opening day.
+    const programme = await get(
+      `${apiUrl}/api/v1/cities/${encodeURIComponent(city.slug)}/programme`,
+    )
+    assert(
+      programme.response.status === 200,
+      `API city programme ${city.slug}: expected 200, received ${programme.response.status}`,
+    )
+    const { items } = JSON.parse(programme.body)
+    assert(
+      Array.isArray(items),
+      `API city programme ${city.slug}: malformed films`,
+    )
+    details.push({ ...detail, movies: items.map((item) => item.movie) })
   }
   return details
 }
@@ -1299,7 +1310,7 @@ async function verifyDiscovery(allCatalog, inventory) {
     })),
   ]
   const expectedCityEntries = [...inventory.citySlugs].sort().map((slug) => ({
-    loc: `${siteUrl}/ville/${encodeURIComponent(slug)}/cinemas`,
+    loc: `${siteUrl}/ville/${encodeURIComponent(slug)}`,
     lastmod: inventory.generated_at,
   }))
   assert(
@@ -1364,8 +1375,8 @@ async function verifyIndexMatrix(catalog, movie, city, theater, defaultDate) {
     ['/cinemas', `${siteUrl}/cinemas`],
     [`/film/${encodedSlug}`, `${siteUrl}/film/${encodedSlug}`],
     [
-      `/ville/${encodeURIComponent(city.slug)}/cinemas`,
-      `${siteUrl}/ville/${encodeURIComponent(city.slug)}/cinemas`,
+      `/ville/${encodeURIComponent(city.slug)}`,
+      `${siteUrl}/ville/${encodeURIComponent(city.slug)}`,
     ],
     [
       `/cinema/${encodeURIComponent(theater.slug)}`,
@@ -1410,8 +1421,8 @@ async function verifyIndexMatrix(catalog, movie, city, theater, defaultDate) {
     [`/film/${encodedSlug}?date=2026-01-01`, `${siteUrl}/film/${encodedSlug}`],
     [`/film/${encodedSlug}?foreign=1`, `${siteUrl}/film/${encodedSlug}`],
     [
-      `/ville/${encodeURIComponent(city.slug)}/cinemas?foreign=1`,
-      `${siteUrl}/ville/${encodeURIComponent(city.slug)}/cinemas`,
+      `/ville/${encodeURIComponent(city.slug)}?foreign=1`,
+      `${siteUrl}/ville/${encodeURIComponent(city.slug)}`,
     ],
     [
       `/cinema/${encodeURIComponent(theater.slug)}?date=bad`,
@@ -1445,16 +1456,16 @@ async function verifyIndexMatrix(catalog, movie, city, theater, defaultDate) {
     assertNoItemList(result.body, path)
   }
 
-  const cityQueryPath = `/ville/${encodeURIComponent(city.slug)}/cinemas?foreign=1`
+  const cityQueryPath = `/ville/${encodeURIComponent(city.slug)}?foreign=1`
   const cityQueryPage = await get(`${webUrl}${cityQueryPath}`)
   verifyBreadcrumb(cityQueryPage.body, {
     path: cityQueryPath,
-    id: `${siteUrl}/ville/${encodeURIComponent(city.slug)}/cinemas#breadcrumb`,
+    id: `${siteUrl}/ville/${encodeURIComponent(city.slug)}#breadcrumb`,
     names: ['Accueil', 'Cinémas', city.name],
     urls: [
       `${siteUrl}/`,
       `${siteUrl}/cinemas`,
-      `${siteUrl}/ville/${encodeURIComponent(city.slug)}/cinemas`,
+      `${siteUrl}/ville/${encodeURIComponent(city.slug)}`,
     ],
   })
   const cinemaQueryPath = `/cinema/${encodeURIComponent(theater.slug)}?foreign=1`
@@ -1465,7 +1476,7 @@ async function verifyIndexMatrix(catalog, movie, city, theater, defaultDate) {
     names: ['Accueil', theater.cityName, theater.name],
     urls: [
       `${siteUrl}/`,
-      `${siteUrl}/ville/${encodeURIComponent(theater.citySlug)}/cinemas`,
+      `${siteUrl}/ville/${encodeURIComponent(theater.citySlug)}`,
       `${siteUrl}/cinema/${encodeURIComponent(theater.slug)}`,
     ],
   })
@@ -1587,7 +1598,7 @@ async function verifyCinemaDirectory(inventory) {
   )
   for (const slug of inventory.citySlugs) {
     assert(
-      hrefs.includes(`/ville/${encodeURIComponent(slug)}/cinemas`),
+      hrefs.includes(`/ville/${encodeURIComponent(slug)}`),
       `${path}: missing SSR city link ${slug}`,
     )
   }
@@ -1917,7 +1928,7 @@ function verifyCinemaJsonLd(html, response, path) {
     names: ['Accueil', response.theater.city, response.theater.name],
     urls: [
       `${siteUrl}/`,
-      `${siteUrl}/ville/${encodeURIComponent(response.theater.city_slug)}/cinemas`,
+      `${siteUrl}/ville/${encodeURIComponent(response.theater.city_slug)}`,
       canonicalUrl,
     ],
   })
@@ -2529,7 +2540,7 @@ async function verifyFailureMode() {
     '/cinemas',
     '/film/upstream-check',
     '/cinema/upstream-check',
-    '/ville/upstream-check/cinemas',
+    '/ville/upstream-check',
   ]) {
     const result = await get(`${webUrl}${path}`)
     verifyErrorPolicy(result, path, 502)
@@ -3211,7 +3222,7 @@ async function verifySitemapFixtureMode() {
       JSON.stringify(cities) ===
         JSON.stringify([
           {
-            loc: `${siteUrl}/ville/paris/cinemas`,
+            loc: `${siteUrl}/ville/paris`,
             lastmod: fixture.generatedAt,
           },
         ]),
@@ -3872,9 +3883,7 @@ async function verifyNormalMode() {
       String(scheduleTheater.city_slug ?? '').trim(),
       `${filmPath}: API theater city_slug missing`,
     )
-    cityTargets.add(
-      `/ville/${encodeURIComponent(scheduleTheater.city_slug)}/cinemas`,
-    )
+    cityTargets.add(`/ville/${encodeURIComponent(scheduleTheater.city_slug)}`)
   }
   for (const cityTarget of cityTargets) {
     assert(
@@ -3891,7 +3900,7 @@ async function verifyNormalMode() {
 
   const entityDescriptions = new Set()
   for (const cityDetail of cityDetails) {
-    const cityPath = `/ville/${encodeURIComponent(cityDetail.city.slug)}/cinemas`
+    const cityPath = `/ville/${encodeURIComponent(cityDetail.city.slug)}`
     const cityPage = await get(`${webUrl}${cityPath}`)
     verifyPolicy(cityPage, cityPath, 'index,follow', `${siteUrl}${cityPath}`)
     verifyGlobalGraph(cityPage.body)
@@ -4065,7 +4074,7 @@ async function verifyNormalMode() {
   )
   for (const [path, text] of [
     ['/cinema/__crawlability-missing-cinema__', 'Cinéma introuvable'],
-    ['/ville/__crawlability-missing-city__/cinemas', 'Ville introuvable'],
+    ['/ville/__crawlability-missing-city__', 'Ville introuvable'],
   ]) {
     const result = await get(`${webUrl}${path}`)
     verifyErrorPolicy(result, path, 404)

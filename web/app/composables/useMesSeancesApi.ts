@@ -50,6 +50,8 @@ import type {
   ApiErrorResponse,
   CitiesResponse,
   CityDetailResponse,
+  CityProgrammeQuery,
+  CityProgrammeResponse,
   MoviesQuery,
   MoviesResponse,
   MovieShowtimesBundleResponse,
@@ -274,6 +276,16 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
     city(slug: string) {
       return apiFetch<CityDetailResponse>(
         `${apiBase}/api/v1/cities/${encodeURIComponent(slug)}`,
+      )
+    },
+    cityProgramme(
+      slug: string,
+      query: CityProgrammeQuery = {},
+      signal?: AbortSignal,
+    ) {
+      return apiFetch<CityProgrammeResponse>(
+        `${apiBase}/api/v1/cities/${encodeURIComponent(slug)}/programme`,
+        { query: queryValues(query), signal },
       )
     },
     theaterShowtimes(slug: string, date?: string) {

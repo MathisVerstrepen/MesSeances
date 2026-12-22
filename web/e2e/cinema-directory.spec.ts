@@ -136,7 +136,7 @@ test('search suggests postal codes, departments and arrondissements and opens a 
   await expect(results(page)).toHaveCount(1)
   await expect(
     page.getByRole('link', { name: /Films à l’affiche à Roubaix/ }),
-  ).toHaveAttribute('href', '/ville/roubaix/cinemas')
+  ).toHaveAttribute('href', '/ville/roubaix')
 
   await search.fill('75011')
   await page.getByRole('option', { name: /^Paris 11e/ }).click()

@@ -404,7 +404,7 @@ test('all public theater-name surfaces supply provider metadata, while timeline 
     'components/CinemaPickerDialog.vue',
     'pages/recherche.vue',
     'pages/cinema/[slug].vue',
-    'pages/ville/[slug]/cinemas.vue',
+    'pages/ville/[slug]/index.vue',
     'pages/film/[slug].vue',
     'components/ShowtimeResultLine.vue',
     'components/ShowtimeResultBox.vue',

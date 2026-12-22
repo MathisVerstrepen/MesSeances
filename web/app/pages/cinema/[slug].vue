@@ -554,7 +554,7 @@ const cinemaJsonLd = computed(() => {
     theaterNode.address = theaterPostalAddress(current.theater)
   const cityUrl = absoluteSiteUrl(
     config.public.siteUrl,
-    `/ville/${encodeURIComponent(current.theater.city_slug)}/cinemas`,
+    `/ville/${encodeURIComponent(current.theater.city_slug)}`,
   )
   const graph: JsonLdNode[] = [
     theaterNode,
@@ -761,7 +761,7 @@ useHead(() => ({
       <Breadcrumbs
         :items="[
           { label: 'Accueil', to: '/' },
-          { label: response.theater.city, to: `/ville/${encodeURIComponent(response.theater.city_slug)}/cinemas` },
+          { label: response.theater.city, to: `/ville/${encodeURIComponent(response.theater.city_slug)}` },
           { label: heroTheaterName }
         ]"
       />
