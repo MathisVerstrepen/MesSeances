@@ -5,9 +5,11 @@ import (
 	"errors"
 	"os"
 	"regexp"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
 )
@@ -17,6 +19,7 @@ var seededSources = []string{
 	"../database/migrations/087_webedia_sources.sql",
 	"../database/migrations/102_cotecine_moved_cinemas.sql",
 	"../database/migrations/111_paris_area_sources.sql",
+	"../database/migrations/115_missing_provider_cinemas.sql",
 }
 
 // This opt-in contract synchronizes every seeded cinema through proxies, one
@@ -54,32 +57,35 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 	}
 	now := time.Now()
 	from := now.In(location).Format(time.DateOnly)
-	failed, empty := 0, 0
-	for _, source := range sources {
+	var failed, empty atomic.Int32
+	_, err = parallel.MapOrdered(t.Context(), sources, parallel.Options{Workers: 8}, func(ctx context.Context, source Source) (struct{}, error) {
 		client, err := NewClient(ClientConfig{Proxies: proxies, Timeout: 30 * time.Second})
 		if err != nil {
-			t.Fatal("client unavailable")
+			return struct{}{}, err
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+		defer cancel()
 		_, summary, err := Sync(ctx, client, SyncOptions{From: from, Now: now, Sources: []Source{source}})
 		if errors.Is(err, schedule.ErrDatasetValidation) {
 			// A cinema without any programme cannot form a snapshot alone.
 			if st, fetchErr := fetchSite(ctx, client, source, from, now.AddDate(0, 0, maxWindowDays).Format(time.DateOnly), location); fetchErr == nil && len(st.program) == 0 {
-				cancel()
-				empty++
-				continue
+				empty.Add(1)
+				return struct{}{}, nil
 			}
 		}
-		cancel()
 		if err != nil {
-			failed++
+			failed.Add(1)
 			t.Errorf("site %s requests=%d: %v", source.TheaterID, summary.Requests, err)
-			continue
+			return struct{}{}, nil
 		}
 		t.Logf("site %s movies=%d sessions=%d skipped=%d", source.TheaterID, summary.Movies, summary.Showtimes, summary.Skipped)
+		return struct{}{}, nil
+	})
+	if err != nil {
+		t.Fatal("client unavailable")
 	}
-	t.Logf("sites=%d failed=%d empty=%d", len(sources), failed, empty)
-	if failed > 0 {
+	t.Logf("sites=%d failed=%d empty=%d", len(sources), failed.Load(), empty.Load())
+	if failed.Load() > 0 {
 		return
 	}
 	client, err := NewClient(ClientConfig{Proxies: proxies, Timeout: 30 * time.Second})

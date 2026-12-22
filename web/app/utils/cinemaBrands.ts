@@ -42,6 +42,7 @@ export const CINEMA_BRAND_THEATERS = {
   grandclub: [
     'webedia-G0FTD',
     'webedia-P0346',
+    'webedia-P0347',
     'webedia-P0353',
     'webedia-P3949',
     'webedia-W4000',

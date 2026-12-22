@@ -63,6 +63,7 @@ var brandTheaters = []BrandChain{
 	{ChainGrandClub, []string{
 		"webedia-G0FTD", // Aire-sur-l'Adour
 		"webedia-P0346", // Capbreton
+		"webedia-P0347", // Hossegor
 		"webedia-P0353", // Soustons
 		"webedia-P3949", // Dax
 		"webedia-W4000", // Mont-de-Marsan
