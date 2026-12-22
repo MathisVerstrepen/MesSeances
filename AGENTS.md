@@ -10,12 +10,18 @@
 - For an explicit feature PR merge request, load project skill `merge-pull-request` from `.opencode/skills/merge-pull-request/SKILL.md` and apply the feature PR check criteria above. For an explicit release or publish request, load project skill `publish-new-release` from `.opencode/skills/publish-new-release/SKILL.md`. Never run either mutation procedure from an inferred request.
 - Go API in `api/` (`module messeances/api`; minimum Go 1.26.0, while `toolchain go1.26.12` in `api/go.mod` pins CI, the production image and `govulncheck`), Nuxt 4 / Vue 3 / TypeScript / Tailwind frontend in `web/`.
 - PostgreSQL 18 Alpine via `deploy/compose.yaml` (`movieflow_postgres_data` volume). Node 22.23.1 / npm 10.9.8 verified (see `README.md`).
-- Production url is `https://messeances.fr` and you can connect to production vps with `ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 -i "$HOME/.ssh/github" hogwarts@65.109.65.105`.
 - Use Tailwind unless you have a strong reason to override.
 - Codebase Memory projet name is `movieflow`.
 - Read `api/internal/database/migrations/README.md` before editing migrations and keep README up to date when making changes.
 - Public, account and admin pages share one editorial design. Read `DESIGN.md` before UI work; admin tools may be denser, but do not give them a separate visual style.
 - You are in a worktree, do not create a new worktree unless user ask it, work and commit in the currently assigned folder and environment.
+
+## Production
+
+- Production url is `https://messeances.fr` and you can connect to production vps with `ssh -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=10 -i "$HOME/.ssh/github" hogwarts@65.109.65.105`.
+- Umami metric is `https://stats.messeances.fr/websites/730c4ff9-6bdc-4514-8147-f98695479983`
+- Grafana dashboard is `https://grafana.diikstra.fr/d/messeances-api-performance/messeances-api-performance`
+- Google search console is `https://search.google.com/search-console?resource_id=sc-domain%3Amesseances.fr`, you can access it via orca browser
 
 ## Repository Map
 
