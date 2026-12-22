@@ -13,18 +13,26 @@ import (
 	"messeances/api/internal/syncproxy"
 )
 
-const seededSources = "../database/migrations/113_cinedigital_sources.sql"
+// seededSources are the migrations that seed the disabled Ciné Digital sources.
+var seededSources = []string{
+	"../database/migrations/113_cinedigital_sources.sql",
+	"../database/migrations/114_cinedigital_regional_sources.sql",
+}
 
 var seededRow = regexp.MustCompile(`\('cinedigital', '([a-z0-9]+)', '(?:[^']|'')*', '([^']+)', (?:'[0-9]+'|NULL), '((?:[^']|'')*)'::jsonb\)`)
 
 func seeded(t *testing.T) []Source {
 	t.Helper()
-	migration, err := os.ReadFile(seededSources)
-	if err != nil {
-		t.Fatal("seeded sources migration unavailable")
+	var migrations strings.Builder
+	for _, path := range seededSources {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal("seeded sources migration unavailable")
+		}
+		migrations.Write(migration)
 	}
 	var sources []Source
-	for _, m := range seededRow.FindAllStringSubmatch(string(migration), -1) {
+	for _, m := range seededRow.FindAllStringSubmatch(migrations.String(), -1) {
 		var params struct {
 			Name       string `json:"name"`
 			Address    string `json:"address"`
@@ -44,13 +52,15 @@ func seeded(t *testing.T) []Source {
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 4 {
+	if len(sources) != 4+89 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
+	seen := map[string]bool{}
 	for _, s := range sources {
-		if !validSource(s) {
+		if !validSource(s) || seen[s.Cinema] {
 			t.Fatalf("invalid seeded source %+v", s)
 		}
+		seen[s.Cinema] = true
 	}
 }
 
@@ -79,7 +89,7 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 		t.Fatal("client unavailable")
 	}
 	now := time.Now()
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 9*time.Minute)
 	defer cancel()
 	dataset, summary, err := Sync(ctx, client, SyncOptions{From: now.In(location).Format(time.DateOnly), Now: now, Sources: seeded(t)})
 	if err != nil {
@@ -114,5 +124,5 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 	for id, c := range byCinema {
 		t.Logf("%s sessions=%d booking=%d posters=%d silent=%d labelled=%d", id, c.sessions, c.booking, c.posters, c.silent, c.labelled)
 	}
-	t.Logf("cinemas=%d movies=%d sessions=%d skipped=%d requests=%d rooms=%d", summary.Cinemas, summary.Movies, summary.Showtimes, summary.Skipped, summary.Requests, len(rooms))
+	t.Logf("duration=%s cinemas=%d movies=%d sessions=%d skipped=%d requests=%d rooms=%d", time.Since(now).Round(time.Second), summary.Cinemas, summary.Movies, summary.Showtimes, summary.Skipped, summary.Requests, len(rooms))
 }
