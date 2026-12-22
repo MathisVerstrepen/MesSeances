@@ -71,6 +71,23 @@ func (m *Minutes) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// TMDBID is the TMDB movie the platform links to an event. A missing or
+// unreadable value reads as 0: it is optional evidence for TMDB matching and
+// never fails a programme.
+type TMDBID int64
+
+func (id *TMDBID) UnmarshalJSON(raw []byte) error {
+	*id = 0
+	value := string(raw)
+	if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &value) != nil {
+		return nil
+	}
+	if n, err := strconv.ParseInt(value, 10, 32); err == nil && n > 0 {
+		*id = TMDBID(n)
+	}
+	return nil
+}
+
 // Program is one site's programme.
 type Program struct {
 	ID      string `json:"id"`
@@ -90,6 +107,7 @@ type Event struct {
 	Title    string    `json:"title"`
 	Duration Minutes   `json:"duration"`
 	BillURL  string    `json:"bill_url"`
+	TMDBID   TMDBID    `json:"tmdb_id"`
 	Sessions []Session `json:"sessions"`
 }
 

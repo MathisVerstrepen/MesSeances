@@ -129,16 +129,20 @@ type MovieRecord struct {
 	SourceTrailer   *trailer.Media `json:"-"`
 	TrailerObserved bool           `json:"-"`
 
-	SourcePageURL         string           `json:"source_page_url,omitempty"`
-	Provider              Provider         `json:"provider,omitempty"`
-	ProviderID            string           `json:"provider_id"`
-	Slug                  string           `json:"slug"`
-	Title                 string           `json:"title"`
-	RuntimeMinutes        int              `json:"runtime_minutes"`
-	PosterURL             string           `json:"poster_url,omitempty"`
-	Overview              string           `json:"overview,omitempty"`
-	ReleaseDate           string           `json:"release_date,omitempty"`
-	Genres                []string         `json:"genres,omitempty"`
+	SourcePageURL  string   `json:"source_page_url,omitempty"`
+	Provider       Provider `json:"provider,omitempty"`
+	ProviderID     string   `json:"provider_id"`
+	Slug           string   `json:"slug"`
+	Title          string   `json:"title"`
+	RuntimeMinutes int      `json:"runtime_minutes"`
+	PosterURL      string   `json:"poster_url,omitempty"`
+	Overview       string   `json:"overview,omitempty"`
+	ReleaseDate    string   `json:"release_date,omitempty"`
+	Genres         []string `json:"genres,omitempty"`
+	// SourceTMDBID is the TMDB movie the provider itself links to the film, 0
+	// when it names none. Evidence for TMDB matching during the sync that read
+	// it: it is neither trusted as is nor stored.
+	SourceTMDBID          int64            `json:"-"`
 	Enrichment            *MovieEnrichment `json:"-"`
 	LocalMovieID          int64            `json:"-"`
 	LocalMetadataProvider Provider         `json:"-"`

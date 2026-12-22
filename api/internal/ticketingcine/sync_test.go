@@ -256,3 +256,36 @@ func TestNotesGiveLabelsAndNeverFailTheProgramme(t *testing.T) {
 		}
 	}
 }
+
+func TestTMDBLinkIsOptional(t *testing.T) {
+	for raw, want := range map[string]TMDBID{
+		`{"tmdb_id":1449737}`: 1449737, `{"tmdb_id":"1449737"}`: 1449737,
+		`{}`: 0, `{"tmdb_id":null}`: 0, `{"tmdb_id":""}`: 0, `{"tmdb_id":0}`: 0, `{"tmdb_id":-4}`: 0,
+		`{"tmdb_id":1.5}`: 0, `{"tmdb_id":99999999999}`: 0, `{"tmdb_id":"tt123"}`: 0, `{"tmdb_id":true}`: 0, `{"tmdb_id":[1]}`: 0, `{"tmdb_id":{"id":1}}`: 0,
+	} {
+		var event Event
+		if err := json.Unmarshal([]byte(raw), &event); err != nil || event.TMDBID != want {
+			t.Errorf("%s: link=%d err=%v", raw, event.TMDBID, err)
+		}
+	}
+}
+
+func TestSyncCarriesTMDBLink(t *testing.T) {
+	g := fixtures(t, "EMS0042", "EMS1234")
+	p := siteProgram("EMS1234")
+	p.Events[0].TMDBID = 42
+	setProgram(t, g, "EMS1234", p)
+	data, summary, err := run(t, g, "EMS0042", "EMS1234")
+	if err != nil || summary.MovieConflicts != 0 {
+		t.Fatalf("summary=%+v err=%v", summary, err)
+	}
+	for _, s := range data.Showtimes {
+		want := int64(0)
+		if s.Movie.ProviderID == "ABCDE" {
+			want = 42
+		}
+		if s.Movie.SourceTMDBID != want {
+			t.Fatalf("movie=%+v", s.Movie)
+		}
+	}
+}

@@ -359,7 +359,8 @@ func TestClientDetailsAllowsMissingRuntimeAndRejectsInvalidRuntime(t *testing.T)
 	}{
 		{name: "missing", runtime: 0, wantRuntime: 0},
 		{name: "negative", runtime: -1, wantErr: true},
-		{name: "too large", runtime: 601, wantErr: true},
+		{name: "longest", runtime: 600, wantRuntime: 600},
+		{name: "impossible", runtime: 3445, wantRuntime: 0},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

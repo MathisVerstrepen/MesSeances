@@ -80,14 +80,19 @@ func Sync(ctx context.Context, fetcher Fetcher, options SyncOptions) (result sch
 			if old, ok := seen[s.ID]; ok {
 				// A repeat may word its notes differently; the first labels stay.
 				old.Labels = s.Labels
+				old.Movie.SourceTMDBID = s.Movie.SourceTMDBID
 				if !reflect.DeepEqual(old, s) {
 					return result, summary, errShape
 				}
 				continue
 			}
 			seen[s.ID] = s
-			if old, ok := movies[s.Movie.ProviderID]; ok && !reflect.DeepEqual(old, s.Movie) {
-				return result, summary, errShape
+			if old, ok := movies[s.Movie.ProviderID]; ok {
+				// Only some sites may link a shared film to TMDB.
+				old.SourceTMDBID = s.Movie.SourceTMDBID
+				if !reflect.DeepEqual(old, s.Movie) {
+					return result, summary, errShape
+				}
 			}
 			movies[s.Movie.ProviderID] = s.Movie
 			if s.ServiceDate < options.From {

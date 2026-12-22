@@ -834,8 +834,10 @@ func TestEnrichmentMoviesKeepsEarliestAndLatestShowings(t *testing.T) {
 	earliest.ProviderShowingID = "earliest"
 	earliest.StartTime = earliest.StartTime.Add(-2 * time.Hour)
 	data.Showtimes = []schedule.ShowtimeRecord{latest, data.Showtimes[0], earliest}
+	// One cinema may not link the film to TMDB.
+	data.Showtimes[1].Movie.SourceTMDBID = 42
 	movies := enrichmentMovies(TargetUGC, data)
-	if len(movies) != 1 || !movies[0].FirstShowingAt.Equal(earliest.StartTime) || !movies[0].LastShowingAt.Equal(latest.StartTime) {
+	if len(movies) != 1 || movies[0].SourceTMDBID != 42 || !movies[0].FirstShowingAt.Equal(earliest.StartTime) || !movies[0].LastShowingAt.Equal(latest.StartTime) {
 		t.Fatalf("movies=%+v", movies)
 	}
 }
