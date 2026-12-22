@@ -78,7 +78,11 @@ func (o *SitemapObserver) observe(ctx context.Context, clock func() time.Time) (
 			return schedule.SitemapData{}, err
 		}
 	}
-	projection, err := schedule.BuildSitemapProjection(schedule.NewSnapshotView(dataset, revision), now, images)
+	view, err := schedule.NewValidatedSnapshotView(dataset, revision)
+	if err != nil {
+		return schedule.SitemapData{}, fmt.Errorf("loaded schedule dataset is invalid: %w", err)
+	}
+	projection, err := schedule.BuildSitemapProjection(view, now, images)
 	if err != nil {
 		return schedule.SitemapData{}, err
 	}

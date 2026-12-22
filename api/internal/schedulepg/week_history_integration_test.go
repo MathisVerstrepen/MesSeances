@@ -1,7 +1,9 @@
 package schedulepg
 
 import (
+	"cmp"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -9,7 +11,7 @@ import (
 )
 
 // LoadWeekHistory returns retained counts of the current Paris cinema week
-// through today, keyed like snapshot movies, and nothing outside that week.
+// through today, keyed by provider movie, and nothing outside that week.
 func TestLoadWeekHistoryIntegration(t *testing.T) {
 	pool := newHistoryPool(t)
 	store := NewStore(pool)
@@ -45,18 +47,18 @@ FROM screening_history_showtimes h CROSS JOIN (VALUES ('9'),('8')) v(suffix) WHE
 		historyExec(t, pool, `UPDATE screening_history_showtimes SET first_seen_at=start_time+$2::interval,last_seen_at=start_time+$3::interval WHERE provider_showing_id=$1`, second.ProviderShowingID+suffix, seen[0], seen[1])
 	}
 	history, err := store.LoadWeekHistory(t.Context())
-	want := []schedule.WeekHistoryCount{
-		{PublicMovieID: first.Movie.PublicMovieID, TheaterID: first.TheaterID, ServiceDate: schedule.FormatServiceDate(from), Count: 1},
-		{PublicMovieID: second.Movie.PublicMovieID, TheaterID: second.TheaterID, ServiceDate: schedule.FormatServiceDate(today), Count: 2},
+	want := []schedule.WeekHistorySourceCount{
+		{Provider: first.Provider, SourceMovieID: first.Movie.ProviderID, TheaterID: first.TheaterID, ServiceDate: schedule.FormatServiceDate(from), Count: 1},
+		{Provider: second.Provider, SourceMovieID: second.Movie.ProviderID, TheaterID: second.TheaterID, ServiceDate: schedule.FormatServiceDate(today), Count: 2},
 	}
-	if want[0].PublicMovieID > want[1].PublicMovieID {
-		want[0], want[1] = want[1], want[0]
-	}
+	slices.SortFunc(history.Counts, func(a, b schedule.WeekHistorySourceCount) int { return cmp.Compare(a.Count, b.Count) })
 	if err != nil || history.From != schedule.FormatServiceDate(from) || history.Through != schedule.FormatServiceDate(today) || !reflect.DeepEqual(history.Counts, want) {
 		t.Fatalf("history=%+v want=%+v err=%v", history, want, err)
 	}
-	if err := schedule.ValidateWeekHistory(Dataset{WeekHistory: history.Counts, WeekHistoryFrom: history.From, WeekHistoryThrough: history.Through}); err != nil {
-		t.Fatal(err)
+	// The read raises work_mem for its own transaction only.
+	var workMem string
+	if err := pool.QueryRow(t.Context(), `SHOW work_mem`).Scan(&workMem); err != nil || workMem != "4MB" {
+		t.Fatalf("work_mem=%s err=%v", workMem, err)
 	}
 	// The snapshot load itself stays free of history reads.
 	if loaded, _, err = store.Load(t.Context()); err != nil || loaded.WeekHistory != nil || loaded.WeekHistoryThrough != "" {

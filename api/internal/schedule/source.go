@@ -18,10 +18,27 @@ type PostgresSource struct {
 	revision    SnapshotRevision
 	logger      *slog.Logger
 	observer    RefreshObserver
+
+	// Guarded by refreshGate, like revision.
+	reloadedAt          time.Time
+	enrichmentInterval  time.Duration
+	weekHistory         WeekHistory
+	weekHistorySchedule int64
 }
+
+// enrichmentReloadInterval spaces polled reloads that only bring enrichment
+// changes. Matching after a sync publishes one version per film for minutes,
+// and every reload rebuilds the whole schedule. A lone change still loads on
+// the next poll, and schedule publications never wait.
+const enrichmentReloadInterval = 30 * time.Second
+
+// snapshotLoadTimeout only bounds a stuck read: past it, no newer schedule can
+// be served at all, so it stays far above a normal load.
+const snapshotLoadTimeout = 10 * time.Second
 
 type RefreshObserver interface {
 	ObserveScheduleRefresh(result, stage, reason string, duration time.Duration)
+	ObserveScheduleReloadStage(stage string, duration time.Duration)
 	SetScheduleRevision(schedule, enrichment int64)
 	SetScheduleFreshness(generatedAt, windowStart, windowEnd time.Time)
 	SetScheduleRefreshLastSuccess(time.Time)
@@ -40,7 +57,7 @@ func NewPostgresSource(ctx context.Context, reader SnapshotReader, option ...Sou
 	if options.Logger == nil {
 		options.Logger = slog.New(slog.DiscardHandler)
 	}
-	source := &PostgresSource{reader: reader, logger: options.Logger, observer: options.Observer, refreshGate: make(chan struct{}, 1)}
+	source := &PostgresSource{reader: reader, logger: options.Logger, observer: options.Observer, refreshGate: make(chan struct{}, 1), enrichmentInterval: enrichmentReloadInterval}
 	data, revision, err := reader.Load(ctx)
 	if err != nil {
 		if errors.Is(err, ErrNoCompleteSnapshot) {
@@ -52,11 +69,12 @@ func NewPostgresSource(ctx context.Context, reader SnapshotReader, option ...Sou
 		return nil, fmt.Errorf("invalid initial schedule snapshot revision")
 	}
 	source.attachWeekHistory(ctx, &data, revision)
-	if err := ValidateSnapshotDataset(data, revision); err != nil {
+	view, err := NewValidatedSnapshotView(data, revision)
+	if err != nil {
 		return nil, fmt.Errorf("invalid initial schedule snapshot: %w", err)
 	}
-	source.revision = revision
-	source.view.Store(NewSnapshotView(data, revision))
+	source.revision, source.reloadedAt = revision, time.Now()
+	source.view.Store(view)
 	source.setRevisionMetrics(revision)
 	source.setFreshnessMetrics(data)
 	if source.observer != nil {
@@ -85,12 +103,18 @@ func (s *PostgresSource) runTicks(ctx context.Context, ticks <-chan time.Time) {
 }
 
 func (s *PostgresSource) refresh(ctx context.Context) {
-	_ = s.Refresh(ctx)
+	_ = s.refreshSnapshot(ctx, true)
 }
 
-// Refresh serializes polling and synchronous publication reads. Waiting is
-// cancellable, and a stale concurrent load can never replace a newer snapshot.
+// Refresh synchronously publishes the current revision.
 func (s *PostgresSource) Refresh(ctx context.Context) error {
+	return s.refreshSnapshot(ctx, false)
+}
+
+// refreshSnapshot serializes polling and synchronous publication reads. Waiting
+// is cancellable, and a stale concurrent load can never replace a newer
+// snapshot. Only polls may defer enrichment changes.
+func (s *PostgresSource) refreshSnapshot(ctx context.Context, polled bool) error {
 	select {
 	case s.refreshGate <- struct{}{}:
 		defer func() { <-s.refreshGate }()
@@ -103,11 +127,11 @@ func (s *PostgresSource) Refresh(ctx context.Context) error {
 	defer func() {
 		if s.observer != nil {
 			s.observer.ObserveScheduleRefresh(result, stage, reason, time.Since(started))
-			if result == "unchanged" || result == "reloaded" {
+			if result == "unchanged" || result == "deferred" || result == "reloaded" {
 				s.observer.SetScheduleRefreshLastSuccess(time.Now())
 			}
 		}
-		if result != "unchanged" && result != "pending" {
+		if result != "unchanged" && result != "deferred" && result != "pending" {
 			level := slog.LevelWarn
 			if result == "reloaded" {
 				level = slog.LevelInfo
@@ -140,9 +164,21 @@ func (s *PostgresSource) Refresh(ctx context.Context) error {
 	if currentRevision == s.revision {
 		return nil
 	}
-	loadCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if polled && s.defersReload(currentRevision) {
+		result = "deferred"
+		return nil
+	}
+	stageStarted := time.Now()
+	observeStage := func(name string) {
+		if s.observer != nil {
+			s.observer.ObserveScheduleReloadStage(name, time.Since(stageStarted))
+		}
+		stageStarted = time.Now()
+	}
+	loadCtx, cancel := context.WithTimeout(ctx, snapshotLoadTimeout)
 	data, loadedRevision, err := s.reader.Load(loadCtx)
 	cancel()
+	observeStage("load")
 	if err != nil {
 		stage = "snapshot_load"
 		if ctx.Err() != nil {
@@ -160,49 +196,70 @@ func (s *PostgresSource) Refresh(ctx context.Context) error {
 		return fmt.Errorf("invalid snapshot revision")
 	}
 	s.attachWeekHistory(ctx, &data, loadedRevision)
-	if ValidateSnapshotDataset(data, loadedRevision) != nil {
+	observeStage("week_history")
+	view, err := NewValidatedSnapshotView(data, loadedRevision)
+	observeStage("view")
+	if err != nil {
 		result = "invalid_dataset"
 		stage, reason = "dataset_validation", "invalid_dataset"
 		return fmt.Errorf("invalid snapshot dataset")
 	}
-	view := NewSnapshotView(data, loadedRevision)
 	s.view.Store(view)
-	s.revision = loadedRevision
+	s.revision, s.reloadedAt = loadedRevision, time.Now()
 	s.setRevisionMetrics(loadedRevision)
 	s.setFreshnessMetrics(data)
 	result = "reloaded"
 	return nil
 }
 
+// defersReload reports whether current only brings enrichment changes too soon
+// after the last reload.
+func (s *PostgresSource) defersReload(current SnapshotRevision) bool {
+	current.EnrichmentVersion = s.revision.EnrichmentVersion
+	return current == s.revision && time.Since(s.reloadedAt) < s.enrichmentInterval
+}
+
 // weekHistoryTimeout bounds the week history read separately from the
 // snapshot load budget.
 const weekHistoryTimeout = 3 * time.Second
 
-// attachWeekHistory adds retained cinema-week counts to a loaded schedule. A
-// failed or invalid read keeps the previous counts and never blocks the
-// snapshot: stale counts only move the history/snapshot day boundary (see
-// catalogWeek).
+// attachWeekHistory adds retained cinema-week counts to a loaded schedule.
+// Only schedule publications change retained counts, so an enrichment reload
+// of the same Paris day reuses them. A failed or invalid read keeps the
+// previous counts and never blocks the snapshot: stale counts only move the
+// history/snapshot day boundary (see catalogWeek).
 func (s *PostgresSource) attachWeekHistory(ctx context.Context, data *Dataset, revision SnapshotRevision) {
 	reader, ok := s.reader.(WeekHistoryReader)
 	if !ok || revision.ScheduleVersion == 0 {
+		return
+	}
+	if s.weekHistorySchedule == revision.ScheduleVersion && s.weekHistory.Through == parisServiceDate(time.Now()) && s.weekHistory.attach(data) == nil {
 		return
 	}
 	historyCtx, cancel := context.WithTimeout(ctx, weekHistoryTimeout)
 	history, err := reader.LoadWeekHistory(historyCtx)
 	cancel()
 	if err == nil {
-		err = ValidateWeekHistory(Dataset{WeekHistory: history.Counts, WeekHistoryFrom: history.From, WeekHistoryThrough: history.Through})
+		err = history.attach(data)
 	}
 	if err == nil {
-		data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough = history.Counts, history.From, history.Through
+		s.weekHistory, s.weekHistorySchedule = history, revision.ScheduleVersion
 		return
 	}
-	if previous := s.view.Load(); previous != nil {
-		data.WeekHistory, data.WeekHistoryFrom, data.WeekHistoryThrough = previous.data.WeekHistory, previous.data.WeekHistoryFrom, previous.data.WeekHistoryThrough
+	if s.weekHistorySchedule != 0 {
+		_ = s.weekHistory.attach(data)
 	}
 	if ctx.Err() == nil {
 		s.logger.Warn("schedule_week_history_unavailable", "component", "schedule")
 	}
+}
+
+func parisServiceDate(now time.Time) string {
+	location, err := time.LoadLocation(Timezone)
+	if err != nil {
+		return ""
+	}
+	return FormatServiceDate(now.In(location))
 }
 
 func (s *PostgresSource) setFreshnessMetrics(data Dataset) {

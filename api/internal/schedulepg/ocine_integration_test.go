@@ -109,12 +109,16 @@ func TestOcineBoxofficePersistenceIntegration(t *testing.T) {
 		t.Fatal("native entry or poster lost", err)
 	}
 	// Booking/showing binding is enforced by schedule.ValidateDataset since
-	// migration 083; a tampered row is rejected when the snapshot is loaded.
+	// migration 083; a tampered row is rejected when its view is built.
 	if _, err := pool.Exec(t.Context(), `UPDATE showtimes SET booking_url='https://achat.ocine.fr/maubeuge/r/766' WHERE provider='ocine'`); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.Load(t.Context()); err == nil {
-		t.Fatal("loaded an unbound native booking")
+	data, revision, err := store.Load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schedule.NewValidatedSnapshotView(data, revision); err == nil {
+		t.Fatal("accepted an unbound native booking")
 	}
 }
 

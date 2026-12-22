@@ -45,6 +45,9 @@ var _ schedule.WeekHistoryReader = (*Store)(nil)
 // listing it. Sighting times prove such a publication: any session of that
 // theater and date first or last seen after the session's last sighting and
 // before its start. Sessions that only disappeared once started stay counted.
+//
+// The week grows to about 170,000 sessions by Tuesday. The default work_mem
+// then sorts them on disk, which more than doubles the read.
 func (s *Store) LoadWeekHistory(ctx context.Context) (schedule.WeekHistory, error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
@@ -56,25 +59,26 @@ func (s *Store) LoadWeekHistory(ctx context.Context) (schedule.WeekHistory, erro
 		return schedule.WeekHistory{}, fmt.Errorf("read week history date failed")
 	}
 	from := schedule.CinemaWeekStart(today)
+	if _, err := tx.Exec(ctx, `SET LOCAL work_mem='64MB'`); err != nil {
+		return schedule.WeekHistory{}, fmt.Errorf("prepare week history read failed")
+	}
 	rows, err := tx.Query(ctx, `WITH week AS MATERIALIZED (
  SELECT provider, theater_id, service_date, movie_provider_id, start_time, first_seen_at, last_seen_at
  FROM screening_history_showtimes WHERE service_date BETWEEN $1 AND $2
 ), sightings AS MATERIALIZED (
  SELECT DISTINCT theater_id, service_date, seen_at FROM week CROSS JOIN LATERAL (VALUES (first_seen_at), (last_seen_at)) v(seen_at)
 )
-SELECT s.public_movie_id, w.theater_id, w.service_date, count(*)
+SELECT w.provider, w.movie_provider_id, w.theater_id, w.service_date, count(*)
 FROM week w
-JOIN public_movie_sources s ON (s.source_provider, s.source_movie_id) = (w.provider, w.movie_provider_id)
 WHERE NOT EXISTS (SELECT 1 FROM sightings x WHERE x.theater_id = w.theater_id AND x.service_date = w.service_date AND x.seen_at > w.last_seen_at AND x.seen_at < w.start_time)
-GROUP BY 1, 2, 3
-ORDER BY 1, 2, 3`, from, today)
+GROUP BY 1, 2, 3, 4`, from, today)
 	if err != nil {
 		return schedule.WeekHistory{}, fmt.Errorf("read week history failed")
 	}
-	counts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (schedule.WeekHistoryCount, error) {
-		var count schedule.WeekHistoryCount
+	counts, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (schedule.WeekHistorySourceCount, error) {
+		var count schedule.WeekHistorySourceCount
 		var date time.Time
-		err := row.Scan(&count.PublicMovieID, &count.TheaterID, &date, &count.Count)
+		err := row.Scan(&count.Provider, &count.SourceMovieID, &count.TheaterID, &date, &count.Count)
 		count.ServiceDate = schedule.FormatServiceDate(date)
 		return count, err
 	})
@@ -87,7 +91,8 @@ ORDER BY 1, 2, 3`, from, today)
 	return schedule.WeekHistory{From: schedule.FormatServiceDate(from), Through: schedule.FormatServiceDate(today), Counts: counts}, nil
 }
 
-// loadDataset reuses the caller's transaction snapshot, including catalog and locations.
+// loadDataset reuses the caller's transaction snapshot, including catalog and
+// locations. Callers validate it with schedule.NewValidatedSnapshotView.
 func loadDataset(ctx context.Context, tx pgx.Tx) (schedule.Dataset, schedule.SnapshotRevision, error) {
 	data, revision, err := loadMetadata(ctx, tx)
 	if err != nil {
@@ -119,9 +124,6 @@ func loadDataset(ctx context.Context, tx pgx.Tx) (schedule.Dataset, schedule.Sna
 	}
 	if revision.ScheduleVersion < 0 || revision.EnrichmentVersion < 0 || revision.TheaterLocationVersion < 0 || revision.TheaterTechnologyVersion < 0 {
 		return schedule.Dataset{}, schedule.SnapshotRevision{}, fmt.Errorf("invalid schedule snapshot revision")
-	}
-	if err := schedule.ValidateSnapshotDataset(data, revision); err != nil {
-		return schedule.Dataset{}, schedule.SnapshotRevision{}, fmt.Errorf("loaded schedule dataset is invalid: %w", err)
 	}
 	return data, revision, nil
 }

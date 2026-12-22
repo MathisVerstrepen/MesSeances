@@ -86,11 +86,27 @@ type snapshotReadiness struct {
 	windowEnd   time.Time
 }
 
+// NewValidatedSnapshotView validates a loaded dataset, then builds its view.
+// Validation parses every session, so it runs once here for the whole load:
+// loaders do not validate, and readiness relies on this result.
+func NewValidatedSnapshotView(data Dataset, revision SnapshotRevision) (*SnapshotView, error) {
+	if err := ValidateSnapshotDataset(data, revision); err != nil {
+		return nil, err
+	}
+	return buildSnapshotView(data, validatedSnapshotReadiness(data), revision), nil
+}
+
 // NewSnapshotView detaches data from its caller and builds request indexes.
-// Dataset policy validation remains the caller's responsibility.
+// Dataset policy validation remains the caller's responsibility: an invalid
+// dataset only makes the view report an incomplete schedule.
 func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView {
+	return buildSnapshotView(data, newSnapshotReadiness(data), revisions...)
+}
+
+func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...SnapshotRevision) *SnapshotView {
 	view := &SnapshotView{
 		data:                cloneDataset(data),
+		readiness:           readiness,
 		theaterByID:         make(map[string]int, len(data.Theaters)),
 		theaterBySlug:       make(map[string]int, len(data.Theaters)),
 		cityBucketByFold:    make(map[string]int),
@@ -111,7 +127,6 @@ func NewSnapshotView(data Dataset, revisions ...SnapshotRevision) *SnapshotView 
 		theaterCity:         make([]int, len(data.Theaters)),
 	}
 	classifyLiveShows(&view.data)
-	view.readiness = newSnapshotReadiness(view.data)
 	hidden := removeHiddenSessions(&view.data)
 	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {
@@ -282,6 +297,10 @@ func newSnapshotReadiness(data Dataset) snapshotReadiness {
 	if ValidateDataset(data, true) != nil {
 		return snapshotReadiness{}
 	}
+	return validatedSnapshotReadiness(data)
+}
+
+func validatedSnapshotReadiness(data Dataset) snapshotReadiness {
 	location, err := time.LoadLocation(Timezone)
 	if err != nil {
 		return snapshotReadiness{}
