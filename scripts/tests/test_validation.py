@@ -383,7 +383,7 @@ root = Path(__file__).resolve().parents[2]
 with (root / 'tmp/ledger').open('a') as f: f.write(json.dumps(['go', args]) + '\\n')
 if args[:2] == ['version', '-m']:
     name = Path(args[2]).name
-    module, pin = {'gotestsum': ('gotest.tools/gotestsum', 'v1.13.0'), 'golangci-lint': ('github.com/golangci/golangci-lint/v2', 'v2.13.1')}[name]
+    module, pin = {'gotestsum': ('gotest.tools/gotestsum', 'v1.13.0'), 'golangci-lint': ('github.com/golangci/golangci-lint/v2', 'v2.16.0')}[name]
     print(args[2] + ': go1.26.4\\n\\tmod\\t' + module + '\\t' + os.environ.get('FAKE_PIN', pin))
 elif args == ['version']: print('go version go1.26.4 linux/amd64')
 elif args and args[0] == 'env': print(json.dumps({'CGO_ENABLED': '1', 'CC': 'cc'}))
@@ -410,7 +410,7 @@ print('private-canary-do-not-publish')
 print('private-canary-do-not-publish', file=sys.stderr)
 sys.exit(int(os.environ.get('CHILD_EXIT', '0')))
 ''')
-        self.write_executable("golangci-lint", "import sys\nprint('golangci-lint version 2.13.1')\nsys.exit(0)\n")
+        self.write_executable("golangci-lint", "import sys\nprint('golangci-lint version 2.16.0')\nsys.exit(0)\n")
         self.write_executable("node", "import sys\nprint('v22.23.1') if sys.argv[1:] == ['--version'] else None\n")
         self.write_executable("npm", '''import sys
 if sys.argv[1:] == ['--version']: print('10.9.8')
@@ -670,7 +670,7 @@ class RunnerTests(FakeRunnerCase):
             self.assertEqual(v.install_tools(tuple(v.TOOL_PINS), self.root), 0)
         ledger = [json.loads(line) for line in (self.root / "tmp/ledger").read_text().splitlines()]
         installs = [args for name, args in ledger if args[0] == "install"]
-        self.assertEqual(installs, [["install", "gotest.tools/gotestsum@v1.13.0"], ["install", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.1"]])
+        self.assertEqual(installs, [["install", "gotest.tools/gotestsum@v1.13.0"], ["install", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0"]])
         self.assertEqual(before, (self.root / "api/go.mod").read_bytes())
 
     def test_install_explicit_local_gobin_and_setup_toolchain(self):
