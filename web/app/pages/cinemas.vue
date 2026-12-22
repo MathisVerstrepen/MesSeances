@@ -1044,6 +1044,10 @@ useHead(() => ({
               </li>
             </ul>
           </section>
+
+          <!-- The only crawlable path to most city and cinema pages: rendered
+               on the server, hydrated only when reached. -->
+          <LazyCinemaDirectoryListing hydrate-on-visible :index="index" />
         </template>
 
         <!-- Résultats -->
