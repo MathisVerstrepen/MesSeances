@@ -35,9 +35,11 @@ type NotificationSweepResult struct {
 // ($1,$2] onto enabled rules whose arming position precedes the event. Cinema
 // scope is resolved at sweep time; $3 optionally restricts owner accounts.
 // Director rules match additions and returns of a film whose confirmed TMDB
-// movie credits the rule's director.
+// movie credits the rule's director. Cinema activity rules leave out the
+// special screenings the account hides or reduces, like its followed feed; a
+// watchlist film or a director was chosen by name and always notifies.
 const notificationMatchSQL = `WITH ev AS MATERIALIZED (
- SELECT e.id,e.theater_id,e.kind,c.id movie_id,c.confirmed_tmdb_id tmdb_id FROM cinema_activity_episodes e
+ SELECT e.id,e.theater_id,e.kind,c.id movie_id,c.confirmed_tmdb_id tmdb_id,` + schedule.SpecialScreeningSQL + ` special FROM cinema_activity_episodes e
  JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(e.anchor_provider,e.anchor_source_movie_id)
  JOIN public_movies p ON p.id=s.public_movie_id
  JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id) AND c.redirect_to_id IS NULL` + schedule.NonFilmOverrideJoinSQL + `
@@ -45,13 +47,15 @@ const notificationMatchSQL = `WITH ev AS MATERIALIZED (
  rules AS MATERIALIZED (
  SELECT r.account_id,r.id,r.kind,r.include_returns,r.armed_after_event_id,r.director_id,
  CASE r.theater_scope WHEN 'custom' THEN r.theater_ids
- ELSE coalesce(tp.theater_ids,'{}'::text[]) END theater_ids
+ ELSE coalesce(tp.theater_ids,'{}'::text[]) END theater_ids,
+ coalesce(dp.hidden_non_film_categories||dp.reduced_non_film_categories,'{}'::text[]) excluded
  FROM account_notification_rules r
  LEFT JOIN account_theater_preferences tp ON tp.account_id=r.account_id
+ LEFT JOIN account_display_preferences dp ON dp.account_id=r.account_id
  WHERE r.enabled AND r.armed_after_event_id<$2 AND ($3::bigint[] IS NULL OR r.account_id=ANY($3::bigint[])))
  SELECT r.account_id,r.id,r.kind,e.id,e.theater_id,e.movie_id FROM rules r
  JOIN ev e ON e.id>r.armed_after_event_id AND e.theater_id=ANY(r.theater_ids)
- WHERE (r.kind='cinema_activity' AND (e.kind='added_to_program' OR r.include_returns))
+ WHERE (r.kind='cinema_activity' AND (e.kind='added_to_program' OR r.include_returns) AND NOT e.special=ANY(r.excluded))
  OR (r.kind='watchlist_screening' AND e.kind='added_to_program' AND EXISTS (
  SELECT 1 FROM account_watchlist_items w JOIN public_movies wp ON wp.id=w.public_movie_id
  WHERE w.account_id=r.account_id AND coalesce(wp.redirect_to_id,wp.id)=e.movie_id))

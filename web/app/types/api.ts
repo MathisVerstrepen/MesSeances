@@ -1200,6 +1200,7 @@ export interface TheaterShowtimesResponse {
 export interface TheaterActivityQuery {
   limit?: number
   cursor?: string
+  exclude_special_screenings?: string
 }
 
 export interface TheaterActivityItem {

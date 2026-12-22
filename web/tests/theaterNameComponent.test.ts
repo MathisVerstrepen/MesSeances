@@ -47,6 +47,7 @@ async function render(
   options: {
     decorative?: boolean
     logoClass?: string
+    whiteLogo?: boolean
     variant?: 'inline' | 'hero'
     cinemaUrl?: string
     movieUrl?: string | null
@@ -225,6 +226,19 @@ const providers = {
 
 // SAFETY: providers is a local literal exhaustively checked against Record<Provider, string> above.
 const providerKeys = Object.keys(providers) as Provider[]
+
+test('on an image, only logos without their own background turn white', async () => {
+  const cutOut: Provider[] = ['ugc', 'mk2', 'cinewest', 'cineode', 'cinemovida']
+  for (const provider of providerKeys) {
+    const html = await render('Le Grand Palace', provider, { whiteLogo: true })
+    assert.equal(
+      /brightness-0 invert/.test(html),
+      cutOut.includes(provider),
+      provider,
+    )
+    assert.doesNotMatch(await render('Le Grand Palace', provider), /invert/)
+  }
+})
 
 test('hero uses one white logo tile and a separate full source name for every provider', async () => {
   const name = 'Cinéma de la très longue avenue des Lumières '.repeat(6).trim()

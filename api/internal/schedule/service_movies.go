@@ -310,11 +310,20 @@ func validateMovieCatalogGenres(genres []string) ([]string, error) {
 	return result, nil
 }
 
-func validateExcludedScreenings(excluded []string) error {
+// ValidExcludedScreenings accepts the kinds of special screenings a reader can
+// leave out of the catalog and of cinema activity.
+func ValidExcludedScreenings(excluded []string) bool {
 	for _, value := range excluded {
 		if value != string(nonfilm.KindFilmLecture) && value != string(nonfilm.KindSurprise) {
-			return invalid("Le paramètre exclude_special_screenings doit être une liste parmi film_lecture et surprise.")
+			return false
 		}
+	}
+	return true
+}
+
+func validateExcludedScreenings(excluded []string) error {
+	if !ValidExcludedScreenings(excluded) {
+		return invalid("Le paramètre exclude_special_screenings doit être une liste parmi film_lecture et surprise.")
 	}
 	return nil
 }

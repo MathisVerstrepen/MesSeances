@@ -137,7 +137,7 @@ onMounted(() => planning.ensure())
               >
                 <BrandedText
                   :text="item.movie_title"
-                  :logo-class="imageUrl(item) ? 'brightness-0 invert' : ''"
+                  :white-logo="!!imageUrl(item)"
                   decorative
                 />
               </span>
@@ -160,7 +160,7 @@ onMounted(() => planning.ensure())
                   ·
                 </template><ShowtimeFormat
                   :format="item.format"
-                  :logo-class="imageUrl(item) ? 'brightness-0 invert' : ''"
+                  :white-logo="!!imageUrl(item)"
                   decorative
                 />
               </span>

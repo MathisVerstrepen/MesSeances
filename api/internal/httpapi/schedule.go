@@ -222,7 +222,7 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 		TheaterIDs:         parseCSVQuery(query, "theaters"),
 		Genres:             parseCSVQuery(query, "genres"),
 		Directors:          parseCSVQuery(query, "directors"),
-		ExcludedScreenings: parseCSVQuery(query, "exclude_special_screenings"),
+		ExcludedScreenings: parseCSVQuery(query, excludedScreeningsKey),
 		Duration:           duration,
 		Date:               date,
 		DateTo:             dateTo,

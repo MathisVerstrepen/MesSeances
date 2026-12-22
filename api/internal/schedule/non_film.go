@@ -87,6 +87,13 @@ const effectiveNonFilmSQL = `CASE WHEN coalesce(nf_o.non_film_overridden,false) 
 // are; hidden sessions, activities, talks and on-site shows are not.
 const FilmPageSQL = `coalesce(` + effectiveNonFilmSQL + `,'screening')='screening'`
 
+// effectiveNonFilmKindSQL is the class kind of c, NULL for an ordinary film.
+const effectiveNonFilmKindSQL = `CASE WHEN coalesce(nf_o.non_film_overridden,false) THEN nf_o.non_film_kind ELSE c.non_film_kind END`
+
+// SpecialScreeningSQL, on a page satisfying FilmPageSQL, is its kind of
+// special screening, empty for an ordinary film.
+const SpecialScreeningSQL = `coalesce(` + effectiveNonFilmKindSQL + `,'')`
+
 // TMDBPageSQL, joined likewise, is narrower: c is an ordinary film, which TMDB
 // can identify.
 const TMDBPageSQL = `(` + effectiveNonFilmSQL + `) IS NULL`
@@ -94,8 +101,11 @@ const TMDBPageSQL = `(` + effectiveNonFilmSQL + `) IS NULL`
 // FilmActivityEpisodeSQL is an SQL condition on an unaliased
 // cinema_activity_episodes row: the page of its anchor source is listed with films.
 // Cinema activity announces films only; rentals, activities, talks and on-site
-// shows never appear as new in a cinema's programme.
-const FilmActivityEpisodeSQL = `NOT EXISTS (SELECT 1 FROM public_movie_sources nf_s
+// shows never appear as new in a cinema's programme. Neither do the special
+// screenings whose kinds the text[] query parameter excluded lists.
+func FilmActivityEpisodeSQL(excluded string) string {
+	return `NOT EXISTS (SELECT 1 FROM public_movie_sources nf_s
  JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)` + NonFilmOverrideJoinSQL + `
  WHERE (nf_s.source_provider,nf_s.source_movie_id)=(cinema_activity_episodes.anchor_provider,cinema_activity_episodes.anchor_source_movie_id)
- AND NOT ` + FilmPageSQL + `)`
+ AND (NOT ` + FilmPageSQL + ` OR ` + SpecialScreeningSQL + `=ANY(` + excluded + `)))`
+}

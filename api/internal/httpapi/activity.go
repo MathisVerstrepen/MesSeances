@@ -13,8 +13,8 @@ import (
 )
 
 type ActivityReader interface {
-	TheaterActivity(context.Context, schedule.TheaterActivityQuery) (schedule.TheaterActivity, error)
-	ActivityPreview(context.Context, []string) ([]schedule.ActivityPreviewItem, error)
+	TheaterActivity(ctx context.Context, query schedule.TheaterActivityQuery) (schedule.TheaterActivity, error)
+	ActivityPreview(ctx context.Context, theaterIDs, excluded []string) ([]schedule.ActivityPreviewItem, error)
 }
 
 func (api *API) theaterActivity(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +35,10 @@ func (api *API) theaterActivity(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+// excludedScreeningsKey lists the kinds of special screenings a reader leaves
+// out of the catalog and of cinema activity.
+const excludedScreeningsKey = "exclude_special_screenings"
+
 var activityLimit = regexp.MustCompile(`^[1-9][0-9]{0,2}$`)
 
 func parseActivityQuery(slug, raw string) (schedule.TheaterActivityQuery, error) {
@@ -47,15 +51,18 @@ func parseActivityQuery(slug, raw string) (schedule.TheaterActivityQuery, error)
 		return q, schedule.InvalidActivityQuery()
 	}
 	for key, entries := range values {
-		if (key != "limit" && key != "cursor") || len(entries) != 1 || entries[0] == "" || !utf8.ValidString(entries[0]) {
+		if (key != "limit" && key != "cursor" && key != excludedScreeningsKey) || len(entries) != 1 || entries[0] == "" || !utf8.ValidString(entries[0]) {
 			return q, schedule.InvalidActivityQuery()
 		}
-		if key == "limit" {
+		switch key {
+		case "limit":
 			if !activityLimit.MatchString(entries[0]) {
 				return q, schedule.InvalidActivityQuery()
 			}
 			q.Limit, _ = strconv.Atoi(entries[0])
-		} else {
+		case excludedScreeningsKey:
+			q.ExcludedScreenings = parseCSVQuery(values, key)
+		default:
 			q.Cursor = entries[0]
 		}
 	}

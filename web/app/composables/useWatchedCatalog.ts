@@ -5,7 +5,7 @@ import type {
   UpcomingMoviesResponse,
 } from '~/types/api'
 import type { WatchedSection } from '~/types/watched'
-import { catalogSessionTypes } from '~/utils/nonFilm'
+import { excludedScreenings } from '~/utils/nonFilm'
 import {
   collectMoviePreview,
   collectPublicPages,
@@ -23,9 +23,7 @@ export function useWatchedCatalog(section: WatchedSection) {
   // of the catalog. Upcoming releases list none.
   const excluded = computed(() =>
     discovery.personal.value && section !== 'upcoming'
-      ? catalogSessionTypes
-          .filter((type) => displayPreferences.hiddenElsewhere.value.has(type))
-          .join(',')
+      ? excludedScreenings(displayPreferences.hiddenElsewhere.value)
       : '',
   )
   const key = computed(() =>

@@ -104,11 +104,18 @@ export function isHideableSessionType(
   return hideableSessionTypes.some((type) => type.value === value)
 }
 
-/** Hideable types that the film catalog lists with films. */
+/** Hideable types the film catalog and cinema activity list with films. */
 export const catalogSessionTypes = [
   'film_lecture',
   'surprise',
 ] as const satisfies readonly SpecialScreening[]
+
+/** The API's exclude_special_screenings parameter, '' to leave nothing out. */
+export function excludedScreenings(
+  hidden: ReadonlySet<HideableSessionType>,
+): string {
+  return catalogSessionTypes.filter((type) => hidden.has(type)).join(',')
+}
 
 /** Whether this session is of one of the hidden types. */
 export function hiddenSession(
