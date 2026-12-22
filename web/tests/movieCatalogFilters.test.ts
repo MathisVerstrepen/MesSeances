@@ -60,6 +60,7 @@ test('hydrates duration values and omits unknown defaults', () => {
     duration: undefined,
     date: undefined,
     date_to: undefined,
+    special: undefined,
   })
 })
 
@@ -93,6 +94,7 @@ test('hydrates and serializes only the canonical national theater scope', () => 
     duration: 'medium',
     date: 'today',
     date_to: undefined,
+    special: undefined,
   })
   assert.deepEqual(parseMovieCatalogFilters(serialized, TODAY), {
     genres: ['Drame'],
@@ -100,6 +102,29 @@ test('hydrates and serializes only the canonical national theater scope', () => 
     duration: 'medium',
     date: 'today',
   })
+})
+
+test('round-trips the special session type and ignores unknown ones', () => {
+  for (const special of ['any', 'advance_screening', 'classics'] as const) {
+    const filters = parseMovieCatalogFilters({ special }, TODAY)
+    assert.deepEqual(filters, { genres: [], special })
+    assert.equal(serializeMovieCatalogFilters(filters).special, special)
+    assert.equal(hasMovieCatalogFilters(filters), true)
+    const draft = movieCatalogFilterDraft(filters, TODAY)
+    assert.equal(draft.special, special)
+    assert.equal(movieCatalogFiltersFromDraft(draft, TODAY)?.special, special)
+    assert.notEqual(
+      movieCatalogFiltersKey(filters),
+      movieCatalogFiltersKey({ genres: [] }),
+    )
+  }
+  for (const special of ['', 'ALL', 'ANY', 'ugc_culte', ['any', 'any']])
+    assert.deepEqual(parseMovieCatalogFilters({ special }, TODAY), {
+      genres: [],
+    })
+  const draft = movieCatalogFilterDraft({ genres: [] }, TODAY)
+  assert.equal(draft.special, 'ALL')
+  assert.equal('special' in movieCatalogFiltersFromDraft(draft, TODAY)!, false)
 })
 
 test('round-trips national scope through drafts, active state, and load keys', () => {

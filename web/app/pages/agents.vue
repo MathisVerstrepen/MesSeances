@@ -57,7 +57,7 @@ const endpoints = [
   {
     path: '/api/v1/movies',
     description:
-      'Catalogue et recherche de films ; paramètres search, sort, page, page_size.',
+      'Catalogue et recherche de films ; paramètres search, sort, special (films avec une séance spéciale, mêmes valeurs que la recherche par créneau), page, page_size.',
   },
   {
     path: '/api/v1/movies/{slug}/showtimes',

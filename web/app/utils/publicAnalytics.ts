@@ -196,6 +196,7 @@ const catalogEventValues = {
   duree: ['toutes', 'courte', 'moyenne', 'longue'],
   periode: ['aucune', 'aujourdhui', 'demain', 'weekend', 'date', 'plage'],
   cinemas: ['mes_cinemas', 'tous'],
+  speciales: searchEventValues.speciales,
   tri: Object.values(catalogSorts),
   resultats: ['0', '1-5', '6-20', '>20', 'erreur'],
 } as const
@@ -618,6 +619,7 @@ export function catalogEventData(change: CatalogChange): CatalogEventData {
             ([preset]) => preset === date,
           )?.[1] ?? 'date'),
     cinemas: filters.allTheaters ? 'tous' : 'mes_cinemas',
+    speciales: filters.special ?? 'non',
     tri: change.sort,
     resultats:
       total === null

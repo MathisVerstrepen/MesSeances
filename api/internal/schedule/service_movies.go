@@ -66,10 +66,16 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 	if err := validateExcludedScreenings(query.ExcludedScreenings); err != nil {
 		return MovieCatalog{}, err
 	}
+	if err := validateSpecial(query.Special); err != nil {
+		return MovieCatalog{}, err
+	}
 	now := s.now()
 	result.CatalogRevision = catalogRevisionAt(view, now, s.location)
 	if query.ScreeningSummary && (query.Date != nil || query.DateTo != nil) {
 		return MovieCatalog{}, invalid("Le paramètre screening_summary est incompatible avec date ou date_to.")
+	}
+	if query.ScreeningSummary && query.Special != "" {
+		return MovieCatalog{}, invalid("Le paramètre screening_summary est incompatible avec special.")
 	}
 	var screeningEnd *time.Time
 	var week *catalogWeek
@@ -102,7 +108,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return result, nil
 	}
 	search := moviesearch.Compile(query.Search)
-	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded, dateWindow, screeningEnd, week)
+	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded && query.Special == "", dateWindow, query.Special, screeningEnd, week)
 	grouped = excludeSpecialScreenings(grouped, query.ExcludedScreenings)
 	if !query.OmitGenreFacet {
 		result.AvailableGenres = availableMovieCatalogGenres(grouped)
@@ -175,12 +181,13 @@ func (s *Service) movieScreeningWindow(now time.Time) (MovieScreeningWindow, tim
 	return MovieScreeningWindow{AsOf: now, Timezone: Timezone, From: today.Format(dateLayout), Through: through.Format(dateLayout), DayCount: daysUntilTuesday + 1, WeekFrom: CinemaWeekStart(today).Format(dateLayout)}, through.AddDate(0, 0, 1)
 }
 
-func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilterProvided bool, search moviesearch.Query, now time.Time, includeEnded bool, dateWindow *catalogDateWindow, screeningEnd *time.Time, week *catalogWeek) []catalogGroupedMovie {
+func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilterProvided bool, search moviesearch.Query, now time.Time, includeEnded bool, dateWindow *catalogDateWindow, special SpecialFilter, screeningEnd *time.Time, week *catalogWeek) []catalogGroupedMovie {
 	counts := make(map[string]catalogShowtimeCounts)
 	variantCounts := make(map[string]catalogShowtimeCounts)
 	// Week counts include already-started sessions, so they are kept apart from
 	// the current-session counters (and their search variants).
 	weekCounts := make(map[string]int)
+	matchesSpecial := special.recordMatcher(view)
 	next7DaysEnd := now.Add(7 * 24 * time.Hour)
 	add := func(record ShowtimeRecord) {
 		inWeek := week != nil && week.snapshotIncludes(record.ServiceDate)
@@ -195,7 +202,7 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 		if inWeek {
 			weekCounts[slug]++
 		}
-		if !current || dateWindow != nil && (record.ServiceDate < dateWindow.from || record.ServiceDate > dateWindow.through) {
+		if !current || dateWindow != nil && (record.ServiceDate < dateWindow.from || record.ServiceDate > dateWindow.through) || !matchesSpecial(slug, record) {
 			return
 		}
 		count := counts[slug]
