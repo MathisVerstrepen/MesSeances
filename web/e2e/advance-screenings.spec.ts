@@ -1,0 +1,188 @@
+import type { Page } from '@playwright/test'
+import { expect, openPage, test } from './fixtures'
+import { date, movie, showtimes, slotResults, theater } from './data.mjs'
+
+const label = 'Avant-première'
+
+function mockTimeline(page: Page, withAdvance = true) {
+  const session = (title: string, hour: number, advance: boolean) => ({
+    ...showtimes().showtimes[0],
+    id: title,
+    movie: { ...movie, slug: title, title },
+    start_time: `${date}T${hour}:00:00Z`,
+    end_time: `${date}T${hour + 2}:00:00Z`,
+    start_offset_minutes: (hour - 7) * 60,
+    duration_minutes: 120,
+    // Left out of the JSON of an ordinary session, like the API does.
+    advance_screening: advance || undefined,
+  })
+  return page.route('**/api/v1/timeline?**', (route) =>
+    route.fulfill({
+      json: {
+        date,
+        timezone: 'Europe/Paris',
+        window_start_time: `${date}T07:00:00Z`,
+        window_end_time: `${date}T22:00:00Z`,
+        theaters: [
+          {
+            ...theater,
+            showtimes: [
+              session('Film sorti', 14, false),
+              ...(withAdvance ? [session('Film attendu', 16, true)] : []),
+            ],
+          },
+        ],
+      },
+    }),
+  )
+}
+
+test('film and cinema pages name advance screenings, and stay unchanged otherwise', async ({
+  page,
+  request,
+}, info) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  const filmPath = `/film/${movie.slug}`
+  const cinemaPath = `/cinema/${theater.slug}`
+  for (const path of [filmPath, cinemaPath]) {
+    await openPage(page, path)
+    await expect(page.getByText(label, { exact: true })).toHaveCount(0)
+  }
+
+  await request.post('/__playwright/scenario', {
+    data: { advanceScreenings: true },
+  })
+  for (const path of [filmPath, cinemaPath])
+    expect(await (await request.get(path)).text()).toContain(label)
+
+  await openPage(page, filmPath)
+  // One date holds only advance screenings: named once, not on every card.
+  await expect(page.getByText(label, { exact: true })).toHaveCount(1)
+  await page.screenshot({ path: info.outputPath('film.png'), fullPage: true })
+  await page.locator('.showtime-card').first().click()
+  const panel = page.locator('#showtime-inspector')
+  await expect(panel.getByText(label, { exact: true })).toBeVisible()
+  await page.screenshot({ path: info.outputPath('panel.png') })
+
+  await openPage(page, cinemaPath)
+  await expect(page.getByText(label, { exact: true }).first()).toBeVisible()
+  await page.screenshot({ path: info.outputPath('cinema.png'), fullPage: true })
+})
+
+test('the city page names advance screenings next to the film', async ({
+  page,
+  request,
+}, info) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  for (const advanceScreenings of [false, true]) {
+    await request.post('/__playwright/scenario', {
+      data: { watchedCatalog: true, advanceScreenings },
+    })
+    await openPage(page, `/ville/${theater.city_slug}`)
+    const film = page
+      .getByRole('heading', { name: movie.title, exact: true })
+      .first()
+      .locator('xpath=..')
+    await expect(film).toBeVisible()
+    await expect(film.getByText(label, { exact: true })).toHaveCount(
+      advanceScreenings ? 1 : 0,
+    )
+  }
+  await page.screenshot({ path: info.outputPath('city.png') })
+})
+
+test('the search keeps only advance screenings on request', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(new Date(`${date}T08:00:00Z`))
+  const searches: (string | null)[] = []
+  await page.route('**/api/v1/search/slot?**', (route) => {
+    const only = new URL(route.request().url()).searchParams.get(
+      'advance_screening',
+    )
+    searches.push(only)
+    const [released, advance] = slotResults()
+    return route.fulfill({
+      json: [
+        ...(only === 'true' ? [] : [released]),
+        {
+          ...advance,
+          showtime: { ...advance.showtime, advance_screening: true },
+        },
+      ],
+    })
+  })
+  const query = new URLSearchParams({
+    theaters: theater.id,
+    date,
+    start_after: '12:00',
+    finish_before: '18:00',
+  })
+  await openPage(page, `/recherche?${query}`)
+  const results = page.getByRole('region', { name: 'Résultats de recherche' })
+  const released = results.getByRole('link', { name: movie.title, exact: true })
+  await expect(released).toBeVisible()
+  await expect(results.getByText(label, { exact: true })).toHaveCount(1)
+
+  if ((page.viewportSize()?.width ?? 1440) < 1024)
+    await page.getByRole('button', { name: /^Modifier les filtres/ }).click()
+  const form = page.locator('#search-filters')
+  await form.getByRole('button', { name: 'Options avancées' }).click()
+  await form.getByLabel('Avant-premières seulement').check()
+  await page.screenshot({ path: info.outputPath('search-filter.png') })
+  await form.getByRole('button', { name: 'Trouver une séance' }).click()
+  await expect(page).toHaveURL(/advance_screening=1/)
+  await expect(released).toHaveCount(0)
+  await expect(results.getByText(label, { exact: true })).toHaveCount(1)
+  expect(searches).toEqual([null, 'true'])
+  await page.screenshot({
+    path: info.outputPath('search-results.png'),
+    fullPage: true,
+  })
+
+  // The link alone restores the filter.
+  await page.reload()
+  await expect(results.getByText(label, { exact: true })).toHaveCount(1)
+  expect(searches).toEqual([null, 'true', 'true'])
+})
+
+test('the planning keeps only advance screenings on request', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(new Date(`${date}T13:00:00Z`))
+  await mockTimeline(page)
+  await openPage(page, '/planning')
+  const sessions = page.getByRole('region', { name: 'Horaires des séances' })
+  const released = sessions.getByRole('button', { name: /^Film sorti,/ })
+  const advance = sessions.getByRole('button', {
+    name: /^Film attendu,.*, Avant-première/,
+  })
+  await expect(released).toBeVisible()
+  await expect(advance).toBeVisible()
+  await page.screenshot({ path: info.outputPath('planning.png') })
+
+  await page
+    .getByRole('button', { name: 'Modifier les paramètres du planning' })
+    .click()
+  const sheet = page.getByRole('dialog', { name: 'Paramètres du planning' })
+  const filter = sheet.getByRole('checkbox', {
+    name: 'Avant-premières seulement',
+  })
+  await expect(filter).not.toBeChecked()
+  await filter.press('Space')
+  await expect(filter).toBeChecked()
+  await page.screenshot({ path: info.outputPath('planning-filter.png') })
+  await sheet
+    .getByRole('button', { name: 'Afficher le planning', exact: true })
+    .click()
+  await expect(page).toHaveURL(/advance_screening=1/)
+  await expect(released).toHaveCount(0)
+  await expect(advance).toBeVisible()
+
+  await page.unroute('**/api/v1/timeline?**')
+  await mockTimeline(page, false)
+  await page.reload()
+  await expect(
+    page.getByText('Aucune avant-première à cette date.'),
+  ).toBeVisible()
+})

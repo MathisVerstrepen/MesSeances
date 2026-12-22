@@ -17,7 +17,14 @@ import { withoutHiddenSessions } from '~/utils/nonFilm'
 type TimelineMode = 'theater' | 'movie'
 type TimelineZoom = 15 | 30 | 60
 
-const OWNED_QUERY_KEYS = ['date', 'language', 'format', 'mode', 'zoom'] as const
+const OWNED_QUERY_KEYS = [
+  'date',
+  'language',
+  'format',
+  'advance_screening',
+  'mode',
+  'zoom',
+] as const
 const MODES: readonly TimelineMode[] = ['theater', 'movie']
 const ZOOMS: readonly string[] = ['15', '30', '60']
 const THEATER_BATCH_SIZE = 10
@@ -38,6 +45,7 @@ const date = ref(today.value)
 const language = ref<Language>('ALL')
 const mode = ref<TimelineMode>('theater')
 const formatFilter = ref<QueryFormat>('ALL')
+const advanceOnly = ref(false)
 const zoom = ref<TimelineZoom>(30)
 const timeline = ref<TimelineResponse | null>(null)
 const timelineMatrix = ref<{
@@ -235,6 +243,7 @@ function timelineQuery() {
     date: date.value === today.value ? undefined : date.value,
     language: language.value === 'ALL' ? undefined : language.value,
     format: formatFilter.value === 'ALL' ? undefined : formatFilter.value,
+    advance_screening: advanceOnly.value ? '1' : undefined,
     mode: mode.value === 'theater' ? undefined : mode.value,
     zoom: zoom.value === 30 ? undefined : String(zoom.value),
   })
@@ -251,6 +260,7 @@ function hydrateRoute() {
   formatFilter.value =
     enumQueryValue(singularQueryValue(route.query.format), queryFormatValues) ??
     'ALL'
+  advanceOnly.value = singularQueryValue(route.query.advance_screening) === '1'
   mode.value =
     enumQueryValue(singularQueryValue(route.query.mode), MODES) ?? 'theater'
   const queryZoom = enumQueryValue(singularQueryValue(route.query.zoom), ZOOMS)
@@ -275,10 +285,7 @@ async function applyRoute() {
 
 function updateTimelineQuery(
   values: Partial<
-    Record<
-      'date' | 'language' | 'format' | 'mode' | 'zoom' | 'shared_theaters',
-      string
-    >
+    Record<(typeof OWNED_QUERY_KEYS)[number] | 'shared_theaters', string>
   >,
 ) {
   const query = mergeOwnedQuery(route.query, Object.keys(values), values)
@@ -471,6 +478,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <PlanningSettings
           :mode="mode"
           :format="formatFilter"
+          :advance-only="advanceOnly"
           :language="language"
           :zoom="zoom"
           :theater-ids="savedSelection.activeTheaterIds.value"
@@ -572,6 +580,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         :distances="nearby.active.value ? nearby.distances.value : undefined"
         :mode="mode"
         :format-filter="formatFilter"
+        :advance-only="advanceOnly"
         :zoom="zoom"
       />
       <div

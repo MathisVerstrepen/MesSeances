@@ -54,7 +54,7 @@ func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 		for _, showingPosition := range view.theaterDate[theaterDateKey{theaterID: theater.ID, date: query.Date}] {
 			record := view.data.Showtimes[showingPosition]
 			// Slot search proposes screenings, not activities, talks or on-site shows.
-			if view.isNonFilm(view.publicMovieSlug(record.Movie)) || !matchesLanguage(record.Language, query.Language, movieOriginalLanguage(view, record.Movie)) || !matchesFormat(record.Format, query.Format) {
+			if view.isNonFilm(view.publicMovieSlug(record.Movie)) || !matchesLanguage(record.Language, query.Language, movieOriginalLanguage(view, record.Movie)) || !matchesFormat(record.Format, query.Format) || (query.AdvanceScreening && !isAdvanceScreening(view, record)) {
 				continue
 			}
 			showtime := materializeRecordWithAds(view, record, query.BufferAds)

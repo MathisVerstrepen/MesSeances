@@ -43,7 +43,7 @@ import {
 } from '~/utils/filmInitialSchedule'
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { liveShowLabel } from '~/utils/liveShow'
-import { sessionTypeLabel } from '~/utils/nonFilm'
+import { ADVANCE_SCREENING_LABEL, sessionTypeLabel } from '~/utils/nonFilm'
 import { isIndexableMovie } from '~/utils/movieIndexability'
 import { buildMovieExternalLinks } from '~/utils/movieExternalLinks'
 import { movieOriginalTitleSubtitle } from '~/utils/movieCatalogPresentation'
@@ -472,6 +472,12 @@ const visibleShowtimeCount = computed(() =>
   visibleTheaters.value.reduce(
     (total, theater) => total + theater.showtimes.length,
     0,
+  ),
+)
+// One date holds only advance screenings, or none: the heading tells it once.
+const isAdvanceDate = computed(() =>
+  visibleTheaters.value.some((theater) =>
+    theater.showtimes.some((showtime) => showtime.advance_screening),
   ),
 )
 
@@ -1471,6 +1477,12 @@ if (
               class="mt-1 font-mono text-[11px] font-bold uppercase tracking-[0.1em] capitalize text-muted sm:mt-2"
             >
               {{ formatLongDateWithYear(selectedDate) }}
+            </p>
+            <p
+              v-if="isAdvanceDate"
+              class="mt-2 inline-block border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
+            >
+              {{ ADVANCE_SCREENING_LABEL }}
             </p>
           </div>
           <div

@@ -61,6 +61,15 @@ test('timeline and result showtimes describe the same panel item', () => {
   assert.equal(item.citySlug, 'lille')
   assert.equal(item.serviceDate, '2026-12-02')
   assert.equal(item.posterUrl, 'poster')
+  assert.equal(item.advanceScreening, false)
+  assert.equal(
+    timelineInspectorItem(
+      { ...showtime, advance_screening: true },
+      theater,
+      '2026-12-02',
+    ).advanceScreening,
+    true,
+  )
   // The cinema logo of the panel opens the film on the cinema's own source.
   assert.equal(item.movieUrl, 'https://www.ugc.fr/film.html?id=1')
   assert.deepEqual(item.end, {

@@ -13,7 +13,7 @@ import {
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
 import { posterImageSources, safeBackdropUrl } from '~/utils/safeImageUrl'
-import { sessionTypeLabel } from '~/utils/nonFilm'
+import { sessionLabel } from '~/utils/nonFilm'
 
 const props = withDefaults(
   defineProps<{
@@ -27,9 +27,9 @@ const props = withDefaults(
   },
 )
 
-// « Activité · Jeu », « Ciné-conférence »… for anything but an ordinary film.
+// « Activité · Jeu », « Avant-première »… for anything but an ordinary session.
 const kindLabel = computed(() =>
-  sessionTypeLabel(props.result.movieSessionType),
+  sessionLabel(props.result.movieSessionType, props.result.advanceScreening),
 )
 
 const emit = defineEmits<{

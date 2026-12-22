@@ -197,7 +197,7 @@ function harness(
   // SAFETY: Execute actual page setup with explicit Vue/API/lifecycle bindings only.
   const page = new Function(
     ...Object.keys(bindings),
-    `${compiled}\nreturn { timeline, displayedTimeline, pending, errorMessage, appendPending, appendError, fallbackScope, hasMoreTheaters, queriedTheaterCount, rawShowtimeCount, showtimeCount, loadTimeline, loadMore, retryTimeline, applyRoute, refreshPlanningDay, start: () => { isMounted = true } }`,
+    `${compiled}\nreturn { timeline, displayedTimeline, pending, errorMessage, appendPending, appendError, fallbackScope, hasMoreTheaters, queriedTheaterCount, rawShowtimeCount, showtimeCount, advanceOnly, updateTimelineQuery, loadTimeline, loadMore, retryTimeline, applyRoute, refreshPlanningDay, start: () => { isMounted = true } }`,
   )(...Object.values(bindings)) as {
     timeline: { value: TimelineResponse | null }
     displayedTimeline: { value: TimelineResponse | null }
@@ -210,6 +210,8 @@ function harness(
     queriedTheaterCount: { value: number }
     rawShowtimeCount: { value: number }
     showtimeCount: { value: number }
+    advanceOnly: { value: boolean }
+    updateTimelineQuery: (values: Record<string, string | undefined>) => void
     loadTimeline: () => Promise<void>
     loadMore: () => Promise<void>
     retryTimeline: () => Promise<void>
@@ -259,6 +261,24 @@ test('empty selection queries ordered explicit batches of 10, 10, remainder only
   )
   assert.deepEqual(h.preferences.activeTheaterIds.value, [])
   assert.deepEqual(h.route.query, {})
+})
+
+test('advance screening filter lives in the URL without another request', async (t) => {
+  const h = harness(['cinema-1'])
+  t.after(h.close)
+  await h.page.applyRoute()
+  assert.equal(h.page.advanceOnly.value, false)
+  h.page.updateTimelineQuery({ advance_screening: '1' })
+  await settle()
+  await h.page.applyRoute()
+  assert.deepEqual(h.route.query, { advance_screening: '1' })
+  assert.equal(h.page.advanceOnly.value, true)
+  assert.equal(h.calls.length, 1)
+  h.route.query = { advance_screening: 'true' }
+  await h.page.applyRoute()
+  assert.deepEqual(h.route.query, {})
+  assert.equal(h.page.advanceOnly.value, false)
+  assert.equal(h.calls.length, 1)
 })
 
 test('nonempty configured/shared IDs up to 100 stay complete, full catalog included', async (t) => {

@@ -420,6 +420,11 @@ paths:
           description: "`true` (défaut) si le créneau commence à l'heure affichée, publicité comprise ; `false` pour arriver au début du film."
           schema:
             type: boolean
+        - name: advance_screening
+          in: query
+          description: "`true` pour ne garder que les avant-premières, séances d'un film avant sa sortie française (`false` par défaut)."
+          schema:
+            type: boolean
       responses:
         "200":
           description: Séances compatibles avec le créneau.
@@ -1058,6 +1063,9 @@ components:
           type: [string, "null"]
           format: uri
           description: Page du film sur le site de l'exploitant de ce cinéma, ou `null` si elle est inconnue.
+        advance_screening:
+          type: boolean
+          description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
     TimelineShowtime:
       type: object
       required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, movie_url, start_offset_minutes, duration_minutes, poster_url, backdrop_url]
@@ -1092,6 +1100,9 @@ components:
           type: [string, "null"]
           format: uri
           description: Page du film sur le site de l'exploitant de ce cinéma, ou `null` si elle est inconnue.
+        advance_screening:
+          type: boolean
+          description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
         start_offset_minutes:
           type: integer
         duration_minutes:

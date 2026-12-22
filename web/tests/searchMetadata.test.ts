@@ -19,6 +19,24 @@ test('describes complete shared search parameters', () => {
   )
 })
 
+test('names the advance screening filter', () => {
+  const query = {
+    theaters: 'ugc-46',
+    date: '2026-09-21',
+    start_after: '12:45',
+    finish_before: '21:30',
+  }
+  assert.match(
+    buildSearchMetaDescription({ ...query, advance_screening: '1' }),
+    / Filtres : avant-premières\.$/,
+  )
+  for (const flag of ['0', 'true', ['1', '1']])
+    assert.doesNotMatch(
+      buildSearchMetaDescription({ ...query, advance_screening: flag }),
+      /avant-premières/,
+    )
+})
+
 test('keeps complete default-filter searches concise', () => {
   assert.equal(
     buildSearchMetaDescription({

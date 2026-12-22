@@ -52,7 +52,12 @@ const evaluateSubmitDisabled = new Function(
 )
 
 interface PageState {
-  form: { language: string; date: string; allowOverlap: boolean }
+  form: {
+    language: string
+    date: string
+    allowOverlap: boolean
+    advanceOnly: boolean
+  }
   draftTheaterIds: Ref<string[]>
   draftBroadScope: Ref<boolean>
   hasValidSelectedDate: Ref<boolean>
@@ -774,6 +779,44 @@ test('overlap state hydrates from links, canonicalizes malformed flags and reset
     assert.equal(page.form.allowOverlap, false)
     assert.equal(page.shareTarget.value, null)
   }
+})
+
+test('advance screening filter is requested, shared, hydrated and reset', async (context) => {
+  const requests: Array<boolean | undefined> = []
+  const { page, route, stop } = harness({ ...searchQuery }, async (query) => {
+    requests.push(query.advance_screening)
+    return response
+  })
+  context.after(stop)
+  await page.initializePreferences()
+  await settle()
+  assert.equal(page.form.advanceOnly, false)
+  page.form.advanceOnly = true
+  await page.submitSearch()
+  await settle()
+  assert.equal(route.query.advance_screening, '1')
+  assert.deepEqual(requests, [undefined, true])
+  const shared = page.shareTarget.value!
+  assert.equal(isValidShortLinkTarget(shared), true)
+  assert.equal(
+    new URL(shared, 'https://messeances.fr').searchParams.get(
+      'advance_screening',
+    ),
+    '1',
+  )
+
+  // An unknown value is dropped and searches every session.
+  route.query = { ...searchQuery, advance_screening: 'true' }
+  await settle()
+  assert.equal(page.form.advanceOnly, false)
+  assert.equal(route.query.advance_screening, undefined)
+
+  route.query = { ...searchQuery, advance_screening: '1' }
+  await settle()
+  assert.equal(page.form.advanceOnly, true)
+  route.query = {}
+  await settle()
+  assert.equal(page.form.advanceOnly, false)
 })
 
 test('shared selected-only state survives loading and validates only after results arrive', async (context) => {

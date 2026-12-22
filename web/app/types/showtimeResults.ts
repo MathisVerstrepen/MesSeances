@@ -23,6 +23,8 @@ export interface ShowtimeResultViewModel {
   movieRuntimeMinutes: number
   /** Activity, talk, on-site show or special screening; null for a film. */
   movieSessionType?: SessionType | null
+  /** Session held before the film's French release. */
+  advanceScreening?: boolean
   theaterName: string
   theaterId: string
   theaterSlug: string

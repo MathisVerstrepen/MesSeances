@@ -194,7 +194,13 @@ function json(response, body, status = 200) {
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
   })
-  response.end(JSON.stringify(body))
+  response.end(JSON.stringify(body, markAdvanceScreening))
+}
+// Opt-in: every showtime of the inventory precedes its film's French release.
+function markAdvanceScreening(_key, value) {
+  return scenario.advanceScreenings && value?.start_time && value.movie
+    ? { ...value, advance_screening: true }
+    : value
 }
 const mock = createServer((request, response) => {
   const url = new URL(request.url, origin)

@@ -23,6 +23,7 @@ const QUERY_KEYS = {
     'format',
     'mode',
     'zoom',
+    'advance_screening',
     SHARED_THEATERS_KEY,
   ]),
   '/recherche': new Set([
@@ -39,6 +40,7 @@ const QUERY_KEYS = {
     'selected',
     'selected_only',
     'allow_overlap',
+    'advance_screening',
     SHARED_THEATERS_KEY,
   ]),
   '/films': new Set([

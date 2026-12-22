@@ -66,7 +66,7 @@ const endpoints = [
   {
     path: '/api/v1/search/slot',
     description:
-      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus).',
+      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus). advance_screening=true ne garde que les avant-premières.',
   },
   {
     path: '/api/v1/movies/upcoming',

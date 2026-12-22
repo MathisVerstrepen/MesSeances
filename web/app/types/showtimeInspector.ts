@@ -17,6 +17,8 @@ export interface ShowtimeInspectorItem {
   movieTitle: string
   movieOriginalLanguage: string | null
   movieRuntimeMinutes: number
+  /** Session held before the film's French release. */
+  advanceScreening?: boolean
   /** Cinema day the showtime belongs to, when the page knows it. */
   serviceDate: string | null
   advertisedStartTime: string
