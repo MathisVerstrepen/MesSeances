@@ -7,7 +7,7 @@ import {
   PAGE_CACHE_MAX_CHARS,
   PUBLIC_PAGE_CACHE_SECONDS,
   publicPageCacheRoutes,
-  splitFilmBrowserQuery,
+  splitBrowserQuery,
   withBrowserQuery,
 } from '../shared/publicPageCache.ts'
 import { isAccountPrivatePath } from '../shared/accountPrivacy.ts'
@@ -209,7 +209,7 @@ test('production caches only public pages that render without visitor data', asy
 
 test('film URLs that differ only by cinema selection share one render', () => {
   assert.deepEqual(
-    splitFilmBrowserQuery(
+    splitBrowserQuery(
       '/film/film-1442?shared_theaters=ugc-25%2Ccgr-3&date=2026-12-24',
     ),
     {
@@ -218,11 +218,11 @@ test('film URLs that differ only by cinema selection share one render', () => {
     },
   )
   assert.equal(
-    splitFilmBrowserQuery('/film/film-1442?shared_theaters=ugc-25')?.url,
+    splitBrowserQuery('/film/film-1442?shared_theaters=ugc-25')?.url,
     '/film/film-1442',
   )
   assert.equal(
-    splitFilmBrowserQuery(
+    splitBrowserQuery(
       '/film/film-1442/_payload.json?shared_theaters=ugc-25&_b=be880617',
     )?.url,
     '/film/film-1442/_payload.json?_b=be880617',
@@ -236,7 +236,35 @@ test('film URLs that differ only by cinema selection share one render', () => {
     '/films?shared_theaters=ugc-25',
     '/api/film/x?shared_theaters=ugc-25',
   ])
-    assert.equal(splitFilmBrowserQuery(url), null, url)
+    assert.equal(splitBrowserQuery(url), null, url)
+})
+
+test('the day of a cinema only splits the renders of its programme', () => {
+  for (const [url, shared] of [
+    ['/cinema/le-rex?date=2026-12-24&view=films', '/cinema/le-rex?view=films'],
+    [
+      '/cinema/le-rex?view=activity&date=2026-12-24',
+      '/cinema/le-rex?view=activity',
+    ],
+    [
+      '/cinema/le-rex/_payload.json?date=2026-12-24&view=films&_b=be880617',
+      '/cinema/le-rex/_payload.json?view=films&_b=be880617',
+    ],
+  ] as const)
+    assert.deepEqual(splitBrowserQuery(url), {
+      url: shared,
+      browserQuery: 'date=2026-12-24',
+    })
+  // The programme shows the day; an unknown or repeated view is the programme.
+  for (const url of [
+    '/cinema/le-rex?date=2026-12-24',
+    '/cinema/le-rex?view=films',
+    '/cinema/le-rex?date=2026-12-24&view=autre',
+    '/cinema/le-rex?date=2026-12-24&view=films&view=activity',
+    '/cinema/le-rex?date=2026-12-24&shared_theaters=ugc-25',
+    '/ville/lille?date=2026-12-24&view=films',
+  ])
+    assert.equal(splitBrowserQuery(url), null, url)
 })
 
 test('a merged film redirect keeps the cinema selection', () => {

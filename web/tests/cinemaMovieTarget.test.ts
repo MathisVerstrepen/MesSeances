@@ -45,10 +45,9 @@ test('a film opens on the clicked cinemas and keeps the day unless it is today',
 })
 
 test('the server renders the film URL and the browser completes it', async () => {
-  const source = await readFile(
-    new URL('../app/composables/useFilmLink.ts', import.meta.url),
-    'utf8',
-  )
+  const read = (name: string) =>
+    readFile(new URL(`../app/composables/${name}.ts`, import.meta.url), 'utf8')
+  const source = `${await read('useLinksReady')}\n${await read('useFilmLink')}`
   const target =
     '/film/film-42?shared_theaters=ugc-25&date=2026-12-14#schedule-heading'
   const clean = '/film/film-42#schedule-heading'

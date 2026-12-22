@@ -26,27 +26,36 @@ export function isBuildVersionedPayload(url: URL): boolean {
   return url.pathname.endsWith('/_payload.json') && url.searchParams.has('_b')
 }
 
-const FILM_URL = /^\/film\/[^/?]+(?:\/_payload\.json)?\?/
-const FILM_BROWSER_QUERY = /^shared_theaters(?:=|$)/
+const PAGE_URL = /^\/(film|cinema)\/[^/?]+(?:\/_payload\.json)?\?/
+const CINEMA_UNDATED_VIEWS = ['view=films', 'view=activity']
+
+function browserParameter(page: string, parameters: string[]): string | null {
+  if (page === 'film') return 'shared_theaters'
+  // A cinema's programme depends on the day; its films and activity do not.
+  const views = parameters.filter((parameter) => /^view(?:=|$)/.test(parameter))
+  return views.length === 1 && CINEMA_UNDATED_VIEWS.includes(views[0]!)
+    ? 'date'
+    : null
+}
 
 /**
- * Splits off the film query that only the browser reads. The server renders
- * the same page for every cinema selection: one render and one cache entry
- * then serve all of them. Null when the URL has no such query.
+ * Splits off the query that only the browser reads: the cinema selection of a
+ * film page, and the day kept behind a cinema's films and activity. The server
+ * renders the same page for every value: one render and one cache entry then
+ * serve all of them. Null when the URL has no such query.
  */
-export function splitFilmBrowserQuery(
+export function splitBrowserQuery(
   url: string,
 ): { url: string; browserQuery: string } | null {
-  if (!FILM_URL.test(url)) return null
+  const page = PAGE_URL.exec(url)?.[1]
+  if (!page) return null
   const queryStart = url.indexOf('?')
   const parameters = url.slice(queryStart + 1).split('&')
-  const browserQuery = parameters.filter((parameter) =>
-    FILM_BROWSER_QUERY.test(parameter),
-  )
+  const name = browserParameter(page, parameters)
+  const isBrowserQuery = (parameter: string) => parameter.split('=')[0] === name
+  const browserQuery = parameters.filter(isBrowserQuery)
   if (browserQuery.length === 0) return null
-  const kept = parameters.filter(
-    (parameter) => !FILM_BROWSER_QUERY.test(parameter),
-  )
+  const kept = parameters.filter((parameter) => !isBrowserQuery(parameter))
   const path = url.slice(0, queryStart)
   return {
     url: kept.length > 0 ? `${path}?${kept.join('&')}` : path,

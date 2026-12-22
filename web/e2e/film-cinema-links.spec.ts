@@ -1,5 +1,5 @@
 import { test, expect, openPage } from './fixtures'
-import { movie, theater } from './data.mjs'
+import { date, movie, theater } from './data.mjs'
 
 test('film headings separate the chain film link from the cinema link', async ({
   page,
@@ -95,5 +95,53 @@ test('a film page for a cinema selection stays out of search results', async ({
     await expect(page).toHaveURL(new RegExp(`shared_theaters=${theater.id}`))
     await expect(page.locator(`#theater-${theater.id}`)).toBeVisible()
     await expect(page.locator('#theater-fixture-second')).toHaveCount(0)
+  }
+})
+
+test('cinema films and activity share their render across days', async ({
+  page,
+  request,
+}) => {
+  const cinema = `/cinema/${theater.slug}`
+  const next = new Date(`${date}T12:00:00Z`)
+  next.setUTCDate(next.getUTCDate() + 1)
+  const day = next.toISOString().slice(0, 10)
+  const programme = await (await request.get(`${cinema}?date=${day}`)).text()
+  expect(programme).toContain(`href="${cinema}?view=films"`)
+  expect(programme).toContain(`href="${cinema}?view=activity"`)
+  for (const [view, tab] of [
+    ['films', 'Films'],
+    ['activity', 'Activité'],
+  ]) {
+    const url = `${cinema}?date=${day}&view=${view}`
+    const response = await request.get(url)
+    expect(response.headers()['x-robots-tag']).toBe('noindex,follow')
+    expect(await response.text()).not.toContain(day)
+    const programmeDays: (string | null)[] = []
+    page.on('request', (sent) => {
+      const { pathname, searchParams } = new URL(sent.url())
+      if (pathname === `/api/v1/theaters/${theater.slug}/showtimes`)
+        programmeDays.push(searchParams.get('date'))
+    })
+    await openPage(page, url)
+    const views = page.getByRole('navigation', {
+      name: 'Vue de la programmation',
+    })
+    await expect(
+      views.getByRole('link', { name: tab, exact: true }),
+    ).toHaveAttribute('aria-current', 'page')
+    // The day of the URL is only loaded with the programme, and only once.
+    expect(programmeDays).toEqual([])
+    await views.getByRole('link', { name: 'Séances', exact: true }).click()
+    await expect(page).toHaveURL(`${cinema}?date=${day}`)
+    await expect(
+      page.locator(`#cinema-showtimes-heading + p time[datetime="${day}"]`),
+    ).toBeVisible()
+    await views.getByRole('link', { name: tab, exact: true }).click()
+    await expect(page).toHaveURL(url)
+    await views.getByRole('link', { name: 'Séances', exact: true }).click()
+    await expect(page).toHaveURL(`${cinema}?date=${day}`)
+    expect(programmeDays).toEqual([day])
+    page.removeAllListeners('request')
   }
 })
