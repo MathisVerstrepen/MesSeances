@@ -142,6 +142,7 @@ type PublicTheaterImageController interface {
 	PublicImage(context.Context, cinemaimage.Identity) (*cinemaimage.PublicImage, error)
 	PublicImages(context.Context) (map[string]cinemaimage.PublicImage, error)
 	Read(context.Context, cinemaimage.Identity, int64) ([]byte, error)
+	ReadVariant(context.Context, cinemaimage.Identity, int64, int) ([]byte, bool, error)
 }
 
 func NewHandler(service *schedule.Service, webOrigin string) http.Handler {
@@ -220,6 +221,7 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(api.requireSchedule).Get("/api/v1/theaters", api.theaters)
 	router.With(noStorePublicTheaterImages, api.requireSchedule, expensiveReads).Get("/api/v1/theaters/{slug}/showtimes", api.theaterShowtimes)
 	router.With(noStorePublicTheaterImages, expensiveReads).Get("/api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}", api.publicTheaterImage)
+	router.With(noStorePublicTheaterImages, expensiveReads).Get("/api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}/{width}", api.publicTheaterImage)
 	router.With(api.requireSchedule, publicReadCache(briefPublicRead)).Get("/api/v1/cities", api.cities)
 	router.With(api.requireSchedule, publicReadCache(revalidatedPublicRead)).Get("/api/v1/cities/{slug}", api.city)
 	router.With(api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/cities/{slug}/programme", api.cityProgramme)

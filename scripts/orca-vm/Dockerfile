@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM golang:1.26.12-bookworm AS go
+FROM golang:1.27.5-bookworm AS go
 FROM node:22.23.1-bookworm-slim
 ARG REPO_URL
 ARG REPO_REF

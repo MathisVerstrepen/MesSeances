@@ -16,7 +16,12 @@ import type {
   TheaterShowtimesResponse,
 } from '~/types/api'
 import type { ResultGrouping, ResultLayout } from '~/types/showtimeResults'
-import { publicCinemaImageUrl } from '~/utils/cinemaImage'
+import {
+  cinemaHeroImageSizes,
+  publicCinemaImageSrcset,
+  publicCinemaImageUrl,
+  publicCinemaPreviewImageUrl,
+} from '~/utils/cinemaImage'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
 import {
   formatLongDate,
@@ -530,7 +535,10 @@ const pageDescription = computed(() =>
     : 'Consultez les séances et films programmés dans ce cinéma.',
 )
 const seoImageUrl = computed(() => {
-  const image = cinemaImageUrl.value
+  const image = publicCinemaPreviewImageUrl(
+    response.value?.theater.image ?? null,
+    config.public.apiBase,
+  )
   if (!image) return absoluteSiteUrl(config.public.siteUrl, '/pwa-512x512.png')
   return /^https?:\/\//.test(image)
     ? image
@@ -794,6 +802,8 @@ useHead(() => ({
             v-if="hasCinemaImage"
             :key="cinemaImageUrl"
             ref="cinemaImage"
+            :srcset="publicCinemaImageSrcset(response.theater.image, config.public.apiBase)"
+            :sizes="response.theater.image ? cinemaHeroImageSizes(response.theater.image) : undefined"
             :src="cinemaImageUrl"
             :width="response.theater.image?.width"
             :height="response.theater.image?.height"

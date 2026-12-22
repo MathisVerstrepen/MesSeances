@@ -26,7 +26,7 @@ func assertHistoryStatisticsBaseline(t *testing.T, ctx context.Context, pool *pg
 		delete(facts, table)
 	}
 	var valid bool
-	if err := pool.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(singleton AND NOT ready AND revision=0 AND applied_revision=0 AND processed_at IS NULL AND coverage='{}'::jsonb) FROM screening_statistics_state`).Scan(&valid); err != nil || !valid {
+	if err := pool.QueryRow(ctx, `SELECT count(*)=1 AND bool_and(singleton AND NOT ready AND coalesce(to_jsonb(s)->>'withdrawn_marked','false')='false' AND revision=0 AND applied_revision=0 AND processed_at IS NULL AND coverage='{}'::jsonb) FROM screening_statistics_state s`).Scan(&valid); err != nil || !valid {
 		t.Fatal("invalid statistics migration baseline", err)
 	}
 	delete(facts, "screening_statistics_state")
@@ -55,7 +55,7 @@ func TestHistoryStatisticsMigrationUpgradeIntegration(t *testing.T) {
 	if err := RunMigrations(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	after := capitoleFacts(t, ctx, pool, nil)
+	after := capitoleFacts(t, ctx, pool, map[string][]string{"screening_history_showtimes": {"withdrawn"}})
 	assertHistoryStatisticsBaseline(t, ctx, pool, after)
 	for _, table := range []string{"screening_history_showtimes", "screening_history_theaters", "screening_history_providers"} {
 		if before[table] != after[table] {

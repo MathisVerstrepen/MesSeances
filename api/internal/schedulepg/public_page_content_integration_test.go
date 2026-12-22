@@ -75,7 +75,7 @@ func testPublicPageContentPublicationPersistenceIntegration(t *testing.T, inMemo
 	now := time.Date(2026, 8, 15, 8, 0, 0, 123456789, time.UTC)
 	match, metadata := publicPagesMetadata(now)
 	enrichmentStore := enrichment.NewPostgresStore(pool)
-	if err := enrichmentStore.Publish(t.Context(), match, metadata); err != nil {
+	if err := enrichmentStore.Publish(t.Context(), enrichment.Publication{Match: match, Metadata: metadata}); err != nil {
 		t.Fatal(err)
 	}
 	observer := &SitemapObserver{Store: store, Now: func() time.Time { return now }}

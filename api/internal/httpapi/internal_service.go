@@ -79,7 +79,7 @@ func (api *API) movieShowtimesBundle(w http.ResponseWriter, r *http.Request) {
 	scopedQuery := schedule.MovieShowtimesQuery{
 		Slug: chi.URLParam(r, "slug"), Date: query.Get("date"), City: query.Get("city"),
 		Language: schedule.Language(query.Get("language")), Format: schedule.Format(query.Get("format")),
-		Sort: schedule.MovieShowtimesSort(query.Get("sort")),
+		Sort: schedule.MovieShowtimesSort(query.Get("sort")), Fallback: schedule.MovieShowtimesFallback(query.Get("fallback")),
 	}
 	scoped, nationwide, err := api.schedule.MovieShowtimesBundle(scopedQuery)
 	if err != nil {

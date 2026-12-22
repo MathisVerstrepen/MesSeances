@@ -709,6 +709,9 @@ func enrichmentMovies(provider Target, data schedule.Dataset) []enrichment.Movie
 		if movie.SourceTMDBID == 0 {
 			movie.SourceTMDBID = showing.Movie.SourceTMDBID
 		}
+		if movie.SourceAllocineID == "" {
+			movie.SourceAllocineID = showing.Movie.SourceAllocineID
+		}
 		if !showing.StartTime.IsZero() && (movie.FirstShowingAt.IsZero() || showing.StartTime.Before(movie.FirstShowingAt)) {
 			movie.FirstShowingAt = showing.StartTime
 		}

@@ -24,6 +24,8 @@ func (s *Service) MovieShowtimesBundle(query MovieShowtimesQuery) (MovieSchedule
 	if err != nil {
 		return MovieSchedule{}, MovieSchedule{}, err
 	}
+	// Both scopes describe the same day, chosen by the scoped one.
+	query.Date, query.Fallback = scoped.Date, MovieShowtimesFallbackNone
 	query.City, query.TheaterIDs = "", nil
 	query.Language, query.Format, query.Sort = LanguageAll, FormatAll, MovieShowtimesSortCatalog
 	nationwide, err := s.movieShowtimes(view, now, query)
@@ -51,6 +53,9 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 	}
 	if query.Sort != MovieShowtimesSortCatalog && query.Sort != MovieShowtimesSortNext {
 		return MovieSchedule{}, invalid("Le paramètre sort doit être catalog ou next.")
+	}
+	if query.Fallback != MovieShowtimesFallbackNone && query.Fallback != MovieShowtimesFallbackNext {
+		return MovieSchedule{}, invalid("Le paramètre fallback doit être next.")
 	}
 	city := strings.TrimSpace(query.City)
 	if city != "" && len(query.TheaterIDs) > 0 {
@@ -91,6 +96,9 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 				break
 			}
 		}
+	}
+	if query.Fallback == MovieShowtimesFallbackNext {
+		query.Date = nextScreeningDate(availableDates, query.Date, now.In(s.location).Format(time.DateOnly))
 	}
 	// Scan raw records for full-date facets and matching cinemas, without materializing showtimes.
 	languages, formats := make(map[Language]bool), make(map[Format]bool)
@@ -192,6 +200,17 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 		result.Theaters = append(result.Theaters, MovieTheaterShowtimes{MovieURL: movieURLs[theater.ID], Provider: recordProvider(theater.Provider, theater.ID), ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: view.cityBuckets[view.theaterCity[theaterPosition]].slug, Showtimes: showtimes})
 	}
 	return result, nil
+}
+
+// nextScreeningDate expects sorted dates. It keeps the requested date when the
+// film has a screening that day or no screening left.
+func nextScreeningDate(dates []string, requested, today string) string {
+	first, _ := slices.BinarySearch(dates, today)
+	upcoming := dates[first:]
+	if len(upcoming) == 0 || slices.Contains(upcoming, requested) {
+		return requested
+	}
+	return upcoming[0]
 }
 
 func matchesMovieShowtime(view *SnapshotView, record ShowtimeRecord, query MovieShowtimesQuery) bool {

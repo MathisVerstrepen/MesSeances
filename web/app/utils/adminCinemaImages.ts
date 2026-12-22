@@ -1,4 +1,5 @@
 import type { AdminTheaterImageResult, Provider } from '../types/api'
+import { cinemaImageMaxBytes, cinemaImageMaxEdge } from './cinemaImage.ts'
 
 export const cinemaImageFileLimit = 5 * 1024 * 1024
 const responseLimit = 4096
@@ -195,7 +196,7 @@ export async function fetchAdminCinemaImage(
     signal: requestSignal,
     referrerPolicy: 'no-referrer',
   })
-  const limit = response.ok ? 1024 * 1024 : responseLimit
+  const limit = response.ok ? cinemaImageMaxBytes : responseLimit
   if (
     Number(response.headers.get('Content-Length')) > limit ||
     (response.ok && response.headers.get('Content-Type') !== 'image/webp')
@@ -308,11 +309,12 @@ export function uploadAdminCinemaImage(
           !value.image ||
           value.image.url !== `${path}/${value.image_revision}` ||
           ![value.image.width, value.image.height].every(
-            (n: number) => Number.isInteger(n) && n >= 1 && n <= 1600,
+            (n: number) =>
+              Number.isInteger(n) && n >= 1 && n <= cinemaImageMaxEdge,
           ) ||
           !Number.isInteger(value.image.size_bytes) ||
           value.image.size_bytes < 1 ||
-          value.image.size_bytes > 1024 * 1024
+          value.image.size_bytes > cinemaImageMaxBytes
         )
           throw new Error()
         finish(undefined, {

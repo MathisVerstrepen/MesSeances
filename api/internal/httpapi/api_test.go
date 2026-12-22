@@ -490,6 +490,19 @@ func TestInternalMovieShowtimesBundleAuthenticationAndTransport(t *testing.T) {
 		t.Fatalf("payload=%+v", payload)
 	}
 
+	fallback := requestFrom(t, configured, http.MethodGet, "/api/v1/internal/movies/tmdb-film-42/showtimes-bundle?date=2027-01-01&city=Lille&fallback=next", "192.0.2.10:1234", http.Header{internalServiceTokenHeader: {secret}})
+	if fallback.Code != http.StatusOK || fallback.Body.String() != response.Body.String() {
+		t.Fatalf("fallback status=%d body=%q", fallback.Code, fallback.Body.String())
+	}
+	public := performRequest(t, configured, "/api/v1/movies/tmdb-film-42/showtimes?date=2027-01-01&fallback=next")
+	if public.Code != http.StatusOK || !strings.Contains(public.Body.String(), `"date":"2026-08-15"`) {
+		t.Fatalf("public fallback status=%d body=%q", public.Code, public.Body.String())
+	}
+	invalidFallback := performRequest(t, configured, "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&fallback=previous")
+	if invalidFallback.Code != http.StatusBadRequest || !strings.Contains(invalidFallback.Body.String(), `"code":"invalid_query"`) {
+		t.Fatalf("invalid fallback status=%d body=%q", invalidFallback.Code, invalidFallback.Body.String())
+	}
+
 	invalidDate := requestFrom(t, configured, http.MethodGet, "/api/v1/internal/movies/tmdb-film-42/showtimes-bundle?date=invalid&city=Lille", "192.0.2.10:1234", http.Header{internalServiceTokenHeader: {secret}})
 	if invalidDate.Code != http.StatusBadRequest || !strings.Contains(invalidDate.Body.String(), `"code":"invalid_query"`) {
 		t.Fatalf("invalid date status=%d body=%q", invalidDate.Code, invalidDate.Body.String())

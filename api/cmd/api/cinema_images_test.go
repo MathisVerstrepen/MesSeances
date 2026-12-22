@@ -147,6 +147,11 @@ func (f *runtimePublicCinemaImages) Read(_ context.Context, id cinemaimage.Ident
 	return []byte("normalized fixture"), nil
 }
 
+func (f *runtimePublicCinemaImages) ReadVariant(ctx context.Context, id cinemaimage.Identity, revision int64, _ int) ([]byte, bool, error) {
+	b, err := f.Read(ctx, id, revision)
+	return b, err == nil, err
+}
+
 func TestCinemaImagePublicRuntimeIndependentOfAdminAndAccounts(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -171,11 +176,11 @@ func TestCinemaImagePublicRuntimeIndependentOfAdminAndAccounts(t *testing.T) {
 			handler := newAPIHandler(nil, cfg, tc.admin, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, public, nil)
 			response := httptest.NewRecorder()
 			handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/theaters/ugc/25/image/1", nil))
-			wantStatus, wantCalls := 404, 0
+			wantStatus, wantCalls, wantCache := 404, 0, "no-store"
 			if tc.public {
-				wantStatus, wantCalls = 200, 1
+				wantStatus, wantCalls, wantCache = 200, 1, "public, max-age=2592000, immutable"
 			}
-			if response.Code != wantStatus || f.calls != wantCalls || response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Set-Cookie") != "" {
+			if response.Code != wantStatus || f.calls != wantCalls || response.Header().Get("Cache-Control") != wantCache || response.Header().Get("Set-Cookie") != "" {
 				t.Fatal(response.Code, response.Header(), f.calls)
 			}
 			admin := httptest.NewRecorder()

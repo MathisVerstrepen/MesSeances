@@ -483,17 +483,17 @@ test('Markdown middleware serves pages from the visitor budget with a canonical 
   )
 })
 
-test('undated film Markdown opens on the next screening day', async () => {
-  const dates: Array<string | number | undefined> = []
+test('undated film Markdown opens on the next screening day in one read', async () => {
+  const queries: Array<Record<string, string | number>> = []
   const handler = await middleware(async (_url, options) => {
-    dates.push(options.query.date)
+    queries.push(options.query)
     const data = schedule()
-    data.date = String(options.query.date)
+    data.date = '2099-01-02'
     data.available_dates = ['2099-01-02', '2099-01-03']
     return data
   })
   const body = await handler(event('/film/film-42.md'))
-  assert.deepEqual(dates, [date.todayInParis(), '2099-01-02'])
+  assert.deepEqual(queries, [{ date: date.todayInParis(), fallback: 'next' }])
   assert.match(body!, /\(2099-01-02\) en France/)
 })
 

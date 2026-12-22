@@ -18,11 +18,12 @@ import (
 )
 
 const (
-	MaxInput          = 5 << 20
-	MaxBody           = MaxInput + 64<<10
-	MaxOutput         = 1 << 20
-	MaxEdge           = 1600
-	MaxRevision int64 = 9007199254740991
+	MaxInput           = 5 << 20
+	MaxBody            = MaxInput + 64<<10
+	MaxOutput          = 2 << 20
+	MaxEdge            = 2720
+	fallbackEdge       = 1600 // used when the MaxEdge encoding exceeds MaxOutput
+	MaxRevision  int64 = 9007199254740991
 )
 
 var (
@@ -81,8 +82,12 @@ func Normalize(ctx context.Context, b []byte, contentType string) (Photo, error)
 	if err = ctx.Err(); err != nil {
 		return Photo{}, err
 	}
-	out := normalizedRaster(im, o)
+	out := normalizedRaster(im, o, MaxEdge)
 	encoded, err := encodePhoto(ctx, out)
+	if errors.Is(err, ErrTooLarge) && max(out.Bounds().Dx(), out.Bounds().Dy()) > fallbackEdge {
+		out = normalizedRaster(im, o, fallbackEdge)
+		encoded, err = encodePhoto(ctx, out)
+	}
 	if err != nil {
 		return Photo{}, err
 	}
@@ -119,13 +124,13 @@ func decodeRaster(b []byte, f string) (image.Image, error) {
 		return nil, ErrUnsupported
 	}
 }
-func normalizedRaster(im image.Image, orientation uint16) *image.NRGBA {
+func normalizedRaster(im image.Image, orientation uint16, maxEdge int) *image.NRGBA {
 	upright := oriented{im, orientation}
 	b := upright.Bounds()
 	w, h := b.Dx(), b.Dy()
-	if edge := max(w, h); edge > MaxEdge {
-		w = max(1, w*MaxEdge/edge)
-		h = max(1, h*MaxEdge/edge)
+	if edge := max(w, h); edge > maxEdge {
+		w = max(1, w*maxEdge/edge)
+		h = max(1, h*maxEdge/edge)
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, w, h))
 	draw.ApproxBiLinear.Scale(out, out.Bounds(), upright, b, draw.Src, nil)

@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { ArrowRight, Clapperboard, MapPin } from '@lucide/vue'
 import type { Theater } from '~/types/api'
-import { publicCinemaImageUrl } from '~/utils/cinemaImage'
+import {
+  cinemaCardImageSizes,
+  publicCinemaImageSrcset,
+  publicCinemaImageUrl,
+} from '~/utils/cinemaImage'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const props = defineProps<{ theater: Theater }>()
@@ -41,6 +45,8 @@ watch(photoUrl, () => {
       <img
         v-if="photoUrl"
         :key="photoUrl"
+        :srcset="publicCinemaImageSrcset(theater.image ?? null, config.public.apiBase)"
+        :sizes="theater.image ? cinemaCardImageSizes(theater.image) : undefined"
         :src="photoUrl"
         :width="theater.image?.width"
         :height="theater.image?.height"

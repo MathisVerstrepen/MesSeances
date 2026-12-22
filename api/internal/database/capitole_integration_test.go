@@ -209,8 +209,8 @@ func TestCapitoleContinuityMigrationIntegration(t *testing.T) {
 			if !reflect.DeepEqual(migrated, capitoleFacts(t, ctx, pool, nil)) {
 				t.Fatal("applied-ledger rerun mutated data")
 			}
-			// The current store reads the labels of migration 108.
-			mustCinevilleSQL(t, ctx, pool, `ALTER TABLE showtimes ADD COLUMN labels text[]`)
+			// The current store uses the columns of migrations 108 and 116.
+			mustCinevilleSQL(t, ctx, pool, `ALTER TABLE showtimes ADD COLUMN labels text[]; ALTER TABLE screening_history_showtimes ADD COLUMN withdrawn boolean NOT NULL DEFAULT false`)
 			assertCapitolePublicationContinuity(t, ctx, pool)
 		})
 	}

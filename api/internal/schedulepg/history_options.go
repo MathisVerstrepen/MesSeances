@@ -83,19 +83,19 @@ func (s *Store) historyOptionInventory(ctx context.Context, tx pgx.Tx, verified 
 func (i *historyOptionInventory) selection(query schedule.StatisticsQuery) (schedule.StatisticsOptions, schedule.HistoryOptionLimits) {
 	all := i.Options
 	return schedule.StatisticsOptions{
-			Cities:    listedHistoryOptions(all.Cities, func(city schedule.City) bool { return slices.Contains(query.City, city.Slug) }),
-			Theaters:  listedHistoryOptions(all.Theaters, func(theater schedule.StatisticsTheaterOption) bool { return slices.Contains(query.Theater, theater.ID) }),
-			Genres:    listedHistoryOptions(all.Genres, func(genre schedule.StatisticsGenreOption) bool { return genre.Value == query.Genre }),
-			Passes:    listedHistoryOptions(all.Passes, func(pass string) bool { return pass == query.Pass }),
-			Chains:    slices.Clone(all.Chains),
-			Languages: slices.Clone(all.Languages),
-			Formats:   slices.Clone(all.Formats),
-		}, schedule.HistoryOptionLimits{
-			Cities:   len(all.Cities) > historyOptionLimit,
-			Theaters: len(all.Theaters) > historyOptionLimit,
-			Genres:   len(all.Genres) > historyOptionLimit,
-			Passes:   len(all.Passes) > historyOptionLimit,
-		}
+		Cities:    listedHistoryOptions(all.Cities, func(city schedule.City) bool { return slices.Contains(query.City, city.Slug) }),
+		Theaters:  listedHistoryOptions(all.Theaters, func(theater schedule.StatisticsTheaterOption) bool { return slices.Contains(query.Theater, theater.ID) }),
+		Genres:    listedHistoryOptions(all.Genres, func(genre schedule.StatisticsGenreOption) bool { return genre.Value == query.Genre }),
+		Passes:    listedHistoryOptions(all.Passes, func(pass string) bool { return pass == query.Pass }),
+		Chains:    slices.Clone(all.Chains),
+		Languages: slices.Clone(all.Languages),
+		Formats:   slices.Clone(all.Formats),
+	}, schedule.HistoryOptionLimits{
+		Cities:   len(all.Cities) > historyOptionLimit,
+		Theaters: len(all.Theaters) > historyOptionLimit,
+		Genres:   len(all.Genres) > historyOptionLimit,
+		Passes:   len(all.Passes) > historyOptionLimit,
+	}
 }
 
 func listedHistoryOptions[T any](all []T, selected func(T) bool) []T {

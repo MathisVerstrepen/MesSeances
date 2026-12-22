@@ -31,6 +31,24 @@ type film struct {
 	Seconds   int    `json:"duration"`
 	Poster    string `json:"posterpath"`
 	Storyline string `json:"storyline"`
+	// Allocine is the film's AlloCiné ID, evidence for TMDB matching.
+	Allocine allocineID `json:"allocineid"`
+}
+
+// allocineID is an optional AlloCiné film ID. A missing or unreadable value
+// reads as empty and never fails a catalog.
+type allocineID string
+
+func (id *allocineID) UnmarshalJSON(raw []byte) error {
+	*id = ""
+	value := string(raw)
+	if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &value) != nil {
+		return nil
+	}
+	if n, err := strconv.ParseInt(value, 10, 64); err == nil && n > 0 {
+		*id = allocineID(strconv.FormatInt(n, 10))
+	}
+	return nil
 }
 
 type screen struct {
@@ -120,7 +138,7 @@ func clean(value string) string {
 
 func movieRecord(cinema string, f film) (schedule.MovieRecord, bool) {
 	id := cinema + "-" + strconv.FormatInt(f.ID, 10)
-	m := schedule.MovieRecord{Provider: schedule.ProviderCinedigital, ProviderID: id, Slug: string(schedule.ProviderCinedigital) + "-film-" + id, Title: clean(f.Title)}
+	m := schedule.MovieRecord{Provider: schedule.ProviderCinedigital, ProviderID: id, Slug: string(schedule.ProviderCinedigital) + "-film-" + id, Title: clean(f.Title), SourceAllocineID: string(f.Allocine)}
 	if f.Seconds > 0 {
 		m.RuntimeMinutes = (f.Seconds + 30) / 60
 	}

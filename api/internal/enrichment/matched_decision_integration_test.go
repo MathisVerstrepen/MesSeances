@@ -54,10 +54,10 @@ func TestSaveDecisionMatchedEvidenceRemovalIntegration(t *testing.T) {
 	match := func(provider, id, normalized string) Match {
 		return Match{SourceProvider: provider, SourceMovieID: id, MetadataProvider: ProviderTMDB, Status: StatusMatched, MetadataMovieID: 42, Score: 1, NormalizedSourceTitle: normalized, SourceRuntimeMinutes: 90, Candidates: []Candidate{{ID: 42, Title: "Canonique TMDB", Runtime: 91, Score: 1}}, EvaluatedAt: now, RetryAfter: now.Add(metadataTTL)}
 	}
-	if err := store.Publish(ctx, match(SourceUGC, "10", "source ugc"), metadata); err != nil {
+	if err := store.Publish(ctx, Publication{Match: match(SourceUGC, "10", "source ugc"), Metadata: metadata}); err != nil {
 		t.Fatal("publish UGC match failed")
 	}
-	if err := store.Publish(ctx, match(SourceKinepolis, "K10", "source kinepolis"), metadata); err != nil {
+	if err := store.Publish(ctx, Publication{Match: match(SourceKinepolis, "K10", "source kinepolis"), Metadata: metadata}); err != nil {
 		t.Fatal("publish Kinepolis match failed")
 	}
 	before, beforeRevision, err := pgStore.Load(ctx)

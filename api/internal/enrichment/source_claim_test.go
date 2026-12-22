@@ -169,3 +169,44 @@ func TestMatcherSourceClaimProviderFailures(t *testing.T) {
 		t.Fatalf("summary=%+v err=%v", summary, err)
 	}
 }
+
+// An AlloCiné ID names the TMDB movie other providers matched to it.
+func TestMatcherAllocineClaim(t *testing.T) {
+	const allocineID = "1000014027"
+	for _, test := range []struct {
+		name, title string
+		runtime     int
+		claim       tmdb.Details
+		wantStatus  string
+	}{
+		{"same title, programme runtime", "TIMIOCHE", 41, claimFilm(claimedID, "Timioche", "The Snail and the Whale", 23, "2024-12-25"), StatusMatched},
+		{"other title, same runtime", "SPIDER MAN BRAND NEW BRAND NEW DAY", 152, claimFilm(claimedID, "Spider-Man : Brand New Day", "Spider-Man: Brand New Day", 150, "2026-07-29"), StatusMatched},
+		{"reused ID of the previous film", "AVENGERS DOOMSDAY", 186, claimFilm(claimedID, "Avengers : Endgame", "Avengers: Endgame", 181, "2019-04-24"), StatusReviewRequired},
+		{"other title, unknown runtime", "AVENGERS DOOMSDAY", 0, claimFilm(claimedID, "Avengers : Endgame", "Avengers: Endgame", 181, "2019-04-24"), StatusReviewRequired},
+	} {
+		store, provider := newMemoryStore(), claimProvider(test.claim)
+		store.allocine = map[string]int64{allocineID: claimedID}
+		movie := claimMovie(test.title, test.runtime, 0)
+		movie.SourceAllocineID = allocineID
+		_, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{movie})
+		if match := store.matches["PQLMD"]; err != nil || match.Status != test.wantStatus || test.wantStatus == StatusMatched && match.MetadataMovieID != claimedID {
+			t.Fatalf("%s: match=%+v err=%v", test.name, match, err)
+		}
+	}
+
+	// The provider's own TMDB link goes first, an ID nobody matched claims
+	// nothing, and nothing is loaded without an ID.
+	store, provider := newMemoryStore(), claimProvider(claimFilm(claimedID, "Film", "Film", 90, ""))
+	provider.details[7] = claimFilm(7, "Autre", "Autre", 200, "")
+	store.allocine = map[string]int64{allocineID: 7}
+	linked, unknown := claimMovie("Film", 90, claimedID), claimMovie("Film", 90, 0)
+	linked.SourceAllocineID = allocineID
+	unknown.ProviderID, unknown.SourceAllocineID = "OTHER", "12"
+	if _, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{linked, unknown}); err != nil || store.matches["PQLMD"].MetadataMovieID != claimedID || store.matches["OTHER"].Status != StatusUnmatched {
+		t.Fatalf("matches=%+v err=%v", store.matches, err)
+	}
+	store.allocineLoads = 0
+	if _, err := NewMatcher(store, provider, nil).Run(context.Background(), []Movie{claimMovie("Film", 90, 0)}); err != nil || store.allocineLoads != 0 {
+		t.Fatalf("loads=%d err=%v", store.allocineLoads, err)
+	}
+}

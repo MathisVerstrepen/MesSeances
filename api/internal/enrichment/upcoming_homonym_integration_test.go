@@ -34,16 +34,16 @@ func TestDecisionOriginAndUpcomingHomonymsIntegration(t *testing.T) {
 		return value
 	}
 	match := upcomingMatch(now, 42)
-	if err := store.Publish(ctx, match, metadata); err != nil || origin() != DecisionOriginAutomatic {
+	if err := store.Publish(ctx, Publication{Match: match, Metadata: metadata}); err != nil || origin() != DecisionOriginAutomatic {
 		t.Fatalf("automatic publication err=%v", err)
 	}
 	// A metadata refresh republishes the loaded decision and keeps its origin.
 	match.DecisionOrigin, match.EvaluatedAt = DecisionOriginAdmin, now.Add(time.Minute)
-	if err := store.Publish(ctx, match, metadata); err != nil || origin() != DecisionOriginAdmin {
+	if err := store.Publish(ctx, Publication{Match: match, Metadata: metadata}); err != nil || origin() != DecisionOriginAdmin {
 		t.Fatalf("refreshed admin decision err=%v", err)
 	}
 	match.DecisionOrigin, match.EvaluatedAt = DecisionOriginAutomatic, now.Add(2*time.Minute)
-	if err := store.Publish(ctx, match, metadata); err != nil || origin() != DecisionOriginAutomatic {
+	if err := store.Publish(ctx, Publication{Match: match, Metadata: metadata}); err != nil || origin() != DecisionOriginAutomatic {
 		t.Fatalf("re-evaluated decision err=%v", err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE movie_matches SET decision_origin='reviewer'"); err == nil {
@@ -82,7 +82,7 @@ func TestRecentConfirmedMatchesIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	metadata := metadataFromDetails(tmdb.Details{ID: 42, Title: "Provider title", OriginalTitle: "Provider title", Runtime: 90, Genres: []string{}}, 0, now)
-	if err := store.Publish(ctx, upcomingMatch(now, 42), metadata); err != nil {
+	if err := store.Publish(ctx, Publication{Match: upcomingMatch(now, 42), Metadata: metadata}); err != nil {
 		t.Fatal(err)
 	}
 	// Source sightings use the database clock.

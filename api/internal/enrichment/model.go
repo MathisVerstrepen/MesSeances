@@ -109,6 +109,9 @@ type Movie struct {
 	// SourceTMDBID is the TMDB movie the provider links to the film, 0 when it
 	// names none (source_claim.go).
 	SourceTMDBID int64
+	// SourceAllocineID is the AlloCiné ID the provider gives the film, empty
+	// when it gives none (source_claim.go).
+	SourceAllocineID string
 }
 
 // UpcomingTitle is a TMDB movie announced for a French theatrical release. Its
@@ -138,11 +141,12 @@ type PendingMatch struct {
 	SourceDetailURL      string      `json:"source_detail_url"`
 	Status               string      `json:"status"`
 	Candidates           []Candidate `json:"candidates"`
-	EvaluatedAt          time.Time   `json:"evaluated_at"`
-	UpdatedAt            *time.Time  `json:"updated_at,omitempty"`
-	CurrentMatch         *Candidate  `json:"current_match,omitempty"`
-	sourceShowingID      string
-	sourceTheaterID      string
+	// EvaluatedAt is nil for a movie no matcher run ever evaluated.
+	EvaluatedAt     *time.Time `json:"evaluated_at"`
+	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
+	CurrentMatch    *Candidate `json:"current_match,omitempty"`
+	sourceShowingID string
+	sourceTheaterID string
 }
 
 var (

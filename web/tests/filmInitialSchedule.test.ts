@@ -81,13 +81,8 @@ test('configured SSR uses one bundle request for a date already available', asyn
   assert.deepEqual(result, { scoped, nationwide, selectedDate: REQUESTED_DATE })
 })
 
-test('configured SSR makes exactly one bundle request per distinct fallback date', async () => {
+test('configured SSR keeps the fallback date chosen by its only bundle request', async () => {
   const calls: string[] = []
-  const initialScoped = schedule(
-    REQUESTED_DATE,
-    [RESOLVED_DATE],
-    'Initial Paris',
-  )
   const finalScoped = schedule(RESOLVED_DATE, [RESOLVED_DATE], 'Final Paris')
   const finalNationwide = schedule(
     RESOLVED_DATE,
@@ -105,25 +100,35 @@ test('configured SSR makes exactly one bundle request per distinct fallback date
     },
     fetchBundle: async (date) => {
       calls.push(date)
-      return date === REQUESTED_DATE
-        ? {
-            scoped: initialScoped,
-            nationwide: schedule(
-              REQUESTED_DATE,
-              [RESOLVED_DATE],
-              'Discarded France',
-            ),
-          }
-        : { scoped: finalScoped, nationwide: finalNationwide }
+      return { scoped: finalScoped, nationwide: finalNationwide }
     },
   })
 
-  assert.deepEqual(calls, [REQUESTED_DATE, RESOLVED_DATE])
+  assert.deepEqual(calls, [REQUESTED_DATE])
   assert.deepEqual(result, {
     scoped: finalScoped,
     nationwide: finalNationwide,
     selectedDate: RESOLVED_DATE,
   })
+})
+
+test('configured SSR selects today when no screening is left', async () => {
+  const calls: string[] = []
+  const ended = schedule('2026-08-20', ['2026-08-20'], 'France')
+  const result = await loadInitialFilmSchedule({
+    requestedDate: '2026-08-20',
+    today: REQUESTED_DATE,
+    fetchNationwide: async () => {
+      throw new Error('public nationwide request used')
+    },
+    fetchBundle: async (date) => {
+      calls.push(date)
+      return { scoped: ended, nationwide: ended }
+    },
+  })
+
+  assert.deepEqual(calls, ['2026-08-20'])
+  assert.equal(result.selectedDate, REQUESTED_DATE)
 })
 
 test('public filtered fallback preserves independent scoped and nationwide evidence', async () => {

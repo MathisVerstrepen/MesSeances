@@ -26,6 +26,12 @@ type memoryStore struct {
 	peersSince              time.Time
 	peerLoads               int
 	decisions, publications int
+	// allocine maps AlloCiné film IDs to their matched TMDB movie.
+	allocine      map[string]int64
+	allocineLoads int
+	// batches holds the size of every publication attempt.
+	batches        []int
+	publishErrByID map[string]error
 }
 
 func newMemoryStore() *memoryStore {
@@ -69,10 +75,28 @@ func (s *memoryStore) SaveDecision(_ context.Context, match Match) error {
 	s.matches[match.SourceMovieID] = match
 	return nil
 }
-func (s *memoryStore) Publish(_ context.Context, match Match, metadata Metadata) error {
-	s.publications++
-	s.matches[match.SourceMovieID] = match
-	s.metadata[metadata.ProviderMovieID] = metadata
+func (s *memoryStore) AllocineMatches(_ context.Context, ids []string) (map[string]int64, error) {
+	s.allocineLoads++
+	result := map[string]int64{}
+	for _, id := range ids {
+		if tmdbID := s.allocine[id]; tmdbID > 0 {
+			result[id] = tmdbID
+		}
+	}
+	return result, nil
+}
+func (s *memoryStore) Publish(_ context.Context, items ...Publication) error {
+	s.batches = append(s.batches, len(items))
+	for _, item := range items {
+		if err := s.publishErrByID[item.Match.SourceMovieID]; err != nil {
+			return err
+		}
+	}
+	for _, item := range items {
+		s.publications++
+		s.matches[item.Match.SourceMovieID] = item.Match
+		s.metadata[item.Metadata.ProviderMovieID] = item.Metadata
+	}
 	return nil
 }
 
@@ -932,8 +956,13 @@ func (s *qualificationStore) SaveDecision(_ context.Context, match Match) error 
 	s.matches[match.SourceProvider+"\x00"+match.SourceMovieID] = match
 	return nil
 }
-func (s *qualificationStore) Publish(_ context.Context, match Match, _ Metadata) error {
-	s.matches[match.SourceProvider+"\x00"+match.SourceMovieID] = match
+func (s *qualificationStore) AllocineMatches(context.Context, []string) (map[string]int64, error) {
+	return nil, nil
+}
+func (s *qualificationStore) Publish(_ context.Context, items ...Publication) error {
+	for _, item := range items {
+		s.matches[item.Match.SourceProvider+"\x00"+item.Match.SourceMovieID] = item.Match
+	}
 	return nil
 }
 

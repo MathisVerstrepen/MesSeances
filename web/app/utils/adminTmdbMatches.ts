@@ -75,6 +75,17 @@ export function adminPendingMatchesForFilter<
   })
 }
 
+export function adminPendingMatchStatusLabel(
+  match: Pick<AdminPendingMatch, 'status' | 'evaluated_at'>,
+): string {
+  // The matcher has not reached this film yet: there is nothing to review.
+  if (match.evaluated_at === null) return 'Jamais évalué'
+  if (match.status === 'review_required') return 'À vérifier'
+  if (match.status === 'rejected') return 'Non-TMDB'
+  if (match.status === 'matched') return 'Associé TMDB'
+  return 'Sans correspondance'
+}
+
 export function adminTMDBMetadataRefreshPresentation(
   job: AdminTMDBMetadataRefreshJob | null,
 ): AdminTMDBMetadataRefreshPresentation {

@@ -1290,7 +1290,7 @@ components:
         source_detail_url: { type: string, description: Cinema chain page of the film. }
         status: { type: string, enum: [review_required, unmatched, rejected, matched] }
         candidates: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Candidate" } }
-        evaluated_at: { type: string, format: date-time }
+        evaluated_at: { type: [string, "null"], format: date-time, description: "Null, with status `review_required` and no candidate, when no matching run ever evaluated the film." }
         updated_at: { type: string, format: date-time, description: "Present for matched items; pass to `correct` or `unmatch`." }
         current_match: { $ref: "#/components/schemas/Candidate" }
     TMDBSearchItem:

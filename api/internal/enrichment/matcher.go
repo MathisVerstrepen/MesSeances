@@ -54,7 +54,10 @@ type Store interface {
 	RecentUpcomingTitles(context.Context, time.Time) ([]UpcomingTitle, error)
 	RecentConfirmedMatches(context.Context, time.Time) ([]ReusableMetadataMatch, error)
 	SaveDecision(context.Context, Match) error
-	Publish(context.Context, Match, Metadata) error
+	// AllocineMatches returns the TMDB movie matched to each AlloCiné film ID.
+	AllocineMatches(context.Context, []string) (map[string]int64, error)
+	// Publish saves confirmed matches and their metadata, all or none.
+	Publish(context.Context, ...Publication) error
 }
 
 type Provider interface {
@@ -123,23 +126,41 @@ func (m *Matcher) run(ctx context.Context, movies []Movie, force bool) (Summary,
 		evidence.peers = newPeerIndex(peers)
 		break
 	}
+	if evidence.allocine, err = m.allocineMatches(ctx, unique); err != nil {
+		return summary, err
+	}
+	batch := &publicationBatch{store: m.store}
+	err = m.processAll(ctx, ids, unique, &summary, force, evidence, batch)
+	// The matches found before an error or the deadline of the run are kept.
+	if flushErr := batch.flush(ctx, &summary); err == nil && force {
+		err = flushErr
+	}
+	return summary, err
+}
+
+func (m *Matcher) processAll(ctx context.Context, ids []string, movies map[string]Movie, summary *Summary, force bool, evidence runEvidence, batch *publicationBatch) error {
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
-			return summary, err
+			return err
 		}
-		stop, err := m.process(ctx, unique[id], &summary, force, evidence)
+		stop, err := m.process(ctx, movies[id], summary, force, evidence, batch)
 		if err != nil {
 			summary.Failed++
 			if stop {
-				return summary, err
+				return err
 			}
 			var retryable *retryableProviderError
 			if force && !errors.As(err, &retryable) {
-				return summary, err
+				return err
+			}
+		}
+		if len(batch.items) >= publicationBatchSize {
+			if err := batch.flush(ctx, summary); err != nil && force {
+				return err
 			}
 		}
 	}
-	return summary, nil
+	return nil
 }
 
 // sortByLastShowing puts first the movies whose showings end soonest. A run
@@ -164,9 +185,11 @@ type runEvidence struct {
 	// peers holds other providers' recent matches; it is only loaded when a
 	// source movie has no runtime.
 	peers peerIndex
+	// allocine holds the TMDB movies matched to the AlloCiné IDs of the run.
+	allocine map[string]int64
 }
 
-func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, force bool, evidence runEvidence) (bool, error) {
+func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, force bool, evidence runEvidence, batch *publicationBatch) (bool, error) {
 	now := m.now().UTC()
 	normalizedTitle := NormalizeTitle(movie.Title)
 	provider := movie.SourceProvider
@@ -227,7 +250,7 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 			return false, nil
 		}
 		if existing.Status == StatusMatched && !reevaluate {
-			cached, cachedFound, err := m.store.Metadata(ctx, ProviderTMDB, existing.MetadataMovieID, LocaleFrench)
+			cached, cachedFound, err := batch.metadata(ctx, existing.MetadataMovieID)
 			if err != nil {
 				return false, err
 			}
@@ -241,10 +264,7 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 			}
 			metadata := metadataFromDetails(details, movie.RuntimeMinutes, now)
 			existing.EvaluatedAt, existing.RetryAfter = now, now.Add(metadataTTL)
-			if err := m.store.Publish(ctx, existing, metadata); err != nil {
-				return false, err
-			}
-			summary.Matched++
+			batch.add(existing, metadata)
 			return false, nil
 		}
 	}
@@ -257,16 +277,20 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	}
 	if reusable != nil && liveShow {
 		// Another provider's match of a live show may name an older production.
-		if dated, err := m.datedForLiveShow(ctx, reusable.MetadataMovieID, showing); err != nil {
+		if dated, err := datedForLiveShow(ctx, batch, reusable.MetadataMovieID, showing); err != nil {
 			return false, err
 		} else if !dated {
 			reusable = nil
 		}
 	}
 	if reusable != nil && !hasOtherHomonym(upcoming, reusable.MetadataMovieID) {
-		return m.publishReusable(ctx, base, *reusable, movie.RuntimeMinutes, now, summary)
+		return m.publishReusable(ctx, base, *reusable, movie.RuntimeMinutes, now, batch)
 	}
-	claimed := movie.SourceTMDBID
+	claimed, claimedByAllocine := movie.SourceTMDBID, false
+	if claimed == 0 {
+		claimed = evidence.allocine[movie.SourceAllocineID]
+		claimedByAllocine = claimed > 0
+	}
 	var claim *tmdb.Details
 	if !force && !reevaluate && sameFingerprint && now.Before(existing.RetryAfter) {
 		// An unresolved decision that never weighed the TMDB movie the provider
@@ -437,7 +461,7 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	// The TMDB movie the provider links to the film decides when the search does
 	// not, unless a runtime already confirms the accepted title. Live shows stay
 	// with an administrator: providers link them to other productions too.
-	if claim != nil && !liveShow && claimConfirmed(*claim, movie.RuntimeMinutes, exactTitles) &&
+	if claim != nil && !liveShow && claimConfirmed(*claim, claimedByAllocine, movie.RuntimeMinutes, exactTitles) &&
 		(!accepted || scores[0].details.ID != claimed && (unknownRuntime || scores[0].details.Runtime == 0)) {
 		accepted = true
 		score := claimScore
@@ -459,10 +483,7 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		return false, nil
 	}
 	base.Status, base.MetadataMovieID, base.Score, base.RetryAfter = StatusMatched, scores[0].candidate.ID, scores[0].candidate.Score, now.Add(metadataTTL)
-	if err := m.store.Publish(ctx, base, metadataFromDetails(scores[0].details, movie.RuntimeMinutes, now)); err != nil {
-		return false, err
-	}
-	summary.Matched++
+	batch.add(base, metadataFromDetails(scores[0].details, movie.RuntimeMinutes, now))
 	return false, nil
 }
 
@@ -650,8 +671,8 @@ func (m *Matcher) reusableMatch(ctx context.Context, movie Movie, provider strin
 	return nil, nil
 }
 
-func (m *Matcher) publishReusable(ctx context.Context, base Match, reusable ReusableMetadataMatch, sourceRuntime int, now time.Time, summary *Summary) (bool, error) {
-	metadata, found, err := m.store.Metadata(ctx, ProviderTMDB, reusable.MetadataMovieID, LocaleFrench)
+func (m *Matcher) publishReusable(ctx context.Context, base Match, reusable ReusableMetadataMatch, sourceRuntime int, now time.Time, batch *publicationBatch) (bool, error) {
+	metadata, found, err := batch.metadata(ctx, reusable.MetadataMovieID)
 	if err != nil {
 		return false, err
 	}
@@ -668,10 +689,7 @@ func (m *Matcher) publishReusable(ctx context.Context, base Match, reusable Reus
 	}
 	base.Status, base.MetadataMovieID, base.Score, base.RetryAfter = StatusMatched, reusable.MetadataMovieID, reusable.Score, now.Add(metadataTTL)
 	base.Candidates = []Candidate{candidate}
-	if err := m.store.Publish(ctx, base, metadata); err != nil {
-		return false, err
-	}
-	summary.Matched++
+	batch.add(base, metadata)
 	return false, nil
 }
 

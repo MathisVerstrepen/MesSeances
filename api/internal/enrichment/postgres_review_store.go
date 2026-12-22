@@ -23,7 +23,7 @@ func (s *PostgresStore) PendingMatches(ctx context.Context, filter PendingMatchF
 	if id, ok := exactTMDBSearchID(search); ok {
 		exactTMDBID = &id
 	}
-	rows, err := s.pool.Query(ctx, `SELECT m.provider, m.provider_id, m.title, m.runtime_minutes, COALESCE(m.poster_url, ''), COALESCE(mm.status, 'review_required'), COALESCE(mm.candidates, '[]'::jsonb), COALESCE(mm.evaluated_at, CURRENT_TIMESTAMP),
+	rows, err := s.pool.Query(ctx, `SELECT m.provider, m.provider_id, m.title, m.runtime_minutes, COALESCE(m.poster_url, ''), COALESCE(mm.status, 'review_required'), COALESCE(mm.candidates, '[]'::jsonb), mm.evaluated_at,
        mm.updated_at, mm.metadata_movie_id, mm.score, cache.localized_title, cache.provider_title, cache.runtime_minutes, cache.poster_url,
        COALESCE(screening.booking_url, ''), COALESCE(screening.provider_showing_id, ''), COALESCE(screening.theater_provider_id, '')
 FROM movies m JOIN schedule_snapshot ss ON ss.singleton=true AND m.generation_id=ss.version
