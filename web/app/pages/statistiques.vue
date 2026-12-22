@@ -710,18 +710,24 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
                     Aucune donnée antérieure au début de la collecte n’a été
                     importée. La couverture varie selon le cinéma, la date et le
                     fournisseur ; son exhaustivité et sa continuité sont
-                    inconnues. Les annonces disparues restent conservées : leur
-                    absence ne signifie pas une annulation connue. Ce n’est ni
-                    un total national ni une mesure de fréquentation.
+                    inconnues. Ce n’est ni un total national ni une mesure de
+                    fréquentation.
+                  </p>
+                  <p>
+                    Une séance retirée du programme avant son début n’est plus
+                    comptée : le cinéma l’a annulée ou republiée sous un autre
+                    identifiant. Elle est considérée comme retirée quand un
+                    relevé suivant contient d’autres séances du même cinéma ce
+                    jour-là, mais plus celle-ci. Une séance qui disparaît après
+                    son début reste comptée.
                   </p>
                   <p>
                     Une séance est comptée une fois par fournisseur, identifiant
                     source, cinéma et jour de programmation. Les dernières
                     valeurs reçues remplacent les précédentes pour cette
-                    identité, sans ajouter une séance. Un identifiant source
-                    différent peut compter séparément une annonce corrigée ;
-                    aucune fusion n’est déduite du film et de l’horaire. Des
-                    séances simultanées distinctes restent comptées.
+                    identité, sans ajouter une séance. Aucune fusion n’est
+                    déduite du film et de l’horaire : des séances simultanées
+                    distinctes restent comptées.
                   </p>
                   <p>
                     Les métadonnées utilisent les dernières informations

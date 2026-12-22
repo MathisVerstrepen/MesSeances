@@ -26,13 +26,16 @@ func registryFixtureDatasets() []Dataset {
 func TestProviderRegistryMigrationPreservesEveryProviderIntegration(t *testing.T) {
 	ctx := t.Context()
 	pool := newHistoryPoolWith(t, func(ctx context.Context, pool *pgxpool.Pool) error {
-		return database.RunMigrationsThrough(ctx, pool, 82)
+		if err := database.RunMigrationsThrough(ctx, pool, 82); err != nil {
+			return err
+		}
+		// The current store writes the columns of migrations 108 and 116, which
+		// add their own below.
+		_, err := pool.Exec(ctx, `ALTER TABLE showtimes ADD COLUMN labels text[];
+ ALTER TABLE screening_history_showtimes ADD COLUMN withdrawn boolean NOT NULL DEFAULT false;
+ ALTER TABLE screening_statistics_state ADD COLUMN withdrawn_marked boolean NOT NULL DEFAULT false`)
+		return err
 	})
-	// The current store writes the labels of migration 108, which adds its own
-	// column below.
-	if _, err := pool.Exec(ctx, `ALTER TABLE showtimes ADD COLUMN labels text[]`); err != nil {
-		t.Fatal(err)
-	}
 	store := NewStore(pool)
 	datasets := registryFixtureDatasets()
 	covered := map[schedule.Provider]bool{}
@@ -69,7 +72,9 @@ func TestProviderRegistryMigrationPreservesEveryProviderIntegration(t *testing.T
 	}
 	beforeCounts := counts()
 
-	if _, err := pool.Exec(ctx, `ALTER TABLE showtimes DROP COLUMN labels`); err != nil {
+	if _, err := pool.Exec(ctx, `ALTER TABLE showtimes DROP COLUMN labels;
+ ALTER TABLE screening_history_showtimes DROP COLUMN withdrawn;
+ ALTER TABLE screening_statistics_state DROP COLUMN withdrawn_marked`); err != nil {
 		t.Fatal(err)
 	}
 	if err := database.RunMigrations(ctx, pool); err != nil {

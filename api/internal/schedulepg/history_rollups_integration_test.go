@@ -274,3 +274,133 @@ func TestHistoryScreeningGrowthIntegration(t *testing.T) {
 		}
 	}
 }
+
+// futureHistoryDataset moves the fixture's sessions a week ahead, so that a
+// publication dropping one of them happens before it starts.
+func futureHistoryDataset(t *testing.T) Dataset {
+	t.Helper()
+	data := testDataset()
+	location, err := time.LoadLocation(schedule.Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := time.Now().In(location).AddDate(0, 0, 7)
+	date := schedule.FormatServiceDate(local)
+	data.Window.From, data.Window.Through = date, date
+	for i := range data.Theaters {
+		data.Theaters[i].AvailableDates = []string{date}
+	}
+	for i := range data.Showtimes {
+		length := data.Showtimes[i].EndTime.Sub(data.Showtimes[i].StartTime)
+		data.Showtimes[i].ServiceDate = date
+		data.Showtimes[i].StartTime = time.Date(local.Year(), local.Month(), local.Day(), 18, i, 0, 0, location)
+		data.Showtimes[i].EndTime = data.Showtimes[i].StartTime.Add(length)
+	}
+	return data
+}
+
+func assertHistoryShowtimes(t *testing.T, s *Store, want int) {
+	t.Helper()
+	got := historyGet(t, s, schedule.StatisticsQuery{})
+	if got.Totals.Showtimes != want {
+		t.Fatalf("showtimes=%d want=%d", got.Totals.Showtimes, want)
+	}
+	assertHistorySums(t, got)
+}
+
+func TestHistoryWithdrawnPublicationIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	s := NewStore(pool)
+	data := futureHistoryDataset(t)
+	base := data.Showtimes[0]
+	sibling := base
+	sibling.ProviderShowingID, sibling.ID = "900", "ugc-showing-900"
+	sibling.BookingURL = "https://www.ugc.fr/reservationSeances.html?id=900"
+	data.Showtimes = []schedule.ShowtimeRecord{base, sibling}
+	historyPublish(t, s, data)
+	assertHistoryShowtimes(t, s, 2)
+
+	// Re-issued under a new ID: the retained original no longer counts.
+	reissued := sibling
+	reissued.ProviderShowingID, reissued.ID = "901", "ugc-showing-901"
+	reissued.BookingURL = "https://www.ugc.fr/reservationSeances.html?id=901"
+	without := data
+	without.Showtimes = []schedule.ShowtimeRecord{base, reissued}
+	historyPublish(t, s, without)
+	assertHistoryShowtimes(t, s, 2)
+	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes`, 3)
+	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE withdrawn AND provider_showing_id='900'`, 1)
+
+	// Published again, it counts again.
+	all := data
+	all.Showtimes = []schedule.ShowtimeRecord{base, sibling, reissued}
+	historyPublish(t, s, all)
+	assertHistoryShowtimes(t, s, 3)
+	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE withdrawn`, 0)
+
+	// A session that disappears once started took place.
+	if _, err := pool.Exec(t.Context(), `UPDATE screening_history_showtimes SET start_time=now()-interval '1 hour',end_time=now() WHERE provider_showing_id='900'`); err != nil {
+		t.Fatal(err)
+	}
+	historyPublish(t, s, without)
+	assertHistoryShowtimes(t, s, 3)
+
+	// A publication without that theater and date proves nothing about it.
+	empty := data
+	empty.Showtimes = nil
+	historyPublish(t, s, empty)
+	assertHistoryShowtimes(t, s, 3)
+	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE withdrawn`, 0)
+}
+
+// An upgraded database counts withdrawn sessions until the worker marks them
+// once; the statistics never become unavailable.
+func TestHistoryWithdrawnMarkingIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	s := NewStore(pool)
+	data := testDataset()
+	data.Showtimes = data.Showtimes[:1]
+	historyPublish(t, s, data)
+	insert := func(id, first, last string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `INSERT INTO screening_history_showtimes(id,provider,provider_showing_id,theater_id,movie_provider_id,service_date,start_time,end_time,first_part_duration_minutes,language,provider_version,format,room,booking_url,first_seen_at,last_seen_at,source_generated_at,last_generation)
+ SELECT 'ugc-showing-'||$1,provider,$1,theater_id,movie_provider_id,service_date,start_time,end_time,first_part_duration_minutes,language,provider_version,format,room,booking_url,start_time+$2::interval,start_time+$3::interval,source_generated_at,last_generation
+ FROM screening_history_showtimes WHERE provider_showing_id='100'`, id, first, last); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("901", "-10 days", "-6 days") // Withdrawn: 902 was published before it started.
+	insert("902", "-5 days", "1 hour")
+	insert("903", "-5 days", "-1 hour") // Only disappeared once started.
+	if _, err := pool.Exec(t.Context(), `UPDATE screening_history_showtimes SET first_seen_at=start_time-interval '10 days',last_seen_at=start_time+interval '1 hour' WHERE provider_showing_id='100'`); err != nil {
+		t.Fatal(err)
+	}
+	historyProcess(t, s)
+	assertHistoryShowtimes(t, s, 4)
+	before := historyGet(t, s, schedule.StatisticsQuery{})
+
+	if _, err := pool.Exec(t.Context(), `UPDATE screening_statistics_state SET withdrawn_marked=false`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.markWithdrawnHistory(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got := historyGet(t, s, schedule.StatisticsQuery{}); got.StatisticsRevision != before.StatisticsRevision || got.Totals.Showtimes != 4 {
+		t.Fatal("marking changed the served statistics before the worker applied it", got.Totals)
+	}
+	historyProcess(t, s)
+	assertHistoryShowtimes(t, s, 3)
+	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE withdrawn AND provider_showing_id='901'`, 1)
+	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE withdrawn`, 1)
+	historyCount(t, pool, `SELECT count(*) FROM screening_statistics_state WHERE withdrawn_marked`, 1)
+	if changed, err := s.ProcessHistoryStatistics(t.Context()); err != nil || changed {
+		t.Fatal("marking ran twice", changed, err)
+	}
+
+	// A full rebuild leaves withdrawn sessions out too.
+	if _, err := pool.Exec(t.Context(), `UPDATE screening_statistics_state SET ready=false`); err != nil {
+		t.Fatal(err)
+	}
+	historyProcess(t, s)
+	assertHistoryShowtimes(t, s, 3)
+}
