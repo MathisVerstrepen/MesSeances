@@ -1,5 +1,6 @@
 import type { LocationQuery } from 'vue-router'
 import type {
+  CinemaChain,
   Provider,
   StatisticsBucket,
   StatisticsCityRank,
@@ -8,6 +9,7 @@ import type {
   StatisticsQuery,
   StatisticsTheaterRank,
 } from '../types/api.ts'
+import { CINEMA_BRAND_LABELS, CINEMA_BRANDS } from './cinemaBrands.ts'
 import { calendarDate, enumQueryValue, mergeOwnedQuery } from './routeQuery.ts'
 import { formatLabel, formatOptions } from './formats.ts'
 import { languageLabel, showtimeLanguageValues } from './showtimeFilters.ts'
@@ -59,8 +61,9 @@ export const statisticsChainLabels = {
   scare: 'SCARE',
   webedia: 'Webedia',
   cotecine: 'Cotecine',
+  ...CINEMA_BRAND_LABELS,
   independants: 'Cinémas indépendants',
-} as const satisfies Record<Provider | 'independants', string>
+} as const satisfies Record<Provider | CinemaChain, string>
 const chains = Object.keys(statisticsChainLabels)
 const languages = [...showtimeLanguageValues, 'VOF', 'unknown'] as const
 const formats = [
@@ -174,6 +177,7 @@ export function parseStatisticsQuery(
       'scare',
       'webedia',
       'cotecine',
+      ...CINEMA_BRANDS,
       'independants',
     ])
   if (values.language)

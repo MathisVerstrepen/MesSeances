@@ -175,6 +175,7 @@ function showtimeTarget(item: MoviePreview) {
           <TheaterName
             :name="theaterDisplayName(item.theater)"
             :provider="item.theater.provider"
+            :theater-id="item.theater.id"
             :cinema-url="cinemaShowtimesTarget(item)"
             :movie-url="item.movie_url"
             :movie-title="item.title"

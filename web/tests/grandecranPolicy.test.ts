@@ -280,7 +280,12 @@ test('Grand Ecran result adapters keep local events and unknown metadata without
         [response.theater],
         new Set([response.theater.id]),
       ).features[0]?.properties,
-      { id: 'grandecran-G028P', provider: 'grandecran', favorite: true },
+      {
+        id: 'grandecran-G028P',
+        provider: 'grandecran',
+        chain: 'grandecran',
+        favorite: true,
+      },
     )
   }
   assert.deepEqual(

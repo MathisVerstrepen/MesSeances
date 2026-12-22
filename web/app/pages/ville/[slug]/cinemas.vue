@@ -609,6 +609,7 @@ useHead(() => ({
                 ><TheaterName
                   :name="theaterDisplayName(theater)"
                   :provider="theater.provider"
+                  :theater-id="theater.id"
                 /></NuxtLink
               >
             </h3>

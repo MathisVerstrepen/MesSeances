@@ -14,7 +14,7 @@ func (s *Service) Theaters(query TheaterCatalogQuery) []TheaterCatalogItem {
 // TheatersIn lists the catalog of one snapshot returned by CatalogView.
 func (s *Service) TheatersIn(view *SnapshotView, query TheaterCatalogQuery) []TheaterCatalogItem {
 	chain := strings.TrimSpace(string(query.Chain))
-	if _, known := SourceProviderFold(chain); chain != "" && !known && !strings.EqualFold(chain, string(ChainIndependent)) {
+	if !validChain(strings.ToLower(chain)) && chain != "" {
 		return []TheaterCatalogItem{}
 	}
 	city := strings.TrimSpace(query.City)
@@ -26,7 +26,7 @@ func (s *Service) TheatersIn(view *SnapshotView, query TheaterCatalogQuery) []Th
 	for _, position := range positions {
 		theater := view.data.Theaters[position]
 		provider := recordProvider(theater.Provider, theater.ID)
-		if !chainMatches(chain, provider) {
+		if !chainMatches(chain, provider, theater.ID) {
 			continue
 		}
 		base := materializeTheater(view, position)

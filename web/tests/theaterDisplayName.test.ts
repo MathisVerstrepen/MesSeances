@@ -23,6 +23,8 @@ test('brand-only cinema names include the city', () => {
     'Cineville',
     'MK2',
     'Cinewest',
+    'Utopia',
+    'Cinéparadis',
   ]) {
     assert.equal(theaterDisplayName({ name, city: 'Paris' }), `${name} Paris`)
   }
@@ -40,6 +42,7 @@ test('existing cinema names remain unchanged', () => {
     'Cinewest Royan',
     'CinewestX',
     'Capitole Studios',
+    'Utopia Borderouge',
   ]) {
     assert.equal(theaterDisplayName({ name, city: 'Cambrai' }), name)
   }

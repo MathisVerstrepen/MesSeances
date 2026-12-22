@@ -20,7 +20,7 @@ const emit = defineEmits<{ toggle: [event: MouseEvent] }>()
 const name = computed(() => theaterDisplayName(props.theater))
 const distance = computed(() => formatTheaterDistance(props.distanceKm ?? null))
 const chain = computed(() =>
-  cinemaChainLabel(publicChain(props.theater.provider)),
+  cinemaChainLabel(publicChain(props.theater.provider, props.theater.id)),
 )
 const location = computed(() =>
   [props.theater.postal_code, props.theater.city].filter(Boolean).join(' '),
@@ -46,7 +46,11 @@ const toggleLabel = computed(() =>
     <div class="min-w-0 flex-[1_1_18rem]">
       <div class="flex flex-wrap items-center gap-2">
         <h3 class="text-base leading-snug font-black [overflow-wrap:anywhere]">
-          <TheaterName :name="name" :provider="theater.provider" />
+          <TheaterName
+            :name="name"
+            :provider="theater.provider"
+            :theater-id="theater.id"
+          />
         </h3>
         <span
           v-if="isNearest"

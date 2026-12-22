@@ -5,6 +5,7 @@ import type { Provider, Theater } from '../app/types/api.ts'
 import {
   buildTheaterFeatureCollection,
   theaterFeatureBounds,
+  CINEMA_BRAND_COLORS,
   THEATER_PROVIDER_COLORS,
   THEATER_MAP_LEGEND,
   THEATER_PROVIDER_LABELS,
@@ -86,7 +87,8 @@ test('markers and legend share the provider palette, one entry per chain', async
   const grouped = new Set<string>(independent.slice(1))
   const colors = Object.entries(THEATER_PROVIDER_COLORS)
     .filter(([provider]) => !grouped.has(provider))
-    .map(([, color]) => color)
+    .map(([, color]): string => color)
+    .concat(Object.values(CINEMA_BRAND_COLORS))
   assert.equal(new Set(colors).size, colors.length)
   for (const provider of independent)
     assert.equal(
@@ -99,6 +101,11 @@ test('markers and legend share the provider palette, one entry per chain', async
       new RegExp(`'${provider}',\\s*THEATER_PROVIDER_COLORS\\.${provider}`),
     )
   }
+  for (const brand of Object.keys(CINEMA_BRAND_COLORS))
+    assert.match(
+      component,
+      new RegExp(`'${brand}',\\s*CINEMA_BRAND_COLORS\\.${brand}`),
+    )
   assert.match(component, /v-for="entry in THEATER_MAP_LEGEND"/)
   assert.match(component, /backgroundColor: entry\.color/)
   assert.equal(THEATER_MAP_LEGEND.length, colors.length)
@@ -125,6 +132,7 @@ test('Cinewest partners keep their provider and namespaced map identity', () => 
   assert.deepEqual(collection.features[0]?.properties, {
     id,
     provider: 'cinewest',
+    chain: 'cinewest',
     favorite: true,
   })
 })
@@ -149,6 +157,7 @@ test('excludes invalid coordinate pairs and keeps longitude-latitude order', () 
   assert.deepEqual(collection.features[0]?.properties, {
     id: 'valid',
     provider: 'ugc',
+    chain: 'ugc',
     favorite: false,
   })
 })
@@ -178,6 +187,7 @@ test('updates only favorite feature properties without mutating input', () => {
     ],
   )
   assert.deepEqual(Object.keys(collection.features[0]!.properties).sort(), [
+    'chain',
     'favorite',
     'id',
     'provider',

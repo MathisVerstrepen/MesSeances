@@ -15,6 +15,12 @@ type CreditBrand =
   | 'Cinéode'
   | 'Ciné-Movida'
   | 'Ociné'
+  | 'Utopia'
+  | 'Confluences'
+  | 'Cineplanet'
+  | 'Cinéparadis'
+  | 'Dulac Cinémas'
+  | 'Le Grand Club'
   | 'Indépendant'
   | 'IMAX'
   | 'KINEPOLIS'
@@ -93,6 +99,36 @@ const creditSections: Array<{
         brand: 'Ociné',
         name: 'Ociné',
         url: 'https://www.ocine.fr',
+      },
+      {
+        brand: 'Utopia',
+        name: 'Utopia',
+        url: 'https://www.cinemas-utopia.org/',
+      },
+      {
+        brand: 'Confluences',
+        name: 'Cinéma Confluences',
+        url: 'https://www.cinema-confluences.com/',
+      },
+      {
+        brand: 'Cineplanet',
+        name: 'Cineplanet',
+        url: 'https://cineplanet.fr/',
+      },
+      {
+        brand: 'Cinéparadis',
+        name: 'Cinéparadis',
+        url: 'https://www.cineparadis.fr/',
+      },
+      {
+        brand: 'Dulac Cinémas',
+        name: 'Dulac Cinémas',
+        url: 'https://www.dulaccinemas.com/',
+      },
+      {
+        brand: 'Le Grand Club',
+        name: 'Le Grand Club',
+        url: 'https://www.cinemas-legrandclub.fr/',
       },
       {
         brand: 'Indépendant',

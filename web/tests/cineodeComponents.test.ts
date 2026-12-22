@@ -17,6 +17,7 @@ import {
   type Component,
 } from 'vue'
 import ts from 'typescript'
+import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
 import * as cinemaMovieTargets from '../app/utils/cinemaMovieTarget.ts'
 import * as dates from '../app/utils/date.ts'
@@ -76,23 +77,25 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/cinemaChains'
-        ? cinemaChains
-        : id === '~/utils/bookingUrl'
-          ? { safeBookingUrl }
-          : id === '~/utils/safeImageUrl'
-            ? { safeBackdropUrl, safePosterUrl }
-            : id === '~/utils/statistics'
-              ? { statisticsChainLabels, statisticsCount }
-              : id === '~/utils/formats'
-                ? { formatRuntime }
-                : id === '~/utils/cinemaMovieTarget'
-                  ? cinemaMovieTargets
-                  : id === '~/utils/date'
-                    ? dates
-                    : id === '~/utils/nonFilm'
-                      ? nonFilm
-                      : require(id)
+      : id === '~/utils/cinemaBrands'
+        ? cinemaBrands
+        : id === '~/utils/cinemaChains'
+          ? cinemaChains
+          : id === '~/utils/bookingUrl'
+            ? { safeBookingUrl }
+            : id === '~/utils/safeImageUrl'
+              ? { safeBackdropUrl, safePosterUrl }
+              : id === '~/utils/statistics'
+                ? { statisticsChainLabels, statisticsCount }
+                : id === '~/utils/formats'
+                  ? { formatRuntime }
+                  : id === '~/utils/cinemaMovieTarget'
+                    ? cinemaMovieTargets
+                    : id === '~/utils/date'
+                      ? dates
+                      : id === '~/utils/nonFilm'
+                        ? nonFilm
+                        : require(id)
   new Function(
     'require',
     'exports',
@@ -293,7 +296,7 @@ test('Cinéode empty venues remain in chain directory, maps, admin filters, stat
   assert.deepEqual(
     buildTheaterFeatureCollection([theater], new Set([theater.id])).features[0]!
       .properties,
-    { id: theater.id, provider: 'cineode', favorite: true },
+    { id: theater.id, provider: 'cineode', chain: 'cineode', favorite: true },
   )
   assert.equal(
     publicCinemaImageUrl(

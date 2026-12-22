@@ -415,7 +415,12 @@ test('Noé results preserve event IDs, VFSTF, source rooms and unknown metadata 
         [response.theater],
         new Set([response.theater.id]),
       ).features[0]?.properties,
-      { id: 'noecinemas-P8088', provider: 'noecinemas', favorite: true },
+      {
+        id: 'noecinemas-P8088',
+        provider: 'noecinemas',
+        chain: 'noecinemas',
+        favorite: true,
+      },
     )
   }
   assert.deepEqual(

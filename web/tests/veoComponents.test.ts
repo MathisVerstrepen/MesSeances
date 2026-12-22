@@ -6,6 +6,8 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { computed, createSSRApp, type Component } from 'vue'
 import ts from 'typescript'
+import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
+import * as cinemaChains from '../app/utils/cinemaChains.ts'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
 import { veoShowingId } from '../app/utils/veo.ts'
 import {
@@ -51,9 +53,13 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/bookingUrl'
-        ? { safeBookingUrl }
-        : require(id)
+      : id === '~/utils/cinemaBrands'
+        ? cinemaBrands
+        : id === '~/utils/cinemaChains'
+          ? cinemaChains
+          : id === '~/utils/bookingUrl'
+            ? { safeBookingUrl }
+            : require(id)
   new Function('require', 'exports', 'computed', compiled)(
     localRequire,
     exports,
@@ -201,7 +207,7 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
   assert.deepEqual(
     buildTheaterFeatureCollection([theater], new Set([theater.id])).features[0]!
       .properties,
-    { id: theater.id, provider: 'veo', favorite: true },
+    { id: theater.id, provider: 'veo', chain: 'veo', favorite: true },
   )
   assert.equal(
     publicCinemaImageUrl(

@@ -68,7 +68,11 @@ watch(photoUrl, () => {
         <h3
           class="editorial-heading text-lg [overflow-wrap:anywhere] sm:text-xl"
         >
-          <TheaterName :name="name" :provider="theater.provider" />
+          <TheaterName
+            :name="name"
+            :provider="theater.provider"
+            :theater-id="theater.id"
+          />
         </h3>
         <p
           v-if="theater.address"

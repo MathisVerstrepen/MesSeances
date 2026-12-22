@@ -1,5 +1,7 @@
 import type { Feature, FeatureCollection, Point } from 'geojson'
-import type { Provider, Theater } from '../types/api'
+import type { CinemaBrand, CinemaChain, Provider, Theater } from '../types/api'
+import { CINEMA_BRAND_LABELS, CINEMA_BRANDS } from './cinemaBrands.ts'
+import { publicChain } from './cinemaChains.ts'
 import { isValidGeographicPoint } from './theaterDistance.ts'
 
 export const THEATER_PROVIDER_COLORS = {
@@ -24,6 +26,16 @@ export const THEATER_PROVIDER_COLORS = {
   cotecine: '#78716c',
 } satisfies Record<Provider, string>
 
+// Brands override the color of the platform their cinemas are read through.
+export const CINEMA_BRAND_COLORS = {
+  utopia: '#e879f9',
+  confluences: '#7f1d1d',
+  cineplanet: '#000000',
+  cineparadis: '#1e1b8b',
+  dulac: '#fecdd3',
+  grandclub: '#4d5d0a',
+} satisfies Record<CinemaBrand, string>
+
 export const THEATER_PROVIDER_LABELS = {
   ugc: 'UGC',
   kinepolis: 'Kinepolis',
@@ -47,7 +59,7 @@ export const THEATER_PROVIDER_LABELS = {
 } satisfies Record<Provider, string>
 
 // One legend entry per distinct label: independent providers share theirs.
-export const THEATER_MAP_LEGEND = Object.entries(THEATER_PROVIDER_LABELS)
+const providerLegend = Object.entries(THEATER_PROVIDER_LABELS)
   .filter(
     ([, label], index, entries) =>
       entries.findIndex(([, other]) => other === label) === index,
@@ -59,9 +71,23 @@ export const THEATER_MAP_LEGEND = Object.entries(THEATER_PROVIDER_LABELS)
     color: THEATER_PROVIDER_COLORS[provider as Provider],
   }))
 
+export const THEATER_MAP_LEGEND: readonly {
+  provider: string
+  label: string
+  color: string
+}[] = [
+  ...providerLegend,
+  ...CINEMA_BRANDS.map((brand) => ({
+    provider: brand,
+    label: CINEMA_BRAND_LABELS[brand],
+    color: CINEMA_BRAND_COLORS[brand],
+  })),
+]
+
 export interface TheaterMapProperties {
   id: string
   provider: Provider
+  chain: CinemaChain
   favorite: boolean
 }
 
@@ -158,6 +184,7 @@ export function buildTheaterFeatureCollection(
         properties: {
           id: theater.id,
           provider: theater.provider,
+          chain: publicChain(theater.provider, theater.id),
           favorite: favoriteTheaterIds.has(theater.id),
         },
       })

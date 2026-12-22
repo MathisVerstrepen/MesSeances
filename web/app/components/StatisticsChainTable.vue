@@ -59,6 +59,7 @@ withDefaults(
               <TheaterName
                 :name="statisticsChainLabels[row.chain]"
                 :provider="chainDisplayProvider(row.chain)"
+                :chain="row.chain"
                 class="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-3"
                 logo-class="justify-self-center"
               />

@@ -210,6 +210,7 @@ const labelClass =
               <TheaterName
                 :name="facet.label"
                 :provider="chainDisplayProvider(facet.value)"
+                :chain="facet.value"
                 decorative
                 logo-class="!h-5 !w-auto !max-w-16 object-contain"
               />
