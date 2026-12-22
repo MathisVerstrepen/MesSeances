@@ -43,6 +43,9 @@ func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 	if err := validateSlotFormat(query.Format); err != nil {
 		return nil, err
 	}
+	if err := validateSpecial(query.Special); err != nil {
+		return nil, err
+	}
 	view := s.source.Snapshot()
 	selected, err := s.selectTheaters(view, query.TheaterIDs, city, false)
 	if err != nil {
@@ -58,6 +61,9 @@ func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 				continue
 			}
 			showtime := materializeRecordWithAds(view, record, query.BufferAds)
+			if !query.Special.matches(showtime) {
+				continue
+			}
 			effectiveEnd, usable := usableShowtimeEnd(showtime)
 			if !usable {
 				continue

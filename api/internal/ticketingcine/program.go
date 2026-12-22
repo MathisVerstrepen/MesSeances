@@ -71,6 +71,23 @@ func (m *Minutes) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
+// TMDBID is the TMDB movie the platform links to an event. A missing or
+// unreadable value reads as 0: it is optional evidence for TMDB matching and
+// never fails a programme.
+type TMDBID int64
+
+func (id *TMDBID) UnmarshalJSON(raw []byte) error {
+	*id = 0
+	value := string(raw)
+	if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &value) != nil {
+		return nil
+	}
+	if n, err := strconv.ParseInt(value, 10, 32); err == nil && n > 0 {
+		*id = TMDBID(n)
+	}
+	return nil
+}
+
 // Program is one site's programme.
 type Program struct {
 	ID      string `json:"id"`
@@ -90,6 +107,7 @@ type Event struct {
 	Title    string    `json:"title"`
 	Duration Minutes   `json:"duration"`
 	BillURL  string    `json:"bill_url"`
+	TMDBID   TMDBID    `json:"tmdb_id"`
 	Sessions []Session `json:"sessions"`
 }
 
@@ -103,6 +121,27 @@ type Session struct {
 	Formats           string   `json:"formats"`
 	FirstPartDuration Minutes  `json:"first_part_duration"`
 	BookingURL        string   `json:"booking_url"`
+	Headline          Note     `json:"headline"`
+	Comment           Note     `json:"comment"`
+}
+
+// Note is optional display text; any other JSON type reads as empty rather
+// than failing the programme.
+type Note string
+
+func (n *Note) UnmarshalJSON(b []byte) error {
+	var value string
+	if json.Unmarshal(b, &value) != nil {
+		value = ""
+	}
+	*n = Note(value)
+	return nil
+}
+
+// Labels reads the session labels a cinema writes in its headline and comment.
+func Labels(headline, comment Note) []schedule.SessionLabel {
+	labels := schedule.SessionLabelsFromText(string(headline), string(comment))
+	return schedule.NewSessionLabels(append(labels, schedule.SelectionsFromText(string(headline))...)...)
 }
 
 // ProgramRequestBody is the JSON-RPC get_prog request for site.

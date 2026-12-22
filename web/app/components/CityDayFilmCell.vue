@@ -9,6 +9,8 @@ const props = defineProps<{
   href: string
   media: CityDayMovieMedia | undefined
   showtimeCount: number
+  /** « Activité · Jeu », « Avant-première »…; empty for an ordinary session. */
+  kindLabel?: string
 }>()
 
 // Same fallback as the film groups of the cinema and search pages: the
@@ -94,6 +96,12 @@ onMounted(() =>
           }}</NuxtLink
         >
       </h3>
+      <p
+        v-if="kindLabel"
+        class="mt-2 inline-block border-2 border-white px-2 py-1 font-mono text-[10px] font-black uppercase leading-none tracking-[0.08em] text-white"
+      >
+        {{ kindLabel }}
+      </p>
       <p
         class="mt-2 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-white"
       >

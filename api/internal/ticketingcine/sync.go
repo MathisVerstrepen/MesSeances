@@ -79,7 +79,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	for i, p := range programs {
 		for _, e := range p.Events {
 			id := movieID(sites[i], e.ID)
-			movie := schedule.MovieRecord{Provider: schedule.ProviderTicketingcine, ProviderID: id, Slug: string(schedule.ProviderTicketingcine) + "-film-" + id, Title: Clean(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: PosterURL(e.BillURL, e.ID)}
+			movie := schedule.MovieRecord{Provider: schedule.ProviderTicketingcine, ProviderID: id, Slug: string(schedule.ProviderTicketingcine) + "-film-" + id, Title: Clean(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: PosterURL(e.BillURL, e.ID), SourceTMDBID: int64(e.TMDBID)}
 			// Independent sites may retitle a national film or round its
 			// runtime differently. Sources are ordered by site, so the first
 			// site's record deterministically wins instead of failing the
@@ -131,6 +131,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 					TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end,
 					FirstPartDurationMinutes: int(s.FirstPartDuration), Language: language, ProviderVersion: version, Format: format,
 					Room: Clean(s.HallName), BookingURL: bookingURL(s.BookingURL, site, s.ID, m.ProviderID),
+					Labels: Labels(s.Headline, s.Comment),
 				}
 				if err := builder.AddShowtime(showing); err != nil {
 					return result, summary, fmt.Errorf("%w: duplicate TicketingCiné session", schedule.ErrDatasetValidation)

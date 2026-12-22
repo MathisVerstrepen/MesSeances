@@ -68,6 +68,9 @@ func (b *DatasetBuilder) MergeMovie(m MovieRecord) bool {
 	if prior.PosterURL == "" {
 		prior.PosterURL = m.PosterURL
 	}
+	if prior.SourceTMDBID == 0 {
+		prior.SourceTMDBID = m.SourceTMDBID
+	}
 	b.movies[m.ProviderID] = prior
 	return true
 }

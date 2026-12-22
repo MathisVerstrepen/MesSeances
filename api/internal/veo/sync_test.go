@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,7 +62,7 @@ func (f *fixtureGetter) Get(ctx context.Context, op Operation, raw string) ([]by
 	case OperationCheckout:
 		b = []byte(`<div id="s_fin">fin prévue à 01h15</div><script>{"auditorium_showtime":"salle-2"}</script>`)
 	case OperationCastelia:
-		b = []byte(`{"jsonrpc":"2.0","id":1,"result":{"schedule":{"name":"Castelia","address":"1 rue","city":"Castelginest","zip_code":"31780","ems":{"id":"1361"},"events":[{"id":"A12B3","title":"Ticket movie","duration":90,"bill_url":"https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg","sessions":[{"id":"emsx136100000001","date":"202610152000","version":"VO","features":["ST"],"first_part_duration":10,"hall_name":"Salle 1"}]}]}}}`)
+		b = []byte(`{"jsonrpc":"2.0","id":1,"result":{"schedule":{"name":"Castelia","address":"1 rue","city":"Castelginest","zip_code":"31780","ems":{"id":"1361"},"events":[{"id":"A12B3","title":"Ticket movie","duration":90,"tmdb_id":42,"bill_url":"https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg","sessions":[{"id":"emsx136100000001","date":"202610152000","version":"VO","features":["ST"],"first_part_duration":10,"hall_name":"Salle 1"}]}]}}}`)
 	default:
 		return nil, errShape
 	}
@@ -100,6 +101,9 @@ func TestSyncAtomicFullHorizonAndExactEnds(t *testing.T) {
 			t.Fatal("unverified release copied")
 		}
 		if r.TheaterID == "veo-EMS1361" {
+			if r.Movie.SourceTMDBID != 42 {
+				t.Fatalf("ticketing movie %+v", r.Movie)
+			}
 			if r.EndTime.Sub(r.StartTime) != 100*time.Minute || r.Language != schedule.LanguageVOSTFR || r.ProviderVersion != "VOSTF" {
 				t.Fatalf("ticketing row %+v", r)
 			}
@@ -355,6 +359,12 @@ func TestProgramAndScheduleFailClosed(t *testing.T) {
 	rows, _, err := parseSchedule(scheduleBody("["+duplicate+","+duplicate+"]"), c, map[string][]string{"123": {"2026-10-15"}}, movies, loc, "", "2026-10-15", "2026-10-28")
 	if err != nil || len(rows) != 1 {
 		t.Fatal(err, len(rows))
+	}
+	// The programme of a session is no part of its identity.
+	tagged := strings.Replace(duplicate, `"tags":[`, `"tags":["BoostPos.XpEtLabels.JeunePublic",`, 1)
+	rows, _, err = parseSchedule(scheduleBody("["+tagged+","+duplicate+"]"), c, map[string][]string{"123": {"2026-10-15"}}, movies, loc, "", "2026-10-15", "2026-10-28")
+	if err != nil || len(rows) != 1 || !slices.Equal(rows[0].Labels, []schedule.SessionLabel{schedule.SelectionYoungAudience}) {
+		t.Fatalf("rows=%+v err=%v", rows, err)
 	}
 	if _, _, err := parseSchedule(scheduleBody("["+duplicate+","+fixtureSession("same", "2026-10-15T21:00:00", "")+"]"), c, map[string][]string{"123": {"2026-10-15"}}, movies, loc, "", "2026-10-15", "2026-10-28"); err == nil {
 		t.Fatal("conflicting duplicate accepted")

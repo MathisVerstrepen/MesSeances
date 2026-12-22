@@ -20,7 +20,7 @@ const nonFilmLabels = {
   hypnosis: 'Spectacle sur place · Hypnose',
 } satisfies Record<NonFilmKind, string>
 
-const specialScreeningLabels = {
+export const specialScreeningLabels = {
   film_lecture: 'Ciné-conférence',
   surprise: 'Film surprise',
 } satisfies Record<SpecialScreening, string>
@@ -41,6 +41,19 @@ export function sessionTypeLabel(
   if (session?.special_screening)
     return specialScreeningLabels[session.special_screening] ?? ''
   return ''
+}
+
+/** Badge of a session held before the film's French release. */
+export const ADVANCE_SCREENING_LABEL = 'Avant-première'
+
+/** Badge of one session: the type of its page, else « Avant-première ». */
+export function sessionLabel(
+  type: SessionType | null | undefined,
+  advanceScreening: boolean | undefined,
+): string {
+  return (
+    sessionTypeLabel(type) || (advanceScreening ? ADVANCE_SCREENING_LABEL : '')
+  )
 }
 
 /** Session types an account can hide or reduce, in display order. */
@@ -91,11 +104,18 @@ export function isHideableSessionType(
   return hideableSessionTypes.some((type) => type.value === value)
 }
 
-/** Hideable types that the film catalog lists with films. */
+/** Hideable types the film catalog and cinema activity list with films. */
 export const catalogSessionTypes = [
   'film_lecture',
   'surprise',
 ] as const satisfies readonly SpecialScreening[]
+
+/** The API's exclude_special_screenings parameter, '' to leave nothing out. */
+export function excludedScreenings(
+  hidden: ReadonlySet<HideableSessionType>,
+): string {
+  return catalogSessionTypes.filter((type) => hidden.has(type)).join(',')
+}
 
 /** Whether this session is of one of the hidden types. */
 export function hiddenSession(

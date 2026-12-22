@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -790,6 +791,15 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 	pool := dbtest.Pool(t)
 	store := NewStore(pool)
 
+	labels := []schedule.SessionLabel{schedule.LabelFilmTeam, schedule.LabelCineClub, schedule.SelectionUGCCulte}
+	assertLabels := func(data Dataset) {
+		t.Helper()
+		for _, showing := range data.Showtimes {
+			if want := showing.Provider == schedule.ProviderMegarama; want && !slices.Equal(showing.Labels, labels) || !want && showing.Labels != nil {
+				t.Fatalf("%s labels=%v", showing.ID, showing.Labels)
+			}
+		}
+	}
 	pathe := patheTestDataset()
 	publication, err := store.Replace(ctx, []Dataset{pathe})
 	if err != nil || publication.Version != 1 || publication.Providers[ProviderPathe].Showtimes != 1 {
@@ -801,6 +811,7 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 	}
 
 	ugc, kinepolis, cgr, megarama, cineville := testDataset(), kinepolisTestDataset(), cgrTestDataset(), megaramaTestDataset(), cinevilleTestDataset()
+	megarama.Showtimes[0].Labels = labels
 	publication, err = store.Replace(ctx, []Dataset{ugc})
 	if err != nil || publication.Version != 2 {
 		t.Fatalf("UGC copy-forward publication=%+v err=%v", publication, err)
@@ -824,6 +835,7 @@ func TestMultiProviderPostgresStoreIntegration(t *testing.T) {
 	if err != nil || revision.ScheduleVersion != 3 || loaded.Provider != ProviderCombined || len(loaded.Theaters) != 9 || len(loaded.Showtimes) != 10 {
 		t.Fatalf("six-provider load revision=%+v theaters=%d showtimes=%d err=%v", revision, len(loaded.Theaters), len(loaded.Showtimes), err)
 	}
+	assertLabels(loaded)
 	var loadedCGR *ShowtimeRecord
 	for index := range loaded.Showtimes {
 		if loaded.Showtimes[index].Provider == ProviderCGR {
@@ -853,6 +865,12 @@ WHERE source.source_provider='pathe' AND source.source_movie_id='film-b'`).Scan(
 	loaded, revision, err = store.Load(ctx)
 	if err != nil || revision.ScheduleVersion != 4 || len(loaded.Theaters) != 9 || len(loaded.Showtimes) != 10 {
 		t.Fatalf("Pathé copy-forward load revision=%+v theaters=%d showtimes=%d err=%v", revision, len(loaded.Theaters), len(loaded.Showtimes), err)
+	}
+	assertLabels(loaded)
+	for _, invalid := range []string{`'{}'`, `'{Other}'`, `'{"film team",""}'`, `'{film_team,NULL}'`, `'{{film_team}}'`} {
+		if _, err := pool.Exec(ctx, `UPDATE showtimes SET labels=`+invalid); err == nil {
+			t.Fatalf("stored labels %s", invalid)
+		}
 	}
 	providers := map[schedule.Provider]bool{}
 	for _, theater := range loaded.Theaters {

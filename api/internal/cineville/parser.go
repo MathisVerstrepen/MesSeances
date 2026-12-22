@@ -553,6 +553,39 @@ func parseStart(date, clock string, location *time.Location) (time.Time, error) 
 	}
 	return t, nil
 }
+
+// attributeNames reads the names a cinema gives to its attribute ids: 53 is
+// « cinedebat » in one cinema and « bambino » in another. Unreadable entries
+// only lose their name.
+func attributeNames(rows []json.RawMessage) map[string]string {
+	names := map[string]string{}
+	for _, row := range rows {
+		var attribute struct {
+			ID   scalar `json:"id_attribut"`
+			Name string `json:"nom"`
+		}
+		if json.Unmarshal(row, &attribute) == nil {
+			names[string(attribute.ID)] = attribute.Name
+		}
+	}
+	return names
+}
+
+// sessionLabels reads the names of a session's attributes.
+func sessionLabels(s session, names map[string]string) []schedule.SessionLabel {
+	var labels []schedule.SessionLabel
+	for _, id := range attributeIDs(s) {
+		labels = append(labels, schedule.SessionLabelsFromText(names[id], "")...)
+		labels = append(labels, schedule.HouseSelection(schedule.ProviderCineville, names[id])...)
+		labels = append(labels, schedule.SelectionsFromText(names[id])...)
+	}
+	return schedule.NewSessionLabels(labels...)
+}
+func attributeIDs(s session) []string {
+	return strings.FieldsFunc(s.Attributes, func(r rune) bool {
+		return r == ',' || r == ';' || r == '|' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	})
+}
 func parseAttributes(s session) (schedule.Language, schedule.Format, error) {
 	var language schedule.Language
 	if s.Subtitles != "0" && s.Subtitles != "1" && s.Subtitles != "false" && s.Subtitles != "true" {
@@ -578,9 +611,7 @@ func parseAttributes(s session) (schedule.Language, schedule.Format, error) {
 		return "", "", errPayload
 	}
 	attrs := map[string]bool{}
-	for _, value := range strings.FieldsFunc(s.Attributes, func(r rune) bool {
-		return r == ',' || r == ';' || r == '|' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
-	}) {
+	for _, value := range attributeIDs(s) {
 		if !schedule.ValidCinevilleIdentity("theater", value) {
 			return "", "", errPayload
 		}

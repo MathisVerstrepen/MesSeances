@@ -313,6 +313,53 @@ export interface CatalogDirector extends MovieDirector {
   movie_count: number
 }
 
+/** What a cinema adds to one session of a film. */
+export type SpecialLabel =
+  | 'film_team'
+  | 'debate'
+  | 'cine_club'
+  | 'relaxed'
+  | 'cine_concert'
+
+/** The programme a chain files a film or a session under. */
+export type HouseSelection =
+  | 'ugc_culte'
+  | 'ugc_family'
+  | 'ugc_decouvre'
+  | 'ugc_frissonne'
+  | 'ugc_docs'
+  | 'kinepolis_kultissime'
+  | 'kinepolis_classiques'
+  | 'kinepolis_tout_petits'
+  | 'kinepolis_matinee_magique'
+  | 'kinepolis_cine_dailleurs'
+  | 'pathe_autre_regard'
+  | 'mk2_jeunesse'
+  | 'mk2_revelation'
+  | 'cineville_cultissime'
+  | 'cineville_cultanim'
+  | 'cineville_japanimation'
+  | 'cineville_je_decouvre_le_cinema'
+  | 'cineville_bambino'
+  | 'cineville_vendredi_frissons'
+  | 'telerama'
+  | 'pathe_mini_seance'
+  | 'pathe_cine_hits'
+  | 'hanabi'
+  | 'cine_culte'
+  | 'young_audience'
+
+export type SessionLabel = SpecialLabel | HouseSelection
+
+/** Values of `special` on the slot search. */
+export type SpecialFilter =
+  | 'any'
+  | 'advance_screening'
+  | SpecialLabel
+  | SpecialScreening
+  | 'classics'
+  | 'young_audience'
+
 export interface Showtime {
   provider: Provider
   id: string
@@ -327,6 +374,14 @@ export interface Showtime {
   booking_url: string | null
   /** Film page on the screening cinema's own website, when known. */
   movie_url: string | null
+  /** The film is not released in France yet that day; absent otherwise. */
+  advance_screening?: boolean
+  /** The film came out over ten years before, or its cinema files it as a
+   * classic; left out otherwise. */
+  classic?: boolean
+  /** What the cinema adds to this session, then its house selection; left out
+   * of an ordinary one. */
+  labels?: SessionLabel[]
 }
 
 export interface TimelineShowtime extends Showtime {
@@ -1043,6 +1098,7 @@ export interface SlotQuery {
   include_ads?: boolean
   language?: QueryLanguage
   format?: QueryFormat
+  special?: SpecialFilter
 }
 
 export interface Theater {
@@ -1144,6 +1200,7 @@ export interface TheaterShowtimesResponse {
 export interface TheaterActivityQuery {
   limit?: number
   cursor?: string
+  exclude_special_screenings?: string
 }
 
 export interface TheaterActivityItem {

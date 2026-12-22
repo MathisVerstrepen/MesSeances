@@ -13,7 +13,8 @@ import {
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
-import { sessionTypeLabel } from '~/utils/nonFilm'
+import { sessionLabel } from '~/utils/nonFilm'
+import { sessionLabelNames, spokenNotes } from '~/utils/sessionLabels'
 
 const props = withDefaults(
   defineProps<{
@@ -83,10 +84,12 @@ const displayedStartTime = computed(() =>
     : props.result.advertisedStartTime,
 )
 const isChronological = computed(() => props.showMovie)
-// « Activité · Jeu », « Ciné-conférence »… for anything but an ordinary film.
+// « Activité · Jeu », « Avant-première »… for anything but an ordinary session.
 const kindLabel = computed(() =>
-  sessionTypeLabel(props.result.movieSessionType),
+  sessionLabel(props.result.movieSessionType, props.result.advanceScreening),
 )
+// « Équipe du film », « Ciné-club »… belong to this session alone.
+const labelNames = computed(() => sessionLabelNames(props.result.labels))
 const selectionLabel = computed(
   () =>
     `${props.selected ? 'Retirer' : 'Ajouter'} la séance de ${props.result.movieTitle} à ${formatParisTime(displayedStartTime.value)} au cinéma ${props.result.theaterName}`,
@@ -120,7 +123,7 @@ const filmUrl = computed(() =>
 )
 
 function showtimeLabel() {
-  const timing = showtimeTimingSuffix(timingState.value)
+  const timing = `${spokenNotes(labelNames.value)}${showtimeTimingSuffix(timingState.value)}`
   if (props.scope === 'single-theater')
     return `Séance de ${props.result.movieTitle} à ${formatParisTime(props.result.advertisedStartTime)} au ${props.result.theaterName}${timing}`
   return `${props.result.movieTitle}, séance annoncée à ${formatParisTime(props.result.advertisedStartTime)} au cinéma ${props.result.theaterName}${timing}`
@@ -301,6 +304,7 @@ function formatRoom(room: string) {
             ><span>{{ formatRoom(result.room) }}</span></template
           >
         </div>
+        <SessionNotes :names="labelNames" class="mt-2 inline-block px-2 py-1" />
         <ShowtimeTimingNotice :state="timingState" />
       </div>
       <BookingLink
@@ -416,6 +420,7 @@ function formatRoom(room: string) {
           ><span>{{ formatRoom(result.room) }}</span></template
         >
       </div>
+      <SessionNotes :names="labelNames" class="mt-2 inline-block px-2 py-1" />
       <ShowtimeTimingNotice :state="timingState" />
     </div>
     <BookingLink

@@ -182,6 +182,7 @@ func normalize(ctx context.Context, catalog []cinema, pages []pageProps, options
 	for i, c := range catalog {
 		theaterID := "cineville-" + string(c.ID)
 		dates := map[string]bool{}
+		attributes := attributeNames(pages[i].Attributes)
 		for _, films := range [][]film{pages[i].Program, pages[i].Events} {
 			for _, f := range films {
 				if err := ctx.Err(); err != nil {
@@ -211,7 +212,7 @@ func normalize(ctx context.Context, catalog []cinema, pages []pageProps, options
 						}
 						date := start.Format(time.DateOnly)
 						id := string(c.ID) + "-" + string(s.ID)
-						r := schedule.ShowtimeRecord{Provider: schedule.ProviderCineville, ID: "cineville-showing-" + id, ProviderShowingID: id, TheaterID: theaterID, ServiceDate: date, Movie: movies[string(f.Visa)], StartTime: start, EndTime: start, Language: language, ProviderVersion: s.Version, Format: format, Room: string(s.Room), BookingURL: "https://www.cineville.fr/vad/" + string(c.ID) + "/" + string(s.ID) + "/" + string(s.Bordereau)}
+						r := schedule.ShowtimeRecord{Provider: schedule.ProviderCineville, ID: "cineville-showing-" + id, ProviderShowingID: id, TheaterID: theaterID, ServiceDate: date, Movie: movies[string(f.Visa)], StartTime: start, EndTime: start, Language: language, ProviderVersion: s.Version, Format: format, Room: string(s.Room), BookingURL: "https://www.cineville.fr/vad/" + string(c.ID) + "/" + string(s.ID) + "/" + string(s.Bordereau), Labels: sessionLabels(s, attributes)}
 						if prior, ok := seen[id]; ok {
 							if prior.Movie.ProviderID != r.Movie.ProviderID || prior.ServiceDate != r.ServiceDate || !prior.StartTime.Equal(r.StartTime) || prior.Room != r.Room || prior.Language != r.Language || prior.ProviderVersion != r.ProviderVersion || prior.Format != r.Format || prior.BookingURL != r.BookingURL {
 								return schedule.Dataset{}, 0, payloadError(OperationCinema)

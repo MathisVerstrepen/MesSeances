@@ -3,6 +3,7 @@ package megarama
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -77,6 +78,15 @@ func TestSyncCompleteDeterministicDataset(t *testing.T) {
 	second, _, err := runFixture(t, g)
 	if err != nil || second.Showtimes[0].ID != r.ID {
 		t.Fatal("unstable repeat")
+	}
+}
+
+func TestSyncReadsSessionLabels(t *testing.T) {
+	g := syncFixture()
+	g.programs["EMS0565"] = strings.Replace(programFixture, `"first_part_duration":10`, `"first_part_duration":10,"headline":"AVEC EQUIPE CINE-DEBAT","comment":"ACCÈS PMR"`, 1)
+	d, _, err := runFixture(t, g)
+	if err != nil || !slices.Equal(d.Showtimes[0].Labels, []schedule.SessionLabel{schedule.LabelFilmTeam}) {
+		t.Fatalf("labels=%+v err=%v", d.Showtimes, err)
 	}
 }
 
@@ -182,6 +192,21 @@ func TestSyncForwardHorizonAndCinemaDay(t *testing.T) {
 		d, _, err := runFixture(t, g)
 		if err != nil || d.Window.Through != test.through || d.Showtimes[0].ServiceDate != test.date {
 			t.Fatalf("cinema day %s: %v", test.wall, err)
+		}
+	}
+}
+
+func TestSyncCarriesTMDBLink(t *testing.T) {
+	g := syncFixture()
+	addSecondCinema(g, false)
+	g.programs["EMS1315"] = strings.Replace(g.programs["EMS1315"], `"duration":null`, `"duration":null,"tmdb_id":42`, 1)
+	d, _, err := runFixture(t, g)
+	if err != nil || len(d.Showtimes) != 2 {
+		t.Fatalf("sync: %v", err)
+	}
+	for _, s := range d.Showtimes {
+		if s.Movie.SourceTMDBID != 42 {
+			t.Fatalf("movie=%+v", s.Movie)
 		}
 	}
 }

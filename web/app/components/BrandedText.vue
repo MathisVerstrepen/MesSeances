@@ -23,10 +23,12 @@ const props = withDefaults(
     text: string
     decorative?: boolean
     logoClass?: string
+    whiteLogo?: boolean
   }>(),
   {
     decorative: false,
     logoClass: '',
+    whiteLogo: false,
   },
 )
 
@@ -75,6 +77,7 @@ const segments = computed<Segment[]>(() =>
           v-if="segment.brand"
           :brand="segment.brand"
           decorative
+          :white="whiteLogo"
           :class="logoClass"
         />
         <span v-else>{{ segment.value }}</span>

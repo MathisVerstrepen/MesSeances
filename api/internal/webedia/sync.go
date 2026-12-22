@@ -401,6 +401,7 @@ func showtimeRecord(theaterSourceID, theaterID string, m schedule.MovieRecord, d
 		Provider: schedule.ProviderWebedia, ID: string(schedule.ProviderWebedia) + "-showing-" + id, ProviderShowingID: id,
 		TheaterID: theaterID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end,
 		Language: language, ProviderVersion: version, Format: boxoffice.NormalizeFormat(s.Tags), Room: room, BookingURL: booking,
+		Labels: boxoffice.SessionLabels(s.Tags),
 	}, true
 }
 

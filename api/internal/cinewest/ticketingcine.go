@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/ticketingcine"
 )
 
 var globalFilm = regexp.MustCompile(`^[A-Z0-9]{5}$`)
@@ -55,6 +56,7 @@ func loadTicketProgram(ctx context.Context, f Fetcher, site string, location *ti
 		if err != nil {
 			return cinemaProgram{}, err
 		}
+		m.SourceTMDBID = int64(e.TMDBID)
 		for _, s := range e.Sessions {
 			if !ticketShowing.MatchString(s.ID) || !strings.HasPrefix(s.ID, "emsx"+p.EMS.ID) {
 				return cinemaProgram{}, errShape
@@ -79,6 +81,7 @@ func loadTicketProgram(ctx context.Context, f Fetcher, site string, location *ti
 			if err != nil {
 				return cinemaProgram{}, err
 			}
+			row.Labels = ticketingcine.Labels(s.Headline, s.Comment)
 			result.shows = append(result.shows, row)
 		}
 	}

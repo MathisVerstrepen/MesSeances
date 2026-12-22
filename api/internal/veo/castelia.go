@@ -9,20 +9,23 @@ import (
 	"time"
 
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/ticketingcine"
 )
 
 var ticketFilm = regexp.MustCompile(`^[A-Z0-9]{5}$`)
 var ticketShowing = regexp.MustCompile(`^emsx1361[0-9]{8}$`)
 
 type ticketSession struct {
-	ID        string   `json:"id"`
-	Date      string   `json:"date"`
-	Room      string   `json:"hall_name"`
-	Version   string   `json:"version"`
-	Features  []string `json:"features"`
-	Formats   string   `json:"formats"`
-	FirstPart minutes  `json:"first_part_duration"`
-	Booking   string   `json:"booking_url"`
+	ID        string             `json:"id"`
+	Date      string             `json:"date"`
+	Room      string             `json:"hall_name"`
+	Version   string             `json:"version"`
+	Features  []string           `json:"features"`
+	Formats   string             `json:"formats"`
+	FirstPart minutes            `json:"first_part_duration"`
+	Booking   string             `json:"booking_url"`
+	Headline  ticketingcine.Note `json:"headline"`
+	Comment   ticketingcine.Note `json:"comment"`
 }
 
 func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterRecord, []schedule.ShowtimeRecord, error) {
@@ -40,7 +43,8 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 				Events []struct {
 					ID, Title string
 					Duration  minutes
-					Poster    string `json:"bill_url"`
+					Poster    string               `json:"bill_url"`
+					TMDBID    ticketingcine.TMDBID `json:"tmdb_id"`
 					Sessions  []ticketSession
 				} `json:"events"`
 			} `json:"schedule"`
@@ -79,7 +83,7 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 			return bad()
 		}
 		id := "ticketingcine-" + e.ID
-		m := schedule.MovieRecord{Provider: schedule.ProviderVeo, ProviderID: id, Slug: "veo-film-" + id, Title: strings.TrimSpace(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: poster, Genres: []string{}}
+		m := schedule.MovieRecord{Provider: schedule.ProviderVeo, ProviderID: id, Slug: "veo-film-" + id, Title: strings.TrimSpace(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: poster, Genres: []string{}, SourceTMDBID: int64(e.TMDBID)}
 		for _, s := range e.Sessions {
 			if !ticketShowing.MatchString(s.ID) {
 				return bad()
@@ -108,8 +112,10 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 			if !schedule.ValidVeoBookingURL(booking, "EMS1361", showing) {
 				return bad()
 			}
-			row := schedule.ShowtimeRecord{Provider: schedule.ProviderVeo, ID: "veo-showing-" + showing, ProviderShowingID: showing, TheaterID: t.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPart), Language: language, ProviderVersion: version, Format: format, Room: strings.TrimSpace(s.Room), BookingURL: booking}
+			row := schedule.ShowtimeRecord{Provider: schedule.ProviderVeo, ID: "veo-showing-" + showing, ProviderShowingID: showing, TheaterID: t.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: end, FirstPartDurationMinutes: int(s.FirstPart), Language: language, ProviderVersion: version, Format: format, Room: strings.TrimSpace(s.Room), BookingURL: booking, Labels: ticketingcine.Labels(s.Headline, s.Comment)}
 			if prior, ok := seen[row.ID]; ok {
+				// A repeat may word its notes differently; the first labels stay.
+				prior.Labels = row.Labels
 				if !reflect.DeepEqual(prior, row) {
 					return bad()
 				}

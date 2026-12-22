@@ -24,6 +24,8 @@ type InspectorShowtime = Pick<
   | 'room'
   | 'booking_url'
   | 'movie_url'
+  | 'advance_screening'
+  | 'labels'
 > & {
   movie: Pick<Movie, 'slug' | 'title' | 'runtime_minutes' | 'original_language'>
 }
@@ -64,6 +66,8 @@ export function showtimeInspectorItem(
     movieTitle: showtime.movie.title,
     movieOriginalLanguage: showtime.movie.original_language,
     movieRuntimeMinutes: showtime.movie.runtime_minutes,
+    advanceScreening: showtime.advance_screening === true,
+    labels: showtime.labels ?? [],
     serviceDate: context.serviceDate,
     advertisedStartTime: showtime.start_time,
     end: resolveShowtimeEnd(showtime),
@@ -117,6 +121,8 @@ export function showtimeResultInspectorItem(
     movieTitle: result.movieTitle,
     movieOriginalLanguage: result.movieOriginalLanguage,
     movieRuntimeMinutes: result.movieRuntimeMinutes,
+    advanceScreening: result.advanceScreening === true,
+    labels: result.labels ?? [],
     serviceDate: result.serviceDate,
     advertisedStartTime: result.advertisedStartTime,
     end: result.end,

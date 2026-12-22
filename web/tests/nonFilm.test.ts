@@ -5,6 +5,7 @@ import {
   hiddenSession,
   hideableSessionTypes,
   isHideableSessionType,
+  sessionLabel,
   sessionType,
   sessionTypeLabel,
   withoutHiddenSessions,
@@ -29,6 +30,18 @@ test('labels everything but an ordinary film', () => {
     assert.equal(sessionTypeLabel(session), label)
   assert.equal(sessionTypeLabel(null), '')
   assert.equal(sessionTypeLabel(undefined), '')
+})
+
+test('labels a session held before the French release', () => {
+  assert.equal(sessionLabel(null, true), 'Avant-première')
+  assert.equal(sessionLabel({}, true), 'Avant-première')
+  assert.equal(sessionLabel({}, false), '')
+  assert.equal(sessionLabel(undefined, undefined), '')
+  // What the page is comes first.
+  assert.equal(
+    sessionLabel({ special_screening: 'film_lecture' }, true),
+    'Ciné-conférence',
+  )
 })
 
 test('keeps only what sets a page apart from an ordinary film', () => {

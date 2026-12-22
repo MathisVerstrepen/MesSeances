@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/schedule"
 )
 
@@ -208,6 +209,8 @@ func parseSchedule(body []byte, c cinema, program map[string][]string, movies ma
 					return nil, err
 				}
 				if prior, ok := seen[record.ID]; ok {
+					// A repeat may carry other tags; the first labels stay.
+					prior.Labels = record.Labels
 					if !reflect.DeepEqual(prior, record) {
 						return nil, fmt.Errorf("conflicting showtime identity")
 					}
@@ -268,7 +271,7 @@ func parseShowtime(s showtimeResponse, c cinema, m schedule.MovieRecord, date st
 	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	id := c.ID + "-" + hex.EncodeToString(sum[:])
-	return schedule.ShowtimeRecord{Provider: schedule.ProviderGrandEcran, ID: "grandecran-showing-" + id, ProviderShowingID: id, TheaterID: "grandecran-" + c.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: normalizeFormat(s.Tags), Room: room, BookingURL: booking}, nil
+	return schedule.ShowtimeRecord{Provider: schedule.ProviderGrandEcran, ID: "grandecran-showing-" + id, ProviderShowingID: id, TheaterID: "grandecran-" + c.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: normalizeFormat(s.Tags), Room: room, BookingURL: booking, Labels: boxoffice.SessionLabels(s.Tags)}, nil
 }
 func parseStartTime(raw string, location *time.Location) (time.Time, bool) {
 	if t, err := time.Parse(time.RFC3339, raw); err == nil {

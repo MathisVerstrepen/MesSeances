@@ -129,7 +129,7 @@ func (s *Store) Replace(ctx context.Context, datasets []schedule.Dataset) (sched
 			`INSERT INTO theater_dates SELECT theater_id, service_date, $1 FROM theater_dates WHERE generation_id=$2`,
 			`INSERT INTO theater_passes SELECT theater_id, pass_code, $1 FROM theater_passes WHERE generation_id=$2`,
 			`INSERT INTO movies (provider_id, slug, title, runtime_minutes, poster_url, provider, source_overview, source_release_date, source_genres, generation_id, source_page_url) SELECT provider_id, slug, title, runtime_minutes, poster_url, provider, source_overview, source_release_date, source_genres, $1, source_page_url FROM movies WHERE generation_id=$2`,
-			`INSERT INTO showtimes (id, provider_showing_id, service_date, theater_id, movie_provider_id, start_time, end_time, language, provider_version, format, room, booking_url, provider, generation_id, first_part_duration_minutes) SELECT id, provider_showing_id, service_date, theater_id, movie_provider_id, start_time, end_time, language, provider_version, format, room, booking_url, provider, $1, first_part_duration_minutes FROM showtimes WHERE generation_id=$2`,
+			`INSERT INTO showtimes (id, provider_showing_id, service_date, theater_id, movie_provider_id, start_time, end_time, language, provider_version, format, room, booking_url, provider, generation_id, first_part_duration_minutes, labels) SELECT id, provider_showing_id, service_date, theater_id, movie_provider_id, start_time, end_time, language, provider_version, format, room, booking_url, provider, $1, first_part_duration_minutes, labels FROM showtimes WHERE generation_id=$2`,
 		}
 		for _, query := range copies {
 			if _, err := tx.Exec(ctx, query, version, current); err != nil {
@@ -199,9 +199,9 @@ func (s *Store) Replace(ctx context.Context, datasets []schedule.Dataset) (sched
 		showtimeRows := make([][]any, 0, len(data.Showtimes))
 		for _, showing := range data.Showtimes {
 			serviceDate, _ := schedule.ParseServiceDate(showing.ServiceDate)
-			showtimeRows = append(showtimeRows, []any{showing.ID, showing.ProviderShowingID, serviceDate, showing.TheaterID, showing.Movie.ProviderID, showing.StartTime, showing.EndTime, string(showing.Language), showing.ProviderVersion, string(showing.Format), showing.Room, showing.BookingURL, string(showing.Provider), version, showing.FirstPartDurationMinutes})
+			showtimeRows = append(showtimeRows, []any{showing.ID, showing.ProviderShowingID, serviceDate, showing.TheaterID, showing.Movie.ProviderID, showing.StartTime, showing.EndTime, string(showing.Language), showing.ProviderVersion, string(showing.Format), showing.Room, showing.BookingURL, string(showing.Provider), version, showing.FirstPartDurationMinutes, storedLabels(showing.Labels)})
 		}
-		if err := copyRows(ctx, tx, "showtimes", []string{"id", "provider_showing_id", "service_date", "theater_id", "movie_provider_id", "start_time", "end_time", "language", "provider_version", "format", "room", "booking_url", "provider", "generation_id", "first_part_duration_minutes"}, showtimeRows); err != nil {
+		if err := copyRows(ctx, tx, "showtimes", []string{"id", "provider_showing_id", "service_date", "theater_id", "movie_provider_id", "start_time", "end_time", "language", "provider_version", "format", "room", "booking_url", "provider", "generation_id", "first_part_duration_minutes", "labels"}, showtimeRows); err != nil {
 			return schedule.PublicationResult{}, fmt.Errorf("insert showtimes failed")
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO provider_snapshots (generation_id, provider, schema_version, scope, generated_at, timezone, window_from, window_through) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, version, string(data.Provider), data.SchemaVersion, string(data.Scope), data.GeneratedAt, data.Timezone, data.Window.From, data.Window.Through); err != nil {
@@ -246,4 +246,13 @@ func (s *Store) Replace(ctx context.Context, datasets []schedule.Dataset) (sched
 		return schedule.PublicationResult{}, fmt.Errorf("commit schedule replacement failed")
 	}
 	return result, nil
+}
+
+// storedLabels is NULL for the ordinary sessions, nearly all of them.
+func storedLabels(labels []schedule.SessionLabel) []string {
+	var stored []string
+	for _, label := range labels {
+		stored = append(stored, string(label))
+	}
+	return stored
 }

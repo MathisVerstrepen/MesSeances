@@ -72,7 +72,7 @@ func (testActivityReader) TheaterActivity(_ context.Context, q schedule.TheaterA
 	return schedule.TheaterActivity{Limit: q.Limit, Items: []schedule.ActivityEvent{}}, nil
 }
 
-func (testActivityReader) ActivityPreview(context.Context, []string) ([]schedule.ActivityPreviewItem, error) {
+func (testActivityReader) ActivityPreview(context.Context, []string, []string) ([]schedule.ActivityPreviewItem, error) {
 	return []schedule.ActivityPreviewItem{}, nil
 }
 

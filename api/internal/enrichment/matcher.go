@@ -266,9 +266,18 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	if reusable != nil && !hasOtherHomonym(upcoming, reusable.MetadataMovieID) {
 		return m.publishReusable(ctx, base, *reusable, movie.RuntimeMinutes, now, summary)
 	}
+	claimed := movie.SourceTMDBID
+	var claim *tmdb.Details
 	if !force && !reevaluate && sameFingerprint && now.Before(existing.RetryAfter) {
-		summary.Reused++
-		return false, nil
+		// An unresolved decision that never weighed the TMDB movie the provider
+		// links to the film is evaluated again with it, once.
+		if claim, err = m.unweighedClaim(ctx, existing, claimed); err != nil {
+			return errors.Is(err, tmdb.ErrStop), err
+		}
+		if claim == nil {
+			summary.Reused++
+			return false, nil
+		}
 	}
 	// A failed provider call must not demote a match that is only re-evaluated.
 	keepOnFailure := reevaluate && existing.Status == StatusMatched
@@ -310,6 +319,28 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		seen[homonym.TMDBID] = struct{}{}
 		collected = append(collected, tmdb.Candidate{ID: homonym.TMDBID, Title: homonym.Title, OriginalTitle: homonym.OriginalTitle})
 	}
+	if claimed > 0 && claim == nil {
+		details, claimErr := m.provider.Details(ctx, claimed)
+		switch {
+		case claimErr == nil:
+			claim = &details
+		case errors.Is(claimErr, tmdb.ErrStop):
+			return true, claimErr
+		case errors.Is(claimErr, tmdb.ErrNotFound):
+		case keepOnFailure:
+			return false, &retryableProviderError{cause: claimErr}
+		default:
+			base.Candidates = finalizeCandidates(candidateRecords(collected), pinned)
+			return false, m.saveRetryableFailure(ctx, base, claimErr)
+		}
+	}
+	if claim != nil {
+		pinned[claimed] = true
+		if _, duplicate := seen[claimed]; !duplicate {
+			seen[claimed] = struct{}{}
+			collected = append(collected, tmdb.Candidate{ID: claimed, Title: claim.Title, OriginalTitle: claim.OriginalTitle, PosterURL: claim.PosterURL})
+		}
+	}
 	if len(collected) == 0 {
 		base.Status = StatusUnmatched
 		base.RetryAfter = unmatchedRetryAfter(now, movie.FirstShowingAt)
@@ -323,12 +354,22 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	scores := make([]scoredCandidate, 0, len(collected))
 	for index, candidate := range collected {
 		stored := records[index]
+		isClaim := claim != nil && candidate.ID == claimed
 		if !candidateTitleMatches(candidate.Title, exactTitles) {
 			if !candidateTitleMatches(candidate.OriginalTitle, exactTitles) {
+				if isClaim {
+					records[index].Runtime = claim.Runtime
+				}
 				continue
 			}
 		}
-		details, detailErr := m.provider.Details(ctx, candidate.ID)
+		var details tmdb.Details
+		var detailErr error
+		if isClaim {
+			details = *claim
+		} else {
+			details, detailErr = m.provider.Details(ctx, candidate.ID)
+		}
 		if detailErr != nil {
 			if errors.Is(detailErr, tmdb.ErrStop) {
 				return true, detailErr
@@ -392,8 +433,23 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 		}
 		return scores[i].candidate.ID < scores[j].candidate.ID
 	})
-	base.Candidates = finalizeCandidates(records, pinned)
 	accepted := len(scores) > 0 && scores[0].candidate.Score+1e-9 >= .95 && (len(scores) == 1 || scores[0].candidate.Score-scores[1].candidate.Score+1e-9 >= .05)
+	// The TMDB movie the provider links to the film decides when the search does
+	// not, unless a runtime already confirms the accepted title. Live shows stay
+	// with an administrator: providers link them to other productions too.
+	if claim != nil && !liveShow && claimConfirmed(*claim, movie.RuntimeMinutes, exactTitles) &&
+		(!accepted || scores[0].details.ID != claimed && (unknownRuntime || scores[0].details.Runtime == 0)) {
+		accepted = true
+		score := claimScore
+		for index := range records {
+			if records[index].ID == claimed {
+				score = max(score, records[index].Score)
+				records[index].Score = score
+			}
+		}
+		scores = []scoredCandidate{{candidate: Candidate{ID: claimed, Score: score}, details: *claim}}
+	}
+	base.Candidates = finalizeCandidates(records, pinned)
 	if !accepted {
 		base.Status = StatusReviewRequired
 		if err := m.store.SaveDecision(ctx, base); err != nil {

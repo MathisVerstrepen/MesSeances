@@ -22,6 +22,8 @@ export type CityDayShowtime = Pick<
   | 'format'
   | 'room'
   | 'booking_url'
+  | 'advance_screening'
+  | 'labels'
 > & {
   movie: Pick<
     Movie,
@@ -119,6 +121,8 @@ export function compactCityShowtime(
   if (showtime.movie.non_film) compact.movie.non_film = showtime.movie.non_film
   if (showtime.movie.special_screening)
     compact.movie.special_screening = showtime.movie.special_screening
+  if (showtime.advance_screening) compact.advance_screening = true
+  if (showtime.labels?.length) compact.labels = showtime.labels
   return compact
 }
 

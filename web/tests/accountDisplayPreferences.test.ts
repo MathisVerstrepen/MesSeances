@@ -115,16 +115,26 @@ async function sectionFixture(stored?: Partial<AccountDisplayPreferences>) {
   const f = preferencesFixture(stored)
   await nextTick()
   const scope = effectScope(true)
+  const dot = { refreshes: 0 }
   const { state } = scope.run(() =>
     executeModule<{ state: Section }>(
       `${section}\nexport const state = { choices, feedback, saved, saving, choose }`,
-      { ref, computed, watch, useDisplayPreferences: () => f.preferences },
+      {
+        ref,
+        computed,
+        watch,
+        useDisplayPreferences: () => f.preferences,
+        useActivityNotification: () => ({
+          refresh: () => Promise.resolve(void dot.refreshes++),
+        }),
+      },
       { '~/utils/nonFilm': nonFilm },
     ),
   )!
   return {
     ...f,
     state,
+    dot,
     stop() {
       scope.stop()
       f.stop()
@@ -219,6 +229,8 @@ test('a choice is stored at once, with each type in one list at most', async (t)
     activity: 'reduce',
     surprise: 'reduce',
   })
+  // Each stored choice can change what the new activity dot announces.
+  assert.equal(f.dot.refreshes, 2)
 })
 
 test('choices made during a save are sent once it ends, the last one winning', async (t) => {

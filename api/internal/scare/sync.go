@@ -192,6 +192,7 @@ func showtimeRecord(cinema, theaterID string, r Row, location *time.Location) (s
 		Provider: schedule.ProviderScare, ID: string(schedule.ProviderScare) + "-showing-" + showing, ProviderShowingID: showing,
 		TheaterID: theaterID, ServiceDate: service.Format(time.DateOnly), Movie: movie, StartTime: start,
 		Language: language, ProviderVersion: version, Format: schedule.Format2D, BookingURL: BookingURL(r.BookingURL),
+		Labels: Labels(r),
 	}, true
 }
 

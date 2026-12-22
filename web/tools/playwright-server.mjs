@@ -194,7 +194,16 @@ function json(response, body, status = 200) {
     'Content-Type': 'application/json',
     'Cache-Control': 'no-store',
   })
-  response.end(JSON.stringify(body))
+  response.end(JSON.stringify(body, markShowtime))
+}
+// Opt-in: every showtime of the inventory precedes its film's French release
+// or carries the given session labels.
+function markShowtime(_key, value) {
+  if (!value?.start_time || !value.movie) return value
+  const marks = {}
+  if (scenario.advanceScreenings) marks.advance_screening = true
+  if (scenario.sessionLabels) marks.labels = scenario.sessionLabels
+  return { ...value, ...marks }
 }
 const mock = createServer((request, response) => {
   const url = new URL(request.url, origin)

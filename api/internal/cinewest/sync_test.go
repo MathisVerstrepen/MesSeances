@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/ticketingcine"
 )
 
 // All data and tokens below are synthetic. No live response fixtures are stored.
@@ -544,6 +545,26 @@ func TestSourceIDAndBootstrapRejectMalformedInput(t *testing.T) {
 	for _, raw := range []string{`<html></html>`, `<meta name="api_token" content="">`, `<meta name="api_token" content="synthetic"><meta name="api_token" content="synthetic">`} {
 		if _, err := bootstrapToken([]byte(raw)); err == nil {
 			t.Fatal("ambiguous bootstrap accepted")
+		}
+	}
+}
+
+func TestSyncCarriesTMDBLinkWithoutConflict(t *testing.T) {
+	f := newFixture()
+	links := map[string]ticketingcine.TMDBID{"EMS0042": 42, "EMS1378": 7}
+	for site, link := range links {
+		p := fixtureTicketProgram(t, f, site)
+		p.Events[0].TMDBID = link
+		setFixtureTicketProgram(f, site, p)
+	}
+	d, err := syncFixture(t, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range d.Showtimes {
+		want := int64(links[strings.TrimPrefix(s.TheaterID, "cinewest-ticketingcine-")])
+		if s.Movie.SourceTMDBID != want {
+			t.Fatalf("theater=%s movie=%+v", s.TheaterID, s.Movie)
 		}
 	}
 }

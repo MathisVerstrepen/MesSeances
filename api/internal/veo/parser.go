@@ -172,6 +172,8 @@ func parseSchedule(b []byte, c cinema, p map[string][]string, movies map[string]
 				duplicate := false
 				for _, index := range groups[s.ID] {
 					prior := rows[index]
+					// A repeat may carry other tags; the first labels stay.
+					prior.Labels = row.Labels
 					if reflect.DeepEqual(prior, row) {
 						duplicate = true
 						continue
@@ -274,7 +276,7 @@ func parseShowtime(s showtimeResponse, c cinema, m schedule.MovieRecord, date st
 	if s.Screen != nil {
 		room = strings.TrimSpace(s.Screen.Name)
 	}
-	return schedule.ShowtimeRecord{Provider: schedule.ProviderVeo, ID: "veo-showing-" + id, ProviderShowingID: id, TheaterID: "veo-" + c.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: boxoffice.NormalizeFormat(s.Tags), Room: room, BookingURL: booking}, nil
+	return schedule.ShowtimeRecord{Provider: schedule.ProviderVeo, ID: "veo-showing-" + id, ProviderShowingID: id, TheaterID: "veo-" + c.ID, ServiceDate: date, Movie: m, StartTime: start, EndTime: start, Language: language, ProviderVersion: version, Format: boxoffice.NormalizeFormat(s.Tags), Room: room, BookingURL: booking, Labels: boxoffice.SessionLabels(s.Tags)}, nil
 }
 func decodeJSON(b []byte, out any) error {
 	if boxoffice.DecodeJSON(b, out) != nil {

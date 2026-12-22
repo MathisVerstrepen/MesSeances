@@ -9,6 +9,7 @@ export interface CompleteSearchShareState {
   format: string
   includeAds: boolean
   allowOverlap?: boolean
+  special?: string
   bufferAds: number
   grouping: 'movie' | 'chronological'
   layout: 'lines' | 'boxes'
@@ -37,6 +38,8 @@ export function buildCompleteSearchShareTarget(
   ])
 
   if (search.allowOverlap) query.set('allow_overlap', '1')
+  if (search.special && search.special !== 'ALL')
+    query.set('special', search.special)
   if (selection.selected) query.set('selected', selection.selected)
   if (selection.selected_only)
     query.set('selected_only', selection.selected_only)

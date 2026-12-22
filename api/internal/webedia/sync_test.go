@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -82,7 +83,7 @@ func siteFixtures(t *testing.T, host, theater string) map[string][]byte {
 	sched := map[string]any{theater: map[string]any{"schedule": map[string]any{
 		"204864": map[string]any{
 			"2026-11-25": []any{session("a", "2026-11-25T20:30:00", "Localization.Version.Original", "Format.Projection.3d"), session("a2", "2026-11-25T14:00:00", "Unknown.Tag")},
-			"2026-11-26": []any{session("b", "2026-11-27T00:15:00", "Localization.Language.French")},
+			"2026-11-26": []any{session("b", "2026-11-27T00:15:00", "Localization.Language.French", "BoostPos.XpEtLabels.CineRencontre")},
 		},
 		"c42":    map[string]any{"2026-11-26": []any{session("c", "2026-11-26T18:00:00", "Localization.Language.French", "Showtime.Accessibility.OpenCaption")}},
 		"999999": map[string]any{"2026-11-26": []any{session("d", "2026-11-26T18:00:00", "Localization.Language.French")}},
@@ -140,7 +141,7 @@ func TestSyncMapsConfiguredSites(t *testing.T) {
 				t.Fatalf("evening=%+v", s)
 			}
 		case s.StartTime.Hour() == 0:
-			if s.ServiceDate != "2026-11-26" || s.Language != schedule.LanguageVF {
+			if s.ServiceDate != "2026-11-26" || s.Language != schedule.LanguageVF || !slices.Equal(s.Labels, []schedule.SessionLabel{schedule.LabelDebate}) {
 				t.Fatalf("overnight=%+v", s)
 			}
 		}

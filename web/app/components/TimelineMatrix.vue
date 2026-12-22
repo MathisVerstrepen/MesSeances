@@ -9,6 +9,7 @@ import type {
 } from '~/types/api'
 import { formatParisTime, todayInParis } from '~/utils/date'
 import { formatLabel } from '~/utils/formats'
+import { sessionNotes, spokenNotes } from '~/utils/sessionLabels'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { formatTheaterDistance } from '~/utils/theaterDistance'
@@ -22,6 +23,11 @@ import {
   showtimeTimingState,
   showtimeTimingSuffix,
 } from '~/utils/showtimeTiming'
+import {
+  emptySpecialMessage,
+  matchesSpecial,
+  type SpecialChoice,
+} from '~/utils/specialSessions'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 type TimelineMode = 'theater' | 'movie'
@@ -41,6 +47,8 @@ const props = defineProps<{
   timeline: TimelineResponse
   mode: TimelineMode
   formatFilter: QueryFormat
+  /** Only the sessions held before the film's French release. */
+  special?: SpecialChoice
   zoom: TimelineZoom
   // Nearby mode: each theater row adds its distance after the city.
   distances?: ReadonlyMap<string, number | null>
@@ -85,10 +93,17 @@ const hourLabels = computed(() => {
   )
 })
 
-function matchesFormat(format: string) {
+function matchesFilters(showtime: TimelineShowtime) {
+  if (!matchesSpecial(showtime, props.special ?? 'ALL')) return false
   if (props.formatFilter === 'ALL') return true
-  return format.toUpperCase() === props.formatFilter
+  return showtime.format.toUpperCase() === props.formatFilter
 }
+
+const emptyMessage = computed(() => {
+  if (!props.special || props.special === 'ALL')
+    return 'Aucune séance pour ce format.'
+  return emptySpecialMessage(props.special, props.formatFilter !== 'ALL')
+})
 
 function createRow(
   id: string,
@@ -138,7 +153,7 @@ function theaterLocation(id: string, city: string) {
 const rows = computed<TimelineRow[]>(() => {
   const placed = props.timeline.theaters.flatMap((theater) =>
     theater.showtimes
-      .filter((showtime) => matchesFormat(showtime.format))
+      .filter(matchesFilters)
       .map((showtime) => ({ showtime, theater })),
   )
   if (props.mode === 'theater') {
@@ -401,7 +416,7 @@ onBeforeUnmount(() => {
       class="timeline-state font-extrabold"
     >
       <template #icon><Film :size="30" aria-hidden="true" /></template>
-      <p>Aucune séance pour ce format.</p>
+      <p>{{ emptyMessage }}</p>
     </EditorialStatePanel>
 
     <div
@@ -490,7 +505,7 @@ onBeforeUnmount(() => {
               timingState(item.showtime.start_time) === 'past' ? 'opacity-[0.72] [filter:grayscale(0.8)_saturate(0.25)]' : ''
             ]"
             :style="[{ top: `calc(var(--timeline-row-heading-height) + ${16 + item.lane * 80}px)`, left: `calc(var(--timeline-label-width) + ${item.showtime.start_offset_minutes * pixelsPerMinute}px)`, width: `${item.width}px` }, planningImageStyle(item.showtime.backdrop_url, item.showtime.poster_url)]"
-            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
+            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${spokenNotes(sessionNotes(item.showtime))}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
             :aria-expanded="isSelected(item)"
             aria-controls="timeline-showtime-inspector"
             @click="selectShowtime(item, $event)"
@@ -502,14 +517,14 @@ onBeforeUnmount(() => {
               <BrandedText
                 v-if="mode === 'theater'"
                 :text="item.showtime.movie.title"
-                :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
+                :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
               <TheaterName
                 v-else
                 :name="theaterDisplayName(item.theater)"
                 :provider="item.theater.provider"
-                :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
+                :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
             </span>
@@ -534,9 +549,12 @@ onBeforeUnmount(() => {
               </template>
               <ShowtimeFormat
                 :format="item.showtime.format"
-                :logo-class="planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url) ? 'brightness-0 invert' : ''"
+                :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
+              <template v-for="note in sessionNotes(item.showtime)" :key="note">
+                · {{ note }}</template
+              >
             </span>
             <ShowtimePastStrike
               v-if="timingState(item.showtime.start_time) === 'past'"

@@ -297,11 +297,15 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
     theaterActivityPreview(
       theaterIds: readonly string[],
       signal?: AbortSignal,
+      excludedScreenings = '',
     ) {
       return apiFetch<TheaterActivityPreviewItem[]>(
         `${apiBase}/api/v1/theaters/activity-preview`,
         {
           method: 'POST',
+          query: excludedScreenings
+            ? { exclude_special_screenings: excludedScreenings }
+            : undefined,
           body: [...theaterIds],
           credentials: 'omit',
           retry: false,

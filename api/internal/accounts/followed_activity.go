@@ -119,7 +119,11 @@ func (s *Service) FollowedActivity(ctx context.Context, rawSession string, query
 		if len(follows.TheaterIDs) == 0 {
 			return nil
 		}
-		rows, err := tx.Query(ctx, followedActivitySQL, follows.TheaterIDs, upper, lastAt, lastID, query.Limit+1, result.GeneratedAt)
+		excluded, err := readActivityExclusions(ctx, tx, a)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, followedActivitySQL, follows.TheaterIDs, upper, lastAt, lastID, query.Limit+1, result.GeneratedAt, excluded)
 		if err != nil {
 			return ErrUnavailable
 		}
@@ -179,7 +183,7 @@ func (s *Service) FollowedActivity(ctx context.Context, rawSession string, query
 
 // Both upper-ID capture and page selection share one statement snapshot. Indexed
 // per-theater probes and the materialized global page bound metadata/showtime work.
-const followedActivitySQL = `WITH followed AS MATERIALIZED (SELECT unnest($1::text[]) theater_id),
+var followedActivitySQL = `WITH followed AS MATERIALIZED (SELECT unnest($1::text[]) theater_id),
  bounds AS MATERIALIZED (
  SELECT CASE WHEN $2::bigint>0 THEN $2 ELSE coalesce((SELECT max(probe.id) FROM followed f
  LEFT JOIN LATERAL (SELECT id FROM cinema_activity_episodes WHERE theater_id=f.theater_id
@@ -188,7 +192,7 @@ const followedActivitySQL = `WITH followed AS MATERIALIZED (SELECT unnest($1::te
  page AS MATERIALIZED (
  SELECT e.* FROM followed f CROSS JOIN bounds b CROSS JOIN LATERAL (
  SELECT * FROM cinema_activity_episodes WHERE theater_id=f.theater_id AND superseded_by_id IS NULL
- AND kind<>'baseline' AND id<=b.upper_id AND ` + schedule.FilmActivityEpisodeSQL + `
+ AND kind<>'baseline' AND id<=b.upper_id AND ` + schedule.FilmActivityEpisodeSQL("$7::text[]") + `
  AND ($3::timestamptz IS NULL OR (detected_at,id)<($3::timestamptz,$4::bigint))
  ORDER BY detected_at DESC,id DESC LIMIT $5) e
  ORDER BY e.detected_at DESC,e.id DESC LIMIT $5),

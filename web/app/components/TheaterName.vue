@@ -8,6 +8,8 @@ const props = defineProps<{
   variant?: 'inline' | 'hero'
   decorative?: boolean
   logoClass?: string
+  // The name sits on a dark image.
+  whiteLogo?: boolean
   // The logo opens the film on the cinema's own source, the name the cinema
   // page: either can be missing, such as on that cinema's own page.
   cinemaUrl?: string
@@ -82,6 +84,7 @@ const nameIncludesProvider = computed(() => {
     >
       <BrandLogo
         :brand="providerBrands[provider]"
+        :white="whiteLogo"
         variant="display"
         :decorative="decorative || nameIncludesProvider"
         class="max-w-full object-contain"
@@ -104,18 +107,21 @@ const nameIncludesProvider = computed(() => {
       :class="compact ? 'focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-ink' : 'inline-flex min-h-11 items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary'"
       ><BrandLogo
         :brand="providerBrands[provider]"
+        :white="whiteLogo"
         decorative
         :class="logoClass"
       /></a
     ><span v-else-if="compact" class="shrink-0"
       ><BrandLogo
         :brand="providerBrands[provider]"
+        :white="whiteLogo"
         :decorative="decorative || nameIncludesProvider"
         :class="logoClass"
       /></span
     ><BrandLogo
       v-else
       :brand="providerBrands[provider]"
+      :white="whiteLogo"
       :decorative="decorative || nameIncludesProvider"
       :class="logoClass"
     />
@@ -139,6 +145,7 @@ const nameIncludesProvider = computed(() => {
   <span v-else :aria-hidden="decorative ? 'true' : undefined"
     ><BrandLogo
       :brand="providerBrands[provider]"
+      :white="whiteLogo"
       :decorative="decorative || nameIncludesProvider"
       :class="logoClass"
     /> {{ name }}</span

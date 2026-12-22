@@ -130,7 +130,7 @@ func parseSchedule(body []byte, from string, generatedAt time.Time) (schedule.Da
 		}
 		dates[complexID][serviceDate] = true
 		providerVersion := sessionAttributes(session)
-		data.Showtimes = append(data.Showtimes, schedule.ShowtimeRecord{Provider: schedule.ProviderKinepolis, ID: "kinepolis-showing-" + showingID, ProviderShowingID: showingID, ServiceDate: serviceDate, TheaterID: "kinepolis-" + complexID, Movie: schedule.MovieRecord{Provider: schedule.ProviderKinepolis, ProviderID: movie.id, Slug: "kinepolis-film-" + movie.id, Title: movie.title, RuntimeMinutes: movie.runtime, PosterURL: movie.poster, Overview: movie.overview, ReleaseDate: movie.releaseDate, Genres: append([]string(nil), movie.genres...), SourcePageURL: movie.pageURL}, StartTime: local, EndTime: local.Add(runtime), Language: language(providerVersion), ProviderVersion: nonempty(providerVersion, "standard"), Format: sessionFormat(session, filmObject, providerVersion), Room: stringValue(session, "hall"), BookingURL: "https://kinepolis.fr/direct-vista-redirect/" + showingID + "/0/" + complexID + "/0"})
+		data.Showtimes = append(data.Showtimes, schedule.ShowtimeRecord{Provider: schedule.ProviderKinepolis, ID: "kinepolis-showing-" + showingID, ProviderShowingID: showingID, ServiceDate: serviceDate, TheaterID: "kinepolis-" + complexID, Movie: schedule.MovieRecord{Provider: schedule.ProviderKinepolis, ProviderID: movie.id, Slug: "kinepolis-film-" + movie.id, Title: movie.title, RuntimeMinutes: movie.runtime, PosterURL: movie.poster, Overview: movie.overview, ReleaseDate: movie.releaseDate, Genres: append([]string(nil), movie.genres...), SourcePageURL: movie.pageURL}, StartTime: local, EndTime: local.Add(runtime), Language: language(providerVersion), ProviderVersion: nonempty(providerVersion, "standard"), Format: sessionFormat(session, filmObject, providerVersion), Room: stringValue(session, "hall"), BookingURL: "https://kinepolis.fr/direct-vista-redirect/" + showingID + "/0/" + complexID + "/0", Labels: sessionLabels(movie.title, session, filmObject)})
 		_ = name
 	}
 	if len(data.Showtimes) == 0 {
@@ -292,6 +292,19 @@ func parseFilm(v map[string]any) film {
 		}
 	}
 	return film{id: id, title: title, runtime: runtime, poster: poster, overview: stringValue(v, "synopsis"), releaseDate: normalizeDate(stringValue(v, "releaseDate")), genres: genres, pageURL: sourceMoviePageURL(v, id)}
+}
+
+// sessionLabels reads the event a session or its film belongs to: « Visite
+// d'équipe », « Ciné Débat », « Kultissime »…
+func sessionLabels(title string, session, film map[string]any) []schedule.SessionLabel {
+	for _, object := range []map[string]any{session, film} {
+		event, _ := value(object, "event").(map[string]any)
+		if active, _ := boolValue(event, "isActive"); active {
+			name := stringValue(event, "name")
+			return schedule.NewSessionLabels(append(schedule.SessionLabelsFromText(name, ""), schedule.KinepolisSelection(name, title)...)...)
+		}
+	}
+	return nil
 }
 
 func sourceMoviePageURL(movie map[string]any, id string) string {

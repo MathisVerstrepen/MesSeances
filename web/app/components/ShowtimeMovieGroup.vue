@@ -7,7 +7,7 @@ import type {
 import { filmTarget } from '~/utils/cinemaMovieTarget'
 import { todayInParis } from '~/utils/date'
 import { formatRuntime } from '~/utils/formats'
-import { sessionTypeLabel } from '~/utils/nonFilm'
+import { sessionLabel } from '~/utils/nonFilm'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 
 const props = withDefaults(
@@ -30,9 +30,10 @@ const emit = defineEmits<{
 }>()
 
 const movie = computed(() => props.results[0] ?? null)
-// « Activité · Jeu », « Ciné-conférence »… for anything but an ordinary film.
+// « Activité · Jeu », « Avant-première »… for anything but an ordinary session.
+// The group holds one day of one film: its sessions share the label.
 const kindLabel = computed(() =>
-  sessionTypeLabel(movie.value?.movieSessionType),
+  sessionLabel(movie.value?.movieSessionType, movie.value?.advanceScreening),
 )
 // One cinema's programme opens the film there; a multi-cinema group keeps the
 // page's cinemas. Both keep the shown day unless it is today.

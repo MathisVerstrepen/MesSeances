@@ -1,16 +1,19 @@
 package majestic
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"messeances/api/internal/schedule"
+	"messeances/api/internal/ticketingcine"
 )
 
 type fixtureGetter struct {
@@ -175,6 +178,25 @@ func TestMajesticInvalidCinemaAbortsWholeDataset(t *testing.T) {
 	}
 }
 
+func TestMajesticSessionLabels(t *testing.T) {
+	g := fixtures(t)
+	labeled := sites[0]
+	g.bodies[labeled] = bytes.Replace(g.bodies[labeled], []byte(`"headline":""`), []byte(`"headline":"Venue d'équipe"`), 1)
+	d, _, err := runFixture(t, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range d.Showtimes {
+		want := []schedule.SessionLabel{schedule.LabelFilmTeam}
+		if r.TheaterID != "majestic-"+labeled {
+			want = nil
+		}
+		if !slices.Equal(r.Labels, want) {
+			t.Errorf("%s: labels=%v", r.TheaterID, r.Labels)
+		}
+	}
+}
+
 func TestMajesticLanguageFormatPriority(t *testing.T) {
 	for _, test := range []struct {
 		features      []string
@@ -276,6 +298,27 @@ func TestMajesticOwnWebsiteSessionWidgetBooking(t *testing.T) {
 		}
 		if !found {
 			t.Fatal("website session booking lost", booking)
+		}
+	}
+}
+
+func TestMajesticCarriesTMDBLink(t *testing.T) {
+	g := fixtures(t)
+	for i, link := range []ticketingcine.TMDBID{42, 7} {
+		p, err := parseProgram(g.bodies[sites[i+1]], sites[i+1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Events[0].TMDBID = link
+		setProgram(t, g, sites[i+1], p)
+	}
+	d, _, err := runFixture(t, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range d.Showtimes {
+		if s.Movie.SourceTMDBID != 42 {
+			t.Fatalf("movie=%+v", s.Movie)
 		}
 	}
 }

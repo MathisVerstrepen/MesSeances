@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -512,6 +513,38 @@ func TestSyncInfinityVisionSessionIsolation(t *testing.T) {
 		}
 		if showing.Format != want || showing.Room != "4" || showing.Language != schedule.LanguageVF || !showing.EndTime.Equal(showing.StartTime) {
 			t.Fatal(showing)
+		}
+	}
+}
+
+// Cinemas reuse the same attribute ids for different names.
+func TestSyncReadsLabelsFromTheNamesOfEachCinema(t *testing.T) {
+	for _, test := range []struct {
+		names []json.RawMessage
+		want  []schedule.SessionLabel
+	}{
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"cinedebat"}`), json.RawMessage(`{"id_attribut":54,"nom":"cultissime"}`)}, []schedule.SessionLabel{schedule.LabelDebate, schedule.SelectionCultissime}},
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"cinedebat"}`), json.RawMessage(`{"id_attribut":54,"nom":"AVPEquipe"}`)}, []schedule.SessionLabel{schedule.LabelFilmTeam}},
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"bambino"}`), json.RawMessage(`{"id_attribut":55,"nom":"cineclub"}`)}, []schedule.SessionLabel{schedule.SelectionBambino}},
+		{[]json.RawMessage{json.RawMessage(`{"id_attribut":53,"nom":"Je decouvre le cinema"}`), json.RawMessage(`{"id_attribut":54,"nom":"laser"}`)}, []schedule.SessionLabel{schedule.SelectionJeDecouvreLeCinema}},
+		{[]json.RawMessage{json.RawMessage(`"unreadable"`), json.RawMessage(`{"id_attribut":53,"nom":12}`)}, nil},
+	} {
+		p := fixturePage(fixtureCinema())
+		p.Attributes = test.names
+		p.Program[0].Dates[0].Showtimes[0].Attributes = "53,54"
+		// The same session listed again with other attributes stays accepted.
+		repeated := p.Program[0]
+		repeated.Dates = slices.Clone(repeated.Dates)
+		again := p.Program[0].Dates[0].Showtimes[0]
+		again.Attributes = ""
+		repeated.Dates[0].Showtimes = []session{again}
+		p.Events = []film{repeated}
+		data, _, err := Sync(t.Context(), singleFetcher(t, p), fixtureOptions())
+		if err != nil || len(data.Showtimes) != 1 {
+			t.Fatalf("showtimes=%d err=%v", len(data.Showtimes), err)
+		}
+		if got := data.Showtimes[0].Labels; !slices.Equal(got, test.want) {
+			t.Errorf("labels=%v want=%v", got, test.want)
 		}
 	}
 }

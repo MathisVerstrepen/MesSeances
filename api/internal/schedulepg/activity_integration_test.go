@@ -411,7 +411,7 @@ func TestActivityLeavesOutNonFilmSessionsIntegration(t *testing.T) {
 	if items := activityRead(t, s, 0, "").Items; len(items) != 0 {
 		t.Fatalf("room rental announced: %+v", items)
 	}
-	preview, err := s.ActivityPreview(t.Context(), []string{"ugc-25"})
+	preview, err := s.ActivityPreview(t.Context(), []string{"ugc-25"}, nil)
 	if err != nil || len(preview) != 0 {
 		t.Fatalf("preview=%+v err=%v", preview, err)
 	}

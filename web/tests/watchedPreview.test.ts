@@ -11,7 +11,7 @@ import type {
 } from '../app/types/api.ts'
 import type { WatchedSection } from '../app/types/watched.ts'
 import type { useWatchedCatalog } from '../app/composables/useWatchedCatalog.ts'
-import { catalogSessionTypes } from '../app/utils/nonFilm.ts'
+import { excludedScreenings } from '../app/utils/nonFilm.ts'
 import * as discovery from '../app/utils/watchedDiscovery.ts'
 
 const inventory: MoviesResponse['items'] = Array.from(
@@ -97,7 +97,7 @@ async function catalogFixture(section: WatchedSection = 'home') {
           return fetch(query, signal)
         },
       }),
-      require: () => ({ ...discovery, catalogSessionTypes }),
+      require: () => ({ ...discovery, excludedScreenings }),
     },
   )
   return {

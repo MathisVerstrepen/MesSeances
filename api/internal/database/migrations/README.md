@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [107_reduced_session_types.sql](107_reduced_session_types.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [109_showtime_house_selections.sql](109_showtime_house_selections.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -302,6 +302,7 @@ Primary key: `(generation_id, id)`. Unique: `(generation_id, provider, provider_
 | `format` | `varchar(16)` | `2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, or `INFINITY_VISION` |
 | `room` | `varchar(256)` | Empty string permitted; provider room requirements are application rules |
 | `booking_url` | `varchar(4096)` | Empty or nonblank after trimming; no URL pattern check (booking URLs are validated by the application) |
+| `labels` | `text[]` | What the cinema adds to this session: `film_team`, `debate`, `cine_club`, `relaxed` or `cine_concert`, then the chain's house selection such as `ugc_culte`. One to ten lowercase codes, one-dimensional without NULLs. NULL for an ordinary session. Accepted values, uniqueness and order are application rules (migrations 108 and 109) |
 
 Foreign keys: `(generation_id, provider, movie_provider_id)` references `movies(generation_id, provider, provider_id)`; `(generation_id, theater_id, service_date)` references `theater_dates(generation_id, theater_id, service_date)`. Neither cascades on deletion. The database does not check that the showtime provider matches the referenced theater provider.
 

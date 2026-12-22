@@ -65,10 +65,13 @@ const props = withDefaults(
     brand: Brand
     variant?: 'inline' | 'display'
     decorative?: boolean
+    // On a dark image: white, unless the logo has its own background.
+    white?: boolean
   }>(),
   {
     variant: 'inline',
     decorative: false,
+    white: false,
   },
 )
 
@@ -100,6 +103,23 @@ const sources = {
     display: infinityVisionLogoLarge,
   },
 } satisfies Record<Exclude<Brand, '3D'>, Record<'inline' | 'display', string>>
+
+// Logos drawn on a filled shape: whitened, they would be a blank shape. Their
+// own colors stay readable on any image.
+const filledBrands: ReadonlySet<Brand> = new Set([
+  'CGR',
+  'MEGARAMA',
+  'CINEVILLE',
+  'Grand Ecran',
+  'Noé Cinémas',
+  'Véo Cinémas',
+  'Majestic Cinémas',
+  'Ociné',
+  'Indépendant',
+  'KINEPOLIS',
+  'PATHE',
+])
+const whitened = computed(() => props.white && !filledBrands.has(props.brand))
 
 const source = computed(() =>
   props.brand === '3D' ? '' : sources[props.brand][props.variant],
@@ -142,7 +162,7 @@ const accessibleNames = {
     :alt="decorative ? '' : accessibleNames[brand]"
     :aria-hidden="decorative ? 'true' : undefined"
     class="inline-block max-w-full shrink-0 select-none object-contain"
-    :class="[brand === 'Grand Ecran' ? 'bg-ink' : brand === 'Noé Cinémas' ? 'bg-white' : '', brand === 'Ociné'
+    :class="[whitened ? 'brightness-0 invert' : '', brand === 'Grand Ecran' ? 'bg-ink' : brand === 'Noé Cinémas' ? 'bg-white' : '', brand === 'Ociné'
       ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.6em] w-auto align-middle')
       : brand === 'Indépendant'
       ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.15em] w-auto align-[-0.18em]')

@@ -11,13 +11,21 @@ import {
 } from '~/utils/routeQuery'
 import { queryFormatValues, queryLanguageValues } from '~/utils/showtimeFilters'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { type SpecialChoice, specialValues } from '~/utils/specialSessions'
 import { projectTimeline } from '~/utils/watchedDiscovery'
 import { withoutHiddenSessions } from '~/utils/nonFilm'
 
 type TimelineMode = 'theater' | 'movie'
 type TimelineZoom = 15 | 30 | 60
 
-const OWNED_QUERY_KEYS = ['date', 'language', 'format', 'mode', 'zoom'] as const
+const OWNED_QUERY_KEYS = [
+  'date',
+  'language',
+  'format',
+  'special',
+  'mode',
+  'zoom',
+] as const
 const MODES: readonly TimelineMode[] = ['theater', 'movie']
 const ZOOMS: readonly string[] = ['15', '30', '60']
 const THEATER_BATCH_SIZE = 10
@@ -38,6 +46,7 @@ const date = ref(today.value)
 const language = ref<Language>('ALL')
 const mode = ref<TimelineMode>('theater')
 const formatFilter = ref<QueryFormat>('ALL')
+const special = ref<SpecialChoice>('ALL')
 const zoom = ref<TimelineZoom>(30)
 const timeline = ref<TimelineResponse | null>(null)
 const timelineMatrix = ref<{
@@ -235,6 +244,7 @@ function timelineQuery() {
     date: date.value === today.value ? undefined : date.value,
     language: language.value === 'ALL' ? undefined : language.value,
     format: formatFilter.value === 'ALL' ? undefined : formatFilter.value,
+    special: special.value === 'ALL' ? undefined : special.value,
     mode: mode.value === 'theater' ? undefined : mode.value,
     zoom: zoom.value === 30 ? undefined : String(zoom.value),
   })
@@ -250,6 +260,9 @@ function hydrateRoute() {
     ) ?? 'ALL'
   formatFilter.value =
     enumQueryValue(singularQueryValue(route.query.format), queryFormatValues) ??
+    'ALL'
+  special.value =
+    enumQueryValue(singularQueryValue(route.query.special), specialValues) ??
     'ALL'
   mode.value =
     enumQueryValue(singularQueryValue(route.query.mode), MODES) ?? 'theater'
@@ -275,10 +288,7 @@ async function applyRoute() {
 
 function updateTimelineQuery(
   values: Partial<
-    Record<
-      'date' | 'language' | 'format' | 'mode' | 'zoom' | 'shared_theaters',
-      string
-    >
+    Record<(typeof OWNED_QUERY_KEYS)[number] | 'shared_theaters', string>
   >,
 ) {
   const query = mergeOwnedQuery(route.query, Object.keys(values), values)
@@ -471,6 +481,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <PlanningSettings
           :mode="mode"
           :format="formatFilter"
+          :special="special"
           :language="language"
           :zoom="zoom"
           :theater-ids="savedSelection.activeTheaterIds.value"
@@ -572,6 +583,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         :distances="nearby.active.value ? nearby.distances.value : undefined"
         :mode="mode"
         :format-filter="formatFilter"
+        :special="special"
         :zoom="zoom"
       />
       <div

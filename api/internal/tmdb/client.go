@@ -20,6 +20,7 @@ import (
 const (
 	productionBaseURL = "https://api.themoviedb.org"
 	maxResponseBytes  = 2 << 20
+	maxRuntimeMinutes = 600
 )
 
 var ErrStop = errors.New("tmdb pass must stop")
@@ -232,6 +233,11 @@ func (c *Client) Details(ctx context.Context, id int64) (Details, error) {
 		}
 	}
 	details := Details{ID: response.ID, IMDBID: response.IMDBID, Title: selectDisplayTitle(response), OriginalTitle: response.OriginalTitle, OriginalLanguage: response.OriginalLanguage, Overview: response.Overview, ReleaseDate: response.ReleaseDate, TrailerVFYouTubeKey: selectTrailerYouTubeKey(response.Videos.Results, "fr"), Runtime: response.Runtime, Genres: []string{}}
+	// TMDB lists a few impossible runtimes (3445 minutes for a 1913 serial):
+	// they are unknown, and must not block the films sharing the title.
+	if details.Runtime > maxRuntimeMinutes {
+		details.Runtime = 0
+	}
 	details.Adult = response.Adult
 	details.Directors = selectDirectors(response.Credits)
 	var externalIDs struct {
@@ -296,7 +302,6 @@ func validMovieDetailsResponse(response movieDetailsResponse, expectedID int64) 
 		validText(response.OriginalTitle, 1024) &&
 		validOriginalLanguage(response.OriginalLanguage) &&
 		response.Runtime >= 0 &&
-		response.Runtime <= 600 &&
 		len(response.Overview) <= 10000
 }
 

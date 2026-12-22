@@ -66,7 +66,7 @@ const endpoints = [
   {
     path: '/api/v1/search/slot',
     description:
-      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus).',
+      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus). special=any ne garde que les séances spéciales, ou un seul type : advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise, ou les programmes classics (classiques et cultes) et young_audience (jeune public).',
   },
   {
     path: '/api/v1/movies/upcoming',

@@ -222,7 +222,7 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 		TheaterIDs:         parseCSVQuery(query, "theaters"),
 		Genres:             parseCSVQuery(query, "genres"),
 		Directors:          parseCSVQuery(query, "directors"),
-		ExcludedScreenings: parseCSVQuery(query, "exclude_special_screenings"),
+		ExcludedScreenings: parseCSVQuery(query, excludedScreeningsKey),
 		Duration:           duration,
 		Date:               date,
 		DateTo:             dateTo,
@@ -311,6 +311,7 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		IncludeAds:   includeAds,
 		Language:     language,
 		Format:       format,
+		Special:      schedule.SpecialFilter(query.Get("special")),
 	})
 	if err != nil {
 		writeServiceError(w, err)

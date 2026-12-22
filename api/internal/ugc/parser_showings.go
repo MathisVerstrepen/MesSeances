@@ -226,6 +226,7 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 			err = metaErr
 			return
 		}
+		selection := blockSelection(block, cache)
 		for _, button := range buttons {
 			record, buttonErr := parseShowingButton(button, cinema.ProviderID, filmID, serviceDate, date, location, title, runtime, poster, cache)
 			if buttonErr != nil {
@@ -239,6 +240,8 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 				continue
 			}
 			byID[record.ID] = record
+			// Set after the comparison: a tag never makes two showings differ.
+			record.Labels = selection
 			records = append(records, record)
 		}
 	})
@@ -359,6 +362,18 @@ func parseMovieBlock(block *html.Node, filmID, cinemaID string, cache *showingsP
 		return "", 0, "", showingsParseFailure(ParseReasonInvalidFilmRuntime, "invalid film runtime")
 	}
 	return title, runtime, poster, nil
+}
+
+// blockSelection reads the tag on the poster of a film, « Sélection UGC
+// Culte ». The block repeats it for small screens.
+func blockSelection(block *html.Node, cache *showingsParseCache) []schedule.SessionLabel {
+	var labels []schedule.SessionLabel
+	for _, node := range cache.descendantElements(block) {
+		if hasClass(node, "film-tag") && directlyOwnedByFilmBlock(node, block) {
+			labels = append(labels, schedule.HouseSelection(schedule.ProviderUGC, cache.text(node))...)
+		}
+	}
+	return schedule.NewSessionLabels(labels...)
 }
 
 func showingCandidates(block *html.Node, cache *showingsParseCache) ([]*html.Node, bool) {

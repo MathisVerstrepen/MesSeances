@@ -5,11 +5,16 @@ import {
   activityObservationDay,
   activityTypeLabel,
 } from '~/utils/cinemaActivity'
+import { excludedScreenings } from '~/utils/nonFilm'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 const preferences = useCinemaPreferences()
 const api = useMesSeancesApi()
+const displayPreferences = useDisplayPreferences()
+const excluded = computed(() =>
+  excludedScreenings(displayPreferences.hiddenElsewhere.value),
+)
 const {
   favoriteTheaterIds,
   isInitialized,
@@ -36,6 +41,7 @@ watch(
     preferences.selectionScopeKey,
     selection,
     preferenceError,
+    excluded,
     retryCount,
   ],
   async ([isMounted, isReady, , theaters, cinemaError], _, onCleanup) => {
@@ -52,6 +58,7 @@ watch(
       const result = await api.theaterActivityPreview(
         favoriteTheaterIds.value,
         signal,
+        excluded.value,
       )
       if (!signal.aborted) items.value = result
     } catch {

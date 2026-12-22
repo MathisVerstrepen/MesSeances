@@ -40,6 +40,7 @@ type show struct {
 	runtime             int
 	genres              []string
 	isMovie             bool
+	selection           []schedule.SessionLabel
 }
 
 func decodeJSON(body []byte, destination any) error {
@@ -112,7 +113,7 @@ func parseShows(body []byte) (map[string]show, error) {
 			}
 			genres = append(genres, genre)
 		}
-		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie}
+		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie, selection: showSelection(item.Flag, title)}
 	}
 	return result, nil
 }
@@ -211,6 +212,7 @@ func parseSession(item sessionResponse, movie show, theater cinema, advertisedDa
 		Format:          normalizeFormat(item.Tags),
 		Room:            room,
 		BookingURL:      bookingURL,
+		Labels:          schedule.NewSessionLabels(append(sessionLabels(item.Tags), movie.selection...)...),
 	}, nil
 }
 
@@ -234,6 +236,29 @@ func normalizeVersion(raw string) (schedule.Language, string, error) {
 	default:
 		return "", "", fmt.Errorf("showtime has unknown version")
 	}
+}
+
+// sessionLabels maps the tags of one session. CINADAPT names the relaxed
+// screenings of Ciné Relax and of partner associations.
+func sessionLabels(tags []string) []schedule.SessionLabel {
+	var labels []schedule.SessionLabel
+	for _, tag := range tags {
+		switch strings.ToLower(tag) {
+		case "avp-equipe", "equipe":
+			labels = append(labels, schedule.LabelFilmTeam)
+		case "cinadapt":
+			labels = append(labels, schedule.LabelRelaxed)
+		}
+	}
+	return schedule.NewSessionLabels(labels...)
+}
+
+func showSelection(flag json.RawMessage, title string) []schedule.SessionLabel {
+	var name string
+	if json.Unmarshal(flag, &name) != nil {
+		name = ""
+	}
+	return schedule.PatheSelection(name, title)
 }
 
 func normalizeFormat(tags []string) schedule.Format {

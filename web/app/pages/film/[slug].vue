@@ -44,6 +44,7 @@ import {
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { liveShowLabel } from '~/utils/liveShow'
 import { sessionTypeLabel } from '~/utils/nonFilm'
+import { sessionNotes, spokenNotes } from '~/utils/sessionLabels'
 import { isIndexableMovie } from '~/utils/movieIndexability'
 import { buildMovieExternalLinks } from '~/utils/movieExternalLinks'
 import { movieOriginalTitleSubtitle } from '~/utils/movieCatalogPresentation'
@@ -474,7 +475,6 @@ const visibleShowtimeCount = computed(() =>
     0,
   ),
 )
-
 // The default date lives at the canonical URL.
 function filmDateHref(date: string): string {
   const path = `/film/${encodeURIComponent(canonicalSlug.value)}`
@@ -560,7 +560,7 @@ function showtimeLabel(
   theater: MovieShowtimesTheater,
   timingState: ShowtimeTimingState,
 ): string {
-  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${showtimeTimingSuffix(timingState)}`
+  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${spokenNotes(sessionNotes(showtime))}${showtimeTimingSuffix(timingState)}`
 }
 
 function bookingLabel(
@@ -1971,7 +1971,8 @@ if (
                       />
                     </div>
                     <div
-                      class="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
+                      class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-muted"
+                      :class="sessionNotes(showtime).length > 0 ? 'mt-auto pt-5' : 'mt-5'"
                     >
                       <template v-if="showtime.language"
                         ><LanguageText
@@ -1996,6 +1997,10 @@ if (
                         label
                       }}</span
                     >
+                    <SessionNotes
+                      :names="sessionNotes(showtime)"
+                      class="-mx-3 -mb-3 mt-3 self-stretch px-3 py-1.5"
+                    />
                     <ShowtimePastStrike
                       v-if="showtime.timingState === 'past'"
                       class="text-muted"

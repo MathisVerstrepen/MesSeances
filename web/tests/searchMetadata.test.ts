@@ -19,6 +19,28 @@ test('describes complete shared search parameters', () => {
   )
 })
 
+test('names the special session filter', () => {
+  const query = {
+    theaters: 'ugc-46',
+    date: '2026-09-21',
+    start_after: '12:45',
+    finish_before: '21:30',
+  }
+  assert.match(
+    buildSearchMetaDescription({ ...query, special: 'any' }),
+    / Filtres : Séances spéciales\.$/,
+  )
+  assert.match(
+    buildSearchMetaDescription({ ...query, language: 'VF', special: 'debate' }),
+    / Filtres : VF, Ciné-débat\.$/,
+  )
+  for (const flag of ['ALL', 'true', ['any', 'any']])
+    assert.doesNotMatch(
+      buildSearchMetaDescription({ ...query, special: flag }),
+      /Filtres/,
+    )
+})
+
 test('keeps complete default-filter searches concise', () => {
   assert.equal(
     buildSearchMetaDescription({

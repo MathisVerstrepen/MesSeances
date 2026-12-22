@@ -1,6 +1,7 @@
 package cinewest
 
 import (
+	"slices"
 	"testing"
 
 	"messeances/api/internal/schedule"
@@ -18,6 +19,11 @@ func TestSyncTicketVOST(t *testing.T) {
 			p := fixtureTicketProgram(t, f, "EMS1378")
 			s := &p.Events[0].Sessions[0]
 			s.Version, s.Formats, s.Features = "VOST", flags.formats, append(flags.features, "video_imax", "video_3d")
+			s.Comment = "En présence du réalisateur"
+			// The same session repeated with another note must not fail the sync.
+			again := *s
+			again.Comment = ""
+			p.Events[0].Sessions = append(p.Events[0].Sessions, again)
 			setFixtureTicketProgram(f, "EMS1378", p)
 			d, err := syncFixture(t, f)
 			if err != nil {
@@ -31,6 +37,9 @@ func TestSyncTicketVOST(t *testing.T) {
 				found = true
 				if r.Language != schedule.LanguageVOSTFR || r.ProviderVersion != "VOST" || r.Format != schedule.FormatIMAX {
 					t.Fatalf("unexpected VOST mapping: %+v", r)
+				}
+				if !slices.Equal(r.Labels, []schedule.SessionLabel{schedule.LabelFilmTeam}) {
+					t.Fatalf("labels=%v", r.Labels)
 				}
 			}
 			if !found {

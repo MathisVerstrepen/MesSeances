@@ -43,7 +43,7 @@ test('planning sheet groups settings, applies a temporary cinema subset and keep
     fullPage: true,
   })
   await sheet.getByRole('button', { name: '3 cinémas inclus' }).click()
-  const cinemas = sheet.getByRole('checkbox')
+  const cinemas = sheet.locator('#planning-theater-list').getByRole('checkbox')
   await expect(cinemas).toHaveCount(3)
   await sheet.locator('#planning-theater-list label').nth(2).click()
   await expect(cinemas.nth(2)).not.toBeChecked()
@@ -125,7 +125,10 @@ test('sheet keeps keyboard focus, dismisses drafts and rejects an empty cinema s
     sheet.getByRole('button', { name: 'Par cinéma', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await sheet.getByRole('button', { name: '3 cinémas inclus' }).click()
-  for (const checkbox of await sheet.getByRole('checkbox').all())
+  for (const checkbox of await sheet
+    .locator('#planning-theater-list')
+    .getByRole('checkbox')
+    .all())
     await checkbox.press('Space')
   await sheet
     .getByRole('button', { name: 'Afficher le planning', exact: true })
@@ -203,8 +206,9 @@ test('without favorites the cinema dropdown keeps the full catalog available aft
   )
   await trigger.click()
   await sheet.getByRole('button', { name: '11 cinémas inclus' }).click()
-  await expect(sheet.getByRole('checkbox')).toHaveCount(12)
-  await expect(sheet.getByRole('checkbox').last()).not.toBeChecked()
+  const cinemas = sheet.locator('#planning-theater-list').getByRole('checkbox')
+  await expect(cinemas).toHaveCount(12)
+  await expect(cinemas.last()).not.toBeChecked()
   await sheet.locator('#planning-theater-list label').last().click()
   await sheet
     .getByRole('button', { name: 'Afficher le planning', exact: true })
