@@ -106,13 +106,16 @@ const {
   expanded: detailsExpanded,
   open: openDetails,
 } = useShowtimeInspectorTrigger(() => showtimeResultInspectorItem(props.result))
+const filmLink = useFilmLink()
 // A showtime's film opens at its cinema on its day, like the details panel.
 const filmUrl = computed(() =>
-  filmTarget(
-    props.result.movieSlug,
-    [props.result.theaterId],
-    props.result.serviceDate,
-    todayInParis(),
+  filmLink(
+    filmTarget(
+      props.result.movieSlug,
+      [props.result.theaterId],
+      props.result.serviceDate,
+      todayInParis(),
+    ),
   ),
 )
 

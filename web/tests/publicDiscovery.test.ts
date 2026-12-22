@@ -47,7 +47,7 @@ test('runtime-unknown teaser counts use release slot and scoped canonical film t
   assert.match(cinema, /formatShowtimeCount\(movie\.showtime_count!\)/u)
   assert.match(
     cinema,
-    /:to="cinemaMovieTarget\(movie\.slug, response\.theater\.id\)"/u,
+    /:to="filmLink\(cinemaMovieTarget\(movie\.slug, response\.theater\.id\)\)"/u,
   )
   assert.equal(
     cinemaMovieTarget('film & inconnu', 'venue-test'),

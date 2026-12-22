@@ -71,6 +71,7 @@ type SnapshotView struct {
 	theaterPositions []int
 	theaterCatalog   []int
 	theaterRank      []int
+	revision         SnapshotRevision
 	catalogRevision  string
 	catalogOnly      bool
 	// The discovery aggregate depends only on the view and the local service
@@ -130,6 +131,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 	hidden := removeHiddenSessions(&view.data)
 	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {
+		view.revision = revisions[0]
 		view.catalogRevision = fmt.Sprintf("schedule:%d;enrichment:%d", revisions[0].ScheduleVersion, revisions[0].EnrichmentVersion)
 		view.catalogOnly = revisions[0].ScheduleVersion == 0
 		if view.catalogOnly {
@@ -292,6 +294,9 @@ func (v *SnapshotView) ReadyAt(now time.Time) bool {
 	today := time.Date(localNow.Year(), localNow.Month(), localNow.Day(), 0, 0, 0, 0, localNow.Location())
 	return !today.Before(v.readiness.windowFrom) && today.Before(v.readiness.windowEnd)
 }
+
+// Revision identifies the publication behind the view.
+func (v *SnapshotView) Revision() SnapshotRevision { return v.revision }
 
 func newSnapshotReadiness(data Dataset) snapshotReadiness {
 	if ValidateDataset(data, true) != nil {

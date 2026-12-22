@@ -110,8 +110,8 @@ test('SSR emits bounded canonical contextual anchors, period labels and scoped c
       headings.cinema,
       [
         ...discoveryMovies.map(
-          (entry) =>
-            `/film/${encoded(entry.slug)}?shared_theaters=${theater.id}`,
+          // The browser adds the cinema once the page is hydrated.
+          (entry) => `/film/${encoded(entry.slug)}`,
         ),
         `/cinema/${encoded(alternativeTheater.slug)}`,
       ],

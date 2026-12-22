@@ -35,17 +35,20 @@ const movie = computed(() => props.results[0] ?? null)
 const kindLabel = computed(() =>
   sessionLabel(movie.value?.movieSessionType, movie.value?.advanceScreening),
 )
+const filmLink = useFilmLink()
 // One cinema's programme opens the film there; a multi-cinema group keeps the
 // page's cinemas. Both keep the shown day unless it is today.
 const filmUrl = computed(() =>
   movie.value
-    ? filmTarget(
-        movie.value.movieSlug,
-        props.scope === 'single-theater'
-          ? [movie.value.theaterId]
-          : props.pageTheaterIds,
-        movie.value.serviceDate,
-        todayInParis(),
+    ? filmLink(
+        filmTarget(
+          movie.value.movieSlug,
+          props.scope === 'single-theater'
+            ? [movie.value.theaterId]
+            : props.pageTheaterIds,
+          movie.value.serviceDate,
+          todayInParis(),
+        ),
       )
     : '',
 )

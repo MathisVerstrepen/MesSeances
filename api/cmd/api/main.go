@@ -345,7 +345,7 @@ func run(ctx context.Context) error {
 			Schedule:  schedules.source,
 			Database:  pool,
 			Revisions: schedules.store,
-		}, accountService, publicTheaterImages, &schedulepg.SitemapObserver{Store: schedules.store, PublicImages: publicTheaterImages != nil}),
+		}, accountService, publicTheaterImages, &schedulepg.SitemapObserver{Store: schedules.store, PublicImages: publicTheaterImages != nil, Source: schedules.source}),
 		ReadHeaderTimeout: serverReadHeaderTimeout,
 		ReadTimeout:       serverReadTimeout,
 		WriteTimeout:      serverWriteTimeout,

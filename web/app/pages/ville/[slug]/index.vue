@@ -247,12 +247,15 @@ const listKey = computed(() =>
 function movieSlug(film: CityProgrammeMovie) {
   return film.movie.slug
 }
+const filmLink = useFilmLink()
 function filmHref(film: CityProgrammeMovie) {
-  return filmTarget(
-    film.movie.slug,
-    filmLinkTheaters(film),
-    view.value.week ? null : (programme.value?.from ?? null),
-    today.value,
+  return filmLink(
+    filmTarget(
+      film.movie.slug,
+      filmLinkTheaters(film),
+      view.value.week ? null : (programme.value?.from ?? null),
+      today.value,
+    ),
   )
 }
 function cinemaHref(cinemaSlug: string, date?: string) {
@@ -361,7 +364,7 @@ const cityJsonLd = computed(() => {
       list(
         'film-list',
         current.items.map((film) =>
-          filmTarget(film.movie.slug, [], null, today.value),
+          filmLink(filmTarget(film.movie.slug, [], null, today.value)),
         ),
       ),
     )
@@ -731,7 +734,7 @@ useHead(() => ({
         >
           <li v-for="movie in otherMovies" :key="movie.slug">
             <NuxtLink
-              :to="filmTarget(movie.slug, [], movie.next_date, today)"
+              :to="filmLink(filmTarget(movie.slug, [], movie.next_date, today))"
               class="group block"
             >
               <span
