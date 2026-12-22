@@ -39,6 +39,7 @@ const snapshotLoadTimeout = 10 * time.Second
 type RefreshObserver interface {
 	ObserveScheduleRefresh(result, stage, reason string, duration time.Duration)
 	ObserveScheduleReloadStage(stage string, duration time.Duration)
+	SetScheduleLoadLimit(limit time.Duration)
 	SetScheduleRevision(schedule, enrichment int64)
 	SetScheduleFreshness(generatedAt, windowStart, windowEnd time.Time)
 	SetScheduleRefreshLastSuccess(time.Time)
@@ -58,6 +59,9 @@ func NewPostgresSource(ctx context.Context, reader SnapshotReader, option ...Sou
 		options.Logger = slog.New(slog.DiscardHandler)
 	}
 	source := &PostgresSource{reader: reader, logger: options.Logger, observer: options.Observer, refreshGate: make(chan struct{}, 1), enrichmentInterval: enrichmentReloadInterval}
+	if source.observer != nil {
+		source.observer.SetScheduleLoadLimit(snapshotLoadTimeout)
+	}
 	data, revision, err := reader.Load(ctx)
 	if err != nil {
 		if errors.Is(err, ErrNoCompleteSnapshot) {

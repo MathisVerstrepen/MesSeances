@@ -11,10 +11,12 @@ import (
 )
 
 // DatabaseTracer attributes PostgreSQL work to the HTTP request whose context
-// runs it. Install it as the pool's connection tracer. Statements run outside
-// a request context, such as syncs and background workers, are not recorded,
-// and it never reads SQL text or arguments.
-type DatabaseTracer struct{}
+// runs it, or to the background task named by WithBackgroundTask. Install it as
+// the pool's connection tracer. It never reads SQL text or arguments.
+type DatabaseTracer struct {
+	// Metrics receives the work run outside requests; nil ignores that work.
+	Metrics *Metrics
+}
 
 var (
 	_ pgx.QueryTracer    = DatabaseTracer{}
@@ -33,9 +35,44 @@ type requestDatabaseStatsContextKey struct{}
 
 type databaseCallContextKey struct{}
 
+// databaseCall belongs to a request (stats) or to a background task (metrics).
 type databaseCall struct {
 	stats   *requestDatabaseStats
+	metrics *Metrics
+	task    string
 	started time.Time
+}
+
+func (c databaseCall) addStatements(count int64) {
+	if c.stats != nil {
+		c.stats.statements.Add(count)
+		return
+	}
+	c.metrics.backgroundDBStatements.WithLabelValues(c.task).Add(float64(count))
+}
+
+func (c databaseCall) finish() {
+	elapsed := time.Since(c.started)
+	if c.stats != nil {
+		c.stats.nanoseconds.Add(int64(elapsed))
+		return
+	}
+	c.metrics.backgroundDBDuration.WithLabelValues(c.task).Add(elapsed.Seconds())
+}
+
+type backgroundTaskContextKey struct{}
+
+// WithBackgroundTask names the worker that owns ctx, so its PostgreSQL time is
+// reported under that name. Use a fixed name: it becomes a metric label.
+func WithBackgroundTask(ctx context.Context, task string) context.Context {
+	return context.WithValue(ctx, backgroundTaskContextKey{}, task)
+}
+
+func backgroundTask(ctx context.Context) string {
+	if task, ok := ctx.Value(backgroundTaskContextKey{}).(string); ok {
+		return task
+	}
+	return "other"
 }
 
 func withRequestDatabaseStats(ctx context.Context) (context.Context, *requestDatabaseStats) {
@@ -47,25 +84,29 @@ func (s *requestDatabaseStats) snapshot() (int64, time.Duration) {
 	return s.statements.Load(), time.Duration(s.nanoseconds.Load())
 }
 
-func startDatabaseCall(ctx context.Context, statements int64) context.Context {
-	stats, ok := ctx.Value(requestDatabaseStatsContextKey{}).(*requestDatabaseStats)
-	if !ok {
+func (t DatabaseTracer) startCall(ctx context.Context, statements int64) context.Context {
+	call := databaseCall{started: time.Now()}
+	if stats, ok := ctx.Value(requestDatabaseStatsContextKey{}).(*requestDatabaseStats); ok {
+		call.stats = stats
+	} else if t.Metrics != nil {
+		call.metrics, call.task = t.Metrics, backgroundTask(ctx)
+	} else {
 		return ctx
 	}
-	stats.statements.Add(statements)
-	return context.WithValue(ctx, databaseCallContextKey{}, databaseCall{stats: stats, started: time.Now()})
+	call.addStatements(statements)
+	return context.WithValue(ctx, databaseCallContextKey{}, call)
 }
 
 func endDatabaseCall(ctx context.Context) {
 	if call, ok := ctx.Value(databaseCallContextKey{}).(databaseCall); ok {
-		call.stats.nanoseconds.Add(int64(time.Since(call.started)))
+		call.finish()
 	}
 }
 
 // TraceQueryStart covers Query, QueryRow and Exec, including BEGIN and COMMIT.
 // The call ends when the rows are closed, so its duration includes row reads.
-func (DatabaseTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
-	return startDatabaseCall(ctx, 1)
+func (t DatabaseTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryStartData) context.Context {
+	return t.startCall(ctx, 1)
 }
 
 func (DatabaseTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
@@ -73,13 +114,13 @@ func (DatabaseTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.Trac
 }
 
 // TraceBatchStart times a whole batch; TraceBatchQuery counts its statements.
-func (DatabaseTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
-	return startDatabaseCall(ctx, 0)
+func (t DatabaseTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return t.startCall(ctx, 0)
 }
 
 func (DatabaseTracer) TraceBatchQuery(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchQueryData) {
 	if call, ok := ctx.Value(databaseCallContextKey{}).(databaseCall); ok {
-		call.stats.statements.Add(1)
+		call.addStatements(1)
 	}
 }
 
@@ -87,8 +128,8 @@ func (DatabaseTracer) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, _ pgx.Trac
 	endDatabaseCall(ctx)
 }
 
-func (DatabaseTracer) TraceCopyFromStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceCopyFromStartData) context.Context {
-	return startDatabaseCall(ctx, 1)
+func (t DatabaseTracer) TraceCopyFromStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceCopyFromStartData) context.Context {
+	return t.startCall(ctx, 1)
 }
 
 func (DatabaseTracer) TraceCopyFromEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceCopyFromEndData) {

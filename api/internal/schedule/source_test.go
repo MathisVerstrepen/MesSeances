@@ -21,6 +21,7 @@ type captureRefreshObserver struct {
 	successes []time.Time
 	revisions []SnapshotRevision
 	completed chan refreshObservation
+	loadLimit time.Duration
 }
 
 func (o *captureRefreshObserver) ObserveScheduleRefresh(result, stage, reason string, _ time.Duration) {
@@ -33,6 +34,7 @@ func (o *captureRefreshObserver) ObserveScheduleRefresh(result, stage, reason st
 func (o *captureRefreshObserver) ObserveScheduleReloadStage(stage string, _ time.Duration) {
 	o.stages = append(o.stages, stage)
 }
+func (o *captureRefreshObserver) SetScheduleLoadLimit(limit time.Duration) { o.loadLimit = limit }
 func (o *captureRefreshObserver) SetScheduleRevision(schedule, enrichment int64) {
 	o.revisions = append(o.revisions, SnapshotRevision{ScheduleVersion: schedule, EnrichmentVersion: enrichment})
 }
@@ -645,6 +647,9 @@ func TestPostgresSourcePollSpacesEnrichmentReloads(t *testing.T) {
 		if got := observer.refreshes[len(observer.refreshes)-1]; got != (refreshObservation{result, "none", "none"}) || reader.loads != loads {
 			t.Fatalf("poll=%+v loads=%d want %s/%d", got, reader.loads, result, loads)
 		}
+	}
+	if observer.loadLimit != snapshotLoadTimeout {
+		t.Fatalf("load limit=%s", observer.loadLimit)
 	}
 	successes := len(observer.successes)
 	poll("deferred", 1, func() { reader.enrichmentVersion = 2 })

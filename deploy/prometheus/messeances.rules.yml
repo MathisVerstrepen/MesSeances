@@ -22,6 +22,25 @@ groups:
           severity: warning
         annotations:
           summary: Schedule refresh repeatedly fails
+      # Past the limit, the reload fails and visitors keep an outdated schedule.
+      - alert: MesseancesScheduleReloadNearLimit
+        expr: >-
+          max by (instance) (max_over_time(messeances_schedule_reload_last_stage_duration_seconds{stage="load"}[30m]))
+          > 0.7 * max by (instance) (messeances_schedule_load_limit_seconds)
+        labels:
+          severity: warning
+        annotations:
+          summary: Schedule reload is close to its time limit
+          description: "Loading the schedule took {{ $value | humanizeDuration }}, over 70% of the limit. Past the limit, the schedule stops updating."
+      # The standby hides a failed web from visitors: only this alert shows it.
+      - alert: MesseancesWebInstanceDown
+        expr: up{job="messeances-web"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A web instance is down ({{ $labels.instance }})"
+          description: "The site relies on the other instance only."
       - alert: MesseancesProviderSyncFailures
         expr: sum(increase(messeances_sync_runs_total{result="failed"}[30m])) > 0
         for: 5m
