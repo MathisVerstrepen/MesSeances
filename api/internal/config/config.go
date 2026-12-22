@@ -49,6 +49,8 @@ type Config struct {
 		CinevilleRequestInterval time.Duration
 		OperationTimeout         time.Duration
 		EnrichmentTimeout        time.Duration
+		FailureWebhookURL        string
+		FailureWebhookSecret     string
 	}
 }
 
@@ -129,6 +131,9 @@ func Load(profile Profile, getenv func(string) string) (Config, error) {
 		if err := parseDuration(getenv("SYNC_ENRICHMENT_TIMEOUT"), DefaultEnrichmentTimeout, &result.Sync.EnrichmentTimeout); err != nil || result.Sync.EnrichmentTimeout <= 0 {
 			return Config{}, configurationError()
 		}
+		if err := loadFailureWebhook(&result, getenv); err != nil {
+			return Config{}, err
+		}
 	default:
 		return Config{}, configurationError()
 	}
@@ -193,6 +198,20 @@ func loadOperationTimeout(result *Config, getenv func(string) string) error {
 	if err := parseDuration(getenv("SYNC_OPERATION_TIMEOUT"), DefaultOperationTimeout, &result.Sync.OperationTimeout); err != nil || result.Sync.OperationTimeout <= 0 {
 		return configurationError()
 	}
+	return nil
+}
+
+// loadFailureWebhook accepts no webhook at all, or a URL with its signing secret.
+func loadFailureWebhook(result *Config, getenv func(string) string) error {
+	target, secret := getenv("SYNC_FAILURE_WEBHOOK_URL"), getenv("SYNC_FAILURE_WEBHOOK_SECRET")
+	if target == "" && secret == "" {
+		return nil
+	}
+	parsed, err := url.Parse(target)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || strings.Contains(target, "#") || !lowerHex(secret, 64) {
+		return configurationError()
+	}
+	result.Sync.FailureWebhookURL, result.Sync.FailureWebhookSecret = target, secret
 	return nil
 }
 
