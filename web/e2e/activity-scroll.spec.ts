@@ -117,7 +117,7 @@ for (const privateFeed of [false, true]) {
   })
 }
 
-test('personalized city catalog restores its bottom and query after movie detail', async ({
+test('a city restores its bottom and query after movie detail, and « Voir plus » stays in place', async ({
   page,
   request,
 }) => {
@@ -129,19 +129,33 @@ test('personalized city catalog restores its bottom and query after movie detail
       discovery: 'populated',
     },
   })
-  const path = '/ville/lille/cinemas?q=Film&page=2&sort=title_asc'
-  await openPage(page, path)
-  const cards = page.locator('main ul a[href^="/film/"]')
-  await expect(cards).toHaveCount(24)
-  await cards.last().scrollIntoViewIfNeeded()
+  await openPage(page, '/ville/lille?sort=title')
+  const films = page.locator('#city-programme h3 a[href^="/film/"]')
+  await expect(films).toHaveCount(40)
+  const more = page.getByRole('link', { name: 'Voir plus de films' })
+  await more.scrollIntoViewIfNeeded()
+  const before = await page.evaluate(() => window.scrollY)
+  await more.click()
+  await expect(films).toHaveCount(72)
+  await expect(more).toHaveCount(0)
+  expect(
+    Math.abs((await page.evaluate(() => window.scrollY)) - before),
+  ).toBeLessThanOrEqual(5)
+  const path = '/ville/lille?sort=title&page=2'
+  await expect(page).toHaveURL(path)
+
+  const last = page.locator(
+    `#city-programme h3 a[href^="/film/film-playwright"]`,
+  )
+  await last.scrollIntoViewIfNeeded()
   const saved = await page.evaluate(() => window.scrollY)
   expect(saved).toBeGreaterThan(1000)
-  await cards.last().click()
+  await last.click()
   await expect(page).toHaveURL(/\/film\/film-playwright/)
   await page.goBack()
   await expect(page).toHaveURL(path)
-  await expect(cards).toHaveCount(24)
-  await expect(page.locator('#city-catalog')).toHaveAttribute(
+  await expect(films).toHaveCount(72)
+  await expect(page.locator('#city-programme')).toHaveAttribute(
     'aria-busy',
     'false',
   )

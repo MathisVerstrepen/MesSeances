@@ -15,6 +15,7 @@ import {
   date,
   cinemaDiscovery,
   cityDetail,
+  cityProgramme,
   discoveryMovies,
   movieSchedule,
   publicCities,
@@ -199,7 +200,8 @@ function json(response, body, status = 200) {
 // Opt-in: every showtime of the inventory precedes its film's French release
 // or carries the given session labels.
 function markShowtime(_key, value) {
-  if (!value?.start_time || !value.movie) return value
+  // Sessions of a city programme have a day instead of their film.
+  if (!value?.start_time || !(value.movie || value.date)) return value
   const marks = {}
   if (scenario.advanceScreenings) marks.advance_screening = true
   if (scenario.sessionLabels) marks.labels = scenario.sessionLabels
@@ -664,6 +666,38 @@ const mock = createServer((request, response) => {
         items: publicCities,
       })
     if (path === '/api/v1/sitemap-data') return json(response, sitemapData())
+    const programmeRoute = /^\/api\/v1\/cities\/([^/]+)\/programme$/.exec(path)
+    if (programmeRoute) {
+      if (scenario.discovery === 'error')
+        return json(response, { error: { code: 'schedule_unavailable' } }, 503)
+      const films = scenario.watchedCatalog
+        ? watchedMovies
+        : scenario.scrollCatalog
+          ? Array.from({ length: 72 }, (_, index) => ({
+              ...movie,
+              // The last film of the second page has a page of its own.
+              slug: index === 71 ? movie.slug : `scroll-film-${index}`,
+              title: `Film de défilement ${index + 1}`,
+            }))
+          : null
+      const programme = cityProgramme(
+        decodeURIComponent(programmeRoute[1]),
+        url.searchParams,
+        {
+          mode: scenario.discovery,
+          films,
+          advance: scenario.advanceScreenings === true,
+          weekMovies: scenario.cityWeekMovies,
+        },
+      )
+      const send = () =>
+        json(
+          response,
+          programme ?? { error: { code: 'not_found' } },
+          programme ? 200 : 404,
+        )
+      return scenario.scrollCatalog ? delay(response, send) : send()
+    }
     const cityRoute = /^\/api\/v1\/cities\/([^/]+)$/.exec(path)
     if (cityRoute) {
       const detail = cityDetail(

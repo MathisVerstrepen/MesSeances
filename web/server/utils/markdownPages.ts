@@ -312,7 +312,7 @@ export function renderCinemaMarkdown(
     .join(', ')
   if (address) lines.push(`- Adresse : ${markdownText(address)}`)
   lines.push(
-    `- Ville : ${link(theater.city, absoluteSiteUrl(siteUrl, `/ville/${encodeURIComponent(theater.city_slug)}/cinemas`))}`,
+    `- Ville : ${link(theater.city, absoluteSiteUrl(siteUrl, `/ville/${encodeURIComponent(theater.city_slug)}`))}`,
   )
   lines.push(`- Exploitant : \`${theater.provider}\``)
   const technologies = response.technologies ?? []
@@ -398,7 +398,7 @@ export function renderCityMarkdown(
   const lines = [
     `# Séances de cinéma à ${markdownText(city.name)}`,
     '',
-    `- Cinémas : ${detail.theaters.length} (${link('annuaire', absoluteSiteUrl(siteUrl, `${htmlPath}/cinemas`))})`,
+    `- Cinémas : ${detail.theaters.length}`,
     `- Slug de ville : \`${city.slug}\``,
   ]
   if (updated) lines.push(`- Mise à jour : ${updated}`)

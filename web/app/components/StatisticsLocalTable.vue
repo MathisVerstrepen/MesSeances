@@ -123,7 +123,7 @@ const buttonClass =
           >
             <th scope="row" class="max-w-96 px-3 py-4 font-bold">
               <NuxtLink
-                :to="'theater_count' in row ? `/ville/${encodeURIComponent(row.slug)}/cinemas` : `/cinema/${encodeURIComponent(row.slug)}`"
+                :to="'theater_count' in row ? `/ville/${encodeURIComponent(row.slug)}` : `/cinema/${encodeURIComponent(row.slug)}`"
                 class="underline decoration-2 underline-offset-4 hover:text-primary focus-visible:outline-solid focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ink"
               >
                 {{

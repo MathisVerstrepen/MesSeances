@@ -152,9 +152,7 @@ export function inspectorCinemaPath(item: ShowtimeInspectorItem) {
 }
 
 export function inspectorCityPath(item: ShowtimeInspectorItem) {
-  return item.citySlug
-    ? `/ville/${encodeURIComponent(item.citySlug)}/cinemas`
-    : ''
+  return item.citySlug ? `/ville/${encodeURIComponent(item.citySlug)}` : ''
 }
 
 /**

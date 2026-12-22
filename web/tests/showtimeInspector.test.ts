@@ -122,28 +122,21 @@ test('panel links carry the cinema day and never point at the current page', () 
   assert.deepEqual(inspectorLinks(item, '/planning', '2026-12-02'), {
     film: '/film/camembert?shared_theaters=ugc-25&date=2026-12-04',
     cinema: '/cinema/ugc-cine-cite-lille?date=2026-12-04',
-    city: '/ville/lille/cinemas',
+    city: '/ville/lille',
   })
 
   const today = timelineInspectorItem(showtime, theater, '2026-12-02')
   assert.deepEqual(inspectorLinks(today, '/recherche', '2026-12-02'), {
     film: '/film/camembert?shared_theaters=ugc-25',
     cinema: '/cinema/ugc-cine-cite-lille',
-    city: '/ville/lille/cinemas',
+    city: '/ville/lille',
   })
   assert.equal(inspectorLinks(today, '/film/camembert', '2026-12-02').film, '')
   assert.equal(
     inspectorLinks(today, '/cinema/ugc-cine-cite-lille', '2026-12-02').cinema,
     '',
   )
-  assert.equal(
-    inspectorLinks(today, '/ville/lille/cinemas', '2026-12-02').city,
-    '',
-  )
-  assert.equal(
-    inspectorLinks(today, '/ville/lille', '2026-12-02').city,
-    '/ville/lille/cinemas',
-  )
+  assert.equal(inspectorLinks(today, '/ville/lille', '2026-12-02').city, '')
 
   const unknown = { ...today, theaterSlug: '', citySlug: '' }
   assert.deepEqual(inspectorLinks(unknown, '/planning', '2026-12-02'), {
