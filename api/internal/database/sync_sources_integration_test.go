@@ -27,15 +27,15 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 		t.Fatal("seeded TicketingCiné sources", seeded, enabled, err)
 	}
 	var scare, scareEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='scare' AND source_key ~ '^[1-9][0-9]*$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&scare, &scareEnabled); err != nil || scare != 94 || scareEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='scare' AND source_key ~ '^[1-9][0-9]*$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&scare, &scareEnabled); err != nil || scare != 94+2 || scareEnabled != 0 {
 		t.Fatal("seeded SCARE sources", scare, scareEnabled, err)
 	}
 	var webedia, webediaEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='webedia' AND source_key ~ '^[A-Z][A-Z0-9]{4}$' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL`).Scan(&webedia, &webediaEnabled); err != nil || webedia != 67+4 || webediaEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='webedia' AND source_key ~ '^[A-Z][A-Z0-9]{4}$' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL`).Scan(&webedia, &webediaEnabled); err != nil || webedia != 67+4+12 || webediaEnabled != 0 {
 		t.Fatal("seeded Webedia sources", webedia, webediaEnabled, err)
 	}
 	var cotecine, cotecineEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cotecine' AND source_key ~ '^[1-9][0-9]*$' AND website ~ '^https://[a-z0-9.-]+/([a-z0-9-]+/)*$' AND cnc_id IS NOT NULL AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cotecine, &cotecineEnabled); err != nil || cotecine != 24-5 || cotecineEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cotecine' AND source_key ~ '^[1-9][0-9]*$' AND website ~ '^https://[a-z0-9.-]+/([a-z0-9-]+/)*$' AND cnc_id IS NOT NULL AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cotecine, &cotecineEnabled); err != nil || cotecine != 24-5+1 || cotecineEnabled != 0 {
 		t.Fatal("seeded Cotecine sources", cotecine, cotecineEnabled, err)
 	}
 	var total int
@@ -179,7 +179,7 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	}
 	store := syncsource.NewPostgresStore(pool)
 	all, err := store.List(ctx)
-	if err != nil || len(all) != 134+481+1-1+94+67+4+24-5 || all[0].Provider != schedule.ProviderCotecine || all[0].Enabled {
+	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1 || all[0].Provider != schedule.ProviderCotecine || all[0].Enabled {
 		t.Fatalf("list=%d first=%+v err=%v", len(all), all[0], err)
 	}
 	updated, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0963", true)
@@ -189,17 +189,17 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	if _, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0000", true); !errors.Is(err, syncsource.ErrNotFound) {
 		t.Fatalf("missing source err=%v", err)
 	}
-	if n, err := store.SetAllEnabled(ctx, schedule.ProviderScare, true); err != nil || n != 94 {
+	if n, err := store.SetAllEnabled(ctx, schedule.ProviderScare, true); err != nil || n != 94+2 {
 		t.Fatalf("provider bulk=%d err=%v", n, err)
 	}
 	enabled, err := store.Enabled(ctx, schedule.ProviderScare)
-	if err != nil || len(enabled) != 94 {
+	if err != nil || len(enabled) != 94+2 {
 		t.Fatalf("enabled=%d err=%v", len(enabled), err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+24-5-1 {
+	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1-1 {
 		t.Fatalf("all bulk=%d err=%v", n, err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+67+4+24-5 {
+	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1 {
 		t.Fatalf("disable all=%d err=%v", n, err)
 	}
 }

@@ -13,12 +13,14 @@ import (
 	"messeances/api/internal/syncproxy"
 )
 
-// seededSources is the migration that seeds the disabled Cotecine sources;
+// seededSources are the migrations that seed the disabled Cotecine sources.
+var seededSources = []string{
+	"../database/migrations/088_cotecine_sources.sql",
+	"../database/migrations/111_paris_area_sources.sql",
+}
+
 // movedSources moves the cinemas that left Cotecine to another provider.
-const (
-	seededSources = "../database/migrations/088_cotecine_sources.sql"
-	movedSources  = "../database/migrations/102_cotecine_moved_cinemas.sql"
-)
+const movedSources = "../database/migrations/102_cotecine_moved_cinemas.sql"
 
 var (
 	seededRow = regexp.MustCompile(`\('cotecine', '([0-9]+)', '(?:[^']|'')*', '([^']+)', '[0-9]+', '((?:[^']|'')*)'::jsonb\)`)
@@ -28,9 +30,13 @@ var (
 // seeded reads the seeded sources still served by Cotecine.
 func seeded(t *testing.T) []Source {
 	t.Helper()
-	migration, err := os.ReadFile(seededSources)
-	if err != nil {
-		t.Fatal("seeded sources migration unavailable")
+	var migrations strings.Builder
+	for _, path := range seededSources {
+		migration, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal("seeded sources migration unavailable")
+		}
+		migrations.Write(migration)
 	}
 	moves, err := os.ReadFile(movedSources)
 	if err != nil {
@@ -44,7 +50,7 @@ func seeded(t *testing.T) []Source {
 		t.Fatalf("moved sources=%d", len(moved))
 	}
 	var sources []Source
-	for _, m := range seededRow.FindAllStringSubmatch(string(migration), -1) {
+	for _, m := range seededRow.FindAllStringSubmatch(migrations.String(), -1) {
 		if moved[m[1]] {
 			delete(moved, m[1])
 			continue
@@ -67,7 +73,7 @@ func seeded(t *testing.T) []Source {
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 24-5 {
+	if len(sources) != 24-5+1 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
 	for i, s := range sources {
