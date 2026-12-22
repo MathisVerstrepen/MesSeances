@@ -13,7 +13,7 @@ const socialImageUrl = absoluteSiteUrl(
 const socialImageAlt = 'Articles cinéma — MesSeances.'
 const title = 'Articles cinéma - MesSeances'
 const description =
-  'Formats, salles et expériences de cinéma : nos articles pour comprendre les différences et mieux choisir votre séance.'
+  'Les articles de MesSeances sur les formats, les salles et les expériences de cinéma, pour comprendre les différences et mieux choisir votre séance.'
 
 useSeoMeta({
   title,
