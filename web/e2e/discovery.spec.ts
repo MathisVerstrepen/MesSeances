@@ -511,6 +511,12 @@ test('a small city lists its films with the sessions of each cinema, then every 
     theater.address,
   )
   const first = venues.getByRole('link').first()
+  // The underline starts at the name, not at the space after the logo.
+  await expect(first).toHaveCSS('text-decoration-line', 'none')
+  await expect(first.getByText(theater.name, { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'underline',
+  )
   await keyboardFocus(page, first)
   await noOverflow(page)
   await page.screenshot({

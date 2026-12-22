@@ -61,8 +61,9 @@ function sessionsOf(entry: CityProgrammeMovieTheater): CitySession[] {
       >
         <NuxtLink
           :to="cinemaHref(theater.slug, dated ? undefined : film.days[0]?.date)"
-          class="underline decoration-1 underline-offset-4 hover:text-primary"
+          class="hover:text-primary"
           ><TheaterName
+            name-class="underline decoration-1 underline-offset-4"
             :name="theaterDisplayName(theater)"
             :provider="theater.provider"
             :theater-id="theater.id"

@@ -385,6 +385,25 @@ test('a city hides watched films from its list, its counts and its first page', 
     page.getByRole('link', { name: 'Voir plus de films' }),
   ).toHaveCount(0)
 })
+test('a city adds films in place while it hides watched ones', async ({
+  page,
+  request,
+}) => {
+  await seed(request, {
+    watchedCatalog: true,
+    watchedSlugs: hiddenWatchedSlugs.slice(0, 10),
+  })
+  await openPage(page, '/ville/lille')
+  const films = page.locator('#city-programme h3')
+  await expect(page.getByText('220 films dans 1 cinéma.')).toBeVisible()
+  await expect(films).toHaveCount(40)
+  const more = page.getByRole('link', { name: 'Voir plus de films' })
+  await more.click()
+  await expect(page).toHaveURL(/\/ville\/lille\?page=2$/)
+  await expect(films).toHaveCount(80)
+  await more.click()
+  await expect(films).toHaveCount(120)
+})
 test('home retains its SSR poster list during watched readiness and personalized movie refresh', async ({
   page,
   request,

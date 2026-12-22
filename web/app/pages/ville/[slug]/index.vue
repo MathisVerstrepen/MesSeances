@@ -200,9 +200,11 @@ const tabs = computed(() => {
 const visibleMovies = computed(() => {
   const movies = programme.value?.items ?? []
   if (!hidesWatched.value) return watchedDiscovery.filter(movies, movieSlug)
+  // The whole list is already here: « Voir plus » loads nothing, so the page
+  // comes from the address and not from the last response.
   return watchedDiscovery
     .filter(movies, movieSlug)
-    .slice(0, view.value.page * CITY_PAGE_SIZE)
+    .slice(0, requestedView.value.page * CITY_PAGE_SIZE)
 })
 const totalMovies = computed(() =>
   hidesWatched.value
@@ -489,8 +491,9 @@ useHead(() => ({
               <template v-if="onlyTheater"
                 ><NuxtLink
                   :to="cinemaHref(onlyTheater.slug, view.week ? undefined : programme.from)"
-                  class="font-extrabold underline decoration-2 underline-offset-4 hover:text-primary"
+                  class="font-extrabold hover:text-primary"
                   ><TheaterName
+                    name-class="underline decoration-2 underline-offset-4"
                     :name="theaterDisplayName(onlyTheater)"
                     :provider="onlyTheater.provider"
                     :theater-id="onlyTheater.id"
@@ -789,8 +792,9 @@ useHead(() => ({
           >
             <NuxtLink
               :to="cinemaHref(theater.slug)"
-              class="text-[15px] font-extrabold underline decoration-2 underline-offset-4 hover:text-primary"
+              class="text-[15px] font-extrabold hover:text-primary"
               ><TheaterName
+                name-class="underline decoration-2 underline-offset-4"
                 :name="theaterDisplayName(theater)"
                 :provider="theater.provider"
                 :theater-id="theater.id"
