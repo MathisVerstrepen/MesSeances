@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -42,11 +43,33 @@ func TheaterCityIdentities(theaters []TheaterRecord) []City {
 // of one city ("creteil--3e9b9ea8"); such links resolve to the merged city.
 var legacyCitySlugSuffix = regexp.MustCompile(`--[0-9a-f]{8,64}$`)
 
-// cityKey groups labels naming the same city: providers disagree on case,
-// accents, spacing and punctuation ("CRETEIL", "Créteil"). Labels without
-// any Latin letter keep a case-folded key so they never merge by accident.
-func cityKey(label string) string {
+// cityArrondissement matches a label or slug naming a municipal arrondissement
+// ("Paris 10e arrondissement", "LYON 4E", "marseille-1er-arrondissement").
+var cityArrondissement = regexp.MustCompile(`(?i)^(paris|lyon|marseille)[ -]+0?([1-9][0-9]?)(?:er|e|[eè]me)?(?:[ -]+arr(?:\.|ondissement)?)?$`)
+
+// cityArrondissements counts the arrondissements of the only communes divided
+// into them.
+var cityArrondissements = map[string]int{"paris": 20, "lyon": 9, "marseille": 16}
+
+// cityLabel collapses whitespace and reduces an arrondissement to its commune:
+// some providers name a cinema's city after its arrondissement, which the
+// postal code already gives.
+func cityLabel(label string) string {
 	name := strings.Join(strings.Fields(label), " ")
+	if match := cityArrondissement.FindStringSubmatch(norm.NFC.String(name)); match != nil {
+		if number, err := strconv.Atoi(match[2]); err == nil && number <= cityArrondissements[strings.ToLower(match[1])] {
+			return match[1]
+		}
+	}
+	return name
+}
+
+// cityKey groups labels naming the same city: providers disagree on case,
+// accents, spacing and punctuation ("CRETEIL", "Créteil"), and on naming the
+// arrondissement. Labels without any Latin letter keep a case-folded key so
+// they never merge by accident.
+func cityKey(label string) string {
+	name := cityLabel(label)
 	if base := cityBaseSlug(name); base != "ville" || foldKey(name) == "ville" {
 		return base
 	}
@@ -185,8 +208,7 @@ func buildCityIdentities(labelsByFold map[string][]string) []cityIdentity {
 	for key, labels := range labelsByFold {
 		names := make([]string, 0, len(labels))
 		for _, label := range labels {
-			name := strings.TrimSpace(label)
-			if name != "" {
+			if name := cityLabel(label); name != "" {
 				names = append(names, name)
 			}
 		}
