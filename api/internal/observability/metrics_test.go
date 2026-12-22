@@ -110,3 +110,28 @@ func TestHTTPDatabaseMetricsCountRequestsWithoutStatements(t *testing.T) {
 		}
 	}
 }
+
+func scrape(t *testing.T, metrics *Metrics) string {
+	t.Helper()
+	response := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	return response.Body.String()
+}
+
+func TestScheduleReloadMetricsExposeLastStagesAndLimit(t *testing.T) {
+	metrics := NewMetrics()
+	metrics.SetScheduleLoadLimit(10 * time.Second)
+	metrics.ObserveScheduleReloadStage("load", 8*time.Second)
+	metrics.ObserveScheduleReloadStage("load", 3500*time.Millisecond)
+	body := scrape(t, metrics)
+	for _, expected := range []string{
+		`messeances_schedule_load_limit_seconds 10`,
+		`messeances_schedule_reload_last_stage_duration_seconds{stage="load"} 3.5`,
+		`messeances_schedule_reload_stage_duration_seconds_bucket{stage="load",le="4"} 1`,
+		`messeances_schedule_reload_stage_duration_seconds_bucket{stage="load",le="8"} 2`,
+	} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("missing %q in metrics", expected)
+		}
+	}
+}

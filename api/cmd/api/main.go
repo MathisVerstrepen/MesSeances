@@ -212,9 +212,9 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	startupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	startupCtx, cancel := context.WithTimeout(observability.WithBackgroundTask(ctx, "startup"), 30*time.Second)
 	defer cancel()
-	pool, err := database.OpenPool(startupCtx, cfg.Database.URL, observability.DatabaseTracer{})
+	pool, err := database.OpenPool(startupCtx, cfg.Database.URL, observability.DatabaseTracer{Metrics: metrics})
 	if err != nil {
 		return fmt.Errorf("database startup failed")
 	}
@@ -238,6 +238,8 @@ func run(ctx context.Context) error {
 		return err
 	}
 	workerCtx, stopWorkers := context.WithCancel(ctx)
+	// Names each worker's PostgreSQL time in the background metrics.
+	taskCtx := func(task string) context.Context { return observability.WithBackgroundTask(workerCtx, task) }
 	var polling sync.WaitGroup
 	var admin adminRuntime
 	var syncs syncRuntime
@@ -269,35 +271,35 @@ func run(ctx context.Context) error {
 	polling.Add(1)
 	go func() {
 		defer polling.Done()
-		trailer.Run(workerCtx, &trailer.Store{Pool: pool}, trailerFetcher, logger)
+		trailer.Run(taskCtx("trailers"), &trailer.Store{Pool: pool}, trailerFetcher, logger)
 	}()
 	historyCache := &httpapi.HistoryCache{}
 	historyUpdates := make(chan time.Time, 1)
 	polling.Add(5)
 	go func() {
 		defer polling.Done()
-		runHistoryStatistics(workerCtx, schedules.store, historyUpdates, logger)
+		runHistoryStatistics(taskCtx("history_statistics"), schedules.store, historyUpdates, logger)
 	}()
 	go func() {
 		defer polling.Done()
-		runHistoryCache(workerCtx, schedules.store, historyCache, logger, historyUpdates)
+		runHistoryCache(taskCtx("history_cache"), schedules.store, historyCache, logger, historyUpdates)
 	}()
 	go func() {
 		defer polling.Done()
-		schedules.source.Run(workerCtx)
+		schedules.source.Run(taskCtx("schedule_reload"))
 	}()
 	go func() {
 		defer polling.Done()
-		runSyncRunRetention(workerCtx, runStore, logger, time.Now)
+		runSyncRunRetention(taskCtx("sync_run_retention"), runStore, logger, time.Now)
 	}()
 	if syncConfig.Sync.FailureWebhookURL != "" {
 		webhook := synccontrol.NewFailureWebhook(syncConfig.Sync.FailureWebhookURL, syncConfig.Sync.FailureWebhookSecret, runStore, logger)
 		polling.Add(1)
-		go func() { defer polling.Done(); webhook.Run(workerCtx) }()
+		go func() { defer polling.Done(); webhook.Run(taskCtx("sync_failure_webhook")) }()
 	}
 	go func() {
 		defer polling.Done()
-		runShortlinkRetention(workerCtx, shortlinkStore, logger, time.Now)
+		runShortlinkRetention(taskCtx("shortlink_retention"), shortlinkStore, logger, time.Now)
 	}()
 	admin.options.Syncs = syncs.controller
 	admin.options.SyncSchedules = syncs.scheduler
@@ -308,7 +310,10 @@ func run(ctx context.Context) error {
 	if cinemaMedia != nil {
 		publicTheaterImages = cinemaImages
 		polling.Add(1)
-		go func() { defer polling.Done(); runCinemaImageCleanup(workerCtx, cinemaImages, logger) }()
+		go func() {
+			defer polling.Done()
+			runCinemaImageCleanup(taskCtx("cinema_image_cleanup"), cinemaImages, logger)
+		}()
 	}
 	shortlinkService := shortlink.NewService(shortlinkStore, shortlink.ServiceOptions{})
 	accountService, err := newAccountService(pool, cfg, avatars, admin.enrichmentProvider, admin.watchlistReleaseProvider, schedules.service.RefreshPublishedMovie)
@@ -318,27 +323,36 @@ func run(ctx context.Context) error {
 	if accountService != nil {
 		if admin.watchlistReleaseProvider != nil {
 			polling.Add(1)
-			go func() { defer polling.Done(); runAccountWatchlistReleases(workerCtx, accountService, logger) }()
+			go func() {
+				defer polling.Done()
+				runAccountWatchlistReleases(taskCtx("account_watchlist_releases"), accountService, logger)
+			}()
 		}
-		polling.Add(1)
-		go func() { defer polling.Done(); runAccountNotifications(workerCtx, accountService, logger) }()
-		polling.Add(1)
-		go func() { defer polling.Done(); runAccountDigests(workerCtx, accountService, logger) }()
 		polling.Add(1)
 		go func() {
 			defer polling.Done()
-			runAccountPlanningAlerts(workerCtx, accountService, schedules.service.PlanningListings, logger)
+			runAccountNotifications(taskCtx("account_notifications"), accountService, logger)
+		}()
+		polling.Add(1)
+		go func() { defer polling.Done(); runAccountDigests(taskCtx("account_digests"), accountService, logger) }()
+		polling.Add(1)
+		go func() {
+			defer polling.Done()
+			runAccountPlanningAlerts(taskCtx("account_planning_alerts"), accountService, schedules.service.PlanningListings, logger)
 		}()
 		if cfg.Accounts.PushPublicKey != "" {
 			polling.Add(1)
-			go func() { defer polling.Done(); runAccountPush(workerCtx, accountService, logger) }()
+			go func() { defer polling.Done(); runAccountPush(taskCtx("account_push"), accountService, logger) }()
 		}
 		polling.Add(1)
-		go func() { defer polling.Done(); runAccountAvatarCleanup(workerCtx, accountService, logger) }()
+		go func() {
+			defer polling.Done()
+			runAccountAvatarCleanup(taskCtx("account_avatar_cleanup"), accountService, logger)
+		}()
 		polling.Add(1)
-		go func() { defer polling.Done(); runAccountCleanup(workerCtx, accountService, logger) }()
+		go func() { defer polling.Done(); runAccountCleanup(taskCtx("account_cleanup"), accountService, logger) }()
 		polling.Add(1)
-		go func() { defer polling.Done(); runAccountMail(workerCtx, pool, cfg.Accounts, logger) }()
+		go func() { defer polling.Done(); runAccountMail(taskCtx("account_mail"), pool, cfg.Accounts, logger) }()
 	}
 	server := &http.Server{
 		Addr: fmt.Sprintf(":%d", cfg.Server.Port),
@@ -413,7 +427,7 @@ func newAdminRuntime(ctx context.Context, pool *pgxpool.Pool, cfg runtimeconfig.
 		return adminRuntime{}, fmt.Errorf("TMDB metadata refresh configuration is invalid")
 	}
 	options.APIToken = cfg.Admin.APIToken
-	geocodingManager, err := newTheaterGeocodingManager(ctx, pool, time.Now)
+	geocodingManager, err := newTheaterGeocodingManager(observability.WithBackgroundTask(ctx, "theater_geocoding"), pool, time.Now)
 	if err != nil {
 		rerunManager.Close()
 		if metadataRefreshManager != nil {
@@ -430,7 +444,7 @@ func newAdminRuntime(ctx context.Context, pool *pgxpool.Pool, cfg runtimeconfig.
 	options.Metrics = metrics
 	var upcomingManager *enrichment.UpcomingManager
 	if upcomingProvider != nil && cfg.Admin.Password != "" {
-		upcomingManager, err = enrichment.NewUpcomingManager(ctx, enrichment.NewUpcomingService(store, upcomingProvider, nil, gate), enrichment.NewPostgresUpcomingLocker(pool))
+		upcomingManager, err = enrichment.NewUpcomingManager(observability.WithBackgroundTask(ctx, "upcoming_sync"), enrichment.NewUpcomingService(store, upcomingProvider, nil, gate), enrichment.NewPostgresUpcomingLocker(pool))
 		if err != nil {
 			rerunManager.Close()
 			metadataRefreshManager.Close()
@@ -471,7 +485,7 @@ func newSyncRuntime(ctx context.Context, pool *pgxpool.Pool, store *schedulepg.S
 		if err != nil {
 			return syncRuntime{}, fmt.Errorf("sync configuration is invalid")
 		}
-		manager, err := synccontrol.NewManager(ctx, time.Now, executor, runStore, synccontrol.NewPostgresRunLocker(pool))
+		manager, err := synccontrol.NewManager(observability.WithBackgroundTask(ctx, "provider_sync"), time.Now, executor, runStore, synccontrol.NewPostgresRunLocker(pool))
 		if err != nil {
 			return syncRuntime{}, fmt.Errorf("sync configuration is invalid")
 		}
@@ -500,7 +514,7 @@ func newSyncRuntime(ctx context.Context, pool *pgxpool.Pool, store *schedulepg.S
 		}
 		return syncRuntime{}, fmt.Errorf("sync schedule configuration is invalid")
 	}
-	if err := scheduler.Start(ctx); err != nil {
+	if err := scheduler.Start(observability.WithBackgroundTask(ctx, "sync_scheduler")); err != nil {
 		scheduler.Close()
 		if runtime.manager != nil {
 			runtime.manager.Close()
@@ -778,11 +792,11 @@ func newAdminOptions(ctx context.Context, password, sessionSecret string, store 
 		if gate == nil {
 			gate = enrichment.NewTMDBRunGate()
 		}
-		manager, err := enrichment.NewMetadataRefreshManager(ctx, enrichment.NewMetadataRefreshService(store, provider, nil, gate), nil)
+		manager, err := enrichment.NewMetadataRefreshManager(observability.WithBackgroundTask(ctx, "metadata_refresh"), enrichment.NewMetadataRefreshService(store, provider, nil, gate), nil)
 		if err != nil {
 			return httpapi.AdminOptions{}, nil, nil, err
 		}
-		reruns, err := enrichment.NewRerunManager(ctx, enrichment.NewRerunService(store, enrichment.NewMatcher(store, provider, nil), gate), nil)
+		reruns, err := enrichment.NewRerunManager(observability.WithBackgroundTask(ctx, "tmdb_rerun"), enrichment.NewRerunService(store, enrichment.NewMatcher(store, provider, nil), gate), nil)
 		if err != nil {
 			manager.Close()
 			return httpapi.AdminOptions{}, nil, nil, err
