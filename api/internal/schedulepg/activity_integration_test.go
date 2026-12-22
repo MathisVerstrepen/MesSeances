@@ -329,12 +329,24 @@ func TestActivityReadBoundsIntegration(t *testing.T) {
 	pool := newHistoryPool(t)
 	s := NewStore(pool)
 	historyPublish(t, s, activityDataset(""))
-	s.historyCalls.Store(2)
+	// Running statistics never refuse activity.
+	s.historyCalls.Store(maxHistoryCalls)
+	if _, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: "ugc-25"}); err != nil {
+		t.Fatal("activity blocked by statistics", err)
+	}
+	if _, err := s.ActivityPreview(t.Context(), []string{"ugc-25"}, nil); err != nil {
+		t.Fatal("activity preview blocked by statistics", err)
+	}
+	if s.historyCalls.Load() != maxHistoryCalls || s.activityCalls.Load() != 0 {
+		t.Fatal("admission not released")
+	}
+	s.historyCalls.Store(0)
+	s.activityCalls.Store(maxActivityCalls)
 	_, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: "ugc-25"})
 	if !errors.Is(err, schedule.ErrHistoryBusy) {
 		t.Fatal("admission unbounded", err)
 	}
-	s.historyCalls.Store(0)
+	s.activityCalls.Store(0)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err = s.TheaterActivity(ctx, schedule.TheaterActivityQuery{Slug: "ugc-25"})
