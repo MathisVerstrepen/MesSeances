@@ -271,7 +271,7 @@ For local diagnostics, `SERVER_TIMING_ENABLED=true` adds the same figures to a `
 
 ## Production deployment
 
-`make prod` pulls the images, then replaces the API, `web` and `web-standby` one after the other, each step waiting for healthy containers. A single `docker compose up` for everything stops both web containers at once: use it only when an interruption is acceptable. If the new `web` never becomes healthy, the command stops there and `web-standby` keeps serving the previous version. `IMAGE_TAG=X.Y.Z make prod` deploys a given version the same way.
+`make prod` pulls the API and web images, then replaces the API, `web` and `web-standby` one after the other, each step waiting for healthy containers. A single `docker compose up` for everything stops both web containers at once: use it only when an interruption is acceptable. If the new `web` never becomes healthy, the command stops there and `web-standby` keeps serving the previous version. `IMAGE_TAG=X.Y.Z make prod` deploys a given version the same way. Never go back to an API version older than the last applied migration: it refuses to start (`database migration history is incompatible`) and the site goes down. Roll back only the web containers, or publish a fix. PostgreSQL images are not pulled, so a deploy never restarts the database for an image update; pull and recreate `postgres` separately.
 
 `web-standby` is the same image on its own loopback port (`WEB_STANDBY_PUBLISHED_PORT`). It only receives traffic if the reverse proxy lists it as a backup, which this repository does not configure:
 
