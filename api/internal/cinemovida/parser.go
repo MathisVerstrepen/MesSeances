@@ -162,7 +162,7 @@ func parseMovies(body []byte) (map[string]schedule.MovieRecord, error) {
 				return nil, fmt.Errorf("invalid release date")
 			}
 		}
-		result[id] = schedule.MovieRecord{Provider: schedule.ProviderCinemovida, ProviderID: id, Slug: "cinemovida-film-" + id, Title: strings.TrimSpace(m.Title), RuntimeMinutes: runtime, PosterURL: poster, Genres: genres, Overview: strings.TrimSpace(m.Synopsis), ReleaseDate: release}
+		result[id] = schedule.MovieRecord{Provider: schedule.ProviderCinemovida, ProviderID: id, Slug: "cinemovida-film-" + id, Title: strings.TrimSpace(m.Title), RuntimeMinutes: runtime, PosterURL: poster, Genres: genres, Overview: strings.TrimSpace(m.Synopsis), ReleaseDate: release, SourceDirectors: m.Directors}
 	}
 	return result, nil
 }

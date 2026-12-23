@@ -62,7 +62,7 @@ func (f *fixtureGetter) Get(ctx context.Context, op Operation, raw string) ([]by
 	case OperationCheckout:
 		b = []byte(`<div id="s_fin">fin prévue à 01h15</div><script>{"auditorium_showtime":"salle-2"}</script>`)
 	case OperationCastelia:
-		b = []byte(`{"jsonrpc":"2.0","id":1,"result":{"schedule":{"name":"Castelia","address":"1 rue","city":"Castelginest","zip_code":"31780","ems":{"id":"1361"},"events":[{"id":"A12B3","title":"Ticket movie","duration":90,"tmdb_id":42,"bill_url":"https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg","sessions":[{"id":"emsx136100000001","date":"202610152000","version":"VO","features":["ST"],"first_part_duration":10,"hall_name":"Salle 1"}]}]}}}`)
+		b = []byte(`{"jsonrpc":"2.0","id":1,"result":{"schedule":{"name":"Castelia","address":"1 rue","city":"Castelginest","zip_code":"31780","ems":{"id":"1361"},"events":[{"id":"A12B3","title":"Ticket movie","duration":90,"tmdb_id":42,"director":"Alan Mak","prod_year":"2002","bill_url":"https://images.ticketingcine.fr/assets/global/600/FR/fixture.jpg","sessions":[{"id":"emsx136100000001","date":"202610152000","version":"VO","features":["ST"],"first_part_duration":10,"hall_name":"Salle 1"}]}]}}}`)
 	default:
 		return nil, errShape
 	}
@@ -101,7 +101,7 @@ func TestSyncAtomicFullHorizonAndExactEnds(t *testing.T) {
 			t.Fatal("unverified release copied")
 		}
 		if r.TheaterID == "veo-EMS1361" {
-			if r.Movie.SourceTMDBID != 42 {
+			if r.Movie.SourceTMDBID != 42 || len(r.Movie.SourceDirectors) != 1 || r.Movie.SourceYear != 2002 {
 				t.Fatalf("ticketing movie %+v", r.Movie)
 			}
 			if r.EndTime.Sub(r.StartTime) != 100*time.Minute || r.Language != schedule.LanguageVOSTFR || r.ProviderVersion != "VOSTF" {

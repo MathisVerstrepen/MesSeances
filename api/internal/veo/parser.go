@@ -129,7 +129,7 @@ func parseMovies(b []byte) (map[string]schedule.MovieRecord, error) {
 		if !ok || !boxMovie(id) || result[id].ProviderID != "" || strings.TrimSpace(m.Title) == "" {
 			return nil, errShape
 		}
-		result[id] = schedule.MovieRecord{Provider: schedule.ProviderVeo, ProviderID: id, Slug: "veo-film-" + id, Title: strings.TrimSpace(m.Title), RuntimeMinutes: runtime, PosterURL: poster, Genres: []string{}}
+		result[id] = schedule.MovieRecord{Provider: schedule.ProviderVeo, ProviderID: id, Slug: "veo-film-" + id, Title: strings.TrimSpace(m.Title), RuntimeMinutes: runtime, PosterURL: poster, Genres: []string{}, SourceDirectors: m.Directors}
 	}
 	return result, nil
 }

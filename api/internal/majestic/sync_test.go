@@ -310,6 +310,7 @@ func TestMajesticCarriesTMDBLink(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.Events[0].TMDBID = link
+		p.Events[0].Directors, p.Events[0].Year = []string{"Alan Mak"}, 2002
 		setProgram(t, g, sites[i+1], p)
 	}
 	d, _, err := runFixture(t, g)
@@ -317,7 +318,7 @@ func TestMajesticCarriesTMDBLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range d.Showtimes {
-		if s.Movie.SourceTMDBID != 42 {
+		if s.Movie.SourceTMDBID != 42 || len(s.Movie.SourceDirectors) != 1 || s.Movie.SourceYear != 2002 {
 			t.Fatalf("movie=%+v", s.Movie)
 		}
 	}

@@ -104,12 +104,15 @@ type Program struct {
 
 // Event is one film or local event in a programme.
 type Event struct {
-	ID       string    `json:"id"`
-	Title    string    `json:"title"`
-	Duration Minutes   `json:"duration"`
-	BillURL  string    `json:"bill_url"`
-	TMDBID   TMDBID    `json:"tmdb_id"`
-	Sessions []Session `json:"sessions"`
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	Duration Minutes `json:"duration"`
+	BillURL  string  `json:"bill_url"`
+	TMDBID   TMDBID  `json:"tmdb_id"`
+	// Directors and Year are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames  `json:"director"`
+	Year      schedule.ProductionYear `json:"prod_year"`
+	Sessions  []Session               `json:"sessions"`
 }
 
 // Session is one screening of an event.

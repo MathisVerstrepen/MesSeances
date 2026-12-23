@@ -57,6 +57,33 @@ func TestMatcherSourceDirector(t *testing.T) {
 		})
 	}
 
+	// The year stands in for a runtime that disagrees, whatever the provider.
+	provost := directed(claimFilm(7, "Demain, je tombe amoureux", "Demain, je tombe amoureux", 107, "2026-11-25"), "Martin Provost")
+	short := directed(claimFilm(7, "Whiplash", "Whiplash", 18, "2013-01-18"), "Damien Chazelle")
+	feature := directed(claimFilm(8, "Whiplash", "Whiplash", 107, "2014-10-10"), "Damien Chazelle")
+	billon := directed(claimFilm(7, "Ruy Blas", "Ruy Blas", 93, "1948-02-18"), "Pierre Billon")
+	for _, test := range []struct {
+		name, title, director string
+		runtime, year         int
+		found                 []tmdb.Details
+		wantID                int64
+	}{
+		{"provisional runtime", "DEMAIN JE TOMBE AMOUREUX", "Martin PROVOST", 90, 2026, []tmdb.Details{provost}, 7},
+		{"year before the release", "DEMAIN JE TOMBE AMOUREUX", "Martin PROVOST", 90, 2025, []tmdb.Details{provost}, 7},
+		{"no year", "DEMAIN JE TOMBE AMOUREUX", "Martin PROVOST", 90, 0, []tmdb.Details{provost}, 0},
+		{"other director", "DEMAIN JE TOMBE AMOUREUX", "Martin Autre", 90, 2026, []tmdb.Details{provost}, 0},
+		{"older film", "RUY BLAS", "Pierre Billon", 150, 2026, []tmdb.Details{billon}, 0},
+		{"feature preferred to its short", "Whiplash", "Damien Chazelle", 99, 2014, []tmdb.Details{short, feature}, 8},
+		{"short only", "Whiplash", "Damien Chazelle", 99, 2014, []tmdb.Details{short}, 0},
+	} {
+		store, provider := newMemoryStore(), claimProvider(test.found[0], test.found...)
+		movie := Movie{SourceProvider: "cinedigital", ProviderID: "cinema-1", Title: test.title, RuntimeMinutes: test.runtime, FirstShowingAt: claimShowing, SourceDirectors: []string{test.director}, SourceYear: test.year}
+		_, err := NewMatcher(store, provider, func() time.Time { return matcherNow }).Run(context.Background(), []Movie{movie})
+		if match := store.matches["cinema-1"]; err != nil || match.MetadataMovieID != test.wantID || (match.Status == StatusMatched) != (test.wantID > 0) || validateMatch(match) != nil {
+			t.Errorf("%s: match=%+v err=%v", test.name, match, err)
+		}
+	}
+
 	// The ID names a film the search misses: its director and runtime confirm it.
 	store, provider := newMemoryStore(), claimProvider(hoblit)
 	movie := Movie{SourceProvider: SourceScare, ProviderID: "1854-F1", Title: "Le Grand Titre", RuntimeMinutes: 113, FirstShowingAt: claimShowing, SourceTMDBID: claimedID, SourceDirectors: []string{"Gregory Hoblit"}}

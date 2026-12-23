@@ -88,6 +88,8 @@ type Movie struct {
 	Title   string   `json:"title"`
 	Runtime *int     `json:"runtime"`
 	Poster  string   `json:"poster"`
+	// Directors are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames `json:"direction"`
 }
 type Showtime struct {
 	ID       string   `json:"id"`

@@ -555,6 +555,7 @@ func TestSyncCarriesTMDBLinkWithoutConflict(t *testing.T) {
 	for site, link := range links {
 		p := fixtureTicketProgram(t, f, site)
 		p.Events[0].TMDBID = link
+		p.Events[0].Directors, p.Events[0].Year = []string{site}, schedule.ProductionYear(2000+link)
 		setFixtureTicketProgram(f, site, p)
 	}
 	d, err := syncFixture(t, f)
@@ -562,8 +563,10 @@ func TestSyncCarriesTMDBLinkWithoutConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range d.Showtimes {
-		want := int64(links[strings.TrimPrefix(s.TheaterID, "cinewest-ticketingcine-")])
-		if s.Movie.SourceTMDBID != want {
+		site := strings.TrimPrefix(s.TheaterID, "cinewest-ticketingcine-")
+		want := int64(links[site])
+		credited := len(s.Movie.SourceDirectors) == 1 && s.Movie.SourceDirectors[0] == site && int64(s.Movie.SourceYear) == 2000+want
+		if s.Movie.SourceTMDBID != want || credited != (want > 0) {
 			t.Fatalf("theater=%s movie=%+v", s.TheaterID, s.Movie)
 		}
 	}

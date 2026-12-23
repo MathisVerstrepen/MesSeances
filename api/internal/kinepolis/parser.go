@@ -18,6 +18,7 @@ type film struct {
 	id, title, poster, overview, releaseDate, pageURL string
 	runtime                                           int
 	genres                                            []string
+	directors                                         []string
 }
 
 type complexRecord struct {
@@ -130,7 +131,7 @@ func parseSchedule(body []byte, from string, generatedAt time.Time) (schedule.Da
 		}
 		dates[complexID][serviceDate] = true
 		providerVersion := sessionAttributes(session)
-		data.Showtimes = append(data.Showtimes, schedule.ShowtimeRecord{Provider: schedule.ProviderKinepolis, ID: "kinepolis-showing-" + showingID, ProviderShowingID: showingID, ServiceDate: serviceDate, TheaterID: "kinepolis-" + complexID, Movie: schedule.MovieRecord{Provider: schedule.ProviderKinepolis, ProviderID: movie.id, Slug: "kinepolis-film-" + movie.id, Title: movie.title, RuntimeMinutes: movie.runtime, PosterURL: movie.poster, Overview: movie.overview, ReleaseDate: movie.releaseDate, Genres: append([]string(nil), movie.genres...), SourcePageURL: movie.pageURL}, StartTime: local, EndTime: local.Add(runtime), Language: language(providerVersion), ProviderVersion: nonempty(providerVersion, "standard"), Format: sessionFormat(session, filmObject, providerVersion), Room: stringValue(session, "hall"), BookingURL: "https://kinepolis.fr/direct-vista-redirect/" + showingID + "/0/" + complexID + "/0", Labels: sessionLabels(movie.title, session, filmObject)})
+		data.Showtimes = append(data.Showtimes, schedule.ShowtimeRecord{Provider: schedule.ProviderKinepolis, ID: "kinepolis-showing-" + showingID, ProviderShowingID: showingID, ServiceDate: serviceDate, TheaterID: "kinepolis-" + complexID, Movie: schedule.MovieRecord{Provider: schedule.ProviderKinepolis, ProviderID: movie.id, Slug: "kinepolis-film-" + movie.id, Title: movie.title, RuntimeMinutes: movie.runtime, PosterURL: movie.poster, Overview: movie.overview, ReleaseDate: movie.releaseDate, Genres: append([]string(nil), movie.genres...), SourcePageURL: movie.pageURL, SourceDirectors: movie.directors}, StartTime: local, EndTime: local.Add(runtime), Language: language(providerVersion), ProviderVersion: nonempty(providerVersion, "standard"), Format: sessionFormat(session, filmObject, providerVersion), Room: stringValue(session, "hall"), BookingURL: "https://kinepolis.fr/direct-vista-redirect/" + showingID + "/0/" + complexID + "/0", Labels: sessionLabels(movie.title, session, filmObject)})
 		_ = name
 	}
 	if len(data.Showtimes) == 0 {
@@ -291,7 +292,19 @@ func parseFilm(v map[string]any) film {
 			}
 		}
 	}
-	return film{id: id, title: title, runtime: runtime, poster: poster, overview: stringValue(v, "synopsis"), releaseDate: normalizeDate(stringValue(v, "releaseDate")), genres: genres, pageURL: sourceMoviePageURL(v, id)}
+	return film{id: id, title: title, runtime: runtime, poster: poster, overview: stringValue(v, "synopsis"), releaseDate: normalizeDate(stringValue(v, "releaseDate")), genres: genres, directors: filmDirectors(v), pageURL: sourceMoviePageURL(v, id)}
+}
+
+// filmDirectors reads the directors ("D") among the people of a film, optional
+// evidence for TMDB matching.
+func filmDirectors(v map[string]any) []string {
+	var names []string
+	for _, person := range objectSlice(value(v, "filmPersons")) {
+		if stringValue(person, "role") == "D" {
+			names = append(names, stringValue(person, "firstName")+" "+stringValue(person, "lastName"))
+		}
+	}
+	return schedule.SplitDirectors(names...)
 }
 
 // sessionLabels reads the event a session or its film belongs to: « Visite

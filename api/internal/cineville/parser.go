@@ -411,6 +411,7 @@ func parseMovie(f film) (schedule.MovieRecord, error) {
 			m.PosterURL = schedule.CinevillePosterPrefix + v.Poster
 		}
 		m.Overview = strings.TrimSpace(v.Overview)
+		m.SourceDirectors, m.SourceYear = v.Directors, int(v.Year)
 		if g := strings.TrimSpace(v.Genre); g != "" {
 			m.Genres = []string{g}
 		}
@@ -440,6 +441,9 @@ type movieMetadata struct {
 	Overview  string          `json:"synopsis"`
 	Genre     string          `json:"genreprincipal"`
 	Release   *string         `json:"datedesortie"`
+	// Directors and Year are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames  `json:"realisateurs"`
+	Year      schedule.ProductionYear `json:"anneeproduction"`
 }
 
 func parseMovieMetadata(raw []byte) ([]movieMetadata, error) {
@@ -502,6 +506,12 @@ func mergeMovie(first, next schedule.MovieRecord) schedule.MovieRecord {
 	}
 	if len(first.Genres) == 0 {
 		first.Genres = next.Genres
+	}
+	if len(first.SourceDirectors) == 0 {
+		first.SourceDirectors = next.SourceDirectors
+	}
+	if first.SourceYear == 0 {
+		first.SourceYear = next.SourceYear
 	}
 	if next.SourcePageURL != "" && (first.SourcePageURL == "" || next.SourcePageURL < first.SourcePageURL) {
 		first.SourcePageURL = next.SourcePageURL

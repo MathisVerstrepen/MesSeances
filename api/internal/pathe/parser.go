@@ -39,6 +39,7 @@ type show struct {
 	slug, title, poster string
 	runtime             int
 	genres              []string
+	directors           []string
 	isMovie             bool
 	selection           []schedule.SessionLabel
 }
@@ -113,7 +114,7 @@ func parseShows(body []byte) (map[string]show, error) {
 			}
 			genres = append(genres, genre)
 		}
-		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, isMovie: *item.IsMovie, selection: showSelection(item.Flag, title)}
+		result[slug] = show{slug: slug, title: title, runtime: item.Duration, poster: safePosterURL(strings.TrimSpace(item.PosterPath.Large)), genres: genres, directors: item.Directors, isMovie: *item.IsMovie, selection: showSelection(item.Flag, title)}
 	}
 	return result, nil
 }
@@ -197,13 +198,14 @@ func parseSession(item sessionResponse, movie show, theater cinema, advertisedDa
 		ServiceDate:       serviceDate,
 		TheaterID:         "pathe-" + theater.slug,
 		Movie: schedule.MovieRecord{
-			Provider:       schedule.ProviderPathe,
-			ProviderID:     movie.slug,
-			Slug:           "pathe-film-" + movie.slug,
-			Title:          movie.title,
-			RuntimeMinutes: movie.runtime,
-			PosterURL:      movie.poster,
-			Genres:         append([]string(nil), movie.genres...),
+			Provider:        schedule.ProviderPathe,
+			ProviderID:      movie.slug,
+			Slug:            "pathe-film-" + movie.slug,
+			Title:           movie.title,
+			RuntimeMinutes:  movie.runtime,
+			PosterURL:       movie.poster,
+			Genres:          append([]string(nil), movie.genres...),
+			SourceDirectors: movie.directors,
 		},
 		StartTime:       start,
 		EndTime:         end,

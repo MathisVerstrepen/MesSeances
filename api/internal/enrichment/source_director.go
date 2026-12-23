@@ -3,15 +3,25 @@ package enrichment
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"messeances/api/internal/tmdb"
 )
 
-// Films sharing a title are told apart by their director, which SCARE names for
-// most films. The dataset also attaches a TMDB ID, but one looked up by title:
-// over 2,450 films both sides had matched, 97 % agreed and the others were
-// homonyms (Peter Fleischmann's La Faille linked to Gregory Hoblit's). The title
-// therefore proves nothing about such an ID; only the director does.
+// Films sharing a title are told apart by their director, which every provider
+// but the Cotecine ticketing funnels names for most films. SCARE also attaches a
+// TMDB ID, but one looked up by title: over 2,450 films both sides had matched,
+// 97 % agreed and the others were homonyms (Peter Fleischmann's La Faille linked
+// to Gregory Hoblit's). The title therefore proves nothing about such an ID; only
+// the director does.
+//
+// Some providers also give the production year (Ciné Digital, the TicketingCiné
+// family, Cinéville). With the director, it stands in for a runtime that
+// disagrees: Ciné Digital publishes many provisional ones.
+
+// sourceYearTolerance bounds the gap between the source's production year and
+// TMDB's release year.
+const sourceYearTolerance = 1
 
 // titleClaimProvider reports whether the provider's TMDB links come from a title
 // search, and so need the director to confirm them.
@@ -19,36 +29,45 @@ func titleClaimProvider(provider string) bool { return provider == SourceScare }
 
 // directedCandidate returns the only film by a director the source names, among
 // the candidates sharing its title and the confirmed claim. Films whose runtime
-// contradicts the source's are left out: a programme or another version keeps an
-// administrator's review, like two films of one director under one title.
+// contradicts the source's only count when no other does, and with the source's
+// year: a programme or another version keeps an administrator's review, like two
+// films of one director under one title.
 func directedCandidate(scores []scoredCandidate, claim *tmdb.Details, movie Movie) *tmdb.Details {
 	if len(movie.SourceDirectors) == 0 {
 		return nil
 	}
-	var found *tmdb.Details
-	weigh := func(details tmdb.Details) bool {
-		if !sharesDirector(details.Directors, movie.SourceDirectors) || found != nil && found.ID == details.ID {
-			return true
-		}
-		if found != nil {
-			return false
-		}
-		found = &details
-		return true
-	}
+	var agreeing, dated []tmdb.Details
 	for _, scored := range scores {
-		comparable := movie.RuntimeMinutes > 0 && scored.details.Runtime > 0
-		if comparable && abs(movie.RuntimeMinutes-scored.details.Runtime) > claimTitleRuntimeTolerance {
-			continue
+		details := scored.details
+		switch {
+		case !sharesDirector(details.Directors, movie.SourceDirectors):
+		case movie.RuntimeMinutes == 0 || details.Runtime == 0 || abs(movie.RuntimeMinutes-details.Runtime) <= claimTitleRuntimeTolerance:
+			agreeing = append(agreeing, details)
+		case sharesYear(details.ReleaseDate, movie.SourceYear) && 2*min(movie.RuntimeMinutes, details.Runtime) >= max(movie.RuntimeMinutes, details.Runtime):
+			// A short film and the feature made from it are not one film.
+			dated = append(dated, details)
 		}
-		if !weigh(scored.details) {
+	}
+	if claim != nil && sharesDirector(claim.Directors, movie.SourceDirectors) {
+		agreeing = append(agreeing, *claim)
+	}
+	if len(agreeing) == 0 {
+		agreeing = dated
+	}
+	for _, details := range agreeing {
+		if details.ID != agreeing[0].ID {
 			return nil
 		}
 	}
-	if claim != nil && !weigh(*claim) {
+	if len(agreeing) == 0 {
 		return nil
 	}
-	return found
+	return &agreeing[0]
+}
+
+func sharesYear(release string, year int) bool {
+	date, err := time.Parse(time.DateOnly, release)
+	return err == nil && year > 0 && abs(date.Year()-year) <= sourceYearTolerance
 }
 
 func sharesDirector(directors []tmdb.Person, names []string) bool {

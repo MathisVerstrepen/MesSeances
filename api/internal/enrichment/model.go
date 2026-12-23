@@ -115,6 +115,9 @@ type Movie struct {
 	// SourceDirectors are the directors the provider names, empty when it names
 	// none (source_director.go).
 	SourceDirectors []string
+	// SourceYear is the production year the provider gives the film, 0 when it
+	// gives none (source_director.go).
+	SourceYear int
 }
 
 // UpcomingTitle is a TMDB movie announced for a French theatrical release. Its

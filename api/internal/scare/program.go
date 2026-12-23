@@ -119,18 +119,9 @@ func ParseTime(value string, location *time.Location) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// directorSeparator splits the names of a film's directors.
-var directorSeparator = regexp.MustCompile(`(?i)[,;/&|]| et `)
-
 // Directors splits the director list, "null" being a missing one.
 func Directors(raw string) []string {
-	var directors []string
-	for _, name := range directorSeparator.Split(Text(raw), -1) {
-		if name = Clean(name); name != "" && !strings.EqualFold(name, "null") && len(directors) < 16 {
-			directors = append(directors, name)
-		}
-	}
-	return directors
+	return schedule.SplitDirectors(Text(raw))
 }
 
 // PosterURL keeps a poster of a known image host, or "". The monnaie-services

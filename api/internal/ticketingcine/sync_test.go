@@ -274,6 +274,7 @@ func TestSyncCarriesTMDBLink(t *testing.T) {
 	g := fixtures(t, "EMS0042", "EMS1234")
 	p := siteProgram("EMS1234")
 	p.Events[0].TMDBID = 42
+	p.Events[0].Directors, p.Events[0].Year = []string{"Alan Mak"}, 2002
 	setProgram(t, g, "EMS1234", p)
 	data, summary, err := run(t, g, "EMS0042", "EMS1234")
 	if err != nil || summary.MovieConflicts != 0 {
@@ -284,7 +285,7 @@ func TestSyncCarriesTMDBLink(t *testing.T) {
 		if s.Movie.ProviderID == "ABCDE" {
 			want = 42
 		}
-		if s.Movie.SourceTMDBID != want {
+		if s.Movie.SourceTMDBID != want || (s.Movie.SourceYear == 2002 && len(s.Movie.SourceDirectors) == 1) != (want == 42) {
 			t.Fatalf("movie=%+v", s.Movie)
 		}
 	}

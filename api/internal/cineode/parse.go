@@ -270,6 +270,18 @@ func resolveClock(date time.Time, clock string, location *time.Location) (time.T
 	return result, nil
 }
 
+// directors reads the names a film block credits ("Réalisé par"), optional
+// evidence for TMDB matching.
+func directors(block *html.Node) []string {
+	var names []string
+	for _, line := range byClass(block, "hr_real") {
+		for _, name := range nodes(line, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "strong" }) {
+			names = append(names, nodeText(name))
+		}
+	}
+	return schedule.SplitDirectors(names...)
+}
+
 func readMovie(block *html.Node, id string) (schedule.MovieRecord, error) {
 	var movie schedule.MovieRecord
 	h2 := nodes(block, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "h2" })
@@ -287,7 +299,7 @@ func readMovie(block *html.Node, id string) (schedule.MovieRecord, error) {
 	if !schedule.ValidCineodeIdentity("movie", fid) || href != prefix+fid+"/" || !strings.HasPrefix(title, "Voir la fiche du film ") || clean(strings.TrimPrefix(title, "Voir la fiche du film ")) == "" {
 		return movie, fmt.Errorf("%w: film", errShape)
 	}
-	movie = schedule.MovieRecord{Provider: schedule.ProviderCineode, ProviderID: fid, Slug: "cineode-film-" + fid, Title: clean(strings.TrimPrefix(title, "Voir la fiche du film "))}
+	movie = schedule.MovieRecord{Provider: schedule.ProviderCineode, ProviderID: fid, Slug: "cineode-film-" + fid, Title: clean(strings.TrimPrefix(title, "Voir la fiche du film ")), SourceDirectors: directors(block)}
 	durations := byClass(block, "hr_dur")
 	if len(durations) > 1 {
 		return movie, errShape
