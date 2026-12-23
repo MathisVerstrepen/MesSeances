@@ -77,6 +77,9 @@ func (b *DatasetBuilder) MergeMovie(m MovieRecord) bool {
 	if len(prior.SourceDirectors) == 0 {
 		prior.SourceDirectors = m.SourceDirectors
 	}
+	if prior.SourceYear == 0 {
+		prior.SourceYear = m.SourceYear
+	}
 	b.movies[m.ProviderID] = prior
 	return true
 }

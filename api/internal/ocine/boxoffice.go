@@ -216,7 +216,7 @@ func addBoxofficeMovies(body []byte, ids []string, movies map[string]schedule.Mo
 			poster = ""
 		}
 		movies[raw] = schedule.MovieRecord{Provider: schedule.ProviderOcine, ProviderID: id, Slug: "ocine-film-" + id,
-			Title: strings.TrimSpace(item.Title), RuntimeMinutes: runtime, PosterURL: poster}
+			Title: strings.TrimSpace(item.Title), RuntimeMinutes: runtime, PosterURL: poster, SourceDirectors: item.Directors}
 	}
 	return nil
 }

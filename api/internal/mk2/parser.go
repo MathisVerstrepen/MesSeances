@@ -34,6 +34,26 @@ type film struct {
 	} `json:"context"`
 	// Selections is optional; its shape is not trusted.
 	Selections json.RawMessage `json:"selections"`
+	// Cast is optional evidence for TMDB matching; its shape is not trusted.
+	Cast json.RawMessage `json:"cast"`
+}
+
+// directors reads the directors among the cast.
+func (f film) directors() []string {
+	var people []struct {
+		Role string `json:"personType"`
+		Name string `json:"displayName"`
+	}
+	if json.Unmarshal(f.Cast, &people) != nil {
+		return nil
+	}
+	var names []string
+	for _, person := range people {
+		if person.Role == "Director" {
+			names = append(names, person.Name)
+		}
+	}
+	return schedule.SplitDirectors(names...)
 }
 
 // selections reads the house selections of a film, « Jeunesse »…
@@ -140,7 +160,7 @@ func parseOpeningDate(value string) (string, error) {
 }
 
 func parseMovie(f film) (schedule.MovieRecord, error) {
-	m := schedule.MovieRecord{Provider: schedule.ProviderMK2, ProviderID: f.ID, Slug: "mk2-film-" + f.ID, Title: strings.TrimSpace(f.Title), Overview: strings.TrimSpace(f.Synopsis)}
+	m := schedule.MovieRecord{Provider: schedule.ProviderMK2, ProviderID: f.ID, Slug: "mk2-film-" + f.ID, Title: strings.TrimSpace(f.Title), Overview: strings.TrimSpace(f.Synopsis), SourceDirectors: f.directors()}
 	if !schedule.ValidMK2Identity("movie", f.ID) {
 		return m, payloadError(OperationFilms)
 	}
@@ -222,6 +242,9 @@ func mergeMovie(a, b schedule.MovieRecord) (schedule.MovieRecord, error) {
 	}
 	if a.Overview == "" {
 		a.Overview = b.Overview
+	}
+	if len(a.SourceDirectors) == 0 {
+		a.SourceDirectors = b.SourceDirectors
 	}
 	return a, nil
 }

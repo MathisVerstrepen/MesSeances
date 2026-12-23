@@ -715,6 +715,9 @@ func enrichmentMovies(provider Target, data schedule.Dataset) []enrichment.Movie
 		if len(movie.SourceDirectors) == 0 {
 			movie.SourceDirectors = showing.Movie.SourceDirectors
 		}
+		if movie.SourceYear == 0 {
+			movie.SourceYear = showing.Movie.SourceYear
+		}
 		if !showing.StartTime.IsZero() && (movie.FirstShowingAt.IsZero() || showing.StartTime.Before(movie.FirstShowingAt)) {
 			movie.FirstShowingAt = showing.StartTime
 		}

@@ -79,7 +79,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	for i, p := range programs {
 		for _, e := range p.Events {
 			id := movieID(sites[i], e.ID)
-			movie := schedule.MovieRecord{Provider: schedule.ProviderTicketingcine, ProviderID: id, Slug: string(schedule.ProviderTicketingcine) + "-film-" + id, Title: Clean(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: PosterURL(e.BillURL, e.ID), SourceTMDBID: int64(e.TMDBID)}
+			movie := schedule.MovieRecord{Provider: schedule.ProviderTicketingcine, ProviderID: id, Slug: string(schedule.ProviderTicketingcine) + "-film-" + id, Title: Clean(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: PosterURL(e.BillURL, e.ID), SourceTMDBID: int64(e.TMDBID), SourceDirectors: e.Directors, SourceYear: int(e.Year)}
 			// Independent sites may retitle a national film or round its
 			// runtime differently. Sources are ordered by site, so the first
 			// site's record deterministically wins instead of failing the

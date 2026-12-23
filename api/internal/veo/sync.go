@@ -139,7 +139,7 @@ func acquire(ctx context.Context, g Getter, o SyncOptions, s *SyncSummary) (sche
 					if !ok {
 						return schedule.Dataset{}, payloadError(OperationMovies, "", errSnapshotChanged)
 					}
-					if prior, ok := seenMovies[id]; ok && !reflect.DeepEqual(prior, m) {
+					if prior, ok := seenMovies[id]; ok && !reflect.DeepEqual(prior.WithoutSourceEvidence(), m.WithoutSourceEvidence()) {
 						return schedule.Dataset{}, payloadError(OperationMovies, "", errSnapshotChanged)
 					}
 					seenMovies[id] = m

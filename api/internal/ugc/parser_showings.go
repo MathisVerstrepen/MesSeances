@@ -226,7 +226,7 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 			err = metaErr
 			return
 		}
-		selection := blockSelection(block, cache)
+		selection, directors := blockSelection(block, cache), blockDirectors(block, cache)
 		for _, button := range buttons {
 			record, buttonErr := parseShowingButton(button, cinema.ProviderID, filmID, serviceDate, date, location, title, runtime, poster, cache)
 			if buttonErr != nil {
@@ -240,8 +240,10 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 				continue
 			}
 			byID[record.ID] = record
-			// Set after the comparison: a tag never makes two showings differ.
+			// Set after the comparison: neither a tag nor a credit makes two
+			// showings differ.
 			record.Labels = selection
+			record.Movie.SourceDirectors = directors
 			records = append(records, record)
 		}
 	})
@@ -374,6 +376,20 @@ func blockSelection(block *html.Node, cache *showingsParseCache) []schedule.Sess
 		}
 	}
 	return schedule.NewSessionLabels(labels...)
+}
+
+// blockDirectors reads the directors of a film ("De Alan Mak, Andrew Lau"),
+// optional evidence for TMDB matching.
+func blockDirectors(block *html.Node, cache *showingsParseCache) []string {
+	for _, node := range cache.descendantElements(block) {
+		if node.Data != "p" || !directlyOwnedByFilmBlock(node, block) {
+			continue
+		}
+		if names, ok := strings.CutPrefix(collapse(cache.text(node)), "De "); ok {
+			return schedule.SplitDirectors(names)
+		}
+	}
+	return nil
 }
 
 func showingCandidates(block *html.Node, cache *showingsParseCache) ([]*html.Node, bool) {
