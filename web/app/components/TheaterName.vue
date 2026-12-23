@@ -51,6 +51,7 @@ const providerBrands = {
   cinedigital: 'Indépendant',
   notrebilletterie: 'Indépendant',
   cinemasites: 'Indépendant',
+  arinasoft: 'Indépendant',
 } as const satisfies Record<Provider, string>
 
 const cinemaBrandLogos = {
@@ -102,6 +103,7 @@ const sourceName = computed(() => {
     case 'cinedigital':
     case 'notrebilletterie':
     case 'cinemasites':
+    case 'arinasoft':
       return 'le site du cinéma'
     default:
       return providerBrands[props.provider]

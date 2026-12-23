@@ -1,7 +1,7 @@
 import type { CinemaChain, IndependentProvider, Provider } from '../types/api'
 import { cinemaBrand, isCinemaBrand } from './cinemaBrands.ts'
 
-// TicketingCiné, SCARE, Webedia, Cotecine, Ciné Digital, Notre-Billetterie and cinema sites serve independent
+// TicketingCiné, SCARE, Webedia, Cotecine, Ciné Digital, Notre-Billetterie, ArinaSoft and cinema sites serve independent
 // cinemas, not chains: public filters, map legend and statistics group them as one chain, except
 // cinemas of a known brand (see cinemaBrands.ts).
 export const INDEPENDENT_CHAIN = 'independants'
@@ -15,6 +15,7 @@ const independentProviders: ReadonlySet<string> = new Set([
   'cinedigital',
   'notrebilletterie',
   'cinemasites',
+  'arinasoft',
 ] satisfies IndependentProvider[])
 
 export function isIndependentProvider(

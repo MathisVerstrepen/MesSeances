@@ -41,6 +41,7 @@ const (
 	TargetCinedigital      Target = "cinedigital"
 	TargetNotreBilletterie Target = "notrebilletterie"
 	TargetCinemaSites      Target = "cinemasites"
+	TargetArinasoft        Target = "arinasoft"
 	TargetMetadataRefresh  Target = "tmdb_metadata_refresh"
 	TargetUpcomingMovies   Target = "tmdb_upcoming_movies"
 )

@@ -249,6 +249,7 @@ function encodeShowtimeSelectionKey(key: string): string | null {
     ['cinedigital', 'i'],
     ['notrebilletterie', 'h'],
     ['cinemasites', 'l'],
+    ['arinasoft', 'z'],
   ] as const) {
     const prefix = `${provider}:${provider}-showing-`
     if (key.startsWith(prefix)) {
@@ -336,6 +337,7 @@ function decodeShowtimeSelectionToken(token: string): string | null {
     ['cinedigital', 'i'],
     ['notrebilletterie', 'h'],
     ['cinemasites', 'l'],
+    ['arinasoft', 'z'],
   ] as const) {
     if (token.startsWith(letter)) {
       const showing = `${provider}-showing-${token.slice(1)}`

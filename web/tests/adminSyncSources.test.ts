@@ -55,6 +55,7 @@ test('groups sources by provider and counts before filtering', () => {
     'Notre-Billetterie (Forum Sirius)',
   )
   assert.equal(adminSyncSourceProviderLabel('cinemasites'), 'Sites de cinémas')
+  assert.equal(adminSyncSourceProviderLabel('arinasoft'), 'ArinaSoft')
 })
 
 test('filters by accent-insensitive search on name, key and CNC number, and by status', () => {

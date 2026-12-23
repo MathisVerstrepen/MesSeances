@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 	"time"
 )
 
@@ -209,4 +210,20 @@ func SyncLocation(from string) (*time.Location, error) {
 		return nil, fmt.Errorf("invalid sync date")
 	}
 	return location, nil
+}
+
+// SessionStart is the start of a session a programme lists under date, from the
+// hour and minute it writes. A start before 3:00 belongs to the night that
+// follows that day.
+func SessionStart(date, hour, minute string, location *time.Location) (time.Time, bool) {
+	day, err := time.ParseInLocation(time.DateOnly, date, location)
+	h, errHour := strconv.Atoi(hour)
+	m, errMinute := strconv.Atoi(minute)
+	if err != nil || errHour != nil || errMinute != nil || h < 0 || h > 23 || m < 0 || m > 59 {
+		return time.Time{}, false
+	}
+	if h < 3 {
+		day = day.AddDate(0, 0, 1)
+	}
+	return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, location), true
 }

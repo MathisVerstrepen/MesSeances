@@ -376,6 +376,8 @@ function onMapLoad() {
             THEATER_PROVIDER_COLORS.notrebilletterie,
             'cinemasites',
             THEATER_PROVIDER_COLORS.cinemasites,
+            'arinasoft',
+            THEATER_PROVIDER_COLORS.arinasoft,
             '#52525b',
           ],
         ],

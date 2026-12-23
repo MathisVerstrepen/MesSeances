@@ -50,8 +50,12 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cinemasites' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL AND params->>'name' <> '' AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cinemasites, &cinemasitesEnabled); err != nil || cinemasites != 2 || cinemasitesEnabled != 0 {
 		t.Fatal("seeded cinema sites", cinemasites, cinemasitesEnabled, err)
 	}
+	var arinasoft, arinasoftEnabled int
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='arinasoft' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL AND params->>'name' <> '' AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&arinasoft, &arinasoftEnabled); err != nil || arinasoft != 6 || arinasoftEnabled != 0 {
+		t.Fatal("seeded ArinaSoft sources", arinasoft, arinasoftEnabled, err)
+	}
 	var total int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sync_sources`).Scan(&total); err != nil || total != seeded+scare+webedia+cotecine+cinedigital+notrebilletterie+cinemasites {
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM sync_sources`).Scan(&total); err != nil || total != seeded+scare+webedia+cotecine+cinedigital+notrebilletterie+cinemasites+arinasoft {
 		t.Fatal("unexpected seeded sources", total, err)
 	}
 	var shared int
@@ -261,7 +265,7 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	}
 	store := syncsource.NewPostgresStore(pool)
 	all, err := store.List(ctx)
-	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2 || all[0].Provider != schedule.ProviderCinedigital || all[0].Enabled {
+	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2+6 || all[0].Provider != schedule.ProviderArinasoft || all[0].Enabled {
 		t.Fatalf("list=%d first=%+v err=%v", len(all), all[0], err)
 	}
 	updated, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0963", true)
@@ -278,10 +282,10 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	if err != nil || len(enabled) != 94+2+1 {
 		t.Fatalf("enabled=%d err=%v", len(enabled), err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1+8+4+89+150+6-1+24+2 {
+	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1+8+4+89+150+6-1+24+2+6 {
 		t.Fatalf("all bulk=%d err=%v", n, err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2 {
+	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2+6 {
 		t.Fatalf("disable all=%d err=%v", n, err)
 	}
 }

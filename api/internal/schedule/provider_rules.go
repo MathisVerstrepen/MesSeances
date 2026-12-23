@@ -235,6 +235,11 @@ var providerRuleSet = map[Provider]providerRules{
 		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
 		showing: cinemaSiteShowingRule, version: optionalVersionRule,
 	},
+	ProviderArinasoft: {
+		identity: ValidArinasoftIdentity, booking: validArinasoftBooking, poster: ValidArinasoftPosterURL,
+		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
+		showing: arinasoftShowingRule, version: optionalVersionRule,
+	},
 	ProviderOcine: {
 		identity: ValidOcineIdentity, booking: reorderedBooking(ValidOcineBookingURL), poster: ValidOcinePosterURL,
 		unknownRuntime: true, address: addressOptional, census: 3, strictAliasSlug: true, serviceDay: serviceDayCalendar,

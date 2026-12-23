@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"messeances/api/internal/arinasoft"
 	"messeances/api/internal/cinedigital"
 	"messeances/api/internal/cinemasites"
 	"messeances/api/internal/cinemovida"
@@ -135,6 +136,12 @@ func skipSourceProviders(e *ProductionExecutor) {
 	notrebilletterieOf(e).sources = staticSources{}
 	cinemasitesOf(e).newClient = func() (cinemasites.Getter, error) { return nil, errors.New("unused") }
 	cinemasitesOf(e).sources = staticSources{}
+	arinasoftOf(e).newClient = func() (arinasoft.Getter, error) { return nil, errors.New("unused") }
+	arinasoftOf(e).sources = staticSources{}
+}
+
+func arinasoftOf(e *ProductionExecutor) *SourceConnector[arinasoft.Getter, arinasoft.SyncOptions, arinasoft.SyncSummary] {
+	return connectorOf(e, ArinasoftConnector(nil, nil))
 }
 
 func cinemasitesOf(e *ProductionExecutor) *SourceConnector[cinemasites.Getter, cinemasites.SyncOptions, cinemasites.SyncSummary] {

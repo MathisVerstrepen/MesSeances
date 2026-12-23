@@ -10,6 +10,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"messeances/api/internal/markup"
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 )
@@ -111,18 +112,18 @@ func readCosmograph(ctx context.Context, getter Getter, from string, location *t
 // parseCosmographWeek reads the sessions of a week. A week without any still
 // has the navigation between weeks.
 func parseCosmographWeek(body []byte, location *time.Location) ([]session, error) {
-	root, err := parsePage(body)
+	root, err := markup.Parse(body)
 	if err != nil {
 		return nil, err
 	}
-	if first(root, classed("progseances-weeknav")) == nil {
+	if markup.First(root, markup.Classed("progseances-weeknav")) == nil {
 		return nil, fmt.Errorf("%w: weeks", ErrShape)
 	}
 	var sessions []session
-	items := all(root, classed("progseances-thumb"))
-	for _, pane := range all(root, classed("progseances-daypane")) {
-		date := strings.TrimPrefix(attr(pane, "id"), "day-")
-		for _, item := range all(pane, classed("progseances-thumb")) {
+	items := markup.All(root, markup.Classed("progseances-thumb"))
+	for _, pane := range markup.All(root, markup.Classed("progseances-daypane")) {
+		date := strings.TrimPrefix(markup.Attr(pane, "id"), "day-")
+		for _, item := range markup.All(pane, markup.Classed("progseances-thumb")) {
 			x, err := parseCosmographSession(item, date, location)
 			if err != nil {
 				return nil, err
@@ -137,34 +138,34 @@ func parseCosmographWeek(body []byte, location *time.Location) ([]session, error
 }
 
 func parseCosmographSession(item *html.Node, date string, location *time.Location) (session, error) {
-	link := first(first(item, classed("filmTitle")), tagged("a"))
-	clock := cosmographClock.FindStringSubmatch(text(first(first(item, classed("horaire_debut")), tagged("strong"))))
+	link := markup.First(markup.First(item, markup.Classed("filmTitle")), markup.Tagged("a"))
+	clock := cosmographClock.FindStringSubmatch(markup.Text(markup.First(markup.First(item, markup.Classed("horaire_debut")), markup.Tagged("strong"))))
 	if link == nil || clock == nil {
 		return session{}, fmt.Errorf("%w: session", ErrShape)
 	}
-	slug := cosmographFilm.FindStringSubmatch(attr(link, "href"))
-	start, ok := startTime(date, clock[1], clock[2], location)
-	if slug == nil || !ok || text(link) == "" {
+	slug := cosmographFilm.FindStringSubmatch(markup.Attr(link, "href"))
+	start, ok := schedule.SessionStart(date, clock[1], clock[2], location)
+	if slug == nil || !ok || markup.Text(link) == "" {
 		return session{}, fmt.Errorf("%w: session", ErrShape)
 	}
-	x := session{date: date, start: start, format: schedule.Format2D, film: film{slug: slug[1], title: text(link)}}
+	x := session{date: date, start: start, format: schedule.Format2D, film: film{slug: slug[1], title: markup.Text(link)}}
 	room := "0"
-	for _, line := range all(item, tagged("div")) {
-		value := text(line)
+	for _, line := range markup.All(item, markup.Tagged("div")) {
+		value := markup.Text(line)
 		if m := cosmographEnd.FindStringSubmatch(value); m != nil {
 			x.end = endTime(start, m[1], m[2])
 		}
 		if runtime, ok := strings.CutPrefix(value, "Durée : "); ok {
-			x.film.runtime = minutes(runtime)
+			x.film.runtime = markup.Minutes(runtime)
 		}
 		if m := cosmographRoom.FindStringSubmatch(value); m != nil {
 			room, x.room = m[1], "Salle "+m[1]
 		}
 	}
 	var tags []string
-	for _, tag := range all(item, classed("filmTag")) {
-		tags = append(tags, text(tag))
-		if text(tag) == cosmographSubtitled {
+	for _, tag := range markup.All(item, markup.Classed("filmTag")) {
+		tags = append(tags, markup.Text(tag))
+		if markup.Text(tag) == cosmographSubtitled {
 			x.language, x.version = schedule.LanguageVFSTF, cosmographSubtitled
 		}
 	}
@@ -189,17 +190,17 @@ func endTime(start time.Time, hour, minute string) time.Time {
 }
 
 func parseCosmographFilm(body []byte) (cosmographDetails, error) {
-	root, err := parsePage(body)
+	root, err := markup.Parse(body)
 	if err != nil {
 		return cosmographDetails{}, err
 	}
 	value := func(field string) string {
-		return text(first(root, func(n *html.Node) bool { return hasClass(n, "value") && hasClass(n, field) }))
+		return markup.Text(markup.First(root, func(n *html.Node) bool { return markup.HasClass(n, "value") && markup.HasClass(n, field) }))
 	}
 	d := cosmographDetails{directors: schedule.SplitDirectors(value("field_realisateur")), version: value("field_languediffusion")}
 	if year, err := strconv.Atoi(value("field_anneesortie")); err == nil && year >= 1888 && year <= 2100 {
 		d.year = year
 	}
-	d.failed = first(root, classed("fc_item_title")) == nil
+	d.failed = markup.First(root, markup.Classed("fc_item_title")) == nil
 	return d, nil
 }

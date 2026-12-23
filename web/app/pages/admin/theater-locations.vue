@@ -98,6 +98,7 @@ const providerLabels = {
   cinedigital: 'Ciné Digital',
   notrebilletterie: 'Notre-Billetterie',
   cinemasites: 'Sites de cinémas',
+  arinasoft: 'ArinaSoft',
 } satisfies Record<Provider, string>
 
 const geocodingFailureLabels = {

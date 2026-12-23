@@ -13,10 +13,10 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"messeances/api/internal/markup"
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
@@ -103,7 +103,7 @@ var readers = map[string]reader{
 }
 
 func validSource(s Source) bool {
-	return readers[s.Cinema] != nil && clean(s.Name) != "" && clean(s.Address) != "" && clean(s.City) != "" && postalCode.MatchString(s.PostalCode)
+	return readers[s.Cinema] != nil && markup.Clean(s.Name) != "" && markup.Clean(s.Address) != "" && markup.Clean(s.City) != "" && postalCode.MatchString(s.PostalCode)
 }
 
 // Sync publishes every configured cinema atomically: a transport failure or an
@@ -139,7 +139,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	for i, p := range programmes {
 		s := options.Sources[i]
 		id := theaterID(s.Cinema)
-		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderCinemaSites, ID: id, ProviderID: s.Cinema, Slug: id, Name: clean(s.Name), Address: clean(s.Address), City: clean(s.City), PostalCode: s.PostalCode, AcceptedPasses: []string{}})
+		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderCinemaSites, ID: id, ProviderID: s.Cinema, Slug: id, Name: markup.Clean(s.Name), Address: markup.Clean(s.Address), City: markup.Clean(s.City), PostalCode: s.PostalCode, AcceptedPasses: []string{}})
 		summary.Cinemas++
 		summary.FilmPageFailures += p.filmPageFailures
 		for _, x := range p.sessions {
@@ -193,21 +193,6 @@ func filmID(slug string) string {
 	}
 	digest := sha256.Sum256([]byte(slug))
 	return hex.EncodeToString(digest[:16])
-}
-
-// startTime is the start of a session listed under date. A start before 3:00
-// belongs to the night that follows that day.
-func startTime(date, hour, minute string, location *time.Location) (time.Time, bool) {
-	day, err := time.ParseInLocation(time.DateOnly, date, location)
-	h, errHour := strconv.Atoi(hour)
-	m, errMinute := strconv.Atoi(minute)
-	if err != nil || errHour != nil || errMinute != nil || h > 23 || m > 59 {
-		return time.Time{}, false
-	}
-	if h < 3 {
-		day = day.AddDate(0, 0, 1)
-	}
-	return time.Date(day.Year(), day.Month(), day.Day(), h, m, 0, 0, location), true
 }
 
 // removed reports a page the site no longer has.
