@@ -374,6 +374,8 @@ function onMapLoad() {
             THEATER_PROVIDER_COLORS.cinedigital,
             'notrebilletterie',
             THEATER_PROVIDER_COLORS.notrebilletterie,
+            'cinemasites',
+            THEATER_PROVIDER_COLORS.cinemasites,
             '#52525b',
           ],
         ],

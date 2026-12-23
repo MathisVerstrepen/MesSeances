@@ -74,14 +74,14 @@ func TestNotreBilletterieShowingAndVersionRules(t *testing.T) {
 	if ok, _ := notreBilletterieShowingRule(early, theater, true); ok {
 		t.Fatal("end before start accepted")
 	}
-	if silent, unknown, err := notreBilletterieVersionRule(ShowtimeRecord{}); silent || !unknown || err != nil {
+	if silent, unknown, err := optionalVersionRule(ShowtimeRecord{}); silent || !unknown || err != nil {
 		t.Fatal("unknown version")
 	}
-	if _, unknown, err := notreBilletterieVersionRule(ShowtimeRecord{Language: LanguageVOSTFR, ProviderVersion: "VOSTFR"}); unknown || err != nil {
+	if _, unknown, err := optionalVersionRule(ShowtimeRecord{Language: LanguageVOSTFR, ProviderVersion: "VOSTFR"}); unknown || err != nil {
 		t.Fatal("known version")
 	}
 	for _, s := range []ShowtimeRecord{{Language: LanguageVF}, {ProviderVersion: "VF"}} {
-		if _, _, err := notreBilletterieVersionRule(s); err == nil {
+		if _, _, err := optionalVersionRule(s); err == nil {
 			t.Fatalf("partial version accepted: %+v", s)
 		}
 	}

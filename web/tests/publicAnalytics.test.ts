@@ -397,6 +397,7 @@ test('reservation event data admits only exact allowlisted categories', () => {
     'cotecine',
     'cinedigital',
     'notrebilletterie',
+    'cinemasites',
   ])
     assert.deepEqual(
       sanitizeEventData('reservation', { ...RESERVATION, enseigne }),

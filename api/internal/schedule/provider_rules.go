@@ -228,7 +228,12 @@ var providerRuleSet = map[Provider]providerRules{
 	ProviderNotreBilletterie: {
 		identity: ValidNotreBilletterieIdentity, booking: validNotreBilletterieBooking, poster: noPoster,
 		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
-		showing: notreBilletterieShowingRule, version: notreBilletterieVersionRule,
+		showing: notreBilletterieShowingRule, version: optionalVersionRule,
+	},
+	ProviderCinemaSites: {
+		identity: ValidCinemaSiteIdentity, booking: validCinemaSiteBooking, poster: noPoster,
+		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
+		showing: cinemaSiteShowingRule, version: optionalVersionRule,
 	},
 	ProviderOcine: {
 		identity: ValidOcineIdentity, booking: reorderedBooking(ValidOcineBookingURL), poster: ValidOcinePosterURL,

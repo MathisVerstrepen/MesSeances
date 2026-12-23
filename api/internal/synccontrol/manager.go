@@ -44,6 +44,8 @@ const (
 	// TargetNotreBilletterie syncs the Notre-Billetterie (Forum Sirius) sync
 	// sources.
 	TargetNotreBilletterie Target = "notrebilletterie"
+	// TargetCinemaSites syncs the cinemas read on their own website.
+	TargetCinemaSites Target = "cinemasites"
 
 	StateRunning   JobState = "running"
 	StateSucceeded JobState = "succeeded"

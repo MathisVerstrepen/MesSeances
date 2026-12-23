@@ -72,7 +72,7 @@ func validNotreBilletterieBooking(raw, showingID, theaterID string) bool {
 	return ok && showing == id
 }
 
-// noPoster refuses every image: the ticketing sites only publish stills.
+// noPoster refuses every image: the source publishes no poster we use.
 func noPoster(string) bool { return false }
 
 func notreBilletterieShowingRule(s ShowtimeRecord, t TheaterRecord, _ bool) (bool, error) {
@@ -88,11 +88,11 @@ func notreBilletterieShowingRule(s ShowtimeRecord, t TheaterRecord, _ bool) (boo
 	return endNotBeforeStart(s), nil
 }
 
-// notreBilletterieVersionRule: the ticketing sites do not tell the version, so
-// a session carries both its language and provider version, or neither.
-func notreBilletterieVersionRule(s ShowtimeRecord) (bool, bool, error) {
+// optionalVersionRule serves sites that do not always tell the version: a
+// session carries both its language and provider version, or neither.
+func optionalVersionRule(s ShowtimeRecord) (bool, bool, error) {
 	if (s.Language == "") != (s.ProviderVersion == "") {
-		return false, false, errors.New("invalid Notre-Billetterie version")
+		return false, false, errors.New("incomplete version")
 	}
 	return false, s.Language == "", nil
 }

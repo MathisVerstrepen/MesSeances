@@ -53,6 +53,7 @@ test('independent providers form one public chain', () => {
     'cotecine',
     'cinedigital',
     'notrebilletterie',
+    'cinemasites',
   ] as const) {
     assert.equal(publicChain(provider), 'independants')
   }
