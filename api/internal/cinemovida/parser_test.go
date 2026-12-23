@@ -40,3 +40,38 @@ func TestMovieRuntimeSeconds(t *testing.T) {
 		})
 	}
 }
+
+func TestMoviePosterFocusPoint(t *testing.T) {
+	const image = "https://all.web.img.acsta.net/pictures/19/06/04/poster.jpg"
+	for _, tc := range []struct {
+		name, poster, want string
+		invalid            bool
+	}{
+		{name: "plain", poster: image, want: image},
+		{name: "focus point", poster: image + "?coixp=51&coiyp=70", want: image},
+		{name: "other query", poster: image + "?width=100", invalid: true},
+		{name: "extra parameter", poster: image + "?coixp=51&coiyp=70&width=100", invalid: true},
+		{name: "partial focus point", poster: image + "?coixp=51", invalid: true},
+		{name: "invalid focus point", poster: image + "?coixp=51&coiyp=x", invalid: true},
+		{name: "repeated focus point", poster: image + "?coixp=51&coiyp=70?coixp=51&coiyp=70", invalid: true},
+		{name: "fragment", poster: image + "?coixp=51&coiyp=70#x", invalid: true},
+		{name: "unsafe path", poster: "https://all.web.img.acsta.net/a/../b.jpg?coixp=51&coiyp=70", invalid: true},
+		{name: "insecure scheme", poster: "http://all.web.img.acsta.net/b.jpg?coixp=51&coiyp=70", invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			movies, err := parseMovies(fmt.Appendf(nil, `[{"id":255519,"title":"Casse-Noisette","poster":%q}]`, tc.poster))
+			if tc.invalid {
+				if err == nil {
+					t.Fatal("unsafe poster accepted")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if movies["255519"].PosterURL != tc.want {
+				t.Fatalf("poster = %q", movies["255519"].PosterURL)
+			}
+		})
+	}
+}
