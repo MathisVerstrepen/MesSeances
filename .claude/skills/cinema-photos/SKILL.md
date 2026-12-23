@@ -35,6 +35,35 @@ One photo per cinema. It fills the wide cinema page header and the small cinema 
 - Never upscale a small photo or sharpen it to compensate: look for a better source.
 - The API keeps at most 2720 px on the longest edge, makes the smaller sizes itself, and does not keep the original.
 
+## Collecting a chain's photos
+
+Three scripts in `scripts/` find photos on Google Maps and file one per cinema into a local collection outside the repository (for example `~/Pictures/cinema`): `images/<chain>/1-20/`, plus `reference/sources.csv` and `sources.json`. A photo being on Maps does not license its reuse: the collection keeps its credit and source link, and the check above still applies.
+
+1. Take the cinemas and their numbering from `/admin/cinemas?provider=<chain>`, in page order. It needs an admin session: ask the user to sign in on it in the browser pane.
+2. For each cinema, open `https://www.google.com/maps/search/?api=1&query=<name+address>&hl=fr` in the browser pane, run [`gallery.js`](scripts/gallery.js) with `javascript_tool`, and take a screenshot of the numbered grid. Signed out, Maps shows about ten photos per place.
+3. Run [`photo-details.js`](scripts/photo-details.js) on the numbers to keep, and add its output to a selection file with the cinema's number, slug (such as `mk2-gambetta`), name and address. The format is at the top of [`photos.py`](scripts/photos.py).
+4. Download, then read `WORKDIR/review.jpg`: its ruler gives the `top` of each 16:9 crop.
+
+   ```sh
+   python3 .claude/skills/cinema-photos/scripts/photos.py download selection.json WORKDIR
+   ```
+
+5. File the photos, then read `WORKDIR/contact-sheet.jpg`: each sign should sit between the green lines. To fix a crop, change `top` and add `--replace`.
+
+   ```sh
+   python3 .claude/skills/cinema-photos/scripts/photos.py prepare selection.json WORKDIR COLLECTION --chain MK2
+   ```
+
+6. Update the count and folder list in the collection's `README.txt`, and note the compromises (interior view, old facade, too small a logo) in `reference/<chain>-notes.txt`.
+
+`WORKDIR` is a scratch directory. `photos.py` needs Python 3 and Pillow.
+
+What goes wrong:
+
+- A place's gallery often holds photos of a neighbouring cinema or of the opposite bank (MK2 Bastille, Odéon, Quai de Seine and Quai de Loire). Identify the cinema from its sign and facade.
+- A search may return a list: `gallery.js` then gives the names. Click the right one and run it again.
+- Photos from before a renovation stay listed (MK2 Nation).
+
 ## Uploading
 
 Upload only when the user asks: the photo is public immediately and replaces the previous one for good.
