@@ -32,7 +32,7 @@ func (g *fixtureGetter) RequestCount() int { return len(g.queries) }
 func row(cinema, show, film, title, start string) map[string]any {
 	return map[string]any{
 		"cineid": json.Number(cinema), "cinenom": "Le  Studio", "cineadresse": "2 rue X", "cinecp": "6000", "cineville": "Nice",
-		"_coords.lat": 43.7, "_coords.lon": 7.26, "filmid": film, "filmtitle": title, "filmduration": 6180,
+		"_coords.lat": 43.7, "_coords.lon": 7.26, "filmid": film, "filmtitle": title, "duree": 6180,
 		"filmstoryline": "Une histoire.", "filmgenre": "Drame, Comédie", "showid": show, "showstart": start,
 		"showend": "", "filmversion": "VERSION_ORIGINAL", "filmaudio": "7.1", "showurl": "https://studio.cine.boutique/media/" + film + "?showId=" + show,
 	}
@@ -58,7 +58,7 @@ func run(g *fixtureGetter, cinemas ...string) (schedule.Dataset, SyncSummary, er
 func TestSyncPaginatesAndMapsRows(t *testing.T) {
 	next := "https://datacinesindes.fr/data-fair/api/v1/datasets/lyxgxtgaz5zfv0zu0fa11xq8/lines?size=10000&after=1854%2C1795628700000%2C40%2C190619"
 	silent := row("1854", "13", "", "Nosferatu", "2026-11-26T20:00:00+01:00")
-	silent["filmversion"], silent["filmduration"] = "VERSION_MUET", 94
+	silent["filmversion"], silent["duree"] = "VERSION_MUET", 94
 	local := row("1854", "12", "F2", "Film local", "2026-11-27T00:30:00+0100")
 	local["filmversion"], local["filmaudio"], local["showend"] = "VERSION_LOCAL", "ST,7.1", "2026-11-27T02:10:00+0100"
 	local["evenement"] = "Ciné - D&eacute;bat"
@@ -111,7 +111,7 @@ func TestSyncPaginatesAndMapsRows(t *testing.T) {
 // record, or publication rejects the snapshot.
 func TestSyncBindsSessionsToTheMergedFilm(t *testing.T) {
 	first := row("1854", "1", "F1", "Film", "2026-11-25T14:00:00+01:00")
-	first["filmduration"] = 0
+	first["duree"] = 0
 	second := row("1854", "2", "F1", "Film", "2026-11-25T18:00:00+01:00")
 	g := &fixtureGetter{pages: [][]byte{page(t, "", first, second)}}
 	data, _, err := run(g, "1854")

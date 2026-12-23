@@ -44,7 +44,7 @@ type Row struct {
 	Longitude  *float64    `json:"_coords.lon"`
 	FilmID     string      `json:"filmid"`
 	Title      string      `json:"filmtitle"`
-	Duration   json.Number `json:"filmduration"`
+	Duration   json.Number `json:"duree"`
 	Storyline  string      `json:"filmstoryline"`
 	Genres     string      `json:"filmgenre"`
 	ShowID     string      `json:"showid"`
