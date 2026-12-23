@@ -129,7 +129,15 @@ test('a city restores its bottom and query after movie detail, and « Voir plus 
       discovery: 'populated',
     },
   })
+  const watched = page.waitForResponse('**/api/v1/account/watched')
   await openPage(page, '/ville/lille?sort=title')
+  // The server-rendered list is replaced while the account's watched films
+  // load: only interact with the one that stays.
+  await watched
+  await expect(page.locator('#city-programme')).toHaveAttribute(
+    'aria-busy',
+    'false',
+  )
   const films = page.locator('#city-programme h3 a[href^="/film/"]')
   await expect(films).toHaveCount(40)
   const more = page.getByRole('link', { name: 'Voir plus de films' })
