@@ -366,7 +366,7 @@ done
 sudo journalctl CONTAINER_NAME=messeances-production-api-1 --since '10 minutes ago' --no-pager
 ```
 
-The final command should show recent API JSON records after the API has handled traffic. MesSeances does not retain reverse-proxy or separate host request logs; if operators add either later, they must keep those outputs under the same maximum or update the privacy statement.
+The final command should show recent API JSON records after the API has handled traffic. The operator-managed reverse proxy also keeps access and error logs, outside this repository. They hold the full client IP address, requested URL, referrer and `User-Agent`, and the privacy statement announces them with the same 30-day maximum. Keep every copy of these logs, including any log aggregation service, within that maximum, or update the privacy statement first.
 
 To stop PostgreSQL later without deleting local data:
 
