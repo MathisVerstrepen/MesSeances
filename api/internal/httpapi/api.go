@@ -30,7 +30,7 @@ type API struct {
 	historyCache        *HistoryCache
 	activity            ActivityReader
 	publicTheaterImages PublicTheaterImageController
-	theaterCatalog      theaterCatalogCache
+	theaterCatalog      *TheaterCatalogCache
 	sitemap             SitemapObserver
 	origin              string
 	openAPI             []byte
@@ -42,14 +42,16 @@ type ShortlinkService interface {
 }
 
 type HandlerOptions struct {
-	Accounts             AccountOptions
-	Admin                AdminOptions
-	Readiness            ReadinessOptions
-	Shortlinks           ShortlinkService
-	History              HistoryReader
-	HistoryCache         *HistoryCache
-	Activity             ActivityReader
-	PublicTheaterImages  PublicTheaterImageController
+	Accounts            AccountOptions
+	Admin               AdminOptions
+	Readiness           ReadinessOptions
+	Shortlinks          ShortlinkService
+	History             HistoryReader
+	HistoryCache        *HistoryCache
+	Activity            ActivityReader
+	PublicTheaterImages PublicTheaterImageController
+	// TheaterCatalog shares a cache prepared before each schedule publication.
+	TheaterCatalog       *TheaterCatalogCache
 	Sitemap              SitemapObserver
 	TrustedProxyCIDRs    []netip.Prefix
 	InternalSharedSecret string
@@ -169,12 +171,15 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	if options.RateLimitClock == nil {
 		options.RateLimitClock = time.Now
 	}
+	if options.TheaterCatalog == nil {
+		options.TheaterCatalog = &TheaterCatalogCache{}
+	}
 	openAPI, err := renderPublicOpenAPI(webOrigin)
 	if err != nil {
 		// The spec is embedded at build time and parsed by tests.
 		panic(err)
 	}
-	api := &API{schedule: service, admin: newAdminAPI(webOrigin, options.Admin), shortlinks: options.Shortlinks, history: options.History, historyCache: options.HistoryCache, activity: options.Activity, publicTheaterImages: options.PublicTheaterImages, sitemap: options.Sitemap, origin: webOrigin, openAPI: openAPI}
+	api := &API{schedule: service, admin: newAdminAPI(webOrigin, options.Admin), shortlinks: options.Shortlinks, history: options.History, historyCache: options.HistoryCache, activity: options.Activity, publicTheaterImages: options.PublicTheaterImages, theaterCatalog: options.TheaterCatalog, sitemap: options.Sitemap, origin: webOrigin, openAPI: openAPI}
 	clients := newClientIdentifier(options.TrustedProxyCIDRs)
 	authenticator := newInternalServiceAuthenticator(options.InternalSharedSecret)
 	publicExpensiveReads := newTokenBucketLimiter(expensiveReadBurst, expensiveReadRefillRate, expensiveReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)

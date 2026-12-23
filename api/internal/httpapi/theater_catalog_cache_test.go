@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -210,7 +211,7 @@ func TestFullTheaterCatalogFollowsSnapshot(t *testing.T) {
 }
 
 func TestTheaterCatalogCacheBuildsOncePerKey(t *testing.T) {
-	var cache theaterCatalogCache
+	var cache TheaterCatalogCache
 	first, second := &schedule.SnapshotView{}, &schedule.SnapshotView{}
 	builds := 0
 	items := func() []publicTheaterCatalogItem {
@@ -243,5 +244,90 @@ func TestTheaterCatalogCacheBuildsOncePerKey(t *testing.T) {
 	}
 	if negotiateCatalogEncoding([]string{"gzip;q=1.0", "br; q=0.001"}) != "br" || negotiateCatalogEncoding([]string{"br;q=bad"}) != "" {
 		t.Fatal("negotiation across header values")
+	}
+}
+
+func TestTheaterCatalogPreparedBeforePublication(t *testing.T) {
+	source := &swappableSource{}
+	service, err := schedule.NewService(source, schedule.ServiceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := func(name string) *schedule.SnapshotView {
+		data := fixtureDataset(t)
+		data.Theaters[0].Name = name
+		return schedule.NewSnapshotView(data)
+	}
+	images, lookupErr := map[string]cinemaimage.PublicImage{"ugc-25": {URL: "/x", Width: 1, Height: 1}}, error(nil)
+	controller := &publicTheaterImagesFake{catalog: func(context.Context) (map[string]cinemaimage.PublicImage, error) { return images, lookupErr }}
+	cache := &TheaterCatalogCache{}
+	handler := NewHandlerWithOptions(service, "", HandlerOptions{PublicTheaterImages: controller, TheaterCatalog: cache})
+	prepare := func(next *schedule.SnapshotView) *[2]*theaterCatalogEntry {
+		t.Helper()
+		if err := cache.Prepare(t.Context(), service, controller, next); err != nil {
+			t.Fatal(err)
+		}
+		return cache.entries.Load()
+	}
+	// Requests must find the entry: building one would replace the slots.
+	served := func(prepared *[2]*theaterCatalogEntry, name string) {
+		t.Helper()
+		response := performRequest(t, handler, "/api/v1/theaters")
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), name) || cache.entries.Load() != prepared {
+			t.Fatal(name, response.Code, cache.entries.Load() != prepared)
+		}
+	}
+
+	first, second := view("Premier nom"), view("Second nom")
+	prepared := prepare(first)
+	source.view.Store(first)
+	served(prepared, "Premier nom")
+	prepared = prepare(second)
+	served(prepared, "Premier nom")
+	source.view.Store(second)
+	served(prepared, "Second nom")
+
+	// The same catalog in a newer snapshot keeps its compressed bodies.
+	same := view("Second nom")
+	encoded := prepared[0]
+	prepared = prepare(same)
+	if prepared[0] == encoded || &prepared[0].brotli[0] != &encoded.brotli[0] || &prepared[0].gzip[0] != &encoded.gzip[0] || prepared[0].tag != encoded.tag {
+		t.Fatal("unchanged catalog compressed again")
+	}
+	source.view.Store(same)
+	served(prepared, "Second nom")
+
+	// Cached entries do not keep replaced schedules in memory.
+	runtime.GC()
+	if prepared[1].view.Value() != nil || prepared[0].view.Value() != same {
+		t.Fatal("replaced schedule still referenced")
+	}
+
+	// Without photo metadata, the catalog would be encoded for nothing.
+	lookupErr = cinemaimage.ErrStorage
+	if err := cache.Prepare(t.Context(), service, controller, first); err == nil || cache.entries.Load() != prepared {
+		t.Fatal("prepared without photo metadata", err)
+	}
+}
+
+func BenchmarkTheaterCatalogEntry(b *testing.B) {
+	items := make([]publicTheaterCatalogItem, 1450)
+	for i := range items {
+		id := strconv.Itoa(i)
+		items[i] = publicTheaterCatalogItem{TheaterCatalogItem: schedule.TheaterCatalogItem{ID: "ugc-" + id, Slug: "cinema-" + id, Name: "Cinéma " + id, Address: id + " rue de la République", City: "Ville " + strconv.Itoa(i%700), AvailableDates: []string{"2026-08-15", "2026-08-16", "2026-08-17", "2026-08-18", "2026-08-19", "2026-08-20", "2026-08-21"}}}
+	}
+	view := &schedule.SnapshotView{}
+	encoded, err := buildTheaterCatalogEntry(view, nil, items, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	for name, previous := range map[string]*theaterCatalogEntry{"Changed": nil, "Unchanged": encoded} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				if _, err := buildTheaterCatalogEntry(view, nil, items, previous); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

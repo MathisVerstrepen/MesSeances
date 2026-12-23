@@ -1,0 +1,139 @@
+---
+name: social-media
+description: Facts and rules for the official MesSeances social media accounts (X, Facebook, Instagram, Threads) and Postiz - URLs, bios, links, visuals, image sizes, post formats, publishing limits. Use when writing, preparing, scheduling or publishing a post, editing a profile, banner, bio or link, adding or removing an account, or connecting a network to Postiz.
+---
+
+# MesSeances Social Media
+
+Set up on 2026-12-23. When you change an account, update this file in the same pull request. This repository is public: never write passwords, API keys, phone numbers, personal account names or audience figures here.
+
+## Rules
+
+- **Publish nothing without the user's approval of the exact text and image.** This covers posts, stories, replies, follows, reposts and direct messages.
+- Never open paid features: "Promouvoir", "Booster", ads, subscriptions.
+- Never type or ask for a password. If a session is missing, let the user sign in.
+- Do not change the X display name or photo: the blue check disappears until X has reviewed the change.
+- Check which account is signed in before acting. The browser may offer the user's personal account, especially on Threads.
+
+## Accounts
+
+`web/app/utils/socialProfiles.ts` holds the URLs. It feeds the footer icons and the `sameAs` list of the site's `Organization` structured data.
+
+| Network | Address | Type | Link to the site |
+| --- | --- | --- | --- |
+| X | https://x.com/MesSeances | Account with blue check | Website field, and at the end of the bio |
+| Facebook | https://www.facebook.com/MesSeances | Page, "Site Web de divertissement" | Website field, and the "En savoir plus" button |
+| Instagram | https://www.instagram.com/messeances/ | Professional account, same category (hidden) | Profile link |
+| Threads | https://www.threads.com/@messeances | Public profile, created from the Instagram account | Profile link |
+
+Display name everywhere: `MesSeances`. Public contact: `contact@messeances.fr`. No phone number: a Facebook Page can only show it to everyone or not have it.
+
+### Bios
+
+- **X:** Trouvez la séance de ciné qui colle à votre emploi du temps. Horaires, VF ou VOSTFR, IMAX, Dolby… dans plus de 1 400 cinémas. messeances.fr
+- **Facebook:** Trouvez la séance de ciné qui colle à votre emploi du temps, dans plus de 1400 cinémas.
+- **Instagram and Threads:** Le bon film. Le bon cinéma. Au bon moment. *(new line)* 🎬 Les séances de plus de 1400 cinémas
+
+If the number of cinemas changes, update every bio.
+
+### Editing limits
+
+- **X:** the address stays in the bio because the Website field did not show in the mobile app from another account.
+- **Instagram:** 150 characters at most, but the web version hides the end of a long bio behind "more". Stay near 95. Links can only be edited in the mobile app; bio and photo also on the web.
+- **Threads:** bio, links and photo can be edited on the web. Confirm the last "Done", then reload to check.
+- **Facebook:** changing the profile photo or cover creates a public post.
+
+## Visual identity
+
+Slogan: **Le bon film. Le bon cinéma. Au bon moment.** Same style as the site (see `DESIGN.md`): Noto Sans 900, ink `#27272a`, paper `#f8f7f2` with a light grid, yellow `#ffcf3f`, green `#a8bfa3`, hard offset shadows.
+
+Sources are in `assets/`. They read the font from `web/node_modules` (run `make install` first).
+
+| File | Size | Used for |
+| --- | --- | --- |
+| `assets/avatar.html` | 1024 x 1024 | Facebook, Instagram and Threads photo |
+| `assets/x-banner.html` | 1500 x 500 | X banner |
+| `assets/facebook-cover.html` | 1702 x 630 | Facebook cover |
+
+```sh
+google-chrome --headless=new --hide-scrollbars --allow-file-access-from-files \
+  --window-size=1500,500 --screenshot=/tmp/x-banner.png \
+  "file://$PWD/.claude/skills/social-media/assets/x-banner.html"
+```
+
+Safe area of the X banner: the web shows only the central 1250 px, and the avatar covers the bottom left up to x=480. On Android, the status bar covers the top 111 px, and buttons cover x 60-205 and 940-1440 between y 218 and 364. Instagram and Threads have no banner.
+
+## Posts
+
+X comes first: it is the only network that has already brought visits. Reuse the same content elsewhere instead of writing something specific.
+
+| Network | Image | Link in the post |
+| --- | --- | --- |
+| X | 1600 x 900 (16:9) | Clickable |
+| Threads | 1080 x 1350 (4:5) | Clickable |
+| Facebook | 1080 x 1350 (4:5) | Clickable |
+| Instagram | 1080 x 1350 (4:5) | Not clickable in captions: say "lien dans la bio" |
+
+The vertical image fills more of a phone screen. In a 4:5 image, keep text at least 40 px from the sides: the Instagram profile grid crops to 3:4. Do not enable the AI label on layouts made of real posters and real screening times (user's decision, 2026-12-23).
+
+Film posters are allowed in visuals (user's decision, 2026-12-22). Four formats, all built from real MesSeances data:
+
+1. **Duel:** two films compared, for example by number of screenings.
+2. **Ranking:** cities or cinemas, for example the share of VOSTFR screenings.
+3. **Last chance:** films about to leave cinemas.
+4. **Rare gem:** a cycle, a retrospective or an unusual screening.
+
+Before publishing figures:
+
+- Give the period and the place in the image, and keep the query used.
+- Ignore outdated screenings: the history keeps cancelled and reissued ones.
+- Look films up by ID, not by title. A title search missed one film of a cycle.
+- Reopen each linked page and check that the screening is still listed.
+- The public API returns times in UTC: convert them to Paris time.
+- If the text says "ce soir" or "demain", the post must go out that day. Rewrite it if the date moves.
+
+Write in French, address readers with "vous", one idea per post. Link to the most precise page (film, cinema or city), not the home page, and add `?utm_source=<x|facebook|instagram|threads>&utm_medium=social&utm_campaign=<duel|classement|derniere-chance|pepite>`. Instagram and Threads already add `utm_source=ig` and `utm_source=threads` to their profile link.
+
+Judge results in Umami on booking clicks and return visits, not on likes.
+
+## Postiz
+
+Self-hosted scheduler at https://postiz.diikstra.fr, on the production VPS in `~/config/postiz` (read its `README.md` first). Registration is closed. The user signs in themself.
+
+- **Connected:** the Facebook Page, Instagram and Threads, since 2026-12-23. X is not connected: schedule it on X itself (see below). Keys go in the `.env` file on the server and are entered by the user. Never print that file.
+- **X:** needs an X developer app. The API charges $0.015 per post and $0.20 per post with a link (checked 2026-12-23). Posting and scheduling on x.com are free.
+- **Facebook and Instagram:** share the Meta app "MesSeances Publication" (Business type, Live mode, standard access). The Instagram account must stay professional and linked to the Facebook Page. Postiz records an access end date of 2027-02-20 for both and does not renew it by itself: reconnect them before then.
+- **Threads:** uses a second Meta app, "MesSeances Posts" (Threads use case, published 2026-12-23), with its own keys (`THREADS_APP_ID`, `THREADS_APP_SECRET`), not the general app ID and secret. `@messeances` is a Threads tester of that app. Postiz renews this access by itself.
+- **MCP:** the claude.ai "Postiz" connector goes through Postiz Cloud, which relays to this instance (checked 2026-12-23). List the channels first (`integrationList`), create posts as `draft`, and use `schedule` or `now` only after the user has approved the exact post. Deleting a published post in Postiz leaves it online on the network. The relay refuses images hosted on this instance ("URL must contain the domain: uploads.postiz.com"): create the draft without an image and add it from the media library in the Postiz interface, or use a direct MCP connection to the instance. For the same reason, change an image in the interface, not with `postAttachmentsTool`.
+- There is no automatic backup.
+
+### Scheduling a post
+
+A draft never goes out by itself, even when its date passes. After approval:
+
+1. Open the draft in the Postiz calendar and check the channel, text, image and time. The Facebook and Instagram drafts often start with the same words: read the end of the text.
+2. To replace the image, remove it with the red cross, choose "Insert Media", click the **corner** of the new image (the centre opens a preview), then "Add selected media".
+3. Click the word "Schedule". **"Post now" appears just above it on hover and publishes at once.**
+4. List the posts (`postsListTool` with `includeAttachments`): the state must be `QUEUE`, with the right image and date (UTC).
+5. After the publishing time, check that the state is `PUBLISHED` without an error, then open each post on its network. If one failed, tell the user before publishing again.
+
+Known quirks:
+
+- The Postiz Instagram preview cuts about 5 % off the top and bottom of a 4:5 image. The stored file is intact, and Instagram accepts 4:5.
+- Uploading through the interface reduced a 1600 x 900 image to 1000 x 562, but kept a 1080 x 1350 one intact. Check the size of the stored file.
+
+### Scheduling on X
+
+X has its own scheduler, which works with the browser closed. In the Orca browser, follow this order:
+
+1. Open `https://x.com/compose/post`, click the calendar icon, set the date and time (Paris time zone), then "Confirm".
+2. Paste the text with a synthetic `paste` event on `[data-testid=tweetTextarea_0]`. `orca inserttext` duplicates or mixes paragraphs, and `https://x.com/intent/post?text=` loses the time and image when the calendar closes.
+3. Add the image with `orca upload --selector '[role=dialog] input[type=file]'`. X receives it in full size.
+4. Read the text back and check that the button says "Schedule", not "Post", then click it.
+5. Check the list at `https://x.com/compose/post/unsent/scheduled`. Posts can be changed or cancelled there.
+
+## Adding an account
+
+1. The user creates it and signs in. Then add the photo, bio and link, and reload the page to check.
+2. Add it to `web/app/utils/socialProfiles.ts` with its icon from Simple Icons, and to the expected `sameAs` list in `web/tools/verify-crawlability.mjs`.
+3. Update this file. Only declare an account that MesSeances controls and that links back to the site.

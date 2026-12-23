@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ArrowUp, Clapperboard } from '@lucide/vue'
+import { projectRepositoryUrl, socialProfiles } from '~/utils/socialProfiles'
 
 const currentYear = new Date().getFullYear()
 const configuredVersion = useRuntimeConfig().public.appVersion.trim()
@@ -33,7 +34,7 @@ function scrollToTop() {
       <div
         class="mx-auto grid max-w-[1440px] gap-12 px-4 py-12 sm:px-6 sm:py-16 md:grid-cols-[1.1fr_2fr] lg:gap-20 lg:px-10 lg:py-20"
       >
-        <div class="flex items-start">
+        <div class="flex flex-col items-start gap-8">
           <NuxtLink
             to="/"
             class="inline-flex w-fit items-center gap-2.5 font-black tracking-[-0.04em]"
@@ -49,6 +50,28 @@ function scrollToTop() {
               >MesSeances<span class="text-primary">.</span></span
             >
           </NuxtLink>
+
+          <ul class="flex flex-wrap gap-3" aria-label="Réseaux sociaux">
+            <li v-for="profile in socialProfiles" :key="profile.id">
+              <a
+                :href="profile.url"
+                class="grid size-11 place-items-center rounded-[3px] border-2 border-ink bg-surface [transition:background-color_150ms_ease] hover:bg-[#ffcf3f]"
+                target="_blank"
+                rel="noopener noreferrer"
+                :title="profile.name"
+                :aria-label="`MesSeances sur ${profile.name} (nouvel onglet)`"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="size-[18px]"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path :d="profile.iconPath" />
+                </svg>
+              </a>
+            </li>
+          </ul>
         </div>
 
         <nav
@@ -135,7 +158,7 @@ function scrollToTop() {
               </li>
               <li>
                 <a
-                  href="https://github.com/MathisVerstrepen/MesSeances"
+                  :href="projectRepositoryUrl"
                   class="inline-block border-b-2 border-transparent text-[0.95rem] font-extrabold leading-[1.35] [transition:border-color_150ms_ease,color_150ms_ease] hover:border-current hover:text-primary"
                   target="_blank"
                   rel="noopener noreferrer"

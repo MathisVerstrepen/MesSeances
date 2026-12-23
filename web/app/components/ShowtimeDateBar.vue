@@ -22,6 +22,7 @@ const props = withDefaults(
     calendarPosition?: CalendarPosition
     stretchTabs?: boolean
     // Renders tabs as links so crawlers and agents can discover dated URLs.
+    // A day without screenings stays a button: its URL would show nothing new.
     dateHref?: (date: string) => string
     // A first tab for the whole week. While selected, no date tab is.
     weekTab?: { href: string; selected: boolean }
@@ -118,6 +119,12 @@ function selectAdjacentDate(
   nextTick(() => tabs?.[nextIndex]?.focus())
 }
 
+function tabHref(date: string): string | undefined {
+  return props.availableDates.includes(date)
+    ? props.dateHref?.(date)
+    : undefined
+}
+
 const isSelected = (date: string) =>
   !props.weekTab?.selected && props.selectedDate === date
 
@@ -137,7 +144,7 @@ function selectWeek(event: MouseEvent) {
 // Plain clicks keep in-page navigation; modified clicks open the link.
 function selectDateFromTab(event: MouseEvent, date: string) {
   if (
-    props.dateHref &&
+    tabHref(date) &&
     (event.button !== 0 ||
       event.metaKey ||
       event.ctrlKey ||
@@ -214,17 +221,17 @@ defineExpose({
             Cette semaine
           </a>
           <component
-            :is="dateHref ? 'a' : 'button'"
+            :is="tabHref(option) ? 'a' : 'button'"
             v-for="(option, index) in group.dates"
             :key="option"
-            :type="dateHref ? undefined : 'button'"
-            :href="dateHref ? dateHref(option) : undefined"
+            :type="tabHref(option) ? undefined : 'button'"
+            :href="tabHref(option)"
             role="tab"
             class="date-button h-9 shrink-0 border-2 border-r-0 border-ink px-2 font-mono text-[10px] font-black uppercase capitalize tracking-[0.04em] last:border-r-2 focus-visible:z-[1] focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-accent sm:h-10 sm:px-4 sm:tracking-[0.06em]"
             :class="[
               isSelected(option) ? 'bg-ink text-surface shadow-[inset_0_-3px_0_var(--color-highlight)]' : 'bg-surface hover:bg-[#e8e6de]',
               group.mode === 'today-tomorrow' && (group.key === 'mobile' || stretchTabs) ? 'w-full' : 'w-auto',
-              dateHref ? 'inline-flex items-center justify-center' : ''
+              tabHref(option) ? 'inline-flex items-center justify-center' : ''
             ]"
             :aria-pressed="isSelected(option)"
             :aria-selected="isSelected(option)"

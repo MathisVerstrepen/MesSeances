@@ -114,6 +114,10 @@ func parseProgram(body []byte, from string, location *time.Location) (map[string
 	return result, nil
 }
 
+// posterFocus is the crop focus point, in percent, that the source may append to
+// a poster. The image is the same without it, and published posters carry no query.
+var posterFocus = regexp.MustCompile(`\?coixp=[0-9]{1,3}&coiyp=[0-9]{1,3}$`)
+
 func parseMovies(body []byte) (map[string]schedule.MovieRecord, error) {
 	var items []movieResponse
 	if err := decodeJSON(body, &items); err != nil {
@@ -140,7 +144,7 @@ func parseMovies(body []byte) (map[string]schedule.MovieRecord, error) {
 				return nil, fmt.Errorf("invalid movie runtime")
 			}
 		}
-		poster, valid := schedule.CinemovidaSourcePosterURL(m.Poster)
+		poster, valid := schedule.CinemovidaSourcePosterURL(posterFocus.ReplaceAllString(m.Poster, ""))
 		if !valid {
 			return nil, fmt.Errorf("invalid movie poster")
 		}

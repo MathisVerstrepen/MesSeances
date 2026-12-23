@@ -15,6 +15,7 @@ const movieCatalogWarningWindow = 20 * time.Minute
 
 type catalogGroupedMovie struct {
 	item                   MovieCatalogItem
+	titleKey               string // normalized once: sorts compare it many times
 	showtimeCount          int
 	remainingShowtimeCount int
 	next7DaysShowtimeCount int
@@ -25,6 +26,10 @@ type catalogShowtimeCounts struct {
 	current   int
 	remaining int
 	next7Days int
+}
+
+func (c catalogShowtimeCounts) plus(other catalogShowtimeCounts) catalogShowtimeCounts {
+	return catalogShowtimeCounts{current: c.current + other.current, remaining: c.remaining + other.remaining, next7Days: c.next7Days + other.next7Days}
 }
 
 type catalogDateWindow struct {
@@ -120,16 +125,16 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 	grouped = filterCatalogMoviesByDirector(grouped, selectedDirectors)
 	sortMode := normalizeMovieCatalogSort(query.Sort)
 	sort.Slice(grouped, func(i, j int) bool {
-		left, right := grouped[i], grouped[j]
+		left, right := &grouped[i], &grouped[j]
 		// Title searches and director filters list films with showtimes first.
 		if query.IncludeEnded && (!search.Blank() || len(selectedDirectors) > 0) && (left.showtimeCount > 0) != (right.showtimeCount > 0) {
 			return left.showtimeCount > 0
 		}
 		switch sortMode {
 		case MovieCatalogSortTitleAsc:
-			return compareMovieCatalogTitle(left.item, right.item, false)
+			return titleBefore(left.titleKey, left.item.Slug, right.titleKey, right.item.Slug, false)
 		case MovieCatalogSortTitleDesc:
-			return compareMovieCatalogTitle(left.item, right.item, true)
+			return titleBefore(left.titleKey, left.item.Slug, right.titleKey, right.item.Slug, true)
 		case MovieCatalogSortReleaseDateDesc:
 			if (left.item.ReleaseDate != nil) != (right.item.ReleaseDate != nil) {
 				return left.item.ReleaseDate != nil
@@ -150,7 +155,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 				return left.showtimeCount > right.showtimeCount
 			}
 		}
-		return compareMovieCatalogTitle(left.item, right.item, false)
+		return titleBefore(left.titleKey, left.item.Slug, right.titleKey, right.item.Slug, false)
 	})
 	result.Total = len(grouped)
 	if result.Total == 0 || page > (result.Total-1)/pageSize+1 {
@@ -182,65 +187,59 @@ func (s *Service) movieScreeningWindow(now time.Time) (MovieScreeningWindow, tim
 }
 
 func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilterProvided bool, search moviesearch.Query, now time.Time, includeEnded bool, dateWindow *catalogDateWindow, special SpecialFilter, screeningEnd *time.Time, week *catalogWeek) []catalogGroupedMovie {
-	counts := make(map[string]catalogShowtimeCounts)
-	variantCounts := make(map[string]catalogShowtimeCounts)
+	// This reads every session: counters are indexed by movie slot.
+	counts := make([]catalogShowtimeCounts, len(view.movieBySlug))
 	// Week counts include already-started sessions, so they are kept apart from
-	// the current-session counters (and their search variants).
-	weekCounts := make(map[string]int)
+	// the current-session counters.
+	weekCounts := make([]int, len(view.movieBySlug))
+	// Without public movies, a search counts the sessions of the title it matches.
+	var variantCounts map[string]catalogShowtimeCounts
+	if len(view.data.PublicMovies) == 0 && !search.Blank() {
+		variantCounts = make(map[string]catalogShowtimeCounts)
+	}
 	matchesSpecial := special.recordMatcher(view)
 	next7DaysEnd := now.Add(7 * 24 * time.Hour)
-	add := func(record ShowtimeRecord) {
-		inWeek := week != nil && week.snapshotIncludes(record.ServiceDate)
-		current := isCurrentMovieShowtime(record, now)
-		if !inWeek && !current {
+	add := func(position int) {
+		record, slot := &view.data.Showtimes[position], view.showtimeMovie[position]
+		if week != nil && week.snapshotIncludes(record.ServiceDate) {
+			weekCounts[slot]++
+		}
+		if !isCurrentMovieShowtime(record.StartTime, now) || dateWindow != nil && (record.ServiceDate < dateWindow.from || record.ServiceDate > dateWindow.through) || !matchesSpecial(slot, record) {
 			return
 		}
-		slug := view.publicMovieSlug(record.Movie)
-		if view.isNonFilm(slug) {
-			return
-		}
-		if inWeek {
-			weekCounts[slug]++
-		}
-		if !current || dateWindow != nil && (record.ServiceDate < dateWindow.from || record.ServiceDate > dateWindow.through) || !matchesSpecial(slug, record) {
-			return
-		}
-		count := counts[slug]
-		variantKey := slug + "\x00" + normalized(record.Movie.Title)
-		variantCount := variantCounts[variantKey]
-		count.current++
-		variantCount.current++
+		added := catalogShowtimeCounts{current: 1}
 		if screeningEnd != nil && !record.StartTime.Before(now) {
 			if record.StartTime.Before(*screeningEnd) {
-				count.remaining++
-				variantCount.remaining++
+				added.remaining = 1
 			}
 			if record.StartTime.Before(next7DaysEnd) {
-				count.next7Days++
-				variantCount.next7Days++
+				added.next7Days = 1
 			}
 		}
-		counts[slug] = count
-		variantCounts[variantKey] = variantCount
+		counts[slot] = counts[slot].plus(added)
+		if variantCounts != nil {
+			key := view.publicMovieSlug(record.Movie) + "\x00" + normalized(record.Movie.Title)
+			variantCounts[key] = variantCounts[key].plus(added)
+		}
 	}
-	var selectedTheaterIDs map[string]bool
+	var selected []bool
 	if theaterFilterProvided {
-		selectedTheaterIDs = make(map[string]bool, len(selectedTheaters))
+		selected = make([]bool, len(view.data.Theaters))
 		for _, theaterPosition := range selectedTheaters {
-			selectedTheaterIDs[view.data.Theaters[theaterPosition].ID] = true
+			selected[theaterPosition] = true
 			for _, position := range view.theaterShowtimes[theaterPosition] {
-				add(view.data.Showtimes[position])
+				add(position)
 			}
 		}
 	} else {
-		for _, record := range view.data.Showtimes {
-			add(record)
+		for position := range view.data.Showtimes {
+			add(position)
 		}
 	}
 	if week != nil {
 		for _, row := range view.weekHistory {
-			if week.historyIncludes(row.serviceDate) && (!theaterFilterProvided || selectedTheaterIDs[row.theaterID]) {
-				weekCounts[row.slug] += row.count
+			if week.historyIncludes(row.serviceDate) && (!theaterFilterProvided || row.theater >= 0 && selected[row.theater]) {
+				weekCounts[row.movie] += row.count
 			}
 		}
 	}
@@ -250,11 +249,11 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 	}
 	grouped := make([]catalogGroupedMovie, 0, len(order))
 	for _, slug := range order {
-		count := counts[slug]
+		index := view.movieBySlug[slug]
+		count := counts[index.slot]
 		if !includeEnded && count.current == 0 || view.isNonFilm(slug) {
 			continue
 		}
-		index := view.movieBySlug[slug]
 		var item MovieCatalogItem
 		if len(view.data.PublicMovies) > 0 {
 			item = materializePublicMovie(view.data.PublicMovies[index.publicMovie])
@@ -288,7 +287,7 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 			}
 			item = materializeCatalogMovie(view, view.data.Showtimes[position].Movie)
 		}
-		grouped = append(grouped, catalogGroupedMovie{item: item, showtimeCount: count.current, remainingShowtimeCount: count.remaining, next7DaysShowtimeCount: count.next7Days, weekShowtimeCount: weekCounts[slug]})
+		grouped = append(grouped, catalogGroupedMovie{item: item, titleKey: normalized(item.Title), showtimeCount: count.current, remainingShowtimeCount: count.remaining, next7DaysShowtimeCount: count.next7Days, weekShowtimeCount: weekCounts[index.slot]})
 	}
 	return grouped
 }
@@ -478,14 +477,14 @@ func movieMatchesCatalogDuration(runtime int, duration MovieCatalogDuration) boo
 	}
 }
 
-func isCurrentMovieShowtime(record ShowtimeRecord, now time.Time) bool {
-	return !now.After(record.StartTime.Add(movieCatalogWarningWindow))
+func isCurrentMovieShowtime(start, now time.Time) bool {
+	return !now.After(start.Add(movieCatalogWarningWindow))
 }
 
 func movieCurrentlyScreened(view *SnapshotView, slug string, now time.Time) bool {
 	for _, date := range view.movieDates[slug] {
 		for _, position := range view.movieDate[movieDateKey{slug: slug, date: date}] {
-			if isCurrentMovieShowtime(view.data.Showtimes[position], now) {
+			if isCurrentMovieShowtime(view.data.Showtimes[position].StartTime, now) {
 				return true
 			}
 		}
@@ -503,14 +502,18 @@ func normalizeMovieCatalogSort(value MovieCatalogSort) MovieCatalogSort {
 }
 
 func compareMovieCatalogTitle(left, right MovieCatalogItem, descending bool) bool {
-	comparison := compareNormalized(left.Title, right.Title)
-	if comparison != 0 {
+	return titleBefore(normalized(left.Title), left.Slug, normalized(right.Title), right.Slug, descending)
+}
+
+// titleBefore orders normalized titles, then slugs.
+func titleBefore(leftTitle, leftSlug, rightTitle, rightSlug string, descending bool) bool {
+	if comparison := strings.Compare(leftTitle, rightTitle); comparison != 0 {
 		if descending {
 			return comparison > 0
 		}
 		return comparison < 0
 	}
-	return left.Slug < right.Slug
+	return leftSlug < rightSlug
 }
 
 const maxMovieCatalogDirectors = 10
