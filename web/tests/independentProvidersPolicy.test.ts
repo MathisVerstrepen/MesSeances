@@ -51,6 +51,12 @@ const cases = {
     url: 'https://ville-barentin.notre-billetterie.fr/billets?kld=CINE&spec=568&seance=701',
     otherTheater: 'notrebilletterie-ville',
   },
+  cinemasites: {
+    showing: 'cinemasites-showing-lepalace-martigues-108569',
+    theater: 'cinemasites-lepalace-martigues',
+    url: 'https://www.cinema-lepalace.com/reservation/108569',
+    otherTheater: 'cinemasites-lepalace',
+  },
 } as const
 
 function parity(
@@ -84,6 +90,7 @@ test('SCARE, Webedia, Cotecine and Ciné Digital accept canonical public HTTPS l
     'cotecine',
     'cinedigital',
     'notrebilletterie',
+    'cinemasites',
   ] as const) {
     const c = cases[provider]
     parity(provider, c.url, true, c.showing, c.theater)
@@ -124,6 +131,7 @@ test('SCARE s, Webedia b, Cotecine a and Ciné Digital i selections round-trip o
     ['cotecine', 'a1824-628177-1796758200'],
     ['cinedigital', 'iparisleciney-90'],
     ['notrebilletterie', 'hville-barentin-701'],
+    ['cinemasites', 'llepalace-martigues-108569'],
   ] as const) {
     const key = `${provider}:${cases[provider].showing}`
     assert.equal(serializeShowtimeSelection([key]), token)

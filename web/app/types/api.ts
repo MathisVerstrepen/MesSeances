@@ -33,6 +33,7 @@ export type Provider =
   | 'cotecine'
   | 'cinedigital'
   | 'notrebilletterie'
+  | 'cinemasites'
 /** Providers of independent cinemas, shown as one public chain. */
 export type IndependentProvider =
   | 'ticketingcine'
@@ -41,6 +42,7 @@ export type IndependentProvider =
   | 'cotecine'
   | 'cinedigital'
   | 'notrebilletterie'
+  | 'cinemasites'
 /** Brands of cinemas read through one of those platforms. */
 export type CinemaBrand =
   | 'utopia'

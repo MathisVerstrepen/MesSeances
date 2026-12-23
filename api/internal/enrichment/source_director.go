@@ -17,7 +17,7 @@ import (
 // the director does.
 //
 // Some providers also give the production year (Ciné Digital, the TicketingCiné
-// family, Cinéville). With the director, it stands in for a runtime that
+// family, Cinéville, the American Cosmograph). With the director, it stands in for a runtime that
 // disagrees: Ciné Digital publishes many provisional ones.
 
 // sourceYearTolerance bounds the gap between the source's production year and

@@ -11,7 +11,7 @@ import (
 func TestPublicChainGroupsIndependentProviders(t *testing.T) {
 	for _, provider := range SourceProviders() {
 		want := provider
-		if provider == ProviderTicketingcine || provider == ProviderScare || provider == ProviderWebedia || provider == ProviderCotecine || provider == ProviderCinedigital || provider == ProviderNotreBilletterie {
+		if provider == ProviderTicketingcine || provider == ProviderScare || provider == ProviderWebedia || provider == ProviderCotecine || provider == ProviderCinedigital || provider == ProviderNotreBilletterie || provider == ProviderCinemaSites {
 			want = ChainIndependent
 		}
 		id := string(provider) + "-1"
@@ -28,7 +28,7 @@ func TestPublicChainGroupsIndependentProviders(t *testing.T) {
 	if !chainMatches("INDEPENDANTS", ProviderScare, "scare-1") || chainMatches("independants", ProviderUGC, "ugc-1") || chainMatches("scare", ProviderWebedia, "webedia-1") {
 		t.Fatal("chain matching")
 	}
-	if len(IndependentProviders()) != 6 {
+	if len(IndependentProviders()) != 7 {
 		t.Fatal("independent providers")
 	}
 }

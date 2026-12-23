@@ -9,6 +9,7 @@ import (
 
 	"messeances/api/internal/cgr"
 	"messeances/api/internal/cinedigital"
+	"messeances/api/internal/cinemasites"
 	"messeances/api/internal/cinemovida"
 	"messeances/api/internal/cineode"
 	"messeances/api/internal/cineville"
@@ -64,6 +65,7 @@ var providerRegistry = [...]providerTraits{
 	{target: TargetCotecine, budget: fetchBudgetCrawl, enrichUnknownRuntime: true, classify: classifyProgramProxy},
 	{target: TargetCinedigital, enrichUnknownRuntime: true, classify: classifyProxy},
 	{target: TargetNotreBilletterie, enrichUnknownRuntime: true, classify: classifyProgramProxy},
+	{target: TargetCinemaSites, enrichUnknownRuntime: true, classify: classifyProgramProxy},
 }
 
 // sourceOutcome maps the summary counters most providers share.
@@ -404,6 +406,44 @@ func CinedigitalConnector(newClient func() (cinedigital.Getter, error), sources 
 			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
 			outcome.Skipped = s.Skipped
 			return outcome
+		},
+	}
+}
+
+// CinemaSitesConnector serves the cinemas read on their own website, listed in
+// sync_sources: the source key selects the reader of the site and params hold
+// the cinema name and address. A source whose params do not decode keeps empty
+// fields, which the synchronizer rejects.
+func CinemaSitesConnector(newClient func() (cinemasites.Getter, error), sources SourceLister) *SourceConnector[cinemasites.Getter, cinemasites.SyncOptions, cinemasites.SyncSummary] {
+	return &SourceConnector[cinemasites.Getter, cinemasites.SyncOptions, cinemasites.SyncSummary]{
+		target: TargetCinemaSites, newClient: newClient, sync: cinemasites.Sync, sources: sources,
+		options: func(from string, now time.Time) cinemasites.SyncOptions {
+			return cinemasites.SyncOptions{From: from, Now: now}
+		},
+		withSources: func(o cinemasites.SyncOptions, sources []syncsource.Source) cinemasites.SyncOptions {
+			o.Sources = make([]cinemasites.Source, len(sources))
+			for i, source := range sources {
+				o.Sources[i] = cinemasites.Source{Cinema: source.Key}
+				var params struct {
+					Name       string `json:"name"`
+					Address    string `json:"address"`
+					PostalCode string `json:"postal_code"`
+					City       string `json:"city"`
+				}
+				if json.Unmarshal(source.Params, &params) != nil {
+					continue
+				}
+				o.Sources[i] = cinemasites.Source{Cinema: source.Key, Name: params.Name, Address: params.Address, PostalCode: params.PostalCode, City: params.City}
+			}
+			return o
+		},
+		report: func(e *ProductionExecutor, s cinemasites.SyncSummary, _ error, _ *[]string) {
+			if s.FilmPageFailures > 0 {
+				e.logger.Info("cinemasites_source_summary", "film_page_failures", s.FilmPageFailures)
+			}
+		},
+		outcome: func(s cinemasites.SyncSummary) SyncOutcome {
+			return sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
 		},
 	}
 }

@@ -67,6 +67,7 @@ const providers = [
   'cotecine',
   'cinedigital',
   'notrebilletterie',
+  'cinemasites',
 ] as const
 const targets = ['all', ...providers] as const
 const activeJob = computed(() =>
@@ -123,6 +124,7 @@ const targetLabels = {
   cotecine: 'Cotecine',
   cinedigital: 'Ciné Digital',
   notrebilletterie: 'Notre-Billetterie',
+  cinemasites: 'Sites de cinémas',
 } satisfies Record<AdminSyncTarget, string>
 
 const providerBrands = {
@@ -147,6 +149,7 @@ const providerBrands = {
   cotecine: 'Indépendant',
   cinedigital: 'Indépendant',
   notrebilletterie: 'Indépendant',
+  cinemasites: 'Indépendant',
 } as const satisfies Record<Provider, string>
 
 const providerLabels = {
@@ -171,6 +174,7 @@ const providerLabels = {
   cotecine: 'Cotecine',
   cinedigital: 'Ciné Digital',
   notrebilletterie: 'Notre-Billetterie',
+  cinemasites: 'Sites de cinémas',
 } satisfies Record<Provider, string>
 
 const triggerLabels = {

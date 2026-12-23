@@ -135,8 +135,9 @@ useHead({
       <h1 class="editorial-title">Cinémas sources</h1>
       <p class="mt-3 max-w-3xl text-sm text-muted">
         Cinémas indépendants servis par les connecteurs TicketingCiné, SCARE,
-        Webedia, Cotecine, Ciné Digital et Notre-Billetterie. Seuls les cinémas
-        activés sont synchronisés ; un changement s’applique à la prochaine
+        Webedia, Cotecine, Ciné Digital, Notre-Billetterie et des cinémas lus
+        sur leur propre site. Seuls les cinémas activés sont synchronisés ; un
+        changement s’applique à la prochaine
         <NuxtLink
           to="/admin/sync"
           class="font-semibold text-ink underline underline-offset-2"

@@ -20,6 +20,7 @@ import (
 	"messeances/api/internal/accounts"
 	"messeances/api/internal/cgr"
 	"messeances/api/internal/cinedigital"
+	"messeances/api/internal/cinemasites"
 	"messeances/api/internal/cinemovida"
 	"messeances/api/internal/cineode"
 	"messeances/api/internal/cineville"
@@ -670,6 +671,9 @@ func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.
 			}, sources),
 			synccontrol.NotreBilletterieConnector(func() (notrebilletterie.Getter, error) {
 				return notrebilletterie.NewClient(notrebilletterie.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
+			}, sources),
+			synccontrol.CinemaSitesConnector(func() (cinemasites.Getter, error) {
+				return cinemasites.NewClient(cinemasites.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
 			}, sources),
 		},
 	}
