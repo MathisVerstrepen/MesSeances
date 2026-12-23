@@ -114,8 +114,8 @@ func (m *Metrics) ObserveScheduleRefresh(result, stage, reason string, duration 
 	m.refreshDuration.WithLabelValues(result).Observe(duration.Seconds())
 }
 
-// ObserveScheduleReloadStage records one stage of a reload: load, week_history
-// or view (validation and indexes).
+// ObserveScheduleReloadStage records one stage of a reload: load, week_history,
+// view (validation and indexes) or prepare (encoded theater catalog).
 func (m *Metrics) ObserveScheduleReloadStage(stage string, duration time.Duration) {
 	m.reloadStages.WithLabelValues(stage).Observe(duration.Seconds())
 	m.reloadLastStages.WithLabelValues(stage).Set(duration.Seconds())

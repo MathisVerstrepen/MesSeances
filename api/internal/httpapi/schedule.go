@@ -80,16 +80,27 @@ func (api *API) fullTheaterCatalog(w http.ResponseWriter, r *http.Request) {
 // currentTheaterImages returns current photo metadata, or nil when photos are
 // disabled or the lookup fails or exceeds its deadline.
 func (api *API) currentTheaterImages(r *http.Request) map[string]cinemaimage.PublicImage {
-	if api.publicTheaterImages == nil {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-	defer cancel()
-	current, err := api.publicTheaterImages.PublicImages(ctx)
-	if err != nil || ctx.Err() != nil || len(current) == 0 {
+	current, err := readTheaterImages(r.Context(), api.publicTheaterImages)
+	if err != nil {
 		return nil
 	}
 	return current
+}
+
+func readTheaterImages(ctx context.Context, controller PublicTheaterImageController) (map[string]cinemaimage.PublicImage, error) {
+	if controller == nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	current, err := controller.PublicImages(ctx)
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil || len(current) == 0 {
+		return nil, err
+	}
+	return current, nil
 }
 
 func withTheaterImages(theaters []schedule.TheaterCatalogItem, images map[string]cinemaimage.PublicImage) []publicTheaterCatalogItem {

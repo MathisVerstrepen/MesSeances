@@ -3,6 +3,7 @@ package httpapi
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"weak"
 
 	"github.com/andybalholm/brotli"
 
@@ -19,46 +21,78 @@ import (
 	"messeances/api/internal/schedule"
 )
 
-// theaterCatalogCache keeps the unfiltered theater catalog encoded and
+// TheaterCatalogCache keeps the unfiltered theater catalog encoded and
 // compressed once per immutable schedule snapshot and photo metadata set.
 // Photo metadata is still read on every request, so a photo change or removal
 // is served immediately; only the encoding work is reused.
-type theaterCatalogCache struct {
+type TheaterCatalogCache struct {
 	building sync.Mutex
-	current  atomic.Pointer[theaterCatalogEntry]
+	// Newest first. The previous entry keeps serving the published snapshot
+	// while Prepare encodes the next one.
+	entries atomic.Pointer[[2]*theaterCatalogEntry]
 }
 
 type theaterCatalogEntry struct {
-	view   *schedule.SnapshotView
+	// Weak: an entry must not keep a replaced schedule in memory.
+	view   weak.Pointer[schedule.SnapshotView]
 	images map[string]cinemaimage.PublicImage
 	// tag identifies the JSON body; each encoding derives its own strong ETag.
 	tag                    string
 	identity, gzip, brotli []byte
 }
 
-func (c *theaterCatalogCache) entry(view *schedule.SnapshotView, images map[string]cinemaimage.PublicImage, items func() []publicTheaterCatalogItem) (*theaterCatalogEntry, error) {
-	if entry := c.current.Load(); entry != nil && entry.matches(view, images) {
+// Prepare encodes the catalog of a snapshot about to be published, so that no
+// request waits for its compression. Without it, or after a photo change, the
+// first request builds the entry.
+func (c *TheaterCatalogCache) Prepare(ctx context.Context, service *schedule.Service, controller PublicTheaterImageController, view *schedule.SnapshotView) error {
+	images, err := readTheaterImages(ctx, controller)
+	if err != nil {
+		return err
+	}
+	_, err = c.entry(view, images, func() []publicTheaterCatalogItem {
+		return withTheaterImages(service.TheatersIn(view, schedule.TheaterCatalogQuery{}), images)
+	})
+	return err
+}
+
+func (c *TheaterCatalogCache) entry(view *schedule.SnapshotView, images map[string]cinemaimage.PublicImage, items func() []publicTheaterCatalogItem) (*theaterCatalogEntry, error) {
+	if entry := c.find(view, images); entry != nil {
 		return entry, nil
 	}
 	// Concurrent misses wait for one build instead of each compressing the catalog.
 	c.building.Lock()
 	defer c.building.Unlock()
-	if entry := c.current.Load(); entry != nil && entry.matches(view, images) {
+	if entry := c.find(view, images); entry != nil {
 		return entry, nil
 	}
-	entry, err := buildTheaterCatalogEntry(view, images, items())
+	var latest *theaterCatalogEntry
+	if entries := c.entries.Load(); entries != nil {
+		latest = entries[0]
+	}
+	entry, err := buildTheaterCatalogEntry(view, images, items(), latest)
 	if err != nil {
 		return nil, err
 	}
-	c.current.Store(entry)
+	c.entries.Store(&[2]*theaterCatalogEntry{entry, latest})
 	return entry, nil
 }
 
-func (e *theaterCatalogEntry) matches(view *schedule.SnapshotView, images map[string]cinemaimage.PublicImage) bool {
-	return e.view == view && maps.Equal(e.images, images)
+func (c *TheaterCatalogCache) find(view *schedule.SnapshotView, images map[string]cinemaimage.PublicImage) *theaterCatalogEntry {
+	entries := c.entries.Load()
+	if entries == nil {
+		return nil
+	}
+	for _, entry := range entries {
+		if entry != nil && entry.view == weak.Make(view) && maps.Equal(entry.images, images) {
+			return entry
+		}
+	}
+	return nil
 }
 
-func buildTheaterCatalogEntry(view *schedule.SnapshotView, images map[string]cinemaimage.PublicImage, items []publicTheaterCatalogItem) (*theaterCatalogEntry, error) {
+// buildTheaterCatalogEntry takes the compressed bodies of previous when the
+// catalog is the same: most reloads only bring film metadata.
+func buildTheaterCatalogEntry(view *schedule.SnapshotView, images map[string]cinemaimage.PublicImage, items []publicTheaterCatalogItem, previous *theaterCatalogEntry) (*theaterCatalogEntry, error) {
 	body, err := json.Marshal(items)
 	if err != nil {
 		return nil, err
@@ -66,7 +100,11 @@ func buildTheaterCatalogEntry(view *schedule.SnapshotView, images map[string]cin
 	// Match json.Encoder output used by writeJSON.
 	body = append(body, '\n')
 	sum := sha256.Sum256(body)
-	entry := &theaterCatalogEntry{view: view, images: maps.Clone(images), tag: base64.RawURLEncoding.EncodeToString(sum[:18]), identity: body}
+	entry := &theaterCatalogEntry{view: weak.Make(view), images: maps.Clone(images), tag: base64.RawURLEncoding.EncodeToString(sum[:18]), identity: body}
+	if previous != nil && bytes.Equal(previous.identity, body) {
+		entry.identity, entry.gzip, entry.brotli = previous.identity, previous.gzip, previous.brotli
+		return entry, nil
+	}
 	var compressed bytes.Buffer
 	gz, err := gzip.NewWriterLevel(&compressed, gzip.BestCompression)
 	if err != nil {
