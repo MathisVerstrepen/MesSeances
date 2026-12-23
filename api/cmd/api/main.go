@@ -488,7 +488,7 @@ func newSyncRuntime(ctx context.Context, pool *pgxpool.Pool, store *schedulepg.S
 				return &summary, err
 			}
 		}
-		executor, err := synccontrol.NewProductionExecutor(newSyncExecutorOptions(store, syncsource.NewPostgresStore(pool), proxies, cfg, enrich, time.Now, logger, metrics))
+		executor, err := synccontrol.NewProductionExecutor(newSyncExecutorOptions(store, syncsource.NewPostgresStore(pool), store, proxies, cfg, enrich, time.Now, logger, metrics))
 		if err != nil {
 			return syncRuntime{}, fmt.Errorf("sync configuration is invalid")
 		}
@@ -591,7 +591,7 @@ func runShortlinkRetentionTicks(ctx context.Context, store shortlinkRetentionSto
 	}
 }
 
-func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.SourceLister, proxies []syncproxy.Proxy, cfg runtimeconfig.Config, enrich synccontrol.EnrichFunc, now func() time.Time, logger *slog.Logger, observer synccontrol.SyncObserver) synccontrol.ProductionExecutorOptions {
+func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.SourceLister, posters synccontrol.PosterLister, proxies []syncproxy.Proxy, cfg runtimeconfig.Config, enrich synccontrol.EnrichFunc, now func() time.Time, logger *slog.Logger, observer synccontrol.SyncObserver) synccontrol.ProductionExecutorOptions {
 	return synccontrol.ProductionExecutorOptions{
 		Writer: writer, Now: now, Logger: logger, Observer: observer, Enrich: enrich, OperationTimeout: cfg.Sync.OperationTimeout, EnrichmentTimeout: cfg.Sync.EnrichmentTimeout,
 		Connectors: []synccontrol.Connector{
@@ -651,7 +651,7 @@ func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.
 			}, sources),
 			synccontrol.CotecineConnector(func() (cotecine.Getter, error) {
 				return cotecine.NewClient(cotecine.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
-			}, sources),
+			}, sources, posters),
 			synccontrol.CinedigitalConnector(func() (cinedigital.Getter, error) {
 				return cinedigital.NewClient(cinedigital.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
 			}, sources),

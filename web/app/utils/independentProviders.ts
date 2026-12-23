@@ -27,6 +27,14 @@ export function isSafeCinedigitalPoster(raw: string): boolean {
   return CINEDIGITAL_POSTER.exec(raw)?.[0] === raw
 }
 
+const COTECINE_POSTER =
+  /^https:\/\/static\.cotecine\.fr\/tb\/Affiches\/[0-9]+x[0-9]+\/[A-Za-z0-9_+-]+\.(?:jpeg|jpg|png|webp)$/i
+
+/** Posters a Cotecine cinema uploads itself; the others come from AlloCiné. */
+export function isSafeCotecinePoster(raw: string): boolean {
+  return raw.length <= 2048 && COTECINE_POSTER.exec(raw)?.[0] === raw
+}
+
 export function isPublicHttpsUrl(raw: string): boolean {
   if (raw.length > 2048 || /[\s\\]/.test(raw)) return false
   let url: URL

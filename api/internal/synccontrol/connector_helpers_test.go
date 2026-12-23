@@ -136,7 +136,7 @@ func cinedigitalOf(e *ProductionExecutor) *SourceConnector[cinedigital.Getter, c
 }
 
 func cotecineOf(e *ProductionExecutor) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
-	return connectorOf(e, CotecineConnector(nil, nil))
+	return connectorOf(e, CotecineConnector(nil, nil, nil))
 }
 
 func webediaOf(e *ProductionExecutor) *SourceConnector[webedia.Getter, webedia.SyncOptions, webedia.SyncSummary] {

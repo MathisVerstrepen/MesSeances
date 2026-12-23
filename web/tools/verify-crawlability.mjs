@@ -358,6 +358,9 @@ function safePosterUrl(value) {
       /^https:\/\/(?:cinemedia\.cine\.digital\/medias\/[0-9]+|[a-z][a-z0-9]{2,62}\.cineoffice\.fr\/img)\/[a-f0-9]{2}\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.(?:jpeg|jpg|png|webp)$/.test(
         value,
       ) ||
+      /^https:\/\/static\.cotecine\.fr\/tb\/Affiches\/[0-9]+x[0-9]+\/[A-Za-z0-9_+-]+\.(?:jpeg|jpg|png|webp)$/i.test(
+        value,
+      ) ||
       (value === parsed.href &&
         value.length <= 2048 &&
         /^https:\/\/srv-web-vista\.mk2\.com\/CDN\/media\/entity\/get\/FilmPosterGraphic\/HO[0-9]{1,117}$/.test(

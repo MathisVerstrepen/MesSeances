@@ -217,7 +217,7 @@ func TestSourceConnectorPassesEnabledSourcesToSync(t *testing.T) {
 }
 
 func TestCotecineConnectorDecodesSources(t *testing.T) {
-	connector := CotecineConnector(nil, nil)
+	connector := CotecineConnector(nil, nil, posterFixture{"1": "https://static.cotecine.fr/a.jpg"})
 	options := connector.withSources(connector.options("2026-12-22", time.Now()), []syncsource.Source{
 		{Key: "577", Website: "https://a.example/", Params: json.RawMessage(`{"address":"1 rue A","postal_code":"75002","city":"Paris","mode":"ticketing","excluded_films":["1","2"]}`)},
 		{Key: "4630", Website: "https://b.example/", Params: json.RawMessage(`{"address":"1 rue B","postal_code":"75008","city":"Paris"}`)},
@@ -231,6 +231,18 @@ func TestCotecineConnectorDecodesSources(t *testing.T) {
 	if !reflect.DeepEqual(options.Sources, want) {
 		t.Fatalf("sources=%+v", options.Sources)
 	}
+	if posters, err := options.StoredPosters(t.Context()); err != nil || posters["1"] == "" {
+		t.Fatalf("posters=%v err=%v", posters, err)
+	}
+}
+
+type posterFixture map[string]string
+
+func (f posterFixture) MoviePosters(_ context.Context, provider schedule.Provider) (map[string]string, error) {
+	if provider != schedule.ProviderCotecine {
+		return nil, errors.New("unexpected provider")
+	}
+	return f, nil
 }
 
 func TestCinedigitalConnectorDecodesSources(t *testing.T) {

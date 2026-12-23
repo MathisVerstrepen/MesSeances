@@ -1,6 +1,7 @@
 package synccontrol
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -323,11 +324,17 @@ func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLi
 // site base URL and params the cinema address, plus "mode" and "excluded_films"
 // for a cinema read from its ticketing funnel. A source whose params do not
 // decode keeps an empty address, which the synchronizer rejects.
-func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
+func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister, posters PosterLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
 	return &SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary]{
 		target: TargetCotecine, newClient: newClient, sync: cotecine.Sync, sources: sources,
 		options: func(from string, now time.Time) cotecine.SyncOptions {
-			return cotecine.SyncOptions{From: from, Now: now}
+			options := cotecine.SyncOptions{From: from, Now: now}
+			if posters != nil {
+				options.StoredPosters = func(ctx context.Context) (map[string]string, error) {
+					return posters.MoviePosters(ctx, schedule.ProviderCotecine)
+				}
+			}
+			return options
 		},
 		withSources: func(o cotecine.SyncOptions, sources []syncsource.Source) cotecine.SyncOptions {
 			o.Sources = make([]cotecine.Source, len(sources))
@@ -347,6 +354,11 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 				o.Sources[i].Mode, o.Sources[i].ExcludedFilms = params.Mode, params.ExcludedFilms
 			}
 			return o
+		},
+		report: func(e *ProductionExecutor, s cotecine.SyncSummary, _ error, _ *[]string) {
+			if s.PosterFailures > 0 {
+				e.logger.Info("cotecine_source_summary", "poster_failures", s.PosterFailures)
+			}
 		},
 		outcome: func(s cotecine.SyncSummary) SyncOutcome {
 			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)

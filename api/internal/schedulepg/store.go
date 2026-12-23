@@ -55,6 +55,27 @@ func (s *Store) CurrentVersion(ctx context.Context) (int64, error) {
 	return revision.ScheduleVersion, err
 }
 
+// MoviePosters returns the posters of a provider's published movies by movie ID.
+func (s *Store) MoviePosters(ctx context.Context, provider schedule.Provider) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT m.provider_id, m.poster_url FROM movies m JOIN schedule_snapshot s ON s.singleton AND s.version=m.generation_id WHERE m.provider=$1 AND m.poster_url<>''`, string(provider))
+	if err != nil {
+		return nil, fmt.Errorf("read movie posters failed")
+	}
+	defer rows.Close()
+	posters := map[string]string{}
+	for rows.Next() {
+		var id, poster string
+		if rows.Scan(&id, &poster) != nil {
+			return nil, fmt.Errorf("read movie posters failed")
+		}
+		posters[id] = poster
+	}
+	if rows.Err() != nil {
+		return nil, fmt.Errorf("read movie posters failed")
+	}
+	return posters, nil
+}
+
 func rollbackScheduleTx(tx pgx.Tx) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

@@ -163,3 +163,20 @@ test('Ciné Digital posters come from the shared library or the cinema itself', 
     assert.equal(crawler.safePosterUrl(url), expected ? url : null, url)
   }
 })
+
+test('Cotecine posters come from its poster folder', () => {
+  const folder = 'https://static.cotecine.fr/tb/Affiches/340x453'
+  for (const [url, expected] of [
+    [`${folder}/3054_639701_SB_20213_1797932908.JPG`, true],
+    [`${folder}/4330_639518.jpg`, true],
+    [`${folder}/TIGER+5.JPG`, true],
+    [`${folder}/../4330_639518.jpg`, false],
+    [`${folder}/4330_639518.jpg?x=1`, false],
+    ['http://static.cotecine.fr/tb/Affiches/340x453/1.jpg', false],
+    ['https://static.cotecine.fr/img/tags/tag_vf_new.png', false],
+    ['https://static.cotecine.fr.evil.example/tb/Affiches/1x1/1.jpg', false],
+  ] as const) {
+    assert.equal(safePosterUrl(url), expected ? url : null, url)
+    assert.equal(crawler.safePosterUrl(url), expected ? url : null, url)
+  }
+})
