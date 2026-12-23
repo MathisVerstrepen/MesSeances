@@ -324,14 +324,17 @@ func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLi
 // site base URL and params the cinema address, plus "mode" and "excluded_films"
 // for a cinema read from its ticketing funnel. A source whose params do not
 // decode keeps an empty address, which the synchronizer rejects.
-func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister, posters PosterLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
+func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister, details MovieDetailLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
 	return &SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary]{
 		target: TargetCotecine, newClient: newClient, sync: cotecine.Sync, sources: sources,
 		options: func(from string, now time.Time) cotecine.SyncOptions {
 			options := cotecine.SyncOptions{From: from, Now: now}
-			if posters != nil {
+			if details != nil {
 				options.StoredPosters = func(ctx context.Context) (map[string]string, error) {
-					return posters.MoviePosters(ctx, schedule.ProviderCotecine)
+					return details.MoviePosters(ctx, schedule.ProviderCotecine)
+				}
+				options.KnownRuntimes = func(ctx context.Context) (map[string]schedule.KnownRuntime, error) {
+					return details.KnownRuntimes(ctx, schedule.ProviderCotecine)
 				}
 			}
 			return options
@@ -356,8 +359,8 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 			return o
 		},
 		report: func(e *ProductionExecutor, s cotecine.SyncSummary, _ error, _ *[]string) {
-			if s.PosterFailures > 0 {
-				e.logger.Info("cotecine_source_summary", "poster_failures", s.PosterFailures)
+			if s.BookingFailures > 0 {
+				e.logger.Info("cotecine_source_summary", "booking_failures", s.BookingFailures)
 			}
 		},
 		outcome: func(s cotecine.SyncSummary) SyncOutcome {

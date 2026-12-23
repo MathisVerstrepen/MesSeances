@@ -125,6 +125,18 @@ type TheaterRecord struct {
 	Longitude      *float64 `json:"-"`
 }
 
+// KnownRuntime is what earlier synchronizations and TMDB tell of a source
+// movie's length, in minutes; 0 when unknown.
+type KnownRuntime struct {
+	// Source is the runtime the movie was last matched or published with.
+	Source int
+	// Reference is the runtime of its confirmed TMDB match.
+	Reference int
+	// Settled reports a match or a rejection, which a new source runtime would
+	// put in question.
+	Settled bool
+}
+
 type MovieRecord struct {
 	SourceTrailer   *trailer.Media `json:"-"`
 	TrailerObserved bool           `json:"-"`

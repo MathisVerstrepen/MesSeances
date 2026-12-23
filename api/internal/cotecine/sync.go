@@ -55,6 +55,9 @@ type SyncOptions struct {
 	// StoredPosters returns the published posters by film id, which are not
 	// fetched again. Nil when there are none.
 	StoredPosters func(context.Context) (map[string]string, error)
+	// KnownRuntimes returns what is known of the films' runtimes by film id.
+	// Nil when nothing is.
+	KnownRuntimes func(context.Context) (map[string]schedule.KnownRuntime, error)
 }
 
 type SyncSummary struct {
@@ -65,10 +68,10 @@ type SyncSummary struct {
 	// MovieConflicts counts films whose title or runtime differed from the
 	// record kept for an earlier site.
 	MovieConflicts int
-	// PosterFailures counts films whose booking page could not be read; their
-	// poster is searched again at the next synchronization.
-	PosterFailures int
-	GeneratedAt    time.Time
+	// BookingFailures counts films whose booking page could not be read; their
+	// poster and runtime are searched again at the next synchronization.
+	BookingFailures int
+	GeneratedAt     time.Time
 }
 
 func validSource(s Source) bool {
@@ -114,7 +117,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 			}
 		}
 	}
-	if summary.PosterFailures, err = addPosters(ctx, getter, options, programmes, builder); err != nil {
+	if summary.BookingFailures, err = addBookingDetails(ctx, getter, options, programmes, builder); err != nil {
 		return result, summary, err
 	}
 	for i, p := range programmes {
