@@ -423,8 +423,20 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         utilisateur, l’URL complète et sa chaîne de requête, les corps des
         requêtes et réponses, les identifiants de connexion, mots de passe et
         jetons, les détails des proxys, ainsi que la valeur d’une panique
-        récupérée et sa pile d’appels. Aucun journal de requêtes distinct du
-        reverse proxy ou de l’hôte n’est conservé.
+        récupérée et sa pile d’appels.
+      </p>
+      <p>
+        Le serveur web placé devant le site et l’API (reverse proxy) tient un
+        journal d’accès distinct. Pour chaque requête, il enregistre l’adresse
+        IP complète, la date et l’heure, la méthode, l’adresse demandée avec ses
+        éventuels paramètres, le statut, la taille et la durée de la réponse, la
+        page d’origine indiquée par le navigateur et l’agent utilisateur. Il
+        n’enregistre ni les cookies ni le corps des requêtes et réponses. Son
+        journal d’erreurs peut aussi contenir l’adresse IP et l’adresse demandée
+        lors d’un incident. Ces journaux servent à sécuriser le service, à
+        repérer les usages abusifs, à diagnostiquer les incidents et à suivre
+        l’utilisation de l’API publique par des applications tierces. Ils ne
+        servent ni à la publicité ni au profilage des visiteurs.
       </p>
 
       <h3>Affiches et images distantes</h3>
@@ -518,10 +530,11 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <li>
           <strong>Administrer et sécuriser le service :</strong>
           contrôler l’accès à l’espace restreint, prévenir les accès non
-          autorisés et les abus, et détecter, diagnostiquer puis corriger les
-          incidents techniques. Ces traitements reposent sur l’intérêt légitime
-          de l’éditeur à assurer la sécurité, la disponibilité et le bon
-          fonctionnement du service, conformément à l’<a
+          autorisés et les abus, détecter, diagnostiquer puis corriger les
+          incidents techniques, et suivre l’utilisation de l’API publique, y
+          compris au moyen des journaux d’accès du serveur web. Ces traitements
+          reposent sur l’intérêt légitime de l’éditeur à assurer la sécurité, la
+          disponibilité et le bon fonctionnement du service, conformément à l’<a
             href="https://www.cnil.fr/fr/reglement-europeen-protection-donnees/chapitre2#Article6"
             >article 6, paragraphe 1, point f), du RGPD</a
           >.
@@ -726,8 +739,9 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
             l’hôte, leur conservation est limitée à 30 jours au maximum. Les
             diagnostics persistés des synchronisations terminées sont supprimés
             après 30 jours ; les synchronisations en cours sont exclues de cette
-            suppression. Aucun journal de requêtes distinct du reverse proxy ou
-            de l’hôte n’est conservé.
+            suppression. Les journaux d’accès et d’erreurs du serveur web, qui
+            contiennent l’adresse IP, sont conservés sur ce même VPS pendant 30
+            jours au maximum, puis supprimés automatiquement.
           </dd>
         </div>
         <div>
@@ -877,7 +891,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 21 décembre 2026. Cette politique sera mise à
+        Dernière mise à jour : 23 décembre 2026. Cette politique sera mise à
         jour si les traitements, prestataires ou obligations applicables
         évoluent.
       </p>

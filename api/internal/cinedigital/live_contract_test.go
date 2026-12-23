@@ -18,7 +18,7 @@ var seededSources = []string{
 	"../database/migrations/113_cinedigital_sources.sql",
 	"../database/migrations/114_cinedigital_regional_sources.sql",
 	"../database/migrations/115_missing_provider_cinemas.sql",
-	"../database/migrations/121_vendor_lookup_sources.sql",
+	"../database/migrations/122_vendor_lookup_sources.sql",
 }
 
 var seededRow = regexp.MustCompile(`\('cinedigital', '([a-z0-9]+)', '(?:[^']|'')*', '([^']+)', (?:'[0-9]+'|NULL), '((?:[^']|'')*)'::jsonb\)`)

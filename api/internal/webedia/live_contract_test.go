@@ -20,7 +20,7 @@ var seededSources = []string{
 	"../database/migrations/102_cotecine_moved_cinemas.sql",
 	"../database/migrations/111_paris_area_sources.sql",
 	"../database/migrations/115_missing_provider_cinemas.sql",
-	"../database/migrations/121_vendor_lookup_sources.sql",
+	"../database/migrations/122_vendor_lookup_sources.sql",
 }
 
 // This opt-in contract synchronizes every seeded cinema through proxies, one
