@@ -89,10 +89,11 @@ Before publishing figures:
 - Ignore outdated screenings: the history keeps cancelled and reissued ones.
 - Look films up by ID, not by title. A title search missed one film of a cycle.
 - Reopen each linked page and check that the screening is still listed.
+- The production `showtimes` table can hold two generations of the same programme. Keep only the latest `generation_id`, or every count doubles. Compare the total with `/statistiques`.
 - The public API returns times in UTC: convert them to Paris time.
 - If the text says "ce soir" or "demain", the post must go out that day. Rewrite it if the date moves.
 
-Write in French, address readers with "vous", one idea per post. Link to the most precise page (film, cinema or city), not the home page, and add `?utm_source=<x|facebook|instagram|threads>&utm_medium=social&utm_campaign=<duel|classement|derniere-chance|pepite>`. Instagram and Threads already add `utm_source=ig` and `utm_source=threads` to their profile link.
+Write in French, address readers with "vous", one idea per post. Link to the most precise page (film, cinema or city), not the home page, and add `?utm_source=<x|facebook|instagram|threads>&utm_medium=social&utm_campaign=<duel|classement|derniere-chance|pepite|noel>`. For a city on one day, use `/ville/<city>?date=<YYYY-MM-DD>` (add `&selection=classics` for older films). Do not link a prefilled `/recherche` on all cinemas: it only shows the first few in alphabetical order. Instagram and Threads already add `utm_source=ig` and `utm_source=threads` to their profile link.
 
 Judge results in Umami on booking clicks and return visits, not on likes.
 
@@ -120,7 +121,8 @@ A draft never goes out by itself, even when its date passes. After approval:
 Known quirks:
 
 - The Postiz Instagram preview cuts about 5 % off the top and bottom of a 4:5 image. The stored file is intact, and Instagram accepts 4:5.
-- Uploading through the interface reduced a 1600 x 900 image to 1000 x 562, but kept a 1080 x 1350 one intact. Check the size of the stored file.
+- Uploading through the interface may shrink an image to 1000 px (1600 x 900 became 1000 x 562, 1080 x 1350 became 800 x 1000). Check the size of the file Postiz serves. If it shrank, write the original over that same file in `/uploads` of the `postiz-postiz-1` container (`docker exec -i … sh -c 'cat > <path>'`), then compare the checksums.
+- In a narrow window, "Insert Media" is only an icon: the first one under the text.
 
 ### Scheduling on X
 
