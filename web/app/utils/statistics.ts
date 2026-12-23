@@ -62,6 +62,7 @@ export const statisticsChainLabels = {
   webedia: 'Webedia',
   cotecine: 'Cotecine',
   cinedigital: 'Ciné Digital',
+  notrebilletterie: 'Notre-Billetterie',
   ...CINEMA_BRAND_LABELS,
   independants: 'Cinémas indépendants',
 } as const satisfies Record<Provider | CinemaChain, string>
@@ -179,6 +180,7 @@ export function parseStatisticsQuery(
       'webedia',
       'cotecine',
       'cinedigital',
+      'notrebilletterie',
       ...CINEMA_BRANDS,
       'independants',
     ])

@@ -16,6 +16,7 @@ import (
 	"messeances/api/internal/megarama"
 	"messeances/api/internal/mk2"
 	"messeances/api/internal/noecinemas"
+	"messeances/api/internal/notrebilletterie"
 	"messeances/api/internal/ocine"
 	"messeances/api/internal/pathe"
 	"messeances/api/internal/scare"
@@ -129,6 +130,12 @@ func skipSourceProviders(e *ProductionExecutor) {
 	cotecineOf(e).sources = staticSources{}
 	cinedigitalOf(e).newClient = func() (cinedigital.Getter, error) { return nil, errors.New("unused") }
 	cinedigitalOf(e).sources = staticSources{}
+	notrebilletterieOf(e).newClient = func() (notrebilletterie.Getter, error) { return nil, errors.New("unused") }
+	notrebilletterieOf(e).sources = staticSources{}
+}
+
+func notrebilletterieOf(e *ProductionExecutor) *SourceConnector[notrebilletterie.Getter, notrebilletterie.SyncOptions, notrebilletterie.SyncSummary] {
+	return connectorOf(e, NotreBilletterieConnector(nil, nil))
 }
 
 func cinedigitalOf(e *ProductionExecutor) *SourceConnector[cinedigital.Getter, cinedigital.SyncOptions, cinedigital.SyncSummary] {

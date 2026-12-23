@@ -220,7 +220,8 @@ export function safeBookingUrl(
     expectedProvider === 'scare' ||
     expectedProvider === 'webedia' ||
     expectedProvider === 'cotecine' ||
-    expectedProvider === 'cinedigital'
+    expectedProvider === 'cinedigital' ||
+    expectedProvider === 'notrebilletterie'
   ) {
     const independent = raw
       ? safeIndependentBooking(expectedProvider, raw, showtimeId, theaterId)

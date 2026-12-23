@@ -37,6 +37,7 @@ import (
 	"messeances/api/internal/megarama"
 	"messeances/api/internal/mk2"
 	"messeances/api/internal/noecinemas"
+	"messeances/api/internal/notrebilletterie"
 	"messeances/api/internal/observability"
 	"messeances/api/internal/ocine"
 	"messeances/api/internal/pathe"
@@ -654,6 +655,9 @@ func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.
 			}, sources, details),
 			synccontrol.CinedigitalConnector(func() (cinedigital.Getter, error) {
 				return cinedigital.NewClient(cinedigital.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
+			}, sources),
+			synccontrol.NotreBilletterieConnector(func() (notrebilletterie.Getter, error) {
+				return notrebilletterie.NewClient(notrebilletterie.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
 			}, sources),
 		},
 	}

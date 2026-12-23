@@ -25,6 +25,7 @@ export const THEATER_PROVIDER_COLORS = {
   webedia: '#78716c',
   cotecine: '#78716c',
   cinedigital: '#78716c',
+  notrebilletterie: '#78716c',
 } satisfies Record<Provider, string>
 
 // Brands override the color of the platform their cinemas are read through.
@@ -58,6 +59,7 @@ export const THEATER_PROVIDER_LABELS = {
   webedia: 'Cinémas indépendants',
   cotecine: 'Cinémas indépendants',
   cinedigital: 'Cinémas indépendants',
+  notrebilletterie: 'Cinémas indépendants',
 } satisfies Record<Provider, string>
 
 // One legend entry per distinct label: independent providers share theirs.

@@ -13,6 +13,7 @@ import (
 	"messeances/api/internal/cinedigital"
 	"messeances/api/internal/cotecine"
 	"messeances/api/internal/majestic"
+	"messeances/api/internal/notrebilletterie"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncproxy"
 	"messeances/api/internal/syncsource"
@@ -42,7 +43,7 @@ func TestProviderRegistryCoversEverySourceProviderOnce(t *testing.T) {
 }
 
 func TestProviderTargetsFollowCanonicalOrder(t *testing.T) {
-	want := []Target{TargetUGC, TargetKinepolis, TargetPathe, TargetCGR, TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital}
+	want := []Target{TargetUGC, TargetKinepolis, TargetPathe, TargetCGR, TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital, TargetNotreBilletterie}
 	if got := ProviderTargets(); !slices.Equal(got, want) {
 		t.Fatalf("targets=%v", got)
 	}
@@ -55,7 +56,7 @@ func TestProviderTargetsFollowCanonicalOrder(t *testing.T) {
 }
 
 func TestProviderTraitsPreserveRunPolicies(t *testing.T) {
-	unknownRuntime := []Target{TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital}
+	unknownRuntime := []Target{TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital, TargetNotreBilletterie}
 	budgets := map[Target]fetchBudget{TargetCineode: fetchBudgetOperation, TargetCinemovida: fetchBudgetCrawl, TargetOcine: fetchBudgetCrawl, TargetWebedia: fetchBudgetCrawl, TargetCotecine: fetchBudgetCrawl}
 	for _, target := range ProviderTargets() {
 		traits, ok := traitsFor(target)
@@ -266,6 +267,26 @@ func TestCinedigitalConnectorDecodesSources(t *testing.T) {
 		t.Fatalf("sources=%+v", options.Sources)
 	}
 	if outcome := connector.outcome(cinedigital.SyncSummary{Cinemas: 1, Skipped: 2}); outcome.Cinemas != 1 || outcome.Skipped != 2 {
+		t.Fatalf("outcome=%+v", outcome)
+	}
+}
+
+func TestNotreBilletterieConnectorDecodesSources(t *testing.T) {
+	connector := NotreBilletterieConnector(nil, nil)
+	options := connector.withSources(connector.options("2026-12-23", time.Now()), []syncsource.Source{
+		{Key: "larose", Params: json.RawMessage(`{"name":"Le Méliès","address":"11 rue Traversière","postal_code":"59650","city":"Villeneuve-d'Ascq","calendar":"CINE{season}","film_pages":"larose"}`)},
+		{Key: "merysuroise", Params: json.RawMessage(`{"calendar":"CINE","hall":"LUCIN"}`)},
+		{Key: "autre", Params: json.RawMessage(`{"name":"Autre","calendar":3}`)},
+	})
+	want := []notrebilletterie.Source{
+		{Cinema: "larose", Name: "Le Méliès", Address: "11 rue Traversière", PostalCode: "59650", City: "Villeneuve-d'Ascq", Calendar: "CINE{season}", FilmPages: notrebilletterie.FilmPagesLaRose},
+		{Cinema: "merysuroise", Calendar: "CINE", Hall: "LUCIN"},
+		{Cinema: "autre"},
+	}
+	if !reflect.DeepEqual(options.Sources, want) {
+		t.Fatalf("sources=%+v", options.Sources)
+	}
+	if outcome := connector.outcome(notrebilletterie.SyncSummary{Cinemas: 1, Skipped: 2}); outcome.Cinemas != 1 || outcome.Skipped != 2 {
 		t.Fatalf("outcome=%+v", outcome)
 	}
 }
