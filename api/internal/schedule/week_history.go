@@ -74,10 +74,11 @@ type WeekHistoryReader interface {
 	LoadWeekHistory(context.Context) (WeekHistory, error)
 }
 
-// weekHistoryCount is one retained count keyed like snapshot movies.
+// weekHistoryCount is one retained count, keyed by movie slot and by theater
+// position, -1 for a theater that left the schedule.
 type weekHistoryCount struct {
-	slug        string
-	theaterID   string
+	movie       int
+	theater     int
 	serviceDate string
 	count       int
 }
@@ -120,10 +121,19 @@ func ValidateWeekHistory(data Dataset) error {
 	return nil
 }
 
-func buildWeekHistory(data Dataset) []weekHistoryCount {
-	counts := make([]weekHistoryCount, len(data.WeekHistory))
-	for i, row := range data.WeekHistory {
-		counts[i] = weekHistoryCount{slug: publicMovieIDSlug(row.PublicMovieID), theaterID: row.TheaterID, serviceDate: row.ServiceDate, count: row.Count}
+// buildWeekHistory leaves out the counts of movies without a page.
+func buildWeekHistory(view *SnapshotView) []weekHistoryCount {
+	counts := make([]weekHistoryCount, 0, len(view.data.WeekHistory))
+	for _, row := range view.data.WeekHistory {
+		movie, ok := view.movieBySlug[publicMovieIDSlug(row.PublicMovieID)]
+		if !ok {
+			continue
+		}
+		theater, ok := view.theaterByID[row.TheaterID]
+		if !ok {
+			theater = -1
+		}
+		counts = append(counts, weekHistoryCount{movie: movie.slot, theater: theater, serviceDate: row.ServiceDate, count: row.Count})
 	}
 	return counts
 }

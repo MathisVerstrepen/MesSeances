@@ -37,6 +37,8 @@ type movieTitleVariant struct {
 }
 
 type movieIndex struct {
+	// slot numbers the pages of movieBySlug, for counters kept in slices.
+	slot          int
 	firstShowtime int
 	variants      []movieTitleVariant
 	publicMovie   int
@@ -61,12 +63,15 @@ type SnapshotView struct {
 	movieAlias          map[string]string
 	// nonFilmMovies holds the canonical slugs of activity, talk and on-site
 	// show pages, which stay on cinema programmes but leave film listings.
-	nonFilmMovies    map[string]bool
-	publicMovieByID  map[int64]int
-	movieOrder       []string
-	allMovieOrder    []string
-	movieDate        map[movieDateKey][]int
-	movieDates       map[string][]string
+	nonFilmMovies   map[string]bool
+	publicMovieByID map[int64]int
+	movieOrder      []string
+	allMovieOrder   []string
+	movieDate       map[movieDateKey][]int
+	movieDates      map[string][]string
+	// showtimeMovie holds the slot of each session's film page. Catalog requests
+	// read every session: they must neither build slugs nor look them up.
+	showtimeMovie    []int32
 	weekHistory      []weekHistoryCount
 	theaterPositions []int
 	theaterCatalog   []int
@@ -122,6 +127,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 		publicMovieByID:     make(map[int64]int),
 		movieDate:           make(map[movieDateKey][]int),
 		movieDates:          make(map[string][]string),
+		showtimeMovie:       make([]int32, len(data.Showtimes)),
 		theaterPositions:    make([]int, len(data.Theaters)),
 		theaterCatalog:      make([]int, len(data.Theaters)),
 		theaterRank:         make([]int, len(data.Theaters)),
@@ -129,7 +135,6 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 	}
 	classifyLiveShows(&view.data)
 	hidden := removeHiddenSessions(&view.data)
-	view.weekHistory = buildWeekHistory(view.data)
 	if len(revisions) > 0 {
 		view.revision = revisions[0]
 		view.catalogRevision = fmt.Sprintf("schedule:%d;enrichment:%d", revisions[0].ScheduleVersion, revisions[0].EnrichmentVersion)
@@ -144,7 +149,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 			continue
 		}
 		slug := publicMovieIDSlug(movie.ID)
-		view.movieBySlug[slug] = movieIndex{firstShowtime: -1, publicMovie: position}
+		view.movieBySlug[slug] = movieIndex{slot: len(view.movieBySlug), firstShowtime: -1, publicMovie: position}
 		view.allMovieOrder = append(view.allMovieOrder, slug)
 		if !movie.nonFilm().ListedWithFilms() {
 			view.nonFilmMovies[slug] = true
@@ -235,6 +240,10 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 			view.movieDates[slug] = append(view.movieDates[slug], showing.ServiceDate)
 		}
 		movie, exists := view.movieBySlug[slug]
+		if !exists {
+			movie.slot = len(view.movieBySlug)
+		}
+		view.showtimeMovie[position] = int32(movie.slot)
 		if !exists || movie.firstShowtime < 0 {
 			movie.firstShowtime = position
 			view.movieOrder = append(view.movieOrder, slug)
@@ -250,6 +259,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 		movie.variants[variantPosition].count++
 		view.movieBySlug[slug] = movie
 	}
+	view.weekHistory = buildWeekHistory(view)
 	for bucket := range view.cityBuckets {
 		for slug := range cityMovies[bucket] {
 			view.cityBuckets[bucket].movieSlugs = append(view.cityBuckets[bucket].movieSlugs, slug)

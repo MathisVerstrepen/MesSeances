@@ -188,7 +188,7 @@ func BuildSitemapProjection(view *SnapshotView, now time.Time, images map[string
 			return SitemapProjection{}, fmt.Errorf("missing public theater")
 		}
 		slug := view.publicMovieSlug(record.Movie)
-		if isCurrentMovieShowtime(record, now) {
+		if isCurrentMovieShowtime(record.StartTime, now) {
 			currentCounts[slug]++
 			// City catalogues list films: activities, talks and shows stay on cinema programmes.
 			if !view.isNonFilm(slug) {

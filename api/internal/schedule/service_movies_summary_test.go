@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -457,6 +458,20 @@ func TestMoviesScreeningSummaryCinemaWeekCombinesHistoryAndSnapshot(t *testing.T
 				t.Fatalf("week count=%v want=%d", got, tc.want)
 			}
 		})
+	}
+	departed := data
+	departed.WeekHistory = append(slices.Clone(data.WeekHistory),
+		WeekHistoryCount{PublicMovieID: 1, TheaterID: "ugc-closed", ServiceDate: "2026-08-12", Count: 7},
+		WeekHistoryCount{PublicMovieID: 99, TheaterID: "ugc-25", ServiceDate: "2026-08-12", Count: 11})
+	for _, tc := range []struct {
+		ids  []string
+		want int
+	}{{nil, 21 + 7}, {[]string{"ugc-25"}, 14}} {
+		service := summaryService(t, newTestSource(departed), summaryTime(t, "2026-08-15T10:00:00+02:00"))
+		result, err := service.Movies(MovieCatalogQuery{ScreeningSummary: true, TheaterIDs: tc.ids})
+		if err != nil || result.Total != 1 || *result.Items[0].WeekShowtimeCount != tc.want {
+			t.Fatalf("departed theater, ids=%v want=%d result=%+v err=%v", tc.ids, tc.want, result, err)
+		}
 	}
 	service := summaryService(t, newTestSource(data), summaryTime(t, "2026-08-15T10:00:00+02:00"))
 	ended, err := service.Movies(MovieCatalogQuery{ScreeningSummary: true, IncludeEnded: true, Sort: MovieCatalogSortTitleAsc})
