@@ -43,6 +43,8 @@ type Getter interface {
 	Ticketing(ctx context.Context, website string) ([]byte, error)
 	TicketingDays(ctx context.Context, website, film string) ([]byte, error)
 	TicketingSessions(ctx context.Context, website, film, day string) ([]byte, error)
+	Booking(ctx context.Context, website, booking string) ([]byte, error)
+	Poster(ctx context.Context, poster string) error
 	RequestCount() int
 }
 
@@ -50,6 +52,9 @@ type SyncOptions struct {
 	From    string
 	Now     time.Time
 	Sources []Source
+	// StoredPosters returns the published posters by film id, which are not
+	// fetched again. Nil when there are none.
+	StoredPosters func(context.Context) (map[string]string, error)
 }
 
 type SyncSummary struct {
@@ -60,6 +65,9 @@ type SyncSummary struct {
 	// MovieConflicts counts films whose title or runtime differed from the
 	// record kept for an earlier site.
 	MovieConflicts int
+	// PosterFailures counts films whose booking page could not be read; their
+	// poster is searched again at the next synchronization.
+	PosterFailures int
 	GeneratedAt    time.Time
 }
 
@@ -105,6 +113,9 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 				summary.MovieConflicts++
 			}
 		}
+	}
+	if summary.PosterFailures, err = addPosters(ctx, getter, options, programmes, builder); err != nil {
+		return result, summary, err
 	}
 	for i, p := range programmes {
 		if err := ctx.Err(); err != nil {

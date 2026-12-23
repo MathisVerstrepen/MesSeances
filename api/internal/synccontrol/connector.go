@@ -43,6 +43,11 @@ type SourceLister interface {
 	Enabled(ctx context.Context, provider schedule.Provider) ([]syncsource.Source, error)
 }
 
+// PosterLister reads the published posters of a provider's movies by movie ID.
+type PosterLister interface {
+	MoviePosters(ctx context.Context, provider schedule.Provider) (map[string]string, error)
+}
+
 // crawlFetchTimeout bounds providers that resolve per-session pages; they need
 // a crawl budget, not the short database/metadata operation timeout.
 const crawlFetchTimeout = 25 * time.Minute

@@ -36,6 +36,15 @@ func (g *fixtureGetter) TicketingSessions(ctx context.Context, website, film, da
 	return g.Programme(ctx, website+film+"/"+day)
 }
 
+func (g *fixtureGetter) Booking(ctx context.Context, _, booking string) ([]byte, error) {
+	return g.Programme(ctx, booking)
+}
+
+func (g *fixtureGetter) Poster(ctx context.Context, poster string) error {
+	_, err := g.Programme(ctx, poster)
+	return err
+}
+
 func (g *fixtureGetter) Programme(_ context.Context, website string) ([]byte, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

@@ -289,10 +289,7 @@ func readMovie(block *html.Node, src Source) (schedule.MovieRecord, error) {
 		}
 	}
 	if posters := byClass(block, "hr_aff"); len(posters) == 1 {
-		poster := posterResize.ReplaceAllString(attr(posters[0], "src"), "${1}/")
-		if schedule.ValidCotecinePosterURL(poster) {
-			movie.PosterURL = poster
-		}
+		movie.PosterURL = posterURL(attr(posters[0], "src"))
 	}
 	return movie, nil
 }

@@ -25,6 +25,9 @@ const (
 	// ticketingRoute is the ticketing funnel page listing the films on sale and
 	// the prefix of its booking pages.
 	ticketingRoute = "reserver/"
+	// posterHost serves the posters cinemas upload; the others are on the
+	// AlloCiné CDN.
+	posterHost = "static.cotecine.fr"
 	// ticketingDataRoute answers the days of a film and the sessions of a day.
 	ticketingDataRoute = "reserver/ajax/"
 )
@@ -32,7 +35,8 @@ const (
 var (
 	// OperationProgramme covers the page listing a site's programme or films.
 	OperationProgramme = syncproxy.Operation{Name: "programme", Phase: syncproxy.PhaseProgram}
-	// OperationTicketing covers the days and sessions of a ticketing funnel.
+	// OperationTicketing covers the days, sessions and booking pages of a
+	// ticketing funnel.
 	OperationTicketing = syncproxy.Operation{Name: "ticketing", Phase: syncproxy.PhaseShowings}
 )
 
@@ -61,17 +65,23 @@ func NewClient(config ClientConfig) (*Client, error) {
 // ProgrammeURL is the programme page of a configured site.
 func ProgrammeURL(website string) string { return website + programmeRoute }
 
-// allowedURL accepts the programme and ticketing pages of any valid Cinegroup
-// site, and the ticketing data of one film; Sync only builds URLs from
+// allowedURL accepts the programme, ticketing and booking pages of any valid
+// Cinegroup site, the ticketing data of one film and an uploaded poster; Sync only builds URLs from
 // configured sources.
 func allowedURL(u *url.URL) bool {
 	if u == nil || u.User != nil || u.Opaque != "" || u.ForceQuery || u.Fragment != "" {
 		return false
 	}
 	raw, query, hasQuery := strings.Cut(u.String(), "?")
+	if u.Host == posterHost {
+		return !hasQuery && strings.HasPrefix(u.Path, "/tb/Affiches/") && schedule.ValidCotecinePosterURL(raw)
+	}
 	if hasQuery {
 		website, ok := strings.CutSuffix(raw, ticketingDataRoute)
 		return ok && ticketingQuery.MatchString(query) && schedule.ValidCotecineWebsite(website)
+	}
+	if i := strings.LastIndex(raw, ticketingRoute+"F"); i > 0 && bookingPattern.MatchString(raw[i:]) {
+		return schedule.ValidCotecineWebsite(raw[:i])
 	}
 	for _, route := range []string{programmeRoute, ticketingRoute} {
 		if website, ok := strings.CutSuffix(raw, route); ok {
@@ -109,6 +119,28 @@ func (c *Client) TicketingDays(ctx context.Context, website, film string) ([]byt
 // TicketingSessions fetches the sessions of a film on one of its days.
 func (c *Client) TicketingSessions(ctx context.Context, website, film, day string) ([]byte, error) {
 	return c.get(ctx, OperationTicketing, website, website+ticketingDataRoute+"?modresa_film="+film+"&modresa_jour="+day, dataRequest)
+}
+
+// Booking fetches the booking page of a session.
+func (c *Client) Booking(ctx context.Context, website, booking string) ([]byte, error) {
+	if !strings.HasPrefix(booking, website+ticketingRoute) {
+		return nil, syncproxy.InvalidRequest(sourceName, OperationTicketing)
+	}
+	return c.get(ctx, OperationTicketing, website, booking, pageRequest)
+}
+
+// Poster fetches a poster on posterHost. A missing one is refused with a 404,
+// whose body is an "Affiche à venir" image browsers would display.
+func (c *Client) Poster(ctx context.Context, poster string) error {
+	u, err := url.Parse(poster)
+	if err != nil || u.Host != posterHost || !allowedURL(u) {
+		return syncproxy.InvalidRequest(sourceName, OperationTicketing)
+	}
+	request := syncproxy.Request{Method: http.MethodGet, URL: poster, NoRedirect: true, MediaTypes: []string{"image/jpeg", "image/png", "image/webp"}}
+	if _, failure := c.executor.Do(ctx, request, syncproxy.StandardResponsePolicy()); failure != nil {
+		return syncproxy.NewRequestError(sourceName, OperationTicketing, http.MethodGet, poster, failure)
+	}
+	return nil
 }
 
 var (

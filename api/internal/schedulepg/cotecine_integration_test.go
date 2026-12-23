@@ -68,6 +68,13 @@ func TestCotecineRoundTripIntegration(t *testing.T) {
 			t.Fatalf("showtime %d=%+v want=%+v", i, s, want)
 		}
 	}
+	posters, err := store.MoviePosters(t.Context(), schedule.ProviderCotecine)
+	if want := map[string]string{"628177": "https://fr.web.img5.acsta.net/img/0b/e9/a.jpg"}; err != nil || !reflect.DeepEqual(posters, want) {
+		t.Fatalf("posters=%v err=%v", posters, err)
+	}
+	if posters, err := store.MoviePosters(t.Context(), schedule.ProviderUGC); err != nil || len(posters) != 0 {
+		t.Fatalf("other provider posters=%v err=%v", posters, err)
+	}
 	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE provider='cotecine'`, 2)
 	again, _, err := store.Load(t.Context())
 	if err != nil || !reflect.DeepEqual(loaded, again) {

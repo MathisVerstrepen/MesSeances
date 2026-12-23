@@ -121,6 +121,15 @@ func (g *cachingGetter) Ticketing(ctx context.Context, website string) ([]byte, 
 	return g.get("ticketing "+website, func() ([]byte, error) { return g.Getter.Ticketing(ctx, website) })
 }
 
+func (g *cachingGetter) Booking(ctx context.Context, website, booking string) ([]byte, error) {
+	return g.get(booking, func() ([]byte, error) { return g.Getter.Booking(ctx, website, booking) })
+}
+
+func (g *cachingGetter) Poster(ctx context.Context, poster string) error {
+	_, err := g.get(poster, func() ([]byte, error) { return nil, g.Getter.Poster(ctx, poster) })
+	return err
+}
+
 func (g *cachingGetter) TicketingDays(ctx context.Context, website, film string) ([]byte, error) {
 	return g.get(website+" "+film, func() ([]byte, error) { return g.Getter.TicketingDays(ctx, website, film) })
 }
