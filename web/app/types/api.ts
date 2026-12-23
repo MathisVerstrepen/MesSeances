@@ -286,6 +286,8 @@ export interface CatalogMovie extends Movie {
   tmdb_id: number | null
   imdb_id: string | null
   metacritic_id: string | null
+  /** ID of the SensCritique film page, or null when unknown. */
+  senscritique_id: number | null
   trailer_vf_youtube_key?: string | null
   trailer_vo_youtube_key?: string | null
   overview: string | null

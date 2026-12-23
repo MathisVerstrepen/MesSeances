@@ -388,7 +388,7 @@ Migration 101 rewrites the `normalized_source_title` of `admin` SCARE decisions 
 
 ### `movie_metadata_cache`
 
-Stores cached French-language TMDB movie metadata, artwork, trailer keys, IMDb IDs, Wikidata-resolved Metacritic paths, and cache refresh timestamps.
+Stores cached French-language TMDB movie metadata, artwork, trailer keys, IMDb IDs, Wikidata-resolved Metacritic paths, SensCritique IDs, and cache refresh timestamps.
 
 Primary key: `(provider, provider_movie_id, locale)`.
 
@@ -410,6 +410,7 @@ Primary key: `(provider, provider_movie_id, locale)`.
 | `metacritic_id` | `varchar(255)` | Nullable; exact ASCII `movie/` prefix plus 1-249 lowercase-letter, digit or `!+_()-` slug bytes; total length 7-255 bytes |
 | `original_language` | `varchar(2)` | Nullable; matches `^[a-z]{2}$`; TMDB original audio language, independent of the metadata locale |
 | `directors` | `jsonb` | Default `'[]'`; validated by `movie_directors_valid`: an array of at most 16 objects with a positive integer `id` (TMDB person ID) and a nonblank `name` of at most 256 characters (migration 093) |
+| `senscritique_id` | `bigint` | Nullable; positive; SensCritique film page ID (migration 119) |
 
 Cache backdrops must start with `https://image.tmdb.org/t/p/w780/` and have a nonempty suffix that does not start with `/`. The URL cannot contain `%`, `?`, `#`, a backslash, or `..`. This is not the same check as the public catalog backdrop check. The former single `trailer_youtube_key` column was removed in migration 026.
 
@@ -418,6 +419,12 @@ Existing cache and public movie rows start with unknown (`NULL`) original langua
 Directors are the TMDB credits crew members whose job is `Director`, in TMDB order. Migration 093 leaves existing rows with no directors and performs no backfill; normal TMDB metadata writes and the metadata refresh populate them. The schedule loader reads them through the joined row's JSON form, so loading a database that predates 093 yields no directors.
 
 Metacritic paths come from the TMDB movie's validated Wikidata association and direct, unambiguous non-deprecated P1712 movie claims. Migration 057 leaves existing cache and public values NULL without network acquisition or backfill. A successful positive observation replaces the cached path; a successful absence clears it. Failed, malformed or ambiguous secondary observations preserve the current cache value while allowing successful TMDB metadata updates. The successful-observation flag is transient, not stored. Cache reads do not count as new observations, and acquisition never occurs during public reads or SQL writes.
+
+SensCritique IDs are owned by the weekly worker of package `senscritique`, never by TMDB metadata writes, which keep them. Migration 119 leaves them NULL; the first run after it fills them. Each successful run replaces or clears the ID of every film it read, and advances the enrichment version when a row changed. The schedule loader reads them through the joined row's JSON form, so loading a database that predates 119 yields none; they are not copied to `public_movies`.
+
+### `senscritique_sync_state`
+
+Singleton row scheduling the SensCritique worker: `singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton)`, `next_run_at timestamptz NOT NULL` and nullable `last_success_at timestamptz`. A replica claims a due run by moving `next_run_at` one hour ahead, so an interrupted run starts again later. Success and a refusal by SensCritique move it seven days ahead, other failures six hours. Migration 119 seeds it as due.
 
 ### `movie_enrichment_state` and `theater_location_state`
 

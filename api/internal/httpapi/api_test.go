@@ -1049,7 +1049,7 @@ func TestMoviesTransport(t *testing.T) {
 		t.Fatal("nested movie contract unexpectedly enriched")
 	}
 	all := performRequest(t, handler, "/api/v1/movies?page_size=2")
-	if !strings.Contains(all.Body.String(), `"tmdb_id":null,"imdb_id":null,"metacritic_id":null,"trailer":null,"trailer_vf_youtube_key":null,"trailer_vo_youtube_key":null,"overview":null,"release_date":null,"genres":[]`) {
+	if !strings.Contains(all.Body.String(), `"tmdb_id":null,"imdb_id":null,"metacritic_id":null,"senscritique_id":null,"trailer":null,"trailer_vf_youtube_key":null,"trailer_vo_youtube_key":null,"overview":null,"release_date":null,"genres":[]`) {
 		t.Fatalf("unmatched null/empty contract missing: %s", all.Body.String())
 	}
 	if !strings.Contains(all.Body.String(), `"available_genres":["Drame"]`) {

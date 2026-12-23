@@ -36,6 +36,7 @@ export const movie = {
   tmdb_id: null,
   imdb_id: null,
   metacritic_id: null,
+  senscritique_id: null,
   overview: 'Un film de fixture.',
   release_date: date,
   french_release_date: date,
