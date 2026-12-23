@@ -184,6 +184,10 @@ func materializePublicMovie(record PublicMovieRecord) MovieCatalogItem {
 			value := record.MetacriticID
 			item.MetacriticID = &value
 		}
+		if record.SensCritiqueID > 0 {
+			value := record.SensCritiqueID
+			item.SensCritiqueID = &value
+		}
 		if validIMDBID(record.IMDBID) {
 			value := record.IMDBID
 			item.IMDBID = &value

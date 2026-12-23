@@ -43,6 +43,7 @@ import (
 	"messeances/api/internal/scare"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/schedulepg"
+	"messeances/api/internal/senscritique"
 	"messeances/api/internal/shortlink"
 	"messeances/api/internal/synccontrol"
 	"messeances/api/internal/syncproxy"
@@ -273,6 +274,17 @@ func run(ctx context.Context) error {
 		defer polling.Done()
 		trailer.Run(taskCtx("trailers"), &trailer.Store{Pool: pool}, trailerFetcher, logger)
 	}()
+	if len(proxies) > 0 {
+		source, err := senscritique.NewSource(proxies, syncConfig.Sync.RequestTimeout)
+		if err != nil {
+			return fmt.Errorf("SensCritique transport configuration is invalid")
+		}
+		polling.Add(1)
+		go func() {
+			defer polling.Done()
+			senscritique.Run(taskCtx("senscritique"), &senscritique.Store{Pool: pool}, source, logger)
+		}()
+	}
 	historyCache := &httpapi.HistoryCache{}
 	historyUpdates := make(chan time.Time, 1)
 	polling.Add(4)

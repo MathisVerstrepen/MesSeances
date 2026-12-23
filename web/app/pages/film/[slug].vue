@@ -275,6 +275,12 @@ const externalLinks = computed(() =>
     schedule.value?.movie.tmdb_id,
     schedule.value?.movie.imdb_id,
     schedule.value?.movie.metacritic_id,
+    schedule.value
+      ? {
+          id: schedule.value.movie.senscritique_id,
+          title: schedule.value.movie.title,
+        }
+      : undefined,
   ),
 )
 const tmdbUrl = computed(

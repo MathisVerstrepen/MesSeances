@@ -118,7 +118,7 @@ Supported URI schemes are `postgres`/`postgresql`, with username, nonempty datab
 Canonical packages, in existing CI order:
 
 ```text
-./internal/database ./internal/publicmoviepg ./internal/schedulepg ./internal/enrichment ./internal/synccontrol ./internal/syncschedule ./internal/shortlink ./internal/accounts ./internal/accountmail ./cmd/api ./internal/dbtest
+./internal/database ./internal/publicmoviepg ./internal/schedulepg ./internal/enrichment ./internal/synccontrol ./internal/syncschedule ./internal/shortlink ./internal/accounts ./internal/accountmail ./cmd/api ./internal/dbtest ./internal/senscritique
 ```
 
 Command retains `-tags=nodynamic -run Integration$ -count=1`. This intentionally matches existing CI, not every integration package in the repository. Existing account-specific commands remain separate. On release PRs, `Go CI / checks` skips `make test-go`, since `make test-race` runs the same tests with the race detector. Go CI prepares application dependencies and gotestsum online, then runs the same self-managed Make target without a fixed-port service, inherited database URL, or host-psql installation. Missing Docker/Python prerequisites fail visibly, never trigger sudo or silent system-package installation.

@@ -378,15 +378,17 @@ ORDER BY m.provider, m.provider_id`, version)
 	return movies, nil
 }
 
-// loadPublicMovieCatalog reads cached TMDB directors and the non-film
-// classification through the rows' JSON form so that a schema predating
-// migration 093 loads with no directors, and one predating 104 with films only.
+// loadPublicMovieCatalog reads cached TMDB directors, SensCritique IDs and the
+// non-film classification through the rows' JSON form so that a schema predating
+// migration 093 loads with no directors, one predating 104 with films only and
+// one predating 119 with no SensCritique IDs. OFFSET 0 converts each cached row
+// once instead of once per field.
 // An administrator's non-film class (migration 105) wins over reconciliation's.
 func loadPublicMovieCatalog(ctx context.Context, tx pgx.Tx) ([]schedule.PublicMovieRecord, []schedule.PublicMovieSourceRecord, []schedule.MovieSlugAliasRecord, error) {
 	movies := []schedule.PublicMovieRecord{}
 	rows, err := tx.Query(ctx, `SELECT movie.id, COALESCE(movie.redirect_to_id,0), COALESCE(movie.identity_anchor_provider,''), COALESCE(movie.identity_anchor_source_movie_id,''),
 	       CASE WHEN override.title_overridden THEN override.title ELSE movie.title END,
-	       COALESCE(tmdb.provider_title,''), COALESCE(to_jsonb(tmdb)->'directors','[]'::jsonb),
+	       COALESCE(tmdb.provider_title,''), COALESCE(cached.document->'directors','[]'::jsonb), COALESCE((cached.document->>'senscritique_id')::bigint,0),
 	       CASE WHEN override.runtime_minutes_overridden THEN override.runtime_minutes ELSE movie.runtime_minutes END,
 	       COALESCE(CASE WHEN override.poster_url_overridden THEN override.poster_url ELSE movie.poster_url END,''),
 	       COALESCE(CASE WHEN override.backdrop_url_overridden THEN override.backdrop_url ELSE movie.backdrop_url END,''),
@@ -402,6 +404,7 @@ FROM public_movies movie
 LEFT JOIN tmdb_upcoming_movies upcoming ON upcoming.public_movie_id=movie.id
 LEFT JOIN public_movie_metadata_overrides override ON override.public_movie_id=movie.id
 LEFT JOIN movie_metadata_cache tmdb ON tmdb.provider='tmdb' AND tmdb.locale='fr-FR' AND tmdb.provider_movie_id=movie.confirmed_tmdb_id
+LEFT JOIN LATERAL (SELECT to_jsonb(tmdb) AS document OFFSET 0) cached ON true
 ORDER BY movie.id`)
 	if err != nil {
 		return nil, nil, nil, fmt.Errorf("read public movies failed")
@@ -409,7 +412,7 @@ ORDER BY movie.id`)
 	for rows.Next() {
 		var movie schedule.PublicMovieRecord
 		var provider string
-		if err := rows.Scan(&movie.ID, &movie.RedirectToID, &provider, &movie.IdentityAnchorSourceID, &movie.Title, &movie.OriginalTitle, &movie.Directors, &movie.RuntimeMinutes, &movie.PosterURL, &movie.BackdropURL, &movie.Overview, &movie.ReleaseDate, &movie.Genres, &movie.TMDBID, &movie.IMDBID, &movie.OriginalLanguage, &movie.MetacriticID, &movie.TrailerVFYouTubeKey, &movie.TrailerVOYouTubeKey, &movie.UpdatedAt, &movie.TMDBRuntimeMinutes, &movie.IdentityAnchorTMDBID, &movie.FrenchReleaseDate, &movie.HasUpcomingRelease, &movie.UpcomingActive, &movie.UpcomingExcluded, &movie.NonFilmCategory, &movie.NonFilmKind, &movie.TrailerSource); err != nil {
+		if err := rows.Scan(&movie.ID, &movie.RedirectToID, &provider, &movie.IdentityAnchorSourceID, &movie.Title, &movie.OriginalTitle, &movie.Directors, &movie.SensCritiqueID, &movie.RuntimeMinutes, &movie.PosterURL, &movie.BackdropURL, &movie.Overview, &movie.ReleaseDate, &movie.Genres, &movie.TMDBID, &movie.IMDBID, &movie.OriginalLanguage, &movie.MetacriticID, &movie.TrailerVFYouTubeKey, &movie.TrailerVOYouTubeKey, &movie.UpdatedAt, &movie.TMDBRuntimeMinutes, &movie.IdentityAnchorTMDBID, &movie.FrenchReleaseDate, &movie.HasUpcomingRelease, &movie.UpcomingActive, &movie.UpcomingExcluded, &movie.NonFilmCategory, &movie.NonFilmKind, &movie.TrailerSource); err != nil {
 			rows.Close()
 			return nil, nil, nil, fmt.Errorf("read public movies failed")
 		}

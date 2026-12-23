@@ -254,6 +254,9 @@ func validatePublicMovieCatalog(data Dataset) error {
 		if invalidMetacriticID(movie.TMDBID, movie.MetacriticID) {
 			return fmt.Errorf("invalid public movie Metacritic ID")
 		}
+		if movie.SensCritiqueID < 0 || movie.SensCritiqueID > 0 && movie.TMDBID <= 0 {
+			return fmt.Errorf("invalid public movie SensCritique ID")
+		}
 		if invalidOriginalLanguage(movie.TMDBID, movie.OriginalLanguage) {
 			return fmt.Errorf("invalid public movie original language")
 		}

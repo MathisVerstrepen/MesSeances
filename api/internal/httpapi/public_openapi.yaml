@@ -1134,7 +1134,7 @@ components:
           type: [string, "null"]
     MovieCatalogItem:
       type: object
-      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show, non_film, special_screening]
+      required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, senscritique_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show, non_film, special_screening]
       properties:
         original_title:
           type: [string, "null"]
@@ -1173,6 +1173,9 @@ components:
           type: [string, "null"]
         metacritic_id:
           type: [string, "null"]
+        senscritique_id:
+          type: [integer, "null"]
+          description: Identifiant de la fiche `https://www.senscritique.com/film/-/{id}`, ou `null` si elle est inconnue.
         trailer:
           oneOf:
             - $ref: "#/components/schemas/Trailer"

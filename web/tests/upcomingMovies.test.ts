@@ -33,6 +33,7 @@ function movie(date: string, slug = 'film-1'): UpcomingCatalogMovie {
     tmdb_id: 42,
     imdb_id: null,
     metacritic_id: null,
+    senscritique_id: null,
     overview: null,
     genres: ['Drame'],
     release_date: '2000-01-01',

@@ -272,6 +272,12 @@ func TestPostgresStoreIntegration(t *testing.T) {
 		if loaded.PublicMovies[0].MetacriticID != metadata.MetacriticID {
 			t.Fatal("Metacritic not loaded")
 		}
+		if _, err := pool.Exec(ctx, "UPDATE movie_metadata_cache SET senscritique_id=133869221 WHERE provider_movie_id=42"); err != nil {
+			t.Fatal(err)
+		}
+		if loaded, _, err = store.Load(ctx); err != nil || loaded.PublicMovies[0].SensCritiqueID != 133869221 {
+			t.Fatalf("SensCritique ID not loaded: %v", err)
+		}
 		if _, err := pool.Exec(ctx, `INSERT INTO public_movie_metadata_overrides (
     public_movie_id,title,title_overridden,runtime_minutes,runtime_minutes_overridden,
     release_date,release_date_overridden,genres,genres_overridden,overview,overview_overridden,
