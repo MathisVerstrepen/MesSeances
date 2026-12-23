@@ -37,11 +37,11 @@ One photo per cinema. It fills the wide cinema page header and the small cinema 
 
 ## Collecting a chain's photos
 
-Three scripts in `scripts/` find photos on Google Maps and file one per cinema into a local collection outside the repository (for example `~/Pictures/cinema`): `images/<chain>/1-20/`, plus `reference/sources.csv` and `sources.json`. A photo being on Maps does not license its reuse: the collection keeps its credit and source link, and the check above still applies.
+The scripts in `scripts/` find photos on Google Maps and file one per cinema into a local collection outside the repository (for example `~/Pictures/cinema`): `images/<chain>/1-20/`, plus `reference/sources.csv` and `sources.json`. A photo being on Maps does not license its reuse: the collection keeps its credit and source link, and the check above still applies.
 
-1. Take the cinemas and their numbering from `/admin/cinemas?provider=<chain>`, in page order. It needs an admin session: ask the user to sign in on it in the browser pane.
-2. For each cinema, open `https://www.google.com/maps/search/?api=1&query=<name+address>&hl=fr` in the browser pane, run [`gallery.js`](scripts/gallery.js) with `javascript_tool`, and take a screenshot of the numbered grid. Signed out, Maps shows about ten photos per place.
-3. Run [`photo-details.js`](scripts/photo-details.js) on the numbers to keep, and add its output to a selection file with the cinema's number, slug (such as `mk2-gambetta`), name and address. The format is at the top of [`photos.py`](scripts/photos.py).
+1. Take the cinemas and their numbering from `/admin/cinemas?provider=<chain>`, in page order (all its pages). It needs an admin session: ask the user to sign in on it in the browser pane.
+2. For the first cinema, open `https://www.google.com/maps/search/?api=1&query=<name+address>&hl=fr` in the browser pane, run [`gallery.js`](scripts/gallery.js) with `javascript_tool`, and take a screenshot of the numbered grid. Signed out, Maps shows about ten photos per place.
+3. For each following cinema, call `await cinemaPhotos.next([2], '<name and address>')` in the same tab: it returns the source fields of photo 2 of the current cinema, then shows the next grid. After the last one, call `await cinemaPhotos.details([2])`. Add each result to a selection file with the cinema's number, slug (such as `mk2-gambetta`), name and address. The format is at the top of [`photos.py`](scripts/photos.py).
 4. Download, then read `WORKDIR/review.jpg`: its ruler gives the `top` of each 16:9 crop.
 
    ```sh
@@ -61,7 +61,8 @@ Three scripts in `scripts/` find photos on Google Maps and file one per cinema i
 What goes wrong:
 
 - A place's gallery often holds photos of a neighbouring cinema or of the opposite bank (MK2 Bastille, Odéon, Quai de Seine and Quai de Loire). Identify the cinema from its sign and facade.
-- A search may return a list: `gallery.js` then gives the names. Click the right one and run it again.
+- A search may return a list: the result then gives the names. Call `await cinemaPhotos.choose('<name>')`.
+- `stale: true` means Maps still shows the previous cinema, and two searches can end on the same place (a cinema inside a casino). Check the place name, or open the search URL and run `gallery.js` again.
 - Photos from before a renovation stay listed (MK2 Nation).
 
 ## Uploading
