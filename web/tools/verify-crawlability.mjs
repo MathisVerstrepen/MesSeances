@@ -242,6 +242,13 @@ function verifyGlobalGraph(html) {
         '@id': `${siteUrl}/#organization`,
         name: 'MesSeances',
         url: `${siteUrl}/`,
+        sameAs: [
+          'https://x.com/MesSeances',
+          'https://www.facebook.com/MesSeances',
+          'https://www.instagram.com/messeances/',
+          'https://www.threads.com/@messeances',
+          'https://github.com/MathisVerstrepen/MesSeances',
+        ],
       }),
     'global Organization facts mismatch',
   )

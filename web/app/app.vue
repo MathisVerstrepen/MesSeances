@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { serializeJsonLd, type JsonLdDocument } from '~/utils/jsonLd'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
+import { organizationSameAs } from '~/utils/socialProfiles'
 import { isAccountPage } from '~~/shared/accountPrivacy'
 
 const config = useRuntimeConfig()
@@ -19,6 +20,7 @@ const globalGraph: JsonLdDocument = {
       '@id': organizationId,
       name: 'MesSeances',
       url: rootUrl,
+      sameAs: organizationSameAs,
     },
     {
       '@type': 'WebSite',

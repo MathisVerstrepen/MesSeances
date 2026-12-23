@@ -45,7 +45,7 @@ export interface JsonLdNode {
   genre?: string[]
   director?: { '@type': 'Person'; name: string }[]
   image?: string | string[]
-  sameAs?: string
+  sameAs?: string | string[]
   itemListElement?: JsonLdBreadcrumbListItem[] | JsonLdSummaryListItem[]
   address?: string | JsonLdPostalAddress
   startDate?: string
