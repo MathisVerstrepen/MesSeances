@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"messeances/api/internal/arinasoft"
 	"messeances/api/internal/cgr"
 	"messeances/api/internal/cinedigital"
 	"messeances/api/internal/cinemasites"
@@ -66,6 +67,7 @@ var providerRegistry = [...]providerTraits{
 	{target: TargetCinedigital, enrichUnknownRuntime: true, classify: classifyProxy},
 	{target: TargetNotreBilletterie, enrichUnknownRuntime: true, classify: classifyProgramProxy},
 	{target: TargetCinemaSites, enrichUnknownRuntime: true, classify: classifyProgramProxy},
+	{target: TargetArinasoft, enrichUnknownRuntime: true, classify: classifyProgramProxy},
 }
 
 // sourceOutcome maps the summary counters most providers share.
@@ -403,6 +405,41 @@ func CinedigitalConnector(newClient func() (cinedigital.Getter, error), sources 
 			return o
 		},
 		outcome: func(s cinedigital.SyncSummary) SyncOutcome {
+			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
+			outcome.Skipped = s.Skipped
+			return outcome
+		},
+	}
+}
+
+// ArinasoftConnector serves the ArinaSoft cinemas listed in sync_sources: the
+// website is the ticketing site and params hold the cinema name and address. A
+// source whose params do not decode keeps empty fields, which the synchronizer
+// rejects.
+func ArinasoftConnector(newClient func() (arinasoft.Getter, error), sources SourceLister) *SourceConnector[arinasoft.Getter, arinasoft.SyncOptions, arinasoft.SyncSummary] {
+	return &SourceConnector[arinasoft.Getter, arinasoft.SyncOptions, arinasoft.SyncSummary]{
+		target: TargetArinasoft, newClient: newClient, sync: arinasoft.Sync, sources: sources,
+		options: func(from string, now time.Time) arinasoft.SyncOptions {
+			return arinasoft.SyncOptions{From: from, Now: now}
+		},
+		withSources: func(o arinasoft.SyncOptions, sources []syncsource.Source) arinasoft.SyncOptions {
+			o.Sources = make([]arinasoft.Source, len(sources))
+			for i, source := range sources {
+				o.Sources[i] = arinasoft.Source{Cinema: source.Key, Website: source.Website}
+				var params struct {
+					Name       string `json:"name"`
+					Address    string `json:"address"`
+					PostalCode string `json:"postal_code"`
+					City       string `json:"city"`
+				}
+				if json.Unmarshal(source.Params, &params) != nil {
+					continue
+				}
+				o.Sources[i] = arinasoft.Source{Cinema: source.Key, Website: source.Website, Name: params.Name, Address: params.Address, PostalCode: params.PostalCode, City: params.City}
+			}
+			return o
+		},
+		outcome: func(s arinasoft.SyncSummary) SyncOutcome {
 			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
 			outcome.Skipped = s.Skipped
 			return outcome

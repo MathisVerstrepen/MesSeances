@@ -69,6 +69,7 @@ function run(
       cinedigital: { state: 'not_requested' },
       notrebilletterie: { state: 'not_requested' },
       cinemasites: { state: 'not_requested' },
+      arinasoft: { state: 'not_requested' },
       ...statuses,
     },
   }
@@ -289,12 +290,12 @@ async function renderPage(
   return renderToString(app)
 }
 
-test('idle launch buttons use all twenty-two decorative chain logos with visible names; Tous keeps refresh', async () => {
+test('idle launch buttons use all twenty-three decorative chain logos with visible names; Tous keeps refresh', async () => {
   const html = await renderPage()
   const buttons = [...html.matchAll(/<button\b[\s\S]*?<\/button>/g)].map(
     (match) => match[0],
   )
-  assert.equal(buttons.length, 23)
+  assert.equal(buttons.length, 24)
   assert.match(buttons[0]!, /data-component="RefreshCw"/)
   assert.match(buttons[0]!, />\s*Tous</)
   assert.doesNotMatch(buttons[0]!, /data-brand/)
@@ -315,6 +316,7 @@ test('idle launch buttons use all twenty-two decorative chain logos with visible
     'Cinéode',
     'Ciné-Movida',
     'Ociné',
+    'Indépendant',
     'Indépendant',
     'Indépendant',
     'Indépendant',

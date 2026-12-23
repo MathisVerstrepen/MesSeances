@@ -42,7 +42,10 @@ const (
 	// ProviderCinemaSites serves cinemas read on their own website, configured
 	// as sync sources.
 	ProviderCinemaSites Provider = "cinemasites"
-	ProviderCombined    Provider = "combined"
+	// ProviderArinasoft serves the cinemas whose ticketing site is made by
+	// ArinaSoft, configured as sync sources.
+	ProviderArinasoft Provider = "arinasoft"
+	ProviderCombined  Provider = "combined"
 
 	ScopeAll    Scope = "all_cinemas"
 	ScopeSingle Scope = "single_cinema"

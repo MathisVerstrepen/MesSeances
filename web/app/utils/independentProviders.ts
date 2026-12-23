@@ -1,5 +1,5 @@
 // Generic open-data and platform providers of independent cinemas (SCARE,
-// Webedia, Cotecine, Ciné Digital, Notre-Billetterie, own sites). Their booking links point
+// Webedia, Cotecine, Ciné Digital, Notre-Billetterie, ArinaSoft, own sites). Their booking links point
 // to each cinema's own ticketing pages, which no manifest can list, so they are accepted only as canonical public
 // HTTPS URLs bound to the showing's cinema. Mirrors schedule.ValidPublicHTTPSURL.
 
@@ -10,6 +10,7 @@ export type IndependentProvider =
   | 'cinedigital'
   | 'notrebilletterie'
   | 'cinemasites'
+  | 'arinasoft'
 
 const PUBLIC_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
@@ -23,6 +24,8 @@ const SHOWING_PATTERNS = {
     /^notrebilletterie-showing-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-[1-9][0-9]{0,18}$/,
   cinemasites:
     /^cinemasites-showing-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-[1-9][0-9]{0,18}$/,
+  arinasoft:
+    /^arinasoft-showing-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-[1-9][0-9]{0,18}$/,
 } as const satisfies Record<IndependentProvider, RegExp>
 
 const CINEDIGITAL_POSTER =

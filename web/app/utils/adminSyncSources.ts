@@ -18,6 +18,8 @@ export function adminSyncSourceProviderLabel(provider: Provider): string {
       return 'Notre-Billetterie (Forum Sirius)'
     case 'cinemasites':
       return 'Sites de cinémas'
+    case 'arinasoft':
+      return 'ArinaSoft'
     default:
       return provider
   }

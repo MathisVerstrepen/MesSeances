@@ -318,7 +318,7 @@ test('Ciné-Movida manual/scheduled targets and latest all-run exposure follow e
   )
   assert.equal(
     result.targets.indexOf('tmdb_metadata_refresh'),
-    result.targets.indexOf('cinemasites') + 1,
+    result.targets.indexOf('arinasoft') + 1,
   )
   assert.equal(result.targetLabels.cinemovida, 'Ciné-Movida')
   assert.equal(result.latest, job)
