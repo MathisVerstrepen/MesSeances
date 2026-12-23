@@ -31,15 +31,15 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 		t.Fatal("seeded SCARE sources", scare, scareEnabled, err)
 	}
 	var webedia, webediaEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='webedia' AND source_key ~ '^[A-Z][A-Z0-9]{4}$' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL`).Scan(&webedia, &webediaEnabled); err != nil || webedia != 67+4+12+97 || webediaEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='webedia' AND source_key ~ '^[A-Z][A-Z0-9]{4}$' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL`).Scan(&webedia, &webediaEnabled); err != nil || webedia != 67+4+12+97+6 || webediaEnabled != 0 {
 		t.Fatal("seeded Webedia sources", webedia, webediaEnabled, err)
 	}
 	var cotecine, cotecineEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cotecine' AND source_key ~ '^[1-9][0-9]*$' AND website ~ '^https://[a-z0-9.-]+/([a-z0-9-]+/)*$' AND cnc_id IS NOT NULL AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cotecine, &cotecineEnabled); err != nil || cotecine != 24-5+1+8+19 || cotecineEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cotecine' AND source_key ~ '^[1-9][0-9]*$' AND website ~ '^https://[a-z0-9.-]+/([a-z0-9-]+/)*$' AND cnc_id IS NOT NULL AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cotecine, &cotecineEnabled); err != nil || cotecine != 24-5+1+8+19+4 || cotecineEnabled != 0 {
 		t.Fatal("seeded Cotecine sources", cotecine, cotecineEnabled, err)
 	}
 	var cinedigital, cinedigitalEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cinedigital' AND source_key ~ '^[a-z][a-z0-9]{2,62}$' AND website = 'https://' || source_key || '.cine.boutique/' AND params->>'name' <> '' AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cinedigital, &cinedigitalEnabled); err != nil || cinedigital != 4+89+7 || cinedigitalEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cinedigital' AND source_key ~ '^[a-z][a-z0-9]{2,62}$' AND website = 'https://' || source_key || '.cine.boutique/' AND params->>'name' <> '' AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cinedigital, &cinedigitalEnabled); err != nil || cinedigital != 4+89+7+14 || cinedigitalEnabled != 0 {
 		t.Fatal("seeded Ciné Digital sources", cinedigital, cinedigitalEnabled, err)
 	}
 	var notrebilletterie, notrebilletterieEnabled int
@@ -257,7 +257,7 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	}
 	store := syncsource.NewPostgresStore(pool)
 	all, err := store.List(ctx)
-	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6 || all[0].Provider != schedule.ProviderCinedigital || all[0].Enabled {
+	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24 || all[0].Provider != schedule.ProviderCinedigital || all[0].Enabled {
 		t.Fatalf("list=%d first=%+v err=%v", len(all), all[0], err)
 	}
 	updated, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0963", true)
@@ -274,10 +274,10 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	if err != nil || len(enabled) != 94+2+1 {
 		t.Fatalf("enabled=%d err=%v", len(enabled), err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1+8+4+89+150+6-1 {
+	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1+8+4+89+150+6-1+24 {
 		t.Fatalf("all bulk=%d err=%v", n, err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6 {
+	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24 {
 		t.Fatalf("disable all=%d err=%v", n, err)
 	}
 }

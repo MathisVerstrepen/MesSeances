@@ -8,9 +8,9 @@ import (
 )
 
 // Ciné Digital (Cine Office) cinemas sell on "<cinema>.cine.boutique", backed
-// by the API of "<cinema>.cineoffice.fr", and are configured as sync sources.
-// Film and session ids are local to each cinema, so identities are scoped by
-// the cinema name of its host.
+// by a "<host>.cineoffice.fr" API that several cinemas of one operator can share,
+// and are configured as sync sources. Film and session ids are local to each API
+// host, so identities are scoped by the cinema name of the ticketing site.
 
 var (
 	cinedigitalTheater = regexp.MustCompile(`^[a-z][a-z0-9]{2,62}$`)
