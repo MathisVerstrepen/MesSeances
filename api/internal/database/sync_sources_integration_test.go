@@ -207,6 +207,47 @@ func TestOutdatedCinemaAddressesMigrationIntegration(t *testing.T) {
 	}
 }
 
+// Migration 121 moves Cineville Lorient out of Vannes and leaves any other
+// position, such as a later manual correction, untouched.
+func TestCinevilleLorientLocationMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	for _, test := range []struct {
+		name                        string
+		latitude, longitude         float64
+		wantLatitude, wantLongitude float64
+		wantAdvance                 int64
+	}{
+		{"wrong position", 47.654268, -2.757404, 47.751655, -3.364763, 1},
+		{"other position", 47.75, -3.37, 47.75, -3.37, 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			pool, _ := newMigrationTestPool(t, ctx, "cineville_lorient_")
+			if err := RunMigrationsThrough(ctx, pool, 120); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := pool.Exec(ctx, `INSERT INTO theater_locations (provider, provider_theater_id, latitude, longitude, source, status, updated_at)
+				VALUES ('cineville', '693', $1, $2, 'manual', 'manual', now())`, test.latitude, test.longitude); err != nil {
+				t.Fatal(err)
+			}
+			var before, after int64
+			if err := pool.QueryRow(ctx, `SELECT version FROM theater_location_state`).Scan(&before); err != nil {
+				t.Fatal(err)
+			}
+			if err := RunMigrations(ctx, pool); err != nil {
+				t.Fatal(err)
+			}
+			var latitude, longitude float64
+			if err := pool.QueryRow(ctx, `SELECT l.latitude, l.longitude, s.version FROM theater_locations l CROSS JOIN theater_location_state s WHERE l.provider = 'cineville' AND l.provider_theater_id = '693'`).Scan(&latitude, &longitude, &after); err != nil {
+				t.Fatal(err)
+			}
+			if latitude != test.wantLatitude || longitude != test.wantLongitude || after-before != test.wantAdvance {
+				t.Fatalf("location=%v,%v advance=%d", latitude, longitude, after-before)
+			}
+		})
+	}
+}
+
 func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
