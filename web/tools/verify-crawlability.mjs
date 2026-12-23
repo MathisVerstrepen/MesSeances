@@ -2467,6 +2467,15 @@ function verifyFilmHydration(page, fixture, path) {
     classCount(page.body, 'showtime-card') === events,
     `${path}: SSR showtime card count mismatch`,
   )
+  const datedLinks = tags(page.body, 'a')
+    .map((anchor) => new URL(anchor.href, webUrl))
+    .filter((target) => target.pathname === path)
+    .map((target) => target.searchParams.get('date'))
+    .filter(Boolean)
+  assert(
+    datedLinks.every((date) => fixture.schedule.available_dates.includes(date)),
+    `${path}: date links to days without screenings: ${datedLinks.join(', ')}`,
+  )
   return { payloadBytes, theaters, events }
 }
 
@@ -2718,7 +2727,11 @@ function successfulFixtureSchedule(requestedDate) {
     resolvedDate,
     movie,
     schedule: {
-      ...fixtureScheduleBase(requestedDate, [resolvedDate], 2),
+      ...fixtureScheduleBase(
+        requestedDate,
+        [resolvedDate, addCalendarDays(resolvedDate, 2)],
+        2,
+      ),
       movie,
       backdrop_url: 'https://image.tmdb.org/t/p/w780/fixture-990002.jpg',
       date: resolvedDate,
