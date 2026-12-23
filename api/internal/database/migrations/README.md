@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [120_notrebilletterie_sources.sql](120_notrebilletterie_sources.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [121_cineville_lorient_location.sql](121_cineville_lorient_location.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -588,6 +588,8 @@ Primary key: `(provider, provider_theater_id)`. No FK to generation-scoped theat
 - `matched` and `ambiguous` require a nonblank `matched_label` and nonnull score; `not_found` and `manual` require both to be null.
 - Candidate fields may be populated only for `ambiguous`; none is mandatory even then.
 - The IGN hash pattern check does not explicitly require a nonnull hash, so SQL null is accepted.
+
+Migration 121 moves the manual location of the Cinéville cinema of Lorient (`cineville` `693`), saved in Vannes, to Lorient and advances `theater_location_state`. Only that exact wrong position is replaced; the admin cannot edit a manual location.
 
 ### `theater_geocoding_runs`
 

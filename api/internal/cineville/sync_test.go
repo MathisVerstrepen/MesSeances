@@ -767,6 +767,27 @@ func TestSyncDynamicCatalogAliasesAndScopedIDs(t *testing.T) {
 	}
 }
 
+// Cineville publishes Vannes' postal code for Lorient only; every other code,
+// and a corrected one, is kept as published.
+func TestSyncCorrectsLorientPostalCode(t *testing.T) {
+	for _, test := range []struct {
+		id                    scalar
+		published, wantPostal string
+	}{
+		{"693", "56000", "56100"},
+		{"693", "56100", "56100"},
+		{"681", "56000", "56000"},
+	} {
+		c := fixtureCinema()
+		c.ID, c.Postal = test.id, test.published
+		f := &fixtureFetcher{t: t, builds: []string{"build-1"}, catalog: []cinema{c}, pages: map[string]pageProps{c.Route: fixturePage(c)}}
+		d, _, err := Sync(t.Context(), f, fixtureOptions())
+		if err != nil || len(d.Theaters) != 1 || d.Theaters[0].PostalCode != test.wantPostal {
+			t.Fatalf("cinema %s published %s: theaters=%+v err=%v", test.id, test.published, d.Theaters, err)
+		}
+	}
+}
+
 func TestSyncRefreshRestartsEntireAcquisition(t *testing.T) {
 	for _, test := range []struct {
 		name       string
