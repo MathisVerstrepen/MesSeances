@@ -145,7 +145,10 @@ type MovieRecord struct {
 	SourceTMDBID int64 `json:"-"`
 	// SourceAllocineID is the AlloCiné ID the provider gives the film, empty
 	// when it gives none. It is used and dropped like SourceTMDBID.
-	SourceAllocineID      string           `json:"-"`
+	SourceAllocineID string `json:"-"`
+	// SourceDirectors are the directors the provider names, used and dropped
+	// like SourceTMDBID.
+	SourceDirectors       []string         `json:"-"`
 	Enrichment            *MovieEnrichment `json:"-"`
 	LocalMovieID          int64            `json:"-"`
 	LocalMetadataProvider Provider         `json:"-"`

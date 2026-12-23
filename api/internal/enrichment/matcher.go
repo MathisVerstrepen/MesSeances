@@ -461,17 +461,29 @@ func (m *Matcher) process(ctx context.Context, movie Movie, summary *Summary, fo
 	// The TMDB movie the provider links to the film decides when the search does
 	// not, unless a runtime already confirms the accepted title. Live shows stay
 	// with an administrator: providers link them to other productions too.
-	if claim != nil && !liveShow && claimConfirmed(*claim, claimedByAllocine, movie.RuntimeMinutes, exactTitles) &&
-		(!accepted || scores[0].details.ID != claimed && (unknownRuntime || scores[0].details.Runtime == 0)) {
+	// The director the source names decides under the same conditions.
+	var decisive *tmdb.Details
+	if !liveShow {
+		confirmed := claim
+		if claim != nil && !claimConfirmed(*claim, claimedByAllocine, movie.RuntimeMinutes, exactTitles) {
+			confirmed = nil
+		}
+		if confirmed != nil && !titleClaimProvider(provider) {
+			decisive = confirmed
+		} else {
+			decisive = directedCandidate(scores, confirmed, movie)
+		}
+	}
+	if decisive != nil && (!accepted || scores[0].details.ID != decisive.ID && (unknownRuntime || scores[0].details.Runtime == 0)) {
 		accepted = true
 		score := claimScore
 		for index := range records {
-			if records[index].ID == claimed {
+			if records[index].ID == decisive.ID {
 				score = max(score, records[index].Score)
 				records[index].Score = score
 			}
 		}
-		scores = []scoredCandidate{{candidate: Candidate{ID: claimed, Score: score}, details: *claim}}
+		scores = []scoredCandidate{{candidate: Candidate{ID: decisive.ID, Score: score}, details: *decisive}}
 	}
 	base.Candidates = finalizeCandidates(records, pinned)
 	if !accepted {

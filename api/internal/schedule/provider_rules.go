@@ -206,7 +206,7 @@ var providerRuleSet = map[Provider]providerRules{
 		firstPart: alwaysFirstPart, showing: ticketingcineShowingRule, runtimeEnd: alwaysRuntimeEnd,
 	},
 	ProviderScare: {
-		identity: ValidScareIdentity, booking: scareBooking, poster: func(string) bool { return false },
+		identity: ValidScareIdentity, booking: scareBooking, poster: ValidScarePosterURL,
 		unknownRuntime: true, address: addressPostalOnly, strictAliasSlug: true, serviceDay: serviceDayOvernight,
 		showing: scareShowingRule, version: scareVersionRule,
 	},

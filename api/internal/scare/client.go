@@ -31,6 +31,7 @@ var OperationLines = syncproxy.Operation{Name: "lines", Phase: syncproxy.PhasePr
 var selectedFields = []string{
 	"cineid", "cinenom", "cineadresse", "cinecp", "cineville", "_coords.lat", "_coords.lon",
 	"filmid", "filmtitle", "duree", "filmstoryline", "filmgenre",
+	"filmposter", "filmdirector", "_donnees_imdb.id",
 	"showid", "showstart", "showend", "filmversion", "filmaudio", "showurl", "evenement",
 }
 

@@ -32,7 +32,7 @@ func (g *fixtureGetter) RequestCount() int { return len(g.queries) }
 func row(cinema, show, film, title, start string) map[string]any {
 	return map[string]any{
 		"cineid": json.Number(cinema), "cinenom": "Le  Studio", "cineadresse": "2 rue X", "cinecp": "6000", "cineville": "Nice",
-		"_coords.lat": 43.7, "_coords.lon": 7.26, "filmid": film, "filmtitle": title, "duree": 6180,
+		"_coords.lat": 43.7, "_coords.lon": 7.26, "filmid": film, "filmtitle": title, "duree": 103,
 		"filmstoryline": "Une histoire.", "filmgenre": "Drame, Comédie", "showid": show, "showstart": start,
 		"showend": "", "filmversion": "VERSION_ORIGINAL", "filmaudio": "7.1", "showurl": "https://studio.cine.boutique/media/" + film + "?showId=" + show,
 	}
@@ -70,8 +70,10 @@ func TestSyncPaginatesAndMapsRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(g.queries[0].URL(), "evenement") {
-		t.Fatal("the event is not requested")
+	for _, field := range []string{"duree", "evenement", "filmposter", "filmdirector", "_donnees_imdb.id"} {
+		if !strings.Contains(g.queries[0].URL(), field) {
+			t.Fatalf("%s is not requested", field)
+		}
 	}
 	if len(g.queries) != 2 || g.queries[1].After != "1854,1795628700000,40,190619" || !strings.Contains(g.queries[0].URL(), "cineid_in=1854%2C1000035") || !strings.Contains(g.queries[0].URL(), "showstart_gte=2026-11-25") {
 		t.Fatalf("queries=%+v", g.queries)
@@ -277,6 +279,73 @@ func TestLabelsReadTheEventUnlessItIsTheTitle(t *testing.T) {
 	} {
 		if got := Labels(Row{Title: test.title, Event: test.event}); !slices.Equal(got, test.want) {
 			t.Errorf("%s / %s: labels=%v", test.title, test.event, got)
+		}
+	}
+}
+
+// The rows of one film may not all carry its poster, director and TMDB ID.
+func TestSyncCarriesFilmEvidence(t *testing.T) {
+	const poster = "https://cinemedia.cine.digital/medias/1/5e/5ecd4de5-0434-4dd2-b511-53b7a4a509f5.jpeg"
+	bare := row("1854", "1", "F1", "Film", "2026-11-25T14:00:00+01:00")
+	full := row("1854", "2", "F1", "Film", "2026-11-25T18:00:00+01:00")
+	full["filmposter"], full["filmdirector"], full["_donnees_imdb.id"] = poster, "Tomm Moore, Nora Twomey", 42
+	g := &fixtureGetter{pages: [][]byte{page(t, "", bare, full)}}
+	data, _, err := run(g, "1854")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schedule.PreparePublication(data); err != nil {
+		t.Fatalf("publication: %v", err)
+	}
+	for _, s := range data.Showtimes {
+		if s.Movie.PosterURL != poster || s.Movie.SourceTMDBID != 42 || !slices.Equal(s.Movie.SourceDirectors, []string{"Tomm Moore", "Nora Twomey"}) {
+			t.Fatalf("movie=%+v", s.Movie)
+		}
+	}
+}
+
+func TestTMDBIDIsOptional(t *testing.T) {
+	for raw, want := range map[string]TMDBID{
+		`{"_donnees_imdb.id":42}`: 42, `{"_donnees_imdb.id":"42"}`: 42, `{}`: 0, `{"_donnees_imdb.id":null}`: 0,
+		`{"_donnees_imdb.id":""}`: 0, `{"_donnees_imdb.id":-4}`: 0, `{"_donnees_imdb.id":1.5}`: 0, `{"_donnees_imdb.id":"tt12"}`: 0, `{"_donnees_imdb.id":[1]}`: 0,
+	} {
+		var r Row
+		if err := json.Unmarshal([]byte(raw), &r); err != nil || r.TMDBID != want {
+			t.Errorf("%s: id=%d err=%v", raw, r.TMDBID, err)
+		}
+	}
+}
+
+func TestPosterURLKeepsKnownHosts(t *testing.T) {
+	const uuid = "c7/c7c1606f-3b82-4c32-9670-22dadc37d851.jpeg"
+	for raw, want := range map[string]string{
+		"https://cinemedia.cine.digital/medias/1/" + uuid:                                  "https://cinemedia.cine.digital/medias/1/" + uuid,
+		"https://estensemble.cineoffice.fr/img/" + uuid:                                    "https://estensemble.cineoffice.fr/img/" + uuid,
+		"https://images.monnaie-services.com/movie_poster/600/FRELBC0/XQF38NIA.jpg":        "https://images.monnaie-services.com/movie_poster/600/FRELBC0/XQF38NIA.webp",
+		"https://fr.web.img5.acsta.net/img/14/7d/147dc77df6d6e08f86ed59dca9e15cc1.jpg":     "https://fr.web.img5.acsta.net/img/14/7d/147dc77df6d6e08f86ed59dca9e15cc1.jpg",
+		"https://cinemedia2.cinedigitalmanager.com/medias//2/" + uuid:                      "",
+		"https://cinemedia.cine.digital/medias/1/f1/f6e156c9-a552-41e0-a1d9-b3680cfafbd7.": "",
+		"http://cinemedia.cine.digital/medias/1/" + uuid:                                   "",
+		"https://evil.example/poster.jpg":                                                  "",
+		"null":                                                                             "", "": "",
+	} {
+		if got := PosterURL(raw); got != want {
+			t.Errorf("PosterURL(%q)=%q want %q", raw, got, want)
+		}
+	}
+}
+
+func TestDirectors(t *testing.T) {
+	for raw, want := range map[string][]string{
+		"Andr&eacute; Kadi et Karine  Vézina": {"André Kadi", "Karine Vézina"},
+		"Joe Russo, Anthony Russo":            {"Joe Russo", "Anthony Russo"},
+		"Etienne Chatiliez":                   {"Etienne Chatiliez"},
+		"null":                                nil,
+		" , ":                                 nil,
+		"":                                    nil,
+	} {
+		if got := Directors(raw); !slices.Equal(got, want) {
+			t.Errorf("Directors(%q)=%q want %q", raw, got, want)
 		}
 	}
 }
