@@ -81,9 +81,9 @@ func (c *Client) Site(ctx context.Context, cinema string) ([]byte, error) {
 	return c.get(ctx, operationSite, schedule.CinedigitalWebsite(cinema), "", []string{"text/html"})
 }
 
-// Catalog fetches one catalog of a cinema's API.
-func (c *Client) Catalog(ctx context.Context, cinema, kind, token string) ([]byte, error) {
-	return c.get(ctx, operationCatalog, "https://"+cinema+".cineoffice.fr/vad/"+kind, "?api_token="+token, nil)
+// Catalog fetches one catalog of an API host.
+func (c *Client) Catalog(ctx context.Context, api, kind, token string) ([]byte, error) {
+	return c.get(ctx, operationCatalog, "https://"+api+".cineoffice.fr/vad/"+kind, "?api_token="+token, nil)
 }
 
 // get fetches base+query. Errors only ever name base: the query holds a token.

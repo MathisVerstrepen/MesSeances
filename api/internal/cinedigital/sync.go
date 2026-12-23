@@ -1,8 +1,10 @@
 // Package cinedigital synchronizes independent cinemas sold through Ciné
 // Digital (Cine Office): each one has a "<cinema>.cine.boutique" ticketing
-// site whose public token opens the catalogs of its "<cinema>.cineoffice.fr"
-// API. Cinemas are configured as sync sources: that host name and the cinema
-// name and address, which are not read from the API.
+// site whose public token opens the catalogs of its "<host>.cineoffice.fr" API.
+// Cinemas of one operator can share an API host, which their site names; each
+// token still opens a single cinema. Cinemas are configured as sync sources:
+// the host name of their site and the cinema name and address, which are not
+// read from the API.
 package cinedigital
 
 import (
@@ -27,14 +29,15 @@ var postalCode = regexp.MustCompile(`^(?:[0-9]{5}|2[AB][0-9]{3})$`)
 
 // Source is one configured cinema.
 type Source struct {
-	// Cinema is the host name of the ticketing site and of the API.
+	// Cinema is the host name of the ticketing site and the cinema of its
+	// sessions.
 	Cinema                          string
 	Name, Address, PostalCode, City string
 }
 
 type Getter interface {
 	Site(ctx context.Context, cinema string) ([]byte, error)
-	Catalog(ctx context.Context, cinema, kind, token string) ([]byte, error)
+	Catalog(ctx context.Context, api, kind, token string) ([]byte, error)
 	RequestCount() int
 }
 
@@ -127,13 +130,13 @@ func fetchProgramme(ctx context.Context, getter Getter, cinema string, location 
 	if err != nil {
 		return p, err
 	}
-	token, err := siteToken(site)
+	api, token, err := siteAccess(site, cinema)
 	if err != nil {
 		return p, err
 	}
 	bodies := map[string][]byte{}
 	for _, kind := range []string{"shows", "media", "screens", "mediaoptions"} {
-		if bodies[kind], err = getter.Catalog(ctx, cinema, kind, token); err != nil {
+		if bodies[kind], err = getter.Catalog(ctx, api, kind, token); err != nil {
 			return p, err
 		}
 	}

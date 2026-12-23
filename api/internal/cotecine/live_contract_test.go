@@ -22,6 +22,7 @@ var seededSources = []string{
 	"../database/migrations/111_paris_area_sources.sql",
 	"../database/migrations/112_cotecine_ticketing_sources.sql",
 	"../database/migrations/115_missing_provider_cinemas.sql",
+	"../database/migrations/121_vendor_lookup_sources.sql",
 }
 
 // movedSources moves the cinemas that left Cotecine to another provider.
@@ -80,7 +81,7 @@ func seeded(t *testing.T) []Source {
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 24-5+1+8+19 {
+	if len(sources) != 24-5+1+8+19+4 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
 	for i, s := range sources {

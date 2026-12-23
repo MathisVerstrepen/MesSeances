@@ -86,6 +86,43 @@ func TestSyncPublishesPublicSessions(t *testing.T) {
 	}
 }
 
+// apiGetter records the API hosts the catalogs are read from.
+type apiGetter struct {
+	fakeGetter
+	apis map[string]int
+}
+
+func (g apiGetter) Catalog(ctx context.Context, api, kind, token string) ([]byte, error) {
+	g.apis[api]++
+	return g.fakeGetter.Catalog(ctx, api, kind, token)
+}
+
+// The site of a cinema whose operator runs several names their shared API.
+// Identities and booking links keep the name of the cinema.
+func TestSyncReadsTheAPINamedBySite(t *testing.T) {
+	for site, want := range map[string]string{
+		testSite: "parisleciney",
+		testSite + `<meta name="cinemaid" content="parisleciney">`: "parisleciney",
+		testSite + `<meta name="cinemaid" content="circuit">`:      "circuit",
+	} {
+		g := apiGetter{testGetter(), map[string]int{}}
+		g.fakeGetter["parisleciney"] = site
+		data, _, err := Sync(t.Context(), g, testSyncOptions())
+		if err != nil {
+			t.Fatalf("%s err=%v", want, err)
+		}
+		if len(g.apis) != 1 || g.apis[want] != 4 {
+			t.Fatalf("want=%s apis=%v", want, g.apis)
+		}
+		if err := schedule.ValidateDataset(data, true); err != nil {
+			t.Fatal(err)
+		}
+		if th, s := data.Theaters[0], data.Showtimes[0]; th.ID != "cinedigital-parisleciney" || !strings.HasPrefix(s.ProviderShowingID, "parisleciney-") || !strings.HasPrefix(s.BookingURL, "https://parisleciney.cine.boutique/") {
+			t.Fatalf("theater=%+v showtime=%+v", th, s)
+		}
+	}
+}
+
 func TestSyncRejectsUnrecognizedCatalogs(t *testing.T) {
 	for name, change := range map[string]func(fakeGetter){
 		"no token":         func(g fakeGetter) { g["parisleciney"] = "<html></html>" },
@@ -93,6 +130,12 @@ func TestSyncRejectsUnrecognizedCatalogs(t *testing.T) {
 		"shows object":     func(g fakeGetter) { g["shows"] = `{"error":"x"}` },
 		"shows null":       func(g fakeGetter) { g["shows"] = `null` },
 		"repeated session": func(g fakeGetter) { g["shows"] = strings.Replace(testShows, `"id":91`, `"id":90`, 1) },
+		"two APIs": func(g fakeGetter) {
+			g["parisleciney"] = testSite + `<meta name="cinemaid" content="circuit"><meta name="cinemaid" content="autre">`
+		},
+		"API elsewhere": func(g fakeGetter) {
+			g["parisleciney"] = testSite + `<meta name="cinemaid" content="evil.example/x">`
+		},
 		"foreign session": func(g fakeGetter) {
 			g["shows"] = strings.Replace(testShows, `"cinemaid":"parisleciney"`, `"cinemaid":"autre"`, 1)
 		},
