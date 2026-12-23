@@ -3,6 +3,7 @@ package cinewest
 import (
 	"encoding/json"
 	"errors"
+	"messeances/api/internal/schedule"
 	"messeances/api/internal/ticketingcine"
 	"strconv"
 	"strings"
@@ -77,6 +78,9 @@ type officeMovie struct {
 	Title    string   `json:"title"`
 	Duration minutes  `json:"duration"`
 	Poster   string   `json:"posterpath"`
+	// Directors and Year are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames  `json:"director"`
+	Year      schedule.ProductionYear `json:"filmyear"`
 }
 type officeScreen struct {
 	ID       sourceID `json:"id"`
@@ -123,7 +127,10 @@ type ticketEvent struct {
 	Duration minutes              `json:"duration"`
 	Poster   string               `json:"bill_url"`
 	TMDBID   ticketingcine.TMDBID `json:"tmdb_id"`
-	Sessions []ticketSession      `json:"sessions"`
+	// Directors and Year are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames  `json:"director"`
+	Year      schedule.ProductionYear `json:"prod_year"`
+	Sessions  []ticketSession         `json:"sessions"`
 }
 type ticketSession struct {
 	ID        string             `json:"id"`

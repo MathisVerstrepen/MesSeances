@@ -56,7 +56,7 @@ func loadTicketProgram(ctx context.Context, f Fetcher, site string, location *ti
 		if err != nil {
 			return cinemaProgram{}, err
 		}
-		m.SourceTMDBID = int64(e.TMDBID)
+		m.SourceTMDBID, m.SourceDirectors, m.SourceYear = int64(e.TMDBID), e.Directors, int(e.Year)
 		for _, s := range e.Sessions {
 			if !ticketShowing.MatchString(s.ID) || !strings.HasPrefix(s.ID, "emsx"+p.EMS.ID) {
 				return cinemaProgram{}, errShape

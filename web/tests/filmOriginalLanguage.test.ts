@@ -70,6 +70,7 @@ function response(
     tmdb_id: null,
     imdb_id: null,
     metacritic_id: null,
+    senscritique_id: null,
     overview: null,
     release_date: null,
     french_release_date: null,

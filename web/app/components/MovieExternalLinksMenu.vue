@@ -5,6 +5,7 @@ import imdbLogo from '~/assets/imgs/IMDb_logo.svg?no-inline'
 import letterboxdLogo from '~/assets/imgs/letterboxd_logo.svg?no-inline'
 import tmdbLogo from '~/assets/imgs/logo_tmdb.svg?no-inline'
 import metacriticLogo from '~/assets/imgs/metacritic.svg?no-inline'
+import senscritiqueLogo from '~/assets/imgs/senscritique.svg?no-inline'
 import type { MovieExternalLink } from '~/utils/movieExternalLinks'
 
 const serviceLogos = {
@@ -13,6 +14,7 @@ const serviceLogos = {
   imdb: imdbLogo,
   boxofficemojo: boxOfficeMojoLogo,
   metacritic: metacriticLogo,
+  senscritique: senscritiqueLogo,
 } satisfies Record<MovieExternalLink['destination'], string>
 
 const props = defineProps<{
@@ -148,7 +150,7 @@ onBeforeUnmount(() => {
       :id="menuId"
       role="menu"
       :aria-label="`Liens externes de ${movieTitle}`"
-      class="absolute right-0 top-full mt-2 w-48 max-w-[calc(100vw-2rem)] border-2 border-ink bg-surface p-1 text-ink shadow-[5px_5px_0_#27272a]"
+      class="absolute right-0 top-full mt-2 w-52 max-w-[calc(100vw-2rem)] border-2 border-ink bg-surface p-1 text-ink shadow-[5px_5px_0_#27272a]"
       @keydown="handleMenuKeydown"
     >
       <a

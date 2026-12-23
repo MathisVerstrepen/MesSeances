@@ -1002,3 +1002,20 @@ func TestParseShowingsReadsTheHouseSelection(t *testing.T) {
 }
 
 var blockOpening = regexp.MustCompile(`<[a-z]+[^>]*id="bloc-showing-film-[0-9]+"[^>]*>`)
+
+func TestParseShowingsReadsDirectors(t *testing.T) {
+	body, err := io.ReadAll(fixture(t, "showings.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	credits := `<p class="p--medium"> Sortie le <span> 30 décembre 2026 </span></p><p class="p--medium"> De <span class="color--dark-blue">Alan Mak, Andrew Lau</span></p><p class="p--medium"> Avec <span>Tony Leung</span></p>`
+	records, err := ParseShowings(strings.NewReader(blockOpening.ReplaceAllString(string(body), "${0}"+credits)), Cinema{ProviderID: "25"}, "2026-08-15")
+	if err != nil || len(records) != 2 {
+		t.Fatalf("records=%d err=%v", len(records), err)
+	}
+	for _, record := range records {
+		if !slices.Equal(record.Movie.SourceDirectors, []string{"Alan Mak", "Andrew Lau"}) {
+			t.Errorf("directors=%q", record.Movie.SourceDirectors)
+		}
+	}
+}

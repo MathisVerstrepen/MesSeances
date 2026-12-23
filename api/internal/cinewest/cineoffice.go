@@ -108,9 +108,10 @@ func officeProgram(ctx context.Context, f Fetcher, cinema officeCinema, location
 		if err != nil {
 			return cinemaProgram{}, err
 		}
-		if old, ok := mm[m.ID]; ok && !reflect.DeepEqual(old, parsed) {
+		if old, ok := mm[m.ID]; ok && !reflect.DeepEqual(old.WithoutSourceEvidence(), parsed) {
 			return cinemaProgram{}, errShape
 		}
+		parsed.SourceDirectors, parsed.SourceYear = m.Directors, int(m.Year)
 		mm[m.ID] = parsed
 	}
 	sm := map[sourceID]string{}

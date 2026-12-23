@@ -37,12 +37,14 @@ import (
 	"messeances/api/internal/megarama"
 	"messeances/api/internal/mk2"
 	"messeances/api/internal/noecinemas"
+	"messeances/api/internal/notrebilletterie"
 	"messeances/api/internal/observability"
 	"messeances/api/internal/ocine"
 	"messeances/api/internal/pathe"
 	"messeances/api/internal/scare"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/schedulepg"
+	"messeances/api/internal/senscritique"
 	"messeances/api/internal/shortlink"
 	"messeances/api/internal/synccontrol"
 	"messeances/api/internal/syncproxy"
@@ -273,6 +275,17 @@ func run(ctx context.Context) error {
 		defer polling.Done()
 		trailer.Run(taskCtx("trailers"), &trailer.Store{Pool: pool}, trailerFetcher, logger)
 	}()
+	if len(proxies) > 0 {
+		source, err := senscritique.NewSource(proxies, syncConfig.Sync.RequestTimeout)
+		if err != nil {
+			return fmt.Errorf("SensCritique transport configuration is invalid")
+		}
+		polling.Add(1)
+		go func() {
+			defer polling.Done()
+			senscritique.Run(taskCtx("senscritique"), &senscritique.Store{Pool: pool}, source, logger)
+		}()
+	}
 	historyCache := &httpapi.HistoryCache{}
 	historyUpdates := make(chan time.Time, 1)
 	polling.Add(4)
@@ -488,7 +501,7 @@ func newSyncRuntime(ctx context.Context, pool *pgxpool.Pool, store *schedulepg.S
 				return &summary, err
 			}
 		}
-		executor, err := synccontrol.NewProductionExecutor(newSyncExecutorOptions(store, syncsource.NewPostgresStore(pool), proxies, cfg, enrich, time.Now, logger, metrics))
+		executor, err := synccontrol.NewProductionExecutor(newSyncExecutorOptions(store, syncsource.NewPostgresStore(pool), store, proxies, cfg, enrich, time.Now, logger, metrics))
 		if err != nil {
 			return syncRuntime{}, fmt.Errorf("sync configuration is invalid")
 		}
@@ -591,7 +604,7 @@ func runShortlinkRetentionTicks(ctx context.Context, store shortlinkRetentionSto
 	}
 }
 
-func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.SourceLister, proxies []syncproxy.Proxy, cfg runtimeconfig.Config, enrich synccontrol.EnrichFunc, now func() time.Time, logger *slog.Logger, observer synccontrol.SyncObserver) synccontrol.ProductionExecutorOptions {
+func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.SourceLister, details synccontrol.MovieDetailLister, proxies []syncproxy.Proxy, cfg runtimeconfig.Config, enrich synccontrol.EnrichFunc, now func() time.Time, logger *slog.Logger, observer synccontrol.SyncObserver) synccontrol.ProductionExecutorOptions {
 	return synccontrol.ProductionExecutorOptions{
 		Writer: writer, Now: now, Logger: logger, Observer: observer, Enrich: enrich, OperationTimeout: cfg.Sync.OperationTimeout, EnrichmentTimeout: cfg.Sync.EnrichmentTimeout,
 		Connectors: []synccontrol.Connector{
@@ -651,9 +664,12 @@ func newSyncExecutorOptions(writer schedule.SnapshotWriter, sources synccontrol.
 			}, sources),
 			synccontrol.CotecineConnector(func() (cotecine.Getter, error) {
 				return cotecine.NewClient(cotecine.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
-			}, sources),
+			}, sources, details),
 			synccontrol.CinedigitalConnector(func() (cinedigital.Getter, error) {
 				return cinedigital.NewClient(cinedigital.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
+			}, sources),
+			synccontrol.NotreBilletterieConnector(func() (notrebilletterie.Getter, error) {
+				return notrebilletterie.NewClient(notrebilletterie.ClientConfig{Proxies: proxies, Timeout: cfg.Sync.RequestTimeout})
 			}, sources),
 		},
 	}

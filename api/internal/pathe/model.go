@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"messeances/api/internal/schedule"
 )
 
 type cinemaResponse struct {
@@ -32,6 +33,8 @@ type showResponse struct {
 	Type       string         `json:"type"`
 	// Flag names a programme, « L'Autre Regard »; its shape is not trusted.
 	Flag json.RawMessage `json:"flag"`
+	// Directors are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames `json:"directors"`
 }
 
 type showPosterPath struct {

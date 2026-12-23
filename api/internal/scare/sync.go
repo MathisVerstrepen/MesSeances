@@ -187,7 +187,7 @@ func showtimeRecord(cinema, theaterID string, r Row, location *time.Location) (s
 	if len(overview) > 10000 {
 		overview = ""
 	}
-	movie := schedule.MovieRecord{Provider: schedule.ProviderScare, ProviderID: movieID, Slug: string(schedule.ProviderScare) + "-film-" + movieID, Title: title, RuntimeMinutes: RuntimeMinutes(r.Duration), Overview: overview, Genres: Genres(r.Genres)}
+	movie := schedule.MovieRecord{Provider: schedule.ProviderScare, ProviderID: movieID, Slug: string(schedule.ProviderScare) + "-film-" + movieID, Title: title, RuntimeMinutes: RuntimeMinutes(r.Duration), Overview: overview, Genres: Genres(r.Genres), PosterURL: PosterURL(r.Poster), SourceTMDBID: int64(r.TMDBID), SourceDirectors: Directors(r.Director)}
 	return schedule.ShowtimeRecord{
 		Provider: schedule.ProviderScare, ID: string(schedule.ProviderScare) + "-showing-" + showing, ProviderShowingID: showing,
 		TheaterID: theaterID, ServiceDate: service.Format(time.DateOnly), Movie: movie, StartTime: start,

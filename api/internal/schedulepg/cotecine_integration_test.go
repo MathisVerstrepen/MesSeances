@@ -68,6 +68,27 @@ func TestCotecineRoundTripIntegration(t *testing.T) {
 			t.Fatalf("showtime %d=%+v want=%+v", i, s, want)
 		}
 	}
+	posters, err := store.MoviePosters(t.Context(), schedule.ProviderCotecine)
+	if want := map[string]string{"628177": "https://fr.web.img5.acsta.net/img/0b/e9/a.jpg"}; err != nil || !reflect.DeepEqual(posters, want) {
+		t.Fatalf("posters=%v err=%v", posters, err)
+	}
+	if posters, err := store.MoviePosters(t.Context(), schedule.ProviderUGC); err != nil || len(posters) != 0 {
+		t.Fatalf("other provider posters=%v err=%v", posters, err)
+	}
+	for _, statement := range []string{
+		`INSERT INTO movie_metadata_cache(provider,provider_movie_id,locale,provider_title,localized_title,runtime_minutes,fetched_at,refresh_after) VALUES('tmdb',42,'fr-FR','Film','Film',90,now(),now())`,
+		`INSERT INTO movie_matches(source_provider,source_movie_id,metadata_provider,status,metadata_movie_id,score,normalized_source_title,source_runtime_minutes,candidates,evaluated_at,retry_after,updated_at) VALUES('cotecine','4','tmdb','matched',42,1,'film',0,'[]',now(),now(),now())`,
+		`INSERT INTO movie_matches(source_provider,source_movie_id,metadata_provider,status,normalized_source_title,source_runtime_minutes,candidates,evaluated_at,retry_after,updated_at) VALUES('cotecine','628177','tmdb','unmatched','moulin',0,'[]',now(),now(),now()),('cotecine','1','tmdb','review_required','gone',98,'[]',now(),now(),now()),('cotecine','2','tmdb','rejected','gone',0,'[]',now(),now(),now()),('scare','3','tmdb','unmatched','other',90,'[]',now(),now(),now())`,
+	} {
+		if _, err := pool.Exec(t.Context(), statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runtimes, err := store.KnownRuntimes(t.Context(), schedule.ProviderCotecine)
+	want := map[string]schedule.KnownRuntime{"628177": {Source: 107}, "1": {Source: 98}, "2": {Settled: true}, "4": {Reference: 90, Settled: true}, "1824-lady-bird-0000": {}}
+	if err != nil || !reflect.DeepEqual(runtimes, want) {
+		t.Fatalf("runtimes=%v err=%v", runtimes, err)
+	}
 	historyCount(t, pool, `SELECT count(*) FROM screening_history_showtimes WHERE provider='cotecine'`, 2)
 	again, _, err := store.Load(t.Context())
 	if err != nil || !reflect.DeepEqual(loaded, again) {

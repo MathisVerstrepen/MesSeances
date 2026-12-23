@@ -14,6 +14,8 @@ export function adminSyncSourceProviderLabel(provider: Provider): string {
       return 'Cotecine (Cinegroup)'
     case 'cinedigital':
       return 'Ciné Digital (Cine Office)'
+    case 'notrebilletterie':
+      return 'Notre-Billetterie (Forum Sirius)'
     default:
       return provider
   }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"messeances/api/internal/schedule"
 	"strings"
 )
 
@@ -68,6 +69,8 @@ type movieResponse struct {
 	Genres      genreList `json:"genres"`
 	Synopsis    string    `json:"synopsis"`
 	ReleaseDate string    `json:"releaseDate"`
+	// Directors are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames `json:"direction"`
 }
 type showtimeResponse struct {
 	ID       string   `json:"id"`

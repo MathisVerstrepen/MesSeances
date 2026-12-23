@@ -1,6 +1,7 @@
 package synccontrol
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"messeances/api/internal/megarama"
 	"messeances/api/internal/mk2"
 	"messeances/api/internal/noecinemas"
+	"messeances/api/internal/notrebilletterie"
 	"messeances/api/internal/ocine"
 	"messeances/api/internal/pathe"
 	"messeances/api/internal/scare"
@@ -61,6 +63,7 @@ var providerRegistry = [...]providerTraits{
 	{target: TargetWebedia, budget: fetchBudgetCrawl, enrichUnknownRuntime: true, classify: classifyProxy},
 	{target: TargetCotecine, budget: fetchBudgetCrawl, enrichUnknownRuntime: true, classify: classifyProgramProxy},
 	{target: TargetCinedigital, enrichUnknownRuntime: true, classify: classifyProxy},
+	{target: TargetNotreBilletterie, enrichUnknownRuntime: true, classify: classifyProgramProxy},
 }
 
 // sourceOutcome maps the summary counters most providers share.
@@ -323,11 +326,20 @@ func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLi
 // site base URL and params the cinema address, plus "mode" and "excluded_films"
 // for a cinema read from its ticketing funnel. A source whose params do not
 // decode keeps an empty address, which the synchronizer rejects.
-func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
+func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister, details MovieDetailLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
 	return &SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary]{
 		target: TargetCotecine, newClient: newClient, sync: cotecine.Sync, sources: sources,
 		options: func(from string, now time.Time) cotecine.SyncOptions {
-			return cotecine.SyncOptions{From: from, Now: now}
+			options := cotecine.SyncOptions{From: from, Now: now}
+			if details != nil {
+				options.StoredPosters = func(ctx context.Context) (map[string]string, error) {
+					return details.MoviePosters(ctx, schedule.ProviderCotecine)
+				}
+				options.KnownRuntimes = func(ctx context.Context) (map[string]schedule.KnownRuntime, error) {
+					return details.KnownRuntimes(ctx, schedule.ProviderCotecine)
+				}
+			}
+			return options
 		},
 		withSources: func(o cotecine.SyncOptions, sources []syncsource.Source) cotecine.SyncOptions {
 			o.Sources = make([]cotecine.Source, len(sources))
@@ -347,6 +359,11 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 				o.Sources[i].Mode, o.Sources[i].ExcludedFilms = params.Mode, params.ExcludedFilms
 			}
 			return o
+		},
+		report: func(e *ProductionExecutor, s cotecine.SyncSummary, _ error, _ *[]string) {
+			if s.BookingFailures > 0 {
+				e.logger.Info("cotecine_source_summary", "booking_failures", s.BookingFailures)
+			}
 		},
 		outcome: func(s cotecine.SyncSummary) SyncOutcome {
 			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
@@ -384,6 +401,52 @@ func CinedigitalConnector(newClient func() (cinedigital.Getter, error), sources 
 			return o
 		},
 		outcome: func(s cinedigital.SyncSummary) SyncOutcome {
+			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
+			outcome.Skipped = s.Skipped
+			return outcome
+		},
+	}
+}
+
+// NotreBilletterieConnector serves the Notre-Billetterie cinemas listed in
+// sync_sources: the source key is the host name of the venue's ticketing site
+// and params its calendar, name and address. A source whose params do not decode
+// keeps empty fields, which the synchronizer rejects.
+func NotreBilletterieConnector(newClient func() (notrebilletterie.Getter, error), sources SourceLister) *SourceConnector[notrebilletterie.Getter, notrebilletterie.SyncOptions, notrebilletterie.SyncSummary] {
+	return &SourceConnector[notrebilletterie.Getter, notrebilletterie.SyncOptions, notrebilletterie.SyncSummary]{
+		target: TargetNotreBilletterie, newClient: newClient, sync: notrebilletterie.Sync, sources: sources,
+		options: func(from string, now time.Time) notrebilletterie.SyncOptions {
+			return notrebilletterie.SyncOptions{From: from, Now: now}
+		},
+		withSources: func(o notrebilletterie.SyncOptions, sources []syncsource.Source) notrebilletterie.SyncOptions {
+			o.Sources = make([]notrebilletterie.Source, len(sources))
+			for i, source := range sources {
+				o.Sources[i] = notrebilletterie.Source{Cinema: source.Key}
+				var params struct {
+					Name       string `json:"name"`
+					Address    string `json:"address"`
+					PostalCode string `json:"postal_code"`
+					City       string `json:"city"`
+					Calendar   string `json:"calendar"`
+					Hall       string `json:"hall"`
+					FilmPages  string `json:"film_pages"`
+				}
+				if json.Unmarshal(source.Params, &params) != nil {
+					continue
+				}
+				o.Sources[i] = notrebilletterie.Source{
+					Cinema: source.Key, Name: params.Name, Address: params.Address, PostalCode: params.PostalCode, City: params.City,
+					Calendar: params.Calendar, Hall: params.Hall, FilmPages: params.FilmPages,
+				}
+			}
+			return o
+		},
+		report: func(e *ProductionExecutor, s notrebilletterie.SyncSummary, _ error, _ *[]string) {
+			if s.Closed > 0 || s.FilmPageFailures > 0 {
+				e.logger.Info("notrebilletterie_source_summary", "closed_calendars", s.Closed, "film_page_failures", s.FilmPageFailures)
+			}
+		},
+		outcome: func(s notrebilletterie.SyncSummary) SyncOutcome {
 			outcome := sourceOutcome(s.Cinemas, s.Movies, s.Requests, s.Showtimes, s.GeneratedAt)
 			outcome.Skipped = s.Skipped
 			return outcome

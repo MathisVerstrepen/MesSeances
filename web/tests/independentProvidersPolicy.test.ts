@@ -45,6 +45,12 @@ const cases = {
     url: 'https://parisleciney.cine.boutique/media/41?showId=90',
     otherTheater: 'cinedigital-fontenaysousboiskosmos',
   },
+  notrebilletterie: {
+    showing: 'notrebilletterie-showing-ville-barentin-701',
+    theater: 'notrebilletterie-ville-barentin',
+    url: 'https://ville-barentin.notre-billetterie.fr/billets?kld=CINE&spec=568&seance=701',
+    otherTheater: 'notrebilletterie-ville',
+  },
 } as const
 
 function parity(
@@ -77,6 +83,7 @@ test('SCARE, Webedia, Cotecine and Ciné Digital accept canonical public HTTPS l
     'webedia',
     'cotecine',
     'cinedigital',
+    'notrebilletterie',
   ] as const) {
     const c = cases[provider]
     parity(provider, c.url, true, c.showing, c.theater)
@@ -116,6 +123,7 @@ test('SCARE s, Webedia b, Cotecine a and Ciné Digital i selections round-trip o
     ['webedia', 'bP5385-0123456789abcdef0123456789abcdef'],
     ['cotecine', 'a1824-628177-1796758200'],
     ['cinedigital', 'iparisleciney-90'],
+    ['notrebilletterie', 'hville-barentin-701'],
   ] as const) {
     const key = `${provider}:${cases[provider].showing}`
     assert.equal(serializeShowtimeSelection([key]), token)
@@ -158,6 +166,23 @@ test('Ciné Digital posters come from the shared library or the cinema itself', 
     [`https://parisleciney.cineoffice.fr/vad${image}`, false],
     [`https://parisleciney.cineoffice.fr/img${image}?api_token=x`, false],
     [`https://evil.example/parisleciney.cineoffice.fr/img${image}`, false],
+  ] as const) {
+    assert.equal(safePosterUrl(url), expected ? url : null, url)
+    assert.equal(crawler.safePosterUrl(url), expected ? url : null, url)
+  }
+})
+
+test('Cotecine posters come from its poster folder', () => {
+  const folder = 'https://static.cotecine.fr/tb/Affiches/340x453'
+  for (const [url, expected] of [
+    [`${folder}/3054_639701_SB_20213_1797932908.JPG`, true],
+    [`${folder}/4330_639518.jpg`, true],
+    [`${folder}/TIGER+5.JPG`, true],
+    [`${folder}/../4330_639518.jpg`, false],
+    [`${folder}/4330_639518.jpg?x=1`, false],
+    ['http://static.cotecine.fr/tb/Affiches/340x453/1.jpg', false],
+    ['https://static.cotecine.fr/img/tags/tag_vf_new.png', false],
+    ['https://static.cotecine.fr.evil.example/tb/Affiches/1x1/1.jpg', false],
   ] as const) {
     assert.equal(safePosterUrl(url), expected ? url : null, url)
     assert.equal(crawler.safePosterUrl(url), expected ? url : null, url)

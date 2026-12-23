@@ -199,13 +199,13 @@ func TestSyncForwardHorizonAndCinemaDay(t *testing.T) {
 func TestSyncCarriesTMDBLink(t *testing.T) {
 	g := syncFixture()
 	addSecondCinema(g, false)
-	g.programs["EMS1315"] = strings.Replace(g.programs["EMS1315"], `"duration":null`, `"duration":null,"tmdb_id":42`, 1)
+	g.programs["EMS1315"] = strings.Replace(g.programs["EMS1315"], `"duration":null`, `"duration":null,"tmdb_id":42,"director":"Alan Mak","prod_year":2002`, 1)
 	d, _, err := runFixture(t, g)
 	if err != nil || len(d.Showtimes) != 2 {
 		t.Fatalf("sync: %v", err)
 	}
 	for _, s := range d.Showtimes {
-		if s.Movie.SourceTMDBID != 42 {
+		if s.Movie.SourceTMDBID != 42 || len(s.Movie.SourceDirectors) != 1 || s.Movie.SourceYear != 2002 {
 			t.Fatalf("movie=%+v", s.Movie)
 		}
 	}

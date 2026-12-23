@@ -257,6 +257,18 @@ var (
 	filmSlug = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 )
 
+// directors reads the names a film block credits ("Réalisé par"), optional
+// evidence for TMDB matching.
+func directors(block *html.Node) []string {
+	var names []string
+	for _, line := range byClass(block, "hr_real") {
+		for _, name := range nodes(line, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "strong" }) {
+			names = append(names, nodeText(name))
+		}
+	}
+	return schedule.SplitDirectors(names...)
+}
+
 func readMovie(block *html.Node, src Source) (schedule.MovieRecord, error) {
 	var movie schedule.MovieRecord
 	h2 := nodes(block, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "h2" })
@@ -278,7 +290,7 @@ func readMovie(block *html.Node, src Source) (schedule.MovieRecord, error) {
 	if !ok || !okSuffix || !okTitle || !schedule.ValidCotecineIdentity("movie", id) || clean(title) == "" {
 		return movie, fmt.Errorf("%w: film identity", ErrShape)
 	}
-	movie = schedule.MovieRecord{Provider: schedule.ProviderCotecine, ProviderID: id, Slug: string(schedule.ProviderCotecine) + "-film-" + id, Title: clean(title)}
+	movie = schedule.MovieRecord{Provider: schedule.ProviderCotecine, ProviderID: id, Slug: string(schedule.ProviderCotecine) + "-film-" + id, Title: clean(title), SourceDirectors: directors(block)}
 	if durations := byClass(block, "hr_dur"); len(durations) == 1 {
 		if m := runtimePattern.FindStringSubmatch(clean(nodeText(durations[0]))); m != nil {
 			h, _ := strconv.Atoi(m[1])
@@ -289,10 +301,7 @@ func readMovie(block *html.Node, src Source) (schedule.MovieRecord, error) {
 		}
 	}
 	if posters := byClass(block, "hr_aff"); len(posters) == 1 {
-		poster := posterResize.ReplaceAllString(attr(posters[0], "src"), "${1}/")
-		if schedule.ValidCotecinePosterURL(poster) {
-			movie.PosterURL = poster
-		}
+		movie.PosterURL = posterURL(attr(posters[0], "src"))
 	}
 	return movie, nil
 }

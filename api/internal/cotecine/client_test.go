@@ -58,7 +58,7 @@ func TestClientFetchesOnlyConfiguredProgrammePages(t *testing.T) {
 		t.Fatal("invalid website reached the network")
 	}
 	for _, raw := range []string{"https://www.cinema-arvor.fr/seances/?x=1", "https://www.cinema-arvor.fr/seances/#x", "https://www.cinema-arvor.fr/film/1/", "https://www.cinema-arvor.fr/seances",
-		"https://www.cinema-arvor.fr/reserver/?modresa_film=1", "https://www.cinema-arvor.fr/reserver/F1/D1/VF/1/", "https://www.cinema-arvor.fr/reserver/ajax/", "https://www.cinema-arvor.fr/reserver/ajax/?modresa_jour=2026-11-25",
+		"https://www.cinema-arvor.fr/reserver/?modresa_film=1", "https://www.cinema-arvor.fr/reserver/F1/D1/VF/1/?x=1", "https://www.cinema-arvor.fr/reserver/F1/D1/VF/1/paiement/", "https://www.cinema-arvor.fr/reserver/F1/", "http://www.cinema-arvor.fr/reserver/F1/D1/VF/1/", "https://www.cinema-arvor.fr/reserver/ajax/", "https://www.cinema-arvor.fr/reserver/ajax/?modresa_jour=2026-11-25",
 		"https://www.cinema-arvor.fr/reserver/ajax/?modresa_film=1&modresa_jour=", "https://www.cinema-arvor.fr/reserver/ajax/?modresa_film=1&x=1", "http://www.cinema-arvor.fr/reserver/ajax/?modresa_film=1"} {
 		u, err := url.Parse(raw)
 		if err != nil {
@@ -111,5 +111,56 @@ func TestClientFetchesTicketingFunnel(t *testing.T) {
 	}
 	if _, err := c.TicketingDays(t.Context(), website, "1&x=1"); err == nil || len(requested) != len(want) {
 		t.Fatal("invalid film reached the network")
+	}
+}
+
+func TestClientFetchesBookingPagesOfTheSite(t *testing.T) {
+	var requested []string
+	c, err := newClient([]*http.Client{{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		requested = append(requested, r.URL.String())
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html; charset=iso-8859-1"}}, Body: io.NopCloser(strings.NewReader("page"))}, nil
+	})}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const website, booking = "https://www.cinema-confluences.com/varennes/", "https://www.cinema-confluences.com/varennes/reserver/F628177/D1792175400/VO/188300/"
+	if _, err := c.Booking(t.Context(), website, booking); err != nil || !slices.Equal(requested, []string{booking}) {
+		t.Fatalf("requested=%q err=%v", requested, err)
+	}
+	for _, other := range []string{"https://other.example/reserver/F1/D1/VF/1/", website + "seances/", website + "reserver/F1/D1/VF/1/../", ""} {
+		if _, err := c.Booking(t.Context(), website, other); err == nil {
+			t.Fatalf("booking %q accepted", other)
+		}
+	}
+	if len(requested) != 1 {
+		t.Fatalf("requested=%q", requested)
+	}
+}
+
+func TestClientChecksUploadedPosters(t *testing.T) {
+	status := http.StatusOK
+	requests := 0
+	c, err := newClient([]*http.Client{{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		requests++
+		return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"image/jpeg"}}, Body: io.NopCloser(strings.NewReader("image"))}, nil
+	})}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const poster = "https://static.cotecine.fr/tb/Affiches/340x453/TIGER+5.JPG"
+	if err := c.Poster(t.Context(), poster); err != nil {
+		t.Fatal(err)
+	}
+	status = http.StatusNotFound
+	if c.Poster(t.Context(), poster) == nil || requests != 2 {
+		t.Fatalf("missing poster accepted after %d requests", requests)
+	}
+	for _, other := range []string{"https://static.cotecine.fr/img/tags/tag_vf_new.png", poster + "?x=1", "https://fr.web.img6.acsta.net/pictures/1.jpg", "https://evil.example/tb/Affiches/1.jpg"} {
+		if c.Poster(t.Context(), other) == nil {
+			t.Fatalf("poster %q accepted", other)
+		}
+	}
+	if requests != 2 {
+		t.Fatalf("requests=%d", requests)
 	}
 }

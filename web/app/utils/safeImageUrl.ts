@@ -1,5 +1,8 @@
 import { isSafeCinewestPoster } from './cinewest.ts'
-import { isSafeCinedigitalPoster } from './independentProviders.ts'
+import {
+  isSafeCinedigitalPoster,
+  isSafeCotecinePoster,
+} from './independentProviders.ts'
 
 function hasSafePath(url: string, origin: string) {
   const pathEnd = url.search(/[?#]/)
@@ -33,7 +36,12 @@ function hasSafePath(url: string, origin: string) {
 
 export function safePosterUrl(url: string | null | undefined) {
   if (!url || url.includes('\\')) return null
-  if (isSafeCinewestPoster(url) || isSafeCinedigitalPoster(url)) return url
+  if (
+    isSafeCinewestPoster(url) ||
+    isSafeCinedigitalPoster(url) ||
+    isSafeCotecinePoster(url)
+  )
+    return url
 
   try {
     const parsed = new URL(url)

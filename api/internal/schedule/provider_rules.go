@@ -206,7 +206,7 @@ var providerRuleSet = map[Provider]providerRules{
 		firstPart: alwaysFirstPart, showing: ticketingcineShowingRule, runtimeEnd: alwaysRuntimeEnd,
 	},
 	ProviderScare: {
-		identity: ValidScareIdentity, booking: scareBooking, poster: func(string) bool { return false },
+		identity: ValidScareIdentity, booking: scareBooking, poster: ValidScarePosterURL,
 		unknownRuntime: true, address: addressPostalOnly, strictAliasSlug: true, serviceDay: serviceDayOvernight,
 		showing: scareShowingRule, version: scareVersionRule,
 	},
@@ -224,6 +224,11 @@ var providerRuleSet = map[Provider]providerRules{
 		identity: ValidCinedigitalIdentity, booking: cinedigitalBooking, poster: ValidCinedigitalPosterURL,
 		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
 		firstPart: alwaysFirstPart, showing: cinedigitalShowingRule, version: cinedigitalVersionRule,
+	},
+	ProviderNotreBilletterie: {
+		identity: ValidNotreBilletterieIdentity, booking: validNotreBilletterieBooking, poster: noPoster,
+		unknownRuntime: true, strictAliasSlug: true, serviceDay: serviceDayOvernight,
+		showing: notreBilletterieShowingRule, version: notreBilletterieVersionRule,
 	},
 	ProviderOcine: {
 		identity: ValidOcineIdentity, booking: reorderedBooking(ValidOcineBookingURL), poster: ValidOcinePosterURL,

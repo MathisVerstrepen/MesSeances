@@ -75,6 +75,7 @@ type PublicMovieRecord struct {
 	TMDBRuntimeMinutes     int
 	IMDBID                 string
 	MetacriticID           string
+	SensCritiqueID         int64
 	OriginalLanguage       string
 	UpdatedAt              time.Time
 	// LiveShowKind and LiveShowInstitution are derived from the sources when
@@ -125,6 +126,18 @@ type TheaterRecord struct {
 	Longitude      *float64 `json:"-"`
 }
 
+// KnownRuntime is what earlier synchronizations and TMDB tell of a source
+// movie's length, in minutes; 0 when unknown.
+type KnownRuntime struct {
+	// Source is the runtime the movie was last matched or published with.
+	Source int
+	// Reference is the runtime of its confirmed TMDB match.
+	Reference int
+	// Settled reports a match or a rejection, which a new source runtime would
+	// put in question.
+	Settled bool
+}
+
 type MovieRecord struct {
 	SourceTrailer   *trailer.Media `json:"-"`
 	TrailerObserved bool           `json:"-"`
@@ -145,7 +158,13 @@ type MovieRecord struct {
 	SourceTMDBID int64 `json:"-"`
 	// SourceAllocineID is the AlloCiné ID the provider gives the film, empty
 	// when it gives none. It is used and dropped like SourceTMDBID.
-	SourceAllocineID      string           `json:"-"`
+	SourceAllocineID string `json:"-"`
+	// SourceDirectors are the directors the provider names, used and dropped
+	// like SourceTMDBID.
+	SourceDirectors []string `json:"-"`
+	// SourceYear is the production year the provider gives the film, 0 when it
+	// gives none. It is used and dropped like SourceTMDBID.
+	SourceYear            int              `json:"-"`
 	Enrichment            *MovieEnrichment `json:"-"`
 	LocalMovieID          int64            `json:"-"`
 	LocalMetadataProvider Provider         `json:"-"`

@@ -207,3 +207,34 @@ test('rejects unsafe TMDB and malformed IMDb identifiers', () => {
     )
   }
 })
+
+test('links to the SensCritique page, or searches the title without one', () => {
+  const senscritique = (
+    id: number | null | undefined,
+    title = 'L’Affaire Marie-Claire & co',
+    tmdbId: number | null = 550,
+  ) =>
+    buildMovieExternalLinks(tmdbId, null, null, { id, title }).find(
+      (link) => link.destination === 'senscritique',
+    )
+
+  assert.deepEqual(senscritique(133869221), {
+    destination: 'senscritique',
+    label: 'SensCritique',
+    url: 'https://www.senscritique.com/film/-/133869221',
+  })
+  for (const id of [null, undefined, 0, -1, 1.5, Number.NaN])
+    assert.equal(
+      senscritique(id)?.url,
+      'https://www.senscritique.com/search?query=L%E2%80%99Affaire%20Marie-Claire%20%26%20co',
+      String(id),
+    )
+  assert.equal(senscritique(null, '  '), undefined)
+  assert.equal(senscritique(133869221, 'Film', null), undefined)
+  assert.equal(
+    buildMovieExternalLinks(550, null).some(
+      (link) => link.destination === 'senscritique',
+    ),
+    false,
+  )
+})

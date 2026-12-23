@@ -43,8 +43,10 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 				Events []struct {
 					ID, Title string
 					Duration  minutes
-					Poster    string               `json:"bill_url"`
-					TMDBID    ticketingcine.TMDBID `json:"tmdb_id"`
+					Poster    string                  `json:"bill_url"`
+					TMDBID    ticketingcine.TMDBID    `json:"tmdb_id"`
+					Directors schedule.DirectorNames  `json:"director"`
+					Year      schedule.ProductionYear `json:"prod_year"`
 					Sessions  []ticketSession
 				} `json:"events"`
 			} `json:"schedule"`
@@ -83,7 +85,7 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 			return bad()
 		}
 		id := "ticketingcine-" + e.ID
-		m := schedule.MovieRecord{Provider: schedule.ProviderVeo, ProviderID: id, Slug: "veo-film-" + id, Title: strings.TrimSpace(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: poster, Genres: []string{}, SourceTMDBID: int64(e.TMDBID)}
+		m := schedule.MovieRecord{Provider: schedule.ProviderVeo, ProviderID: id, Slug: "veo-film-" + id, Title: strings.TrimSpace(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: poster, Genres: []string{}, SourceTMDBID: int64(e.TMDBID), SourceDirectors: e.Directors, SourceYear: int(e.Year)}
 		for _, s := range e.Sessions {
 			if !ticketShowing.MatchString(s.ID) {
 				return bad()

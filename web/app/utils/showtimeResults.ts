@@ -247,6 +247,7 @@ function encodeShowtimeSelectionKey(key: string): string | null {
     ['webedia', 'b'],
     ['cotecine', 'a'],
     ['cinedigital', 'i'],
+    ['notrebilletterie', 'h'],
   ] as const) {
     const prefix = `${provider}:${provider}-showing-`
     if (key.startsWith(prefix)) {
@@ -332,6 +333,7 @@ function decodeShowtimeSelectionToken(token: string): string | null {
     ['webedia', 'b'],
     ['cotecine', 'a'],
     ['cinedigital', 'i'],
+    ['notrebilletterie', 'h'],
   ] as const) {
     if (token.startsWith(letter)) {
       const showing = `${provider}-showing-${token.slice(1)}`

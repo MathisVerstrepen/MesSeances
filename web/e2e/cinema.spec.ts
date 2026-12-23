@@ -74,6 +74,7 @@ test('film synopsis resets on changed schedule and external menu keeps real keyb
       tmdb_id: 123,
       imdb_id: 'tt1234567',
       metacritic_id: 'movie/fixture-film',
+      senscritique_id: 133869221,
     })
     await route.fulfill({ json: payload })
   })
@@ -102,7 +103,7 @@ test('film synopsis resets on changed schedule and external menu keeps real keyb
     name: 'Liens externes de Film Playwright',
   })
   const links = menu.getByRole('menuitem')
-  await expect(links).toHaveCount(5)
+  await expect(links).toHaveCount(6)
   await expect(links.first()).toBeFocused()
   for (const [key, target] of [
     ['ArrowUp', links.last()],

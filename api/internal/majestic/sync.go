@@ -46,7 +46,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	for i, p := range programs {
 		for _, e := range p.Events {
 			id := movieID(sites[i], e.ID)
-			if !builder.MergeMovie(schedule.MovieRecord{Provider: schedule.ProviderMajestic, ProviderID: id, Slug: "majestic-film-" + id, Title: clean(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: posterURL(e.BillURL, e.ID), SourceTMDBID: int64(e.TMDBID)}) {
+			if !builder.MergeMovie(schedule.MovieRecord{Provider: schedule.ProviderMajestic, ProviderID: id, Slug: "majestic-film-" + id, Title: clean(e.Title), RuntimeMinutes: int(e.Duration), PosterURL: posterURL(e.BillURL, e.ID), SourceTMDBID: int64(e.TMDBID), SourceDirectors: e.Directors, SourceYear: int(e.Year)}) {
 				return result, summary, fmt.Errorf("%w: conflicting Majestic movie", schedule.ErrDatasetValidation)
 			}
 		}

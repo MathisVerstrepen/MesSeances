@@ -33,6 +33,10 @@ type film struct {
 	Storyline string `json:"storyline"`
 	// Allocine is the film's AlloCiné ID, evidence for TMDB matching.
 	Allocine allocineID `json:"allocineid"`
+	// Directors and Year are too. The year matters here: runtimes are often
+	// provisional.
+	Directors schedule.DirectorNames  `json:"director"`
+	Year      schedule.ProductionYear `json:"filmyear"`
 }
 
 // allocineID is an optional AlloCiné film ID. A missing or unreadable value
@@ -138,7 +142,7 @@ func clean(value string) string {
 
 func movieRecord(cinema string, f film) (schedule.MovieRecord, bool) {
 	id := cinema + "-" + strconv.FormatInt(f.ID, 10)
-	m := schedule.MovieRecord{Provider: schedule.ProviderCinedigital, ProviderID: id, Slug: string(schedule.ProviderCinedigital) + "-film-" + id, Title: clean(f.Title), SourceAllocineID: string(f.Allocine)}
+	m := schedule.MovieRecord{Provider: schedule.ProviderCinedigital, ProviderID: id, Slug: string(schedule.ProviderCinedigital) + "-film-" + id, Title: clean(f.Title), SourceAllocineID: string(f.Allocine), SourceDirectors: f.Directors, SourceYear: int(f.Year)}
 	if f.Seconds > 0 {
 		m.RuntimeMinutes = (f.Seconds + 30) / 60
 	}

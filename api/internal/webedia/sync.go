@@ -87,6 +87,8 @@ type movie struct {
 	Genres      json.RawMessage    `json:"genres"`
 	Synopsis    string             `json:"synopsis"`
 	ReleaseDate *string            `json:"releaseDate"`
+	// Directors are optional evidence for TMDB matching.
+	Directors schedule.DirectorNames `json:"direction"`
 }
 
 // site is everything fetched for one source.
@@ -364,7 +366,7 @@ func movieRecord(st site, sourceID string) (schedule.MovieRecord, bool) {
 	if len(overview) > 10000 {
 		overview = ""
 	}
-	return schedule.MovieRecord{Provider: schedule.ProviderWebedia, ProviderID: id, Slug: string(schedule.ProviderWebedia) + "-film-" + id, Title: title, RuntimeMinutes: runtime, PosterURL: poster, Overview: overview, ReleaseDate: release, Genres: genres(m.Genres)}, true
+	return schedule.MovieRecord{Provider: schedule.ProviderWebedia, ProviderID: id, Slug: string(schedule.ProviderWebedia) + "-film-" + id, Title: title, RuntimeMinutes: runtime, PosterURL: poster, Overview: overview, ReleaseDate: release, Genres: genres(m.Genres), SourceDirectors: m.Directors}, true
 }
 
 func showtimeRecord(theaterSourceID, theaterID string, m schedule.MovieRecord, date string, s boxoffice.Showtime, location *time.Location) (schedule.ShowtimeRecord, bool) {
