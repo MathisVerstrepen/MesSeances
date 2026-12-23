@@ -673,3 +673,36 @@ func TestPostgresSourcePollSpacesEnrichmentReloads(t *testing.T) {
 	poll("reloaded", 6, func() {})
 	poll("unchanged", 6, func() {})
 }
+
+func TestPostgresSourcePreparesSnapshotsBeforePublication(t *testing.T) {
+	reader := &fakeSnapshotReader{version: 1, data: testDataset()}
+	observer := &captureRefreshObserver{}
+	source, err := NewPostgresSource(t.Context(), reader, SourceOptions{Observer: observer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial := source.Snapshot()
+	var prepared, published []*SnapshotView
+	source.BeforePublish(func(_ context.Context, view *SnapshotView) {
+		prepared, published = append(prepared, view), append(published, source.Snapshot())
+	})
+	if err := source.Refresh(t.Context()); err != nil || len(prepared) != 0 {
+		t.Fatalf("unchanged revision prepared %d snapshots, err=%v", len(prepared), err)
+	}
+	reader.mu.Lock()
+	reader.version = 2
+	reader.mu.Unlock()
+	if err := source.Refresh(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(prepared) != 1 || prepared[0] != source.Snapshot() || published[0] != initial || !slices.Equal(observer.stages, []string{"load", "week_history", "view", "prepare"}) {
+		t.Fatalf("prepared=%d stages=%v", len(prepared), observer.stages)
+	}
+	// Run prepares the snapshot loaded before the callback existed.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	source.Run(ctx)
+	if len(prepared) != 2 || prepared[1] != source.Snapshot() {
+		t.Fatalf("startup snapshot prepared %d times", len(prepared)-1)
+	}
+}

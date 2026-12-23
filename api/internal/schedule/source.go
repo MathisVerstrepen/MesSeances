@@ -18,6 +18,7 @@ type PostgresSource struct {
 	revision    SnapshotRevision
 	logger      *slog.Logger
 	observer    RefreshObserver
+	prepare     func(context.Context, *SnapshotView)
 
 	// Guarded by refreshGate, like revision.
 	reloadedAt          time.Time
@@ -89,7 +90,17 @@ func NewPostgresSource(ctx context.Context, reader SnapshotReader, option ...Sou
 
 func (s *PostgresSource) Snapshot() *SnapshotView { return s.view.Load() }
 
+// BeforePublish makes prepare run on each snapshot before readers get it, while
+// the previous one still serves them. Set it before Run or Refresh. Run also
+// calls it for the snapshot loaded at startup, which is already published.
+func (s *PostgresSource) BeforePublish(prepare func(context.Context, *SnapshotView)) {
+	s.prepare = prepare
+}
+
 func (s *PostgresSource) Run(ctx context.Context) {
+	if view := s.view.Load(); view != nil && s.prepare != nil {
+		s.prepare(ctx, view)
+	}
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	s.runTicks(ctx, ticker.C)
@@ -207,6 +218,10 @@ func (s *PostgresSource) refreshSnapshot(ctx context.Context, polled bool) error
 		result = "invalid_dataset"
 		stage, reason = "dataset_validation", "invalid_dataset"
 		return fmt.Errorf("invalid snapshot dataset")
+	}
+	if s.prepare != nil {
+		s.prepare(ctx, view)
+		observeStage("prepare")
 	}
 	s.view.Store(view)
 	s.revision, s.reloadedAt = loadedRevision, time.Now()
