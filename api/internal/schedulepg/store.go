@@ -76,6 +76,36 @@ func (s *Store) MoviePosters(ctx context.Context, provider schedule.Provider) (m
 	return posters, nil
 }
 
+// KnownRuntimes returns what is known of the runtimes of a provider's movies, by
+// movie ID: published ones and those with a TMDB decision.
+func (s *Store) KnownRuntimes(ctx context.Context, provider schedule.Provider) (map[string]schedule.KnownRuntime, error) {
+	rows, err := s.pool.Query(ctx, `WITH decisions AS (
+	SELECT d.source_movie_id, d.source_runtime_minutes, d.status IN ('matched','rejected') AS settled, CASE WHEN d.status='matched' THEN t.runtime_minutes END AS reference
+	FROM movie_matches d
+	LEFT JOIN movie_metadata_cache t ON t.provider='tmdb' AND t.locale='fr-FR' AND t.provider_movie_id=d.metadata_movie_id
+	WHERE d.source_provider=$1 AND d.metadata_provider='tmdb'
+), published AS (
+	SELECT m.provider_id, m.runtime_minutes FROM movies m JOIN schedule_snapshot s ON s.singleton AND s.version=m.generation_id WHERE m.provider=$1
+)
+SELECT coalesce(d.source_movie_id, p.provider_id),
+	CASE WHEN d.settled THEN d.source_runtime_minutes ELSE coalesce(nullif(d.source_runtime_minutes,0), p.runtime_minutes, 0) END,
+	coalesce(d.reference, 0), coalesce(d.settled, false)
+FROM decisions d FULL JOIN published p ON p.provider_id=d.source_movie_id`, string(provider))
+	if err != nil {
+		return nil, fmt.Errorf("read known movie runtimes failed")
+	}
+	runtimes := map[string]schedule.KnownRuntime{}
+	var id string
+	var known schedule.KnownRuntime
+	if _, err := pgx.ForEachRow(rows, []any{&id, &known.Source, &known.Reference, &known.Settled}, func() error {
+		runtimes[id] = known
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("read known movie runtimes failed")
+	}
+	return runtimes, nil
+}
+
 func rollbackScheduleTx(tx pgx.Tx) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
