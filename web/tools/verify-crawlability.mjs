@@ -421,7 +421,9 @@ function reservationUrl(showtime) {
     showtime.provider === 'webedia' ||
     showtime.provider === 'cotecine' ||
     showtime.provider === 'cinedigital' ||
-    showtime.provider === 'notrebilletterie'
+    showtime.provider === 'notrebilletterie' ||
+    showtime.provider === 'cinemasites' ||
+    showtime.provider === 'arinasoft'
   )
     return independentReservationUrl(showtime)
   // Match Véo original bytes and cinema-qualified identity before generic parsing.
@@ -700,7 +702,7 @@ function majesticReservationUrl(showtime) {
   return null
 }
 
-// SCARE, Webedia, Cotecine, Ciné Digital and Notre-Billetterie link to each cinema's own ticketing
+// SCARE, Webedia, Cotecine, Ciné Digital, Notre-Billetterie, ArinaSoft and cinema sites link to each cinema's own ticketing
 // pages: canonical public HTTPS URLs bound to the showing's cinema. Mirrors
 // app/utils/independentProviders.ts.
 function independentReservationUrl(showtime) {
@@ -732,6 +734,10 @@ function independentReservationUrl(showtime) {
     cinedigital: /^cinedigital-showing-([a-z][a-z0-9]{2,62})-[1-9][0-9]{0,18}$/,
     notrebilletterie:
       /^notrebilletterie-showing-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-[1-9][0-9]{0,18}$/,
+    cinemasites:
+      /^cinemasites-showing-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-[1-9][0-9]{0,18}$/,
+    arinasoft:
+      /^arinasoft-showing-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-[1-9][0-9]{0,18}$/,
   }[showtime.provider]
   if (showtime.id !== undefined) {
     const match = pattern.exec(showtime.id ?? '')

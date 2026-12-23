@@ -1534,6 +1534,8 @@ function providerLabel(provider: Provider): string {
     cotecine: 'Cotecine',
     cinedigital: 'Ciné Digital',
     notrebilletterie: 'Notre-Billetterie',
+    cinemasites: 'Sites de cinémas',
+    arinasoft: 'ArinaSoft',
   } satisfies Record<Provider, string>
   return labels[provider]
 }

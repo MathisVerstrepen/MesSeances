@@ -18,6 +18,7 @@ var seededSources = []string{
 	"../database/migrations/113_cinedigital_sources.sql",
 	"../database/migrations/114_cinedigital_regional_sources.sql",
 	"../database/migrations/115_missing_provider_cinemas.sql",
+	"../database/migrations/122_vendor_lookup_sources.sql",
 }
 
 var seededRow = regexp.MustCompile(`\('cinedigital', '([a-z0-9]+)', '(?:[^']|'')*', '([^']+)', (?:'[0-9]+'|NULL), '((?:[^']|'')*)'::jsonb\)`)
@@ -53,7 +54,7 @@ func seeded(t *testing.T) []Source {
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 4+89+7 {
+	if len(sources) != 4+89+7+14 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
 	seen := map[string]bool{}

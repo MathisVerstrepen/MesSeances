@@ -30,6 +30,8 @@ export const cinemaProviderLabels = {
   cotecine: 'Cotecine',
   cinedigital: 'Ciné Digital',
   notrebilletterie: 'Notre-Billetterie',
+  cinemasites: 'Sites de cinémas',
+  arinasoft: 'ArinaSoft',
 } satisfies Record<Provider, string>
 
 export interface AdminCinemaRouteState {

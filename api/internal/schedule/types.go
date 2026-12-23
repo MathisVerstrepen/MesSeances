@@ -39,7 +39,13 @@ const (
 	// ProviderNotreBilletterie serves the cinemas of theatres and cultural
 	// centres sold through Notre-Billetterie, configured as sync sources.
 	ProviderNotreBilletterie Provider = "notrebilletterie"
-	ProviderCombined         Provider = "combined"
+	// ProviderCinemaSites serves cinemas read on their own website, configured
+	// as sync sources.
+	ProviderCinemaSites Provider = "cinemasites"
+	// ProviderArinasoft serves the cinemas whose ticketing site is made by
+	// ArinaSoft, configured as sync sources.
+	ProviderArinasoft Provider = "arinasoft"
+	ProviderCombined  Provider = "combined"
 
 	ScopeAll    Scope = "all_cinemas"
 	ScopeSingle Scope = "single_cinema"

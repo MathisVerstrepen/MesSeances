@@ -52,6 +52,8 @@ test('defines an exhaustive provider palette', () => {
     'cotecine',
     'cinedigital',
     'notrebilletterie',
+    'cinemasites',
+    'arinasoft',
   ]
   assert.deepEqual(Object.keys(THEATER_PROVIDER_COLORS), providers)
   assert.deepEqual(THEATER_PROVIDER_COLORS, {
@@ -76,6 +78,8 @@ test('defines an exhaustive provider palette', () => {
     cotecine: '#78716c',
     cinedigital: '#78716c',
     notrebilletterie: '#78716c',
+    cinemasites: '#78716c',
+    arinasoft: '#78716c',
   })
   assert.deepEqual(Object.keys(THEATER_PROVIDER_LABELS), providers)
   assert.equal(THEATER_PROVIDER_LABELS.cinewest, 'Cinewest')
@@ -94,6 +98,8 @@ test('markers and legend share the provider palette, one entry per chain', async
     'cotecine',
     'cinedigital',
     'notrebilletterie',
+    'cinemasites',
+    'arinasoft',
   ] as const
   const grouped = new Set<string>(independent.slice(1))
   const colors = Object.entries(THEATER_PROVIDER_COLORS)

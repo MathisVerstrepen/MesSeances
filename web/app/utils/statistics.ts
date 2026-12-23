@@ -63,6 +63,8 @@ export const statisticsChainLabels = {
   cotecine: 'Cotecine',
   cinedigital: 'Ciné Digital',
   notrebilletterie: 'Notre-Billetterie',
+  cinemasites: 'Sites de cinémas',
+  arinasoft: 'ArinaSoft',
   ...CINEMA_BRAND_LABELS,
   independants: 'Cinémas indépendants',
 } as const satisfies Record<Provider | CinemaChain, string>
@@ -181,6 +183,8 @@ export function parseStatisticsQuery(
       'cotecine',
       'cinedigital',
       'notrebilletterie',
+      'cinemasites',
+      'arinasoft',
       ...CINEMA_BRANDS,
       'independants',
     ])

@@ -1,7 +1,7 @@
 import type { CinemaBrand } from '../types/api'
 
 // Brands of cinemas read through a ticketing platform (TicketingCiné, SCARE,
-// Webedia, Cotecine, Ciné Digital, Notre-Billetterie). Their provider names the
+// Webedia, Cotecine, Ciné Digital, Notre-Billetterie, ArinaSoft, own sites). Their provider names the
 // platform, so the brand is known by cinema, never guessed from its name. Mirrors brandTheaters in
 // api/internal/schedule/chain_brands.go: an API test keeps both identical.
 export const CINEMA_BRAND_THEATERS = {

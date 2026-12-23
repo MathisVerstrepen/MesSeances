@@ -44,9 +44,9 @@ func TestProviderRegistryMigrationPreservesEveryProviderIntegration(t *testing.T
 	}
 	// Providers registered by 083 existed under the 082 checks; later ones
 	// (TicketingCiné 084, SCARE 086, Webedia 087, Cotecine 088,
-	// Ciné Digital 113, Notre-Billetterie 120) cannot be published at 082.
+	// Ciné Digital 113, Notre-Billetterie 120, cinema sites 123, ArinaSoft 124) cannot be published at 082.
 	for _, provider := range schedule.SourceProviders() {
-		if !covered[provider] && provider != schedule.ProviderTicketingcine && provider != schedule.ProviderScare && provider != schedule.ProviderWebedia && provider != schedule.ProviderCotecine && provider != schedule.ProviderCinedigital && provider != schedule.ProviderNotreBilletterie {
+		if !covered[provider] && provider != schedule.ProviderTicketingcine && provider != schedule.ProviderScare && provider != schedule.ProviderWebedia && provider != schedule.ProviderCotecine && provider != schedule.ProviderCinedigital && provider != schedule.ProviderNotreBilletterie && provider != schedule.ProviderCinemaSites && provider != schedule.ProviderArinasoft {
 			t.Fatalf("no upgrade fixture for %s", provider)
 		}
 	}

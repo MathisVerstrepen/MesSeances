@@ -238,10 +238,20 @@ func normalize(ctx context.Context, catalog []cinema, pages []pageProps, options
 			available = append(available, date)
 		}
 		sort.Strings(available)
-		data.Theaters = append(data.Theaters, schedule.TheaterRecord{Provider: schedule.ProviderCineville, ID: theaterID, ProviderID: string(c.ID), Slug: theaterID, Name: c.Name, Address: c.Address, City: c.City, PostalCode: schedule.NormalizePostalCode(c.Postal), AvailableDates: available, AcceptedPasses: []string{}})
+		data.Theaters = append(data.Theaters, schedule.TheaterRecord{Provider: schedule.ProviderCineville, ID: theaterID, ProviderID: string(c.ID), Slug: theaterID, Name: c.Name, Address: c.Address, City: c.City, PostalCode: postalCode(c), AvailableDates: available, AcceptedPasses: []string{}})
 	}
 	if schedule.ValidateDataset(data, true) != nil {
 		return schedule.Dataset{}, 0, schedule.ErrDatasetValidation
 	}
 	return data, len(usedMovies), nil
+}
+
+// postalCode returns the cinema's postal code. Cineville publishes Vannes' code
+// for its Lorient cinema, which geocoding then places in Vannes.
+func postalCode(c cinema) string {
+	code := schedule.NormalizePostalCode(c.Postal)
+	if c.ID == "693" && code == "56000" {
+		return "56100"
+	}
+	return code
 }

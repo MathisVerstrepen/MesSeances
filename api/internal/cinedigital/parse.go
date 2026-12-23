@@ -89,16 +89,23 @@ type show struct {
 // public reports whether the session is open to everyone.
 func (s show) public() bool { return !s.School && !s.Draft && !s.Canceled && !s.Deleted }
 
-// siteToken reads the API token of a ticketing site's home page.
-func siteToken(body []byte) (string, error) {
-	token := ""
+// siteAccess reads the API token of a cinema's ticketing site and the host name
+// of the API it opens. The site names that host only in a "cinemaid" tag, which
+// is optional: without it the API has the name of the cinema.
+func siteAccess(body []byte, cinema string) (api, token string, err error) {
 	for tokens := html.NewTokenizer(bytes.NewReader(body)); ; {
 		switch tokens.Next() {
 		case html.ErrorToken:
 			if !tokenPattern.MatchString(token) {
-				return "", fmt.Errorf("%w: site token", ErrShape)
+				return "", "", fmt.Errorf("%w: site token", ErrShape)
 			}
-			return token, nil
+			if api == "" {
+				api = cinema
+			}
+			if !schedule.ValidCinedigitalIdentity("theater", api) {
+				return "", "", fmt.Errorf("%w: site API", ErrShape)
+			}
+			return api, token, nil
 		case html.StartTagToken, html.SelfClosingTagToken:
 			tag := tokens.Token()
 			name, content := "", ""
@@ -110,11 +117,20 @@ func siteToken(body []byte) (string, error) {
 					content = a.Val
 				}
 			}
-			if tag.Data == "meta" && name == "api_token" {
+			if tag.Data != "meta" {
+				continue
+			}
+			switch name {
+			case "api_token":
 				if token != "" && token != content {
-					return "", fmt.Errorf("%w: site token", ErrShape)
+					return "", "", fmt.Errorf("%w: site token", ErrShape)
 				}
 				token = content
+			case "cinemaid":
+				if api != "" && api != content {
+					return "", "", fmt.Errorf("%w: site API", ErrShape)
+				}
+				api = content
 			}
 		}
 	}

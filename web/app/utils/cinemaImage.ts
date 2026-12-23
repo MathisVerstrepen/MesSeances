@@ -8,7 +8,7 @@ export const cinemaImageMaxBytes = 2 * 1024 * 1024
 const cinemaImageWidths = [800, 1600]
 
 const publicImagePath =
-  /^\/api\/v1\/theaters\/(?:ugc|kinepolis|pathe|cgr|megarama|cineville|mk2|cinewest|grandecran|noecinemas|veo|majestic|cineode|cinemovida|ocine|ticketingcine|scare|webedia|cotecine|cinedigital|notrebilletterie)\/[A-Za-z0-9_-]{1,128}\/image\/([1-9][0-9]*)$/
+  /^\/api\/v1\/theaters\/(?:ugc|kinepolis|pathe|cgr|megarama|cineville|mk2|cinewest|grandecran|noecinemas|veo|majestic|cineode|cinemovida|ocine|ticketingcine|scare|webedia|cotecine|cinedigital|notrebilletterie|cinemasites|arinasoft)\/[A-Za-z0-9_-]{1,128}\/image\/([1-9][0-9]*)$/
 
 export function publicCinemaImageUrl(
   image: PublicTheaterImage | null,

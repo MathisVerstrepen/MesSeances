@@ -275,7 +275,7 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
     if (page.startsWith('sync'))
       assert.match(
         value,
-        /'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*\] as const/,
+        /'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',\s*\] as const/,
       )
   }
   assert.match(

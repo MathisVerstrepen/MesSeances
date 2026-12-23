@@ -109,6 +109,8 @@ const reservationProviders = {
   cotecine: 'cotecine',
   cinedigital: 'cinedigital',
   notrebilletterie: 'notrebilletterie',
+  cinemasites: 'cinemasites',
+  arinasoft: 'arinasoft',
 } as const satisfies { [P in Provider]: P }
 
 // Type of the settled public page an event happened on.
