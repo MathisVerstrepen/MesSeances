@@ -66,6 +66,7 @@ const reservation = computed(() => {
     webedia: 'Réserver sur le site du cinéma',
     cotecine: 'Réserver sur le site du cinéma',
     cinedigital: 'Réserver sur le site du cinéma',
+    notrebilletterie: 'Réserver sur le site du cinéma',
   } satisfies Record<Provider, string>
   return {
     provider: booking.provider,

@@ -41,6 +41,9 @@ const (
 	TargetCotecine Target = "cotecine"
 	// TargetCinedigital syncs the Ciné Digital (Cine Office) sync sources.
 	TargetCinedigital Target = "cinedigital"
+	// TargetNotreBilletterie syncs the Notre-Billetterie (Forum Sirius) sync
+	// sources.
+	TargetNotreBilletterie Target = "notrebilletterie"
 
 	StateRunning   JobState = "running"
 	StateSucceeded JobState = "succeeded"

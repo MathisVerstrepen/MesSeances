@@ -9,7 +9,8 @@ import (
 )
 
 // Films sharing a title are told apart by their director, which every provider
-// but the Cotecine ticketing funnels names for most films. SCARE also attaches a
+// but the Cotecine ticketing funnels and most Notre-Billetterie sites names for
+// most films. SCARE also attaches a
 // TMDB ID, but one looked up by title: over 2,450 films both sides had matched,
 // 97 % agreed and the others were homonyms (Peter Fleischmann's La Faille linked
 // to Gregory Hoblit's). The title therefore proves nothing about such an ID; only

@@ -36,7 +36,10 @@ const (
 	// ProviderCinedigital serves independent Ciné Digital (Cine Office)
 	// cinemas configured as sync sources.
 	ProviderCinedigital Provider = "cinedigital"
-	ProviderCombined    Provider = "combined"
+	// ProviderNotreBilletterie serves the cinemas of theatres and cultural
+	// centres sold through Notre-Billetterie, configured as sync sources.
+	ProviderNotreBilletterie Provider = "notrebilletterie"
+	ProviderCombined         Provider = "combined"
 
 	ScopeAll    Scope = "all_cinemas"
 	ScopeSingle Scope = "single_cinema"

@@ -96,6 +96,7 @@ const providerLabels = {
   webedia: 'Webedia',
   cotecine: 'Cotecine',
   cinedigital: 'Ciné Digital',
+  notrebilletterie: 'Notre-Billetterie',
 } satisfies Record<Provider, string>
 
 const geocodingFailureLabels = {
