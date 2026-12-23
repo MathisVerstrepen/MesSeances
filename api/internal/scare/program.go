@@ -44,9 +44,12 @@ type Row struct {
 	Longitude  *float64    `json:"_coords.lon"`
 	FilmID     string      `json:"filmid"`
 	Title      string      `json:"filmtitle"`
-	Duration   json.Number `json:"filmduration"`
+	Duration   json.Number `json:"duree"`
 	Storyline  string      `json:"filmstoryline"`
 	Genres     string      `json:"filmgenre"`
+	Poster     string      `json:"filmposter"`
+	Director   string      `json:"filmdirector"`
+	TMDBID     TMDBID      `json:"_donnees_imdb.id"`
 	ShowID     string      `json:"showid"`
 	Start      string      `json:"showstart"`
 	End        string      `json:"showend"`
@@ -54,6 +57,19 @@ type Row struct {
 	Audio      string      `json:"filmaudio"`
 	BookingURL string      `json:"showurl"`
 	Event      string      `json:"evenement"`
+}
+
+// TMDBID is the TMDB movie the dataset attaches to a film. A missing or
+// unreadable value reads as 0: it is optional evidence for TMDB matching and
+// never fails a page.
+type TMDBID int64
+
+func (id *TMDBID) UnmarshalJSON(raw []byte) error {
+	*id = 0
+	if n, err := strconv.ParseInt(strings.Trim(string(raw), `"`), 10, 32); err == nil && n > 0 {
+		*id = TMDBID(n)
+	}
+	return nil
 }
 
 // Page is one data-fair page.
@@ -101,6 +117,34 @@ func ParseTime(value string, location *time.Location) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// directorSeparator splits the names of a film's directors.
+var directorSeparator = regexp.MustCompile(`(?i)[,;/&|]| et `)
+
+// Directors splits the director list, "null" being a missing one.
+func Directors(raw string) []string {
+	var directors []string
+	for _, name := range directorSeparator.Split(Text(raw), -1) {
+		if name = Clean(name); name != "" && !strings.EqualFold(name, "null") && len(directors) < 16 {
+			directors = append(directors, name)
+		}
+	}
+	return directors
+}
+
+// PosterURL keeps a poster of a known image host, or "". The monnaie-services
+// library publishes every poster as JPEG and as a lighter WebP: the WebP is the
+// one the other connectors of that platform store.
+func PosterURL(raw string) string {
+	raw = Clean(raw)
+	if path, ok := strings.CutSuffix(raw, ".jpg"); ok && schedule.ValidMegaramaPosterURL(path+".webp") {
+		raw = path + ".webp"
+	}
+	if schedule.ValidScarePosterURL(raw) {
+		return raw
+	}
+	return ""
 }
 
 // RuntimeMinutes reads a duration published in minutes by some platforms and

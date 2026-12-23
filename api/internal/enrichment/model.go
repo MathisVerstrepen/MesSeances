@@ -112,6 +112,9 @@ type Movie struct {
 	// SourceAllocineID is the AlloCiné ID the provider gives the film, empty
 	// when it gives none (source_claim.go).
 	SourceAllocineID string
+	// SourceDirectors are the directors the provider names, empty when it names
+	// none (source_director.go).
+	SourceDirectors []string
 }
 
 // UpcomingTitle is a TMDB movie announced for a French theatrical release. Its

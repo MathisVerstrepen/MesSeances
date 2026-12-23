@@ -37,6 +37,12 @@ func ValidScareIdentity(kind, value string) bool {
 // public HTTPS URLs.
 func ValidScareBookingURL(raw string) bool { return ValidPublicHTTPSURL(raw) }
 
+// ValidScarePosterURL accepts the posters of the platforms the cinemas sell on:
+// Ciné Digital, monnaie-services and the AlloCiné CDN.
+func ValidScarePosterURL(raw string) bool {
+	return ValidCinedigitalPosterURL(raw) || ValidMegaramaPosterURL(raw) || ValidCotecinePosterURL(raw)
+}
+
 func scareBooking(raw, showingID, theaterID string) bool {
 	return strings.HasPrefix(showingID, theaterID+"-") && (raw == "" || ValidScareBookingURL(raw))
 }

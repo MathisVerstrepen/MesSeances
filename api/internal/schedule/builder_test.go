@@ -134,3 +134,13 @@ func TestDatasetBuilderKeepsFirstFilmLinks(t *testing.T) {
 		t.Fatalf("movie=%+v", got)
 	}
 }
+
+func TestDatasetBuilderFillsMissingDirectors(t *testing.T) {
+	b := NewDatasetBuilder(ProviderScare, "2026-08-15", time.Now(), BuilderOptions{})
+	for _, directors := range [][]string{nil, {"A"}, {"B"}} {
+		b.MergeMovie(MovieRecord{ProviderID: "m", Title: "Film", SourceDirectors: directors})
+	}
+	if got := b.Movie("m").SourceDirectors; len(got) != 1 || got[0] != "A" {
+		t.Fatalf("directors=%v", got)
+	}
+}
