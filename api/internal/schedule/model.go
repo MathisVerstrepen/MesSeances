@@ -216,6 +216,7 @@ type MovieCatalogItem struct {
 	TMDBID                 *int64            `json:"tmdb_id"`
 	IMDBID                 *string           `json:"imdb_id"`
 	MetacriticID           *string           `json:"metacritic_id"`
+	SensCritiqueID         *int64            `json:"senscritique_id"`
 	Trailer                *trailer.Media    `json:"trailer"`
 	TrailerVFYouTubeKey    *string           `json:"trailer_vf_youtube_key"`
 	TrailerVOYouTubeKey    *string           `json:"trailer_vo_youtube_key"`

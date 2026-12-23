@@ -27,6 +27,7 @@ function movie(
     tmdb_id: null,
     imdb_id: 'tt123456',
     metacritic_id: null,
+    senscritique_id: null,
     overview: 'Résumé durable',
     release_date: '2026-08-20',
     french_release_date: null,

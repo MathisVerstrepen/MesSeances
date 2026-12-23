@@ -17,6 +17,7 @@ function movie(overrides: Partial<CatalogMovie> = {}): CatalogMovie {
     tmdb_id: null,
     imdb_id: null,
     metacritic_id: null,
+    senscritique_id: null,
     overview: ' Une histoire durable. ',
     release_date: '2026-02-28',
     french_release_date: null,

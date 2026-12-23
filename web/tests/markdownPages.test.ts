@@ -37,6 +37,7 @@ const movie: CatalogMovie = {
   tmdb_id: 42,
   imdb_id: null,
   metacritic_id: null,
+  senscritique_id: null,
   overview: 'Une histoire\nde cinéma.',
   release_date: '2026-07-01',
   french_release_date: '2026-08-20',

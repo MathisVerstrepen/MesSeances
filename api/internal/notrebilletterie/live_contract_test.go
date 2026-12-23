@@ -13,7 +13,7 @@ import (
 	"messeances/api/internal/syncproxy"
 )
 
-const seededSources = "../database/migrations/119_notrebilletterie_sources.sql"
+const seededSources = "../database/migrations/120_notrebilletterie_sources.sql"
 
 var seededRow = regexp.MustCompile(`\('notrebilletterie', '([a-z0-9-]+)', '(?:[^']|'')*', '([^']+)', '[0-9]+', '((?:[^']|'')*)'::jsonb\)`)
 

@@ -75,6 +75,7 @@ type PublicMovieRecord struct {
 	TMDBRuntimeMinutes     int
 	IMDBID                 string
 	MetacriticID           string
+	SensCritiqueID         int64
 	OriginalLanguage       string
 	UpdatedAt              time.Time
 	// LiveShowKind and LiveShowInstitution are derived from the sources when

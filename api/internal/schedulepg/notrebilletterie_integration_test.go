@@ -44,7 +44,7 @@ func notrebilletterieTestDataset(t *testing.T) Dataset {
 	return data
 }
 
-// The Notre-Billetterie provider, registered by migration 119, publishes,
+// The Notre-Billetterie provider, registered by migration 120, publishes,
 // persists and reloads like the built-in providers.
 func TestNotreBilletterieRoundTripIntegration(t *testing.T) {
 	pool := newHistoryPool(t)
