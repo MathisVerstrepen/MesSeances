@@ -20,7 +20,18 @@ const (
 	PendingMatchFilterUnresolved PendingMatchFilter = "unresolved"
 	PendingMatchFilterRejected   PendingMatchFilter = "rejected"
 	PendingMatchFilterMatched    PendingMatchFilter = "matched"
+	// PendingMatchFilterNonFilm lists the undecided items that unresolved leaves
+	// out, because their public page is not an ordinary film TMDB can identify.
+	PendingMatchFilterNonFilm PendingMatchFilter = "non_film"
 )
+
+func (filter PendingMatchFilter) valid() bool {
+	switch filter {
+	case PendingMatchFilterUnresolved, PendingMatchFilterRejected, PendingMatchFilterMatched, PendingMatchFilterNonFilm:
+		return true
+	}
+	return false
+}
 
 type ReviewStore interface {
 	PendingMatches(context.Context, PendingMatchFilter, string, int, int) ([]PendingMatch, error)

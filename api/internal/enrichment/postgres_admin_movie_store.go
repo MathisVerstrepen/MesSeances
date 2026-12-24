@@ -178,9 +178,10 @@ func adminMovieWhere(query AdminMovieQuery) (string, []any) {
 		conditions = append(conditions, string(query.OverrideField)+"_overridden")
 	}
 	switch query.NonFilm {
+	case "":
 	case "film":
 		conditions = append(conditions, "non_film IS NULL")
-	case "hidden", "activity":
+	default:
 		conditions = append(conditions, "split_part(non_film, ':', 1)="+add(query.NonFilm))
 	}
 	return strings.Join(conditions, " AND "), args

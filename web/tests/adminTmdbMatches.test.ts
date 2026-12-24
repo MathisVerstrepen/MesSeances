@@ -453,7 +453,7 @@ test('keeps matched search route-owned, debounced, server-side, and cleaned up',
 
   assert.match(
     page,
-    /const OWNED_QUERY_KEYS = \[\s*'tab',\s*'q',\s*'page',\s*'rejected_page',\s*'matched_page',\s*'groups_page',?\s*\] as const/,
+    /const OWNED_QUERY_KEYS = \[\s*'tab',\s*'q',\s*'page',\s*'rejected_page',\s*'matched_page',\s*'groups_page',\s*'non_film',?\s*\] as const/,
   )
   assert.match(page, /q: nextSearch \|\| undefined/)
   assert.match(

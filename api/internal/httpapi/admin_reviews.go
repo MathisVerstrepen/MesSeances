@@ -27,6 +27,8 @@ func (a *adminAPI) pendingMatches(w http.ResponseWriter, r *http.Request) {
 			filter = enrichment.PendingMatchFilterRejected
 		case string(enrichment.PendingMatchFilterMatched):
 			filter = enrichment.PendingMatchFilterMatched
+		case string(enrichment.PendingMatchFilterNonFilm):
+			filter = enrichment.PendingMatchFilterNonFilm
 		default:
 			writeError(w, http.StatusBadRequest, "invalid_query", "Filtre de statut invalide.")
 			return

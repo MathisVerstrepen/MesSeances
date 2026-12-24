@@ -72,6 +72,7 @@ const OWNED_QUERY_KEYS = [
   'rejected_page',
   'matched_page',
   'groups_page',
+  'non_film',
 ] as const
 const MATCH_TABS = [
   {
@@ -181,6 +182,7 @@ let scrollAfterLoad = false
 let scrollRejectedAfterLoad = false
 let scrollMatchedAfterLoad = false
 let lastLoadPage = 0
+let lastLoadNonFilm = false
 let lastLoadRejectedPage = 0
 let lastLoadMatchedPage = 0
 let lastLoadMatchedSearch: string | undefined
@@ -193,6 +195,9 @@ let matchedSearchTimer: ReturnType<typeof setTimeout> | undefined
 let observedRunningMetadataRefreshStartedAt: string | null = null
 const refreshedMetadataRefreshStartedAts = new Set<string>()
 
+// Undecided sessions that are not films (talks, shows, activities) replace the
+// unresolved films in the first tab.
+const nonFilmOnly = ref(false)
 const page = computed(() => Math.floor(offset.value / PAGE_SIZE) + 1)
 const rejectedPage = computed(
   () => Math.floor(rejectedOffset.value / PAGE_SIZE) + 1,
@@ -236,7 +241,7 @@ const missedGroupings = computed<MissedLocalGrouping<AdminPendingMatch>[]>(
     if (missedGroupingsRefreshing.value) return previous ?? []
     return rejectedCatalogLoaded.value
       ? findMissedLocalGroupings(
-          adminPendingMatchesForFilter(rejectedCatalog.value, 'rejected'),
+          rejectedCatalog.value,
           groupCatalog.value,
           missedGroupingThreshold.value,
         )
@@ -330,7 +335,9 @@ const activeMatchSection = computed(() => {
     }
   }
   return {
-    title: MATCH_TABS[0].title,
+    title: nonFilmOnly.value
+      ? 'Séances hors films sans regroupement'
+      : MATCH_TABS[0].title,
     items: adminPendingMatchesForFilter(
       result.value?.items ?? [],
       'unresolved',
@@ -371,7 +378,7 @@ async function loadMatches(background = false) {
   rejectConfirmation.value = ''
   try {
     const response = await api.adminPendingMatches(
-      'unresolved',
+      nonFilmOnly.value ? 'non_film' : 'unresolved',
       PAGE_SIZE,
       offset.value,
     )
@@ -536,16 +543,21 @@ async function loadRejectedCatalog() {
   rejectedCatalogError.value = ''
   rejectedCatalogLoadedCount.value = 0
   try {
-    const matches = await loadPendingMatchCatalog(
-      (limit, offset) => api.adminPendingMatches('rejected', limit, offset),
-      isCurrent,
-      (count) => {
-        rejectedCatalogLoadedCount.value = count
-      },
-    )
-    if (isCurrent() && matches) {
+    const loadedMatches: AdminPendingMatch[] = []
+    for (const status of ['rejected', 'non_film'] as const) {
+      const matches = await loadPendingMatchCatalog(
+        (limit, offset) => api.adminPendingMatches(status, limit, offset),
+        isCurrent,
+        (count) => {
+          rejectedCatalogLoadedCount.value = loadedMatches.length + count
+        },
+      )
+      if (!matches) return
+      loadedMatches.push(...matches)
+    }
+    if (isCurrent()) {
       matchesPosterVersion.value += 1
-      rejectedCatalog.value = matches
+      rejectedCatalog.value = loadedMatches
       rejectedCatalogLoaded.value = true
     }
   } catch (error) {
@@ -555,7 +567,7 @@ async function loadRejectedCatalog() {
   }
 }
 
-// The full Non-TMDB catalog is only fetched while suggestions are visible.
+// The full catalog of films without TMDB page is only fetched while suggestions are visible.
 function invalidateRejectedCatalog() {
   if (missedGroupingsOpen.value) {
     void loadRejectedCatalog()
@@ -677,6 +689,7 @@ function adminQuery(
   nextGroupsPage = groupsPage.value,
   nextTab = activeTab.value,
   nextSearch = matchedSearch.value,
+  nextNonFilmOnly = nonFilmOnly.value,
 ) {
   return mergeOwnedQuery(route.query, OWNED_QUERY_KEYS, {
     tab: nextTab === 'unresolved' ? undefined : nextTab,
@@ -686,6 +699,7 @@ function adminQuery(
       nextRejectedPage === 1 ? undefined : String(nextRejectedPage),
     matched_page: nextMatchedPage === 1 ? undefined : String(nextMatchedPage),
     groups_page: nextGroupsPage === 1 ? undefined : String(nextGroupsPage),
+    non_film: nextNonFilmOnly ? '1' : undefined,
   })
 }
 
@@ -694,6 +708,7 @@ function hydrateRoute() {
   const requestedSearch = adminTMDBMatchedSearch(
     singularQueryValue(route.query.q),
   )
+  const requestedNonFilmOnly = singularQueryValue(route.query.non_film) === '1'
   const requestedPage =
     positiveSafeInteger(singularQueryValue(route.query.page)) ?? 1
   const requestedRejectedPage =
@@ -720,6 +735,7 @@ function hydrateRoute() {
   matchedSearchInput.value = requestedSearch
   activeTab.value = requestedTab
   matchedSearch.value = requestedSearch
+  nonFilmOnly.value = requestedNonFilmOnly
   offset.value = (safePage - 1) * PAGE_SIZE
   rejectedOffset.value = (safeRejectedPage - 1) * PAGE_SIZE
   matchedOffset.value = (safeMatchedPage - 1) * PAGE_SIZE
@@ -731,6 +747,7 @@ function hydrateRoute() {
     safeGroupsPage,
     requestedTab,
     requestedSearch,
+    requestedNonFilmOnly,
   )
 }
 
@@ -741,8 +758,9 @@ async function applyRoute() {
     return
   }
   const loads: Promise<void>[] = []
-  if (page.value !== lastLoadPage) {
+  if (page.value !== lastLoadPage || nonFilmOnly.value !== lastLoadNonFilm) {
     lastLoadPage = page.value
+    lastLoadNonFilm = nonFilmOnly.value
     loads.push(loadMatches())
   }
   if (rejectedPage.value !== lastLoadRejectedPage) {
@@ -1417,6 +1435,21 @@ function changePage(nextOffset: number) {
   router.push({ query: adminQuery(Math.floor(nextOffset / PAGE_SIZE) + 1) })
 }
 
+function toggleNonFilmOnly() {
+  if (pending.value || anyMutation.value) return
+  router.push({
+    query: adminQuery(
+      1,
+      rejectedPage.value,
+      matchedPage.value,
+      groupsPage.value,
+      activeTab.value,
+      matchedSearch.value,
+      !nonFilmOnly.value,
+    ),
+  })
+}
+
 function changeRejectedPage(nextOffset: number) {
   if (
     rejectedPending.value ||
@@ -1710,6 +1743,17 @@ useHead({ title: 'Identités des films - MesSeances' })
               <button
                 v-if="activeTab === 'unresolved'"
                 type="button"
+                :class="nonFilmOnly ? 'editorial-button' : 'editorial-button-outline'"
+                :aria-pressed="nonFilmOnly"
+                title="Conférences, spectacles, activités et projections spéciales, à regrouper entre elles"
+                :disabled="pending || anyMutation"
+                @click="toggleNonFilmOnly"
+              >
+                Séances hors films
+              </button>
+              <button
+                v-if="activeTab === 'unresolved' && !nonFilmOnly"
+                type="button"
                 class="editorial-button"
                 :disabled="pending || anyMutation"
                 @click="rerunTMDBMatches"
@@ -1852,8 +1896,9 @@ useHead({ title: 'Identités des films - MesSeances' })
                   Regroupements locaux possibles manqués
                 </h3>
                 <p class="mt-1 text-sm text-ink">
-                  Films Non-TMDB non regroupés dont les titres se ressemblent,
-                  ou ressemblent à un regroupement existant. Vérifiez chaque
+                  Films Non-TMDB et séances hors films (conférences, spectacles,
+                  activités) non regroupés dont les titres se ressemblent, ou
+                  ressemblent à un regroupement existant. Vérifiez chaque
                   suggestion avant de l’appliquer.
                 </p>
               </div>
@@ -1930,7 +1975,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                 aria-hidden="true"
               />
               <p>
-                Analyse des films Non-TMDB…
+                Analyse des films sans fiche TMDB…
                 {{ rejectedCatalogLoadedCount }} film(s) et
                 {{ groupCatalogLoadedCount }} regroupement(s) chargé(s).
               </p>
@@ -1944,7 +1989,7 @@ useHead({ title: 'Identités des films - MesSeances' })
               <Check :size="30" class="text-accent" aria-hidden="true" />
               <p>
                 Aucun regroupement manqué parmi
-                {{ rejectedCatalog.length }} film(s) Non-TMDB à
+                {{ rejectedCatalog.length }} film(s) sans fiche TMDB à
                 {{ Math.round(missedGroupingThreshold * 100) }} % de similarité.
               </p>
             </EditorialStatePanel>
@@ -1957,7 +2002,7 @@ useHead({ title: 'Identités des films - MesSeances' })
                   {{ missedGroupings.length }}
                   suggestion(s) parmi
                   {{ rejectedCatalog.length }}
-                  film(s) Non-TMDB, de la plus à la moins probable.
+                  film(s) sans fiche TMDB, de la plus à la moins probable.
                 </template>
               </p>
               <ul
@@ -2002,7 +2047,7 @@ useHead({ title: 'Identités des films - MesSeances' })
 
                   <p class="mt-3 font-mono text-xs font-bold text-ink">
                     {{
-                      suggestion.group ? 'Films Non-TMDB à ajouter' : 'Films Non-TMDB à regrouper'
+                      suggestion.group ? 'Films à ajouter' : 'Films à regrouper'
                     }}
                   </p>
                   <ul

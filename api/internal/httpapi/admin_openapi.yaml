@@ -121,12 +121,15 @@ paths:
       summary: List source movies by review state.
       description: |
         `unresolved` (default) returns `review_required` and `unmatched` items to decide.
+        `non_film` returns the same undecided items whose public page is an activity, a talk, an
+        on-site show or a special screening. `unresolved` leaves them out because TMDB rarely knows
+        them, but they can join a local movie group.
         `rejected` returns items marked non-TMDB. `matched` returns current matches
         (with `current_match` and `updated_at`, needed by `correct` and `unmatch`) and supports `search`.
       parameters:
         - name: status
           in: query
-          schema: { type: string, enum: [unresolved, rejected, matched], default: unresolved }
+          schema: { type: string, enum: [unresolved, rejected, matched, non_film], default: unresolved }
         - name: search
           in: query
           description: Only with `status=matched`. Trimmed, 1-1024 characters.

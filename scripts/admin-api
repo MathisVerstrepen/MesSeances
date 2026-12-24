@@ -17,7 +17,7 @@ usage() {
 Usage: scripts/admin-api <command> [args]
 
 TMDB matches
-  matches [unresolved|rejected|matched] [limit] [offset]
+  matches [unresolved|rejected|matched|non_film] [limit] [offset]
   matched-search <query> [limit] [offset]
   search <title>                           TMDB title search (fr-FR)
   tmdb <tmdb_id>                           TMDB details (runtime, release, overview...)

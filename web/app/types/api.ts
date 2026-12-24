@@ -725,7 +725,11 @@ export type AdminPendingMatchStatus =
   | 'unmatched'
   | 'rejected'
   | 'matched'
-export type AdminPendingMatchesFilter = 'unresolved' | 'rejected' | 'matched'
+export type AdminPendingMatchesFilter =
+  | 'unresolved'
+  | 'rejected'
+  | 'matched'
+  | 'non_film'
 
 export interface AdminPendingMatch {
   source_provider: Provider
