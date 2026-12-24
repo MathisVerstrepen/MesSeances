@@ -65,8 +65,9 @@ useHead({ title: 'Réinitialiser mon mot de passe - MesSeances' })
   <AccountShell title="Réinitialiser mon mot de passe">
     <p v-if="!ready" role="status" class="text-sm">Ouverture du lien…</p>
     <p v-else-if="done" role="status" class="text-sm leading-relaxed">
-      Votre mot de passe a été modifié. Toutes vos sessions ont été fermées.
-      Connectez-vous avec votre nouveau mot de passe.
+      Votre mot de passe a été modifié. Toutes vos sessions ont été fermées. Si
+      Google était associé à votre compte, il a été dissocié. Connectez-vous
+      avec votre nouveau mot de passe.
     </p>
     <form
       v-else-if="token && !uncertain"
@@ -82,7 +83,8 @@ useHead({ title: 'Réinitialiser mon mot de passe - MesSeances' })
         label="Nouveau mot de passe"
       />
       <p class="text-sm leading-relaxed">
-        Cette action déconnecte tous vos appareils.
+        Cette action déconnecte tous vos appareils et dissocie Google de votre
+        compte. Vous pourrez l’associer à nouveau dans les paramètres.
       </p>
       <button type="submit" class="account-primary w-full" :disabled="blocked">
         {{ busy ? 'Modification…' : 'Modifier mon mot de passe' }}

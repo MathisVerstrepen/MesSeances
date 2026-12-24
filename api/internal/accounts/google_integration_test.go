@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"messeances/api/internal/accountmail"
 )
 
 type fakeGoogle struct {
@@ -591,4 +594,106 @@ func TestGoogleConcurrentClaimAndIdentityOwnershipIntegration(t *testing.T) {
 			t.Fatal("link outlived consumed grant")
 		}
 	})
+}
+
+// linkGoogle links the identity of the current fake provider with the password.
+func linkGoogle(t *testing.T, f *lifecycleFixture, raw string) SessionResult {
+	t.Helper()
+	ctx := context.Background()
+	proof, err := f.service.ReauthPassword(ctx, raw, testPassword, ActionGoogleLink, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, state := startGoogle(t, f, proof.Cookie.Token, GoogleStart{Mode: FlowLink, Grant: proof.Grant})
+	linked, err := f.service.GoogleCallback(ctx, state, start.Browser.Token, "valid", proof.Cookie.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return linked.Session
+}
+
+func lastSecurityNotice(t *testing.T, f *lifecycleFixture) string {
+	t.Helper()
+	var event []byte
+	var env accountmail.Envelope
+	if err := f.pool.QueryRow(t.Context(), `SELECT event_digest,payload_key_id,payload_nonce,payload_ciphertext FROM account_mail_outbox WHERE purpose='security_notification' ORDER BY id DESC LIMIT 1`).Scan(&event, &env.KeyID, &env.Nonce, &env.Ciphertext); err != nil {
+		t.Fatal(err)
+	}
+	plain, err := f.cipher.Open(accountmail.OutboxBinding(event, "security_notification"), env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message, err := accountmail.DecodeMessage(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return message.Text
+}
+
+func TestPasswordResetRemovesGoogleIntegration(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := context.Background()
+	owner := f.complete(t, "reset-google@example.com", "reset_google")
+	f.useGoogle(GoogleIdentity{Subject: "intruder", Email: "intruder@example.com", EmailVerified: true, EmailAuthoritative: true})
+	linkGoogle(t, f, owner.Cookie.Token)
+	if login := loginGoogle(t, f); login.Session.View.Account.Email != "reset-google@example.com" {
+		t.Fatal("linked identity does not open the account")
+	}
+	// This login starts before the reset and returns after it.
+	start, state := startGoogle(t, f, "", GoogleStart{Mode: FlowLogin})
+	if err := f.service.RequestReset(ctx, "reset-google@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.ConfirmReset(ctx, f.token(t, "reset-google@example.com", TokenPasswordReset), changedPassword); err != nil {
+		t.Fatal(err)
+	}
+	if text := lastSecurityNotice(t, f); !strings.Contains(text, "réinitialisé") || !strings.Contains(text, "La connexion Google (intruder@example.com) a été retirée") {
+		t.Fatalf("notice %q", text)
+	}
+	pending, err := f.service.GoogleCallback(ctx, state, start.Browser.Token, "valid", "")
+	if err != nil || pending.Session.View.Account.Email != "intruder@example.com" || pending.Session.View.State != StatePendingUsername {
+		t.Fatalf("login started before the reset %+v %v", pending.Session.View, err)
+	}
+	if login := loginGoogle(t, f); login.Session.View.Account.Email != "intruder@example.com" {
+		t.Fatal("removed identity still opens the account")
+	}
+	restored, err := f.service.Login(ctx, "reset-google@example.com", changedPassword, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if details, err := f.service.Details(ctx, restored.Cookie.Token); err != nil || details.GoogleLinked {
+		t.Fatal("Google still linked", err)
+	}
+	// Without a Google login, the notice does not mention one.
+	f.advance(time.Hour)
+	if err := f.service.RequestReset(ctx, "reset-google@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.service.ConfirmReset(ctx, f.token(t, "reset-google@example.com", TokenPasswordReset), testPassword); err != nil {
+		t.Fatal(err)
+	}
+	if text := lastSecurityNotice(t, f); strings.Contains(text, "Google") {
+		t.Fatalf("notice %q", text)
+	}
+}
+
+func TestPasswordChangeNamesGoogleIntegration(t *testing.T) {
+	f := newLifecycleFixture(t)
+	ctx := context.Background()
+	owner := f.complete(t, "change-google@example.com", "change_google")
+	f.useGoogle(GoogleIdentity{Subject: "other", Email: "other@example.com", EmailVerified: true, EmailAuthoritative: true})
+	linked := linkGoogle(t, f, owner.Cookie.Token)
+	proof, err := f.service.ReauthPassword(ctx, linked.Cookie.Token, testPassword, ActionPasswordChange, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.service.ChangePassword(ctx, proof.Cookie.Token, changedPassword, proof.Grant); err != nil {
+		t.Fatal(err)
+	}
+	if text := lastSecurityNotice(t, f); !strings.Contains(text, "La connexion Google (other@example.com) reste active") {
+		t.Fatalf("notice %q", text)
+	}
+	if login := loginGoogle(t, f); login.Session.View.Account.Email != "change-google@example.com" {
+		t.Fatal("password change removed the Google login")
+	}
 }

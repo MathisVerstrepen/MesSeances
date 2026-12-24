@@ -236,7 +236,9 @@ async function changePassword() {
     if (!current()) return
     if (applied)
       await changed(
-        'Votre mot de passe a été modifié. Vos autres sessions ont été fermées.',
+        details.value?.google_linked
+          ? 'Votre mot de passe a été modifié. Vos autres sessions ont été fermées. La connexion avec Google reste active.'
+          : 'Votre mot de passe a été modifié. Vos autres sessions ont été fermées.',
       )
     else
       passwordError.value =
@@ -666,6 +668,16 @@ useHead({ title: 'Paramètres - MesSeances' })
                 :disabled="!!busy"
               />
               <p class="text-sm">Vos autres appareils seront déconnectés.</p>
+              <p
+                v-if="details.google_linked"
+                class="break-words text-sm leading-relaxed"
+              >
+                La connexion avec Google{{
+                  details.google_email ? ` (${details.google_email})` : ''
+                }}
+                restera active. Si vous ne reconnaissez pas ce compte,
+                dissociez-le ci-dessous.
+              </p>
               <button
                 type="submit"
                 class="account-primary"

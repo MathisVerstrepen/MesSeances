@@ -65,11 +65,14 @@ func (w *Worker) claim(ctx context.Context) (delivery, error) {
 	return d, nil
 }
 
+// ready rechecks authority before sending. A security notice carries none and
+// must outlive a later revocation, or an intruder could cancel it by signing
+// out everywhere.
 func (w *Worker) ready(ctx context.Context, d delivery, address []byte) (bool, error) {
 	var ready bool
 	err := w.Pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_mail_outbox o JOIN accounts a ON a.id=o.account_id
 	 WHERE o.id=$1 AND o.lease_digest=$2 AND o.state='pending' AND o.lease_until>$3 AND o.expires_at>$3
-	 AND a.auth_revision=o.auth_revision AND (a.pending_kind IS NULL OR a.created_at>$3::timestamptz-interval '168 hours')
+	 AND (o.purpose='security_notification' OR a.auth_revision=o.auth_revision) AND (a.pending_kind IS NULL OR a.created_at>$3::timestamptz-interval '168 hours')
 	 AND NOT EXISTS(SELECT 1 FROM account_mail_suppressions WHERE address_digest=$4 AND expires_at>$3)
 	 AND (o.purpose<>'notification_digest' OR EXISTS(SELECT 1 FROM account_notification_digests d WHERE d.account_id=a.id AND d.frequency<>'off'))
 	 AND (o.purpose IN ('security_notification','notification_digest','notification_test') AND o.token_digest IS NULL OR EXISTS(SELECT 1 FROM account_tokens t
