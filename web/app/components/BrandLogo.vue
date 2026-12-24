@@ -123,6 +123,43 @@ const sources = {
   },
 } satisfies Record<Exclude<Brand, '3D'>, Record<'inline' | 'display', string>>
 
+// Natural file sizes. Without them the browser lays out a zero-width logo until
+// the image is decoded, then wraps the line and moves the page under the reader.
+const dimensions = {
+  UGC: { inline: [1500, 1007], display: [1500, 1007] },
+  CGR: { inline: [300, 266], display: [1500, 1332] },
+  MEGARAMA: { inline: [300, 300], display: [300, 300] },
+  CINEVILLE: { inline: [300, 300], display: [800, 800] },
+  MK2: { inline: [1000, 425], display: [1000, 425] },
+  CINEWEST: { inline: [300, 300], display: [300, 300] },
+  'Grand Ecran': { inline: [300, 154], display: [300, 154] },
+  'Noé Cinémas': { inline: [300, 146], display: [300, 146] },
+  'Véo Cinémas': { inline: [2357, 1485], display: [2357, 1485] },
+  'Majestic Cinémas': { inline: [160, 160], display: [160, 160] },
+  Cinéode: { inline: [310, 139], display: [310, 139] },
+  'Ciné-Movida': { inline: [480, 480], display: [480, 480] },
+  Ociné: { inline: [369, 261], display: [369, 261] },
+  Utopia: { inline: [400, 181], display: [391, 137] },
+  Confluences: { inline: [400, 175], display: [400, 175] },
+  Cineplanet: { inline: [398, 400], display: [398, 400] },
+  Cinéparadis: { inline: [400, 228], display: [400, 228] },
+  'Dulac Cinémas': { inline: [400, 124], display: [400, 124] },
+  'Le Grand Club': { inline: [400, 241], display: [400, 241] },
+  Indépendant: { inline: [112, 40], display: [112, 40] },
+  IMAX: { inline: [300, 57], display: [3840, 728] },
+  KINEPOLIS: { inline: [300, 302], display: [1488, 1498] },
+  PATHE: { inline: [300, 224], display: [1280, 956] },
+  DOLBY: { inline: [300, 76], display: [1500, 380] },
+  SCREENX: { inline: [300, 64], display: [1500, 319] },
+  LASER_ULTRA: { inline: [300, 26], display: [1081, 95] },
+  '4DX': { inline: [300, 121], display: [960, 386] },
+  ICE: { inline: [300, 318], display: [680, 721] },
+  INFINITY_VISION: { inline: [300, 61], display: [1129, 228] },
+} satisfies Record<
+  Exclude<Brand, '3D'>,
+  Record<'inline' | 'display', [width: number, height: number]>
+>
+
 // Logos drawn on a filled shape: whitened, they would be a blank shape. Their
 // own colors stay readable on any image.
 const filledBrands: ReadonlySet<Brand> = new Set([
@@ -146,6 +183,9 @@ const whitened = computed(() => props.white && !filledBrands.has(props.brand))
 
 const source = computed(() =>
   props.brand === '3D' ? '' : sources[props.brand][props.variant],
+)
+const dimension = computed(() =>
+  props.brand === '3D' ? undefined : dimensions[props.brand][props.variant],
 )
 const accessibleNames = {
   UGC: 'UGC',
@@ -226,6 +266,8 @@ const cinemaBrandSize = computed(
   <img
     v-else
     :src="source"
+    :width="dimension?.[0]"
+    :height="dimension?.[1]"
     :alt="decorative ? '' : accessibleNames[brand]"
     :aria-hidden="decorative ? 'true' : undefined"
     class="inline-block max-w-full shrink-0 select-none object-contain"
