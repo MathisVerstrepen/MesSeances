@@ -15,8 +15,16 @@ import (
 	"messeances/api/internal/schedule"
 )
 
+// pendingMatchPageSQL is an SQL condition on the source movie m: its canonical
+// public page satisfies condition.
+func pendingMatchPageSQL(condition string) string {
+	return `EXISTS (SELECT 1 FROM public_movie_sources nf_s
+       JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)` + schedule.NonFilmOverrideJoinSQL + `
+       WHERE (nf_s.source_provider,nf_s.source_movie_id)=(m.provider,m.provider_id) AND ` + condition + `)`
+}
+
 func (s *PostgresStore) PendingMatches(ctx context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
-	if (filter != PendingMatchFilterUnresolved && filter != PendingMatchFilterRejected && filter != PendingMatchFilterMatched) || limit < 1 || limit > 100 || offset < 0 || search != "" && (filter != PendingMatchFilterMatched || strings.TrimSpace(search) != search || !utf8.ValidString(search) || utf8.RuneCountInString(search) > 1024) {
+	if !filter.valid() || limit < 1 || limit > 100 || offset < 0 || search != "" && (filter != PendingMatchFilterMatched || strings.TrimSpace(search) != search || !utf8.ValidString(search) || utf8.RuneCountInString(search) > 1024) {
 		return nil, fmt.Errorf("invalid review pagination")
 	}
 	var exactTMDBID *int64
@@ -38,13 +46,12 @@ LEFT JOIN LATERAL (
              st.start_time DESC, st.id
     LIMIT 1
 ) screening ON true
-WHERE (($1='unresolved' AND (mm.status IS NULL OR mm.status IN ('review_required', 'unmatched')))
+WHERE (($1 IN ('unresolved', 'non_film') AND (mm.status IS NULL OR mm.status IN ('review_required', 'unmatched')))
     OR ($1='rejected' AND mm.status='rejected')
     OR ($1='matched' AND mm.status='matched'))
   AND NOT EXISTS (SELECT 1 FROM local_movie_group_members lmgm WHERE lmgm.source_provider=m.provider AND lmgm.source_movie_id=m.provider_id)
-  AND ($1<>'unresolved' OR NOT EXISTS (SELECT 1 FROM public_movie_sources nf_s
-       JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)`+schedule.NonFilmOverrideJoinSQL+`
-       WHERE (nf_s.source_provider,nf_s.source_movie_id)=(m.provider,m.provider_id) AND NOT `+schedule.TMDBPageSQL+`))
+  AND ($1<>'unresolved' OR NOT `+pendingMatchPageSQL("NOT "+schedule.TMDBPageSQL)+`)
+  AND ($1<>'non_film' OR `+pendingMatchPageSQL(schedule.PublicNonFilmPageSQL)+`)
   AND ($4::text='' OR strpos(lower(m.title), lower($4)) > 0
        OR strpos(lower(COALESCE(cache.localized_title, '')), lower($4)) > 0
        OR strpos(lower(COALESCE(cache.provider_title, '')), lower($4)) > 0

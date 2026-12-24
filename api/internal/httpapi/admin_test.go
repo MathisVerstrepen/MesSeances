@@ -193,6 +193,7 @@ func TestAdminPendingMatchesStatusFilter(t *testing.T) {
 		{name: "explicit unresolved", target: "/api/v1/admin/tmdb-matches?status=unresolved&limit=20&offset=40", wantFilter: enrichment.PendingMatchFilterUnresolved, wantStatus: enrichment.StatusUnmatched},
 		{name: "rejected", target: "/api/v1/admin/tmdb-matches?status=rejected&limit=20&offset=40", wantFilter: enrichment.PendingMatchFilterRejected, wantStatus: enrichment.StatusRejected},
 		{name: "matched", target: "/api/v1/admin/tmdb-matches?status=matched&limit=20&offset=40", wantFilter: enrichment.PendingMatchFilterMatched, wantStatus: enrichment.StatusMatched},
+		{name: "non film", target: "/api/v1/admin/tmdb-matches?status=non_film&limit=20&offset=40", wantFilter: enrichment.PendingMatchFilterNonFilm, wantStatus: enrichment.StatusUnmatched},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

@@ -353,11 +353,16 @@ const pageSource = readFile(
 
 // Exercise the real page script using Vue reactivity and mocked Nuxt/API globals.
 // No DOM library or dependency addition needed; browser smoke covers the template.
+interface MockRoute {
+  query: Record<string, string | undefined>
+}
+
 async function mountPage(
   fetchGroups: (
     limit: number,
     offset: number,
   ) => Promise<AdminLocalMovieGroupsResponse>,
+  route: MockRoute = { query: {} },
 ) {
   const source = (await pageSource).match(
     /<script setup lang="ts">([\s\S]*?)<\/script>/,
@@ -418,6 +423,7 @@ async function mountPage(
     loadRejectedMatches, selectedGroups, selectedGroupList, groupMergeTargetId, canMergeGroups,
     groupMergeConfirmation, groupMergeError, missedGroupMerges, toggleGroupMergeSelection,
     clearGroupMergeSelection, selectMissedGroupMerge, mergeSelectedGroups,
+    result, offset, nonFilmOnly, toggleNonFilmOnly, applyRoute, loadMatches,
     pending, rejectedPending, matchedPending, groupsPending, groupsResult,
   }; })()`,
     {
@@ -426,8 +432,13 @@ async function mountPage(
       ...tmdb,
       ...routeQuery,
       useMesSeancesApi: () => api,
-      useRoute: () => ({ query: {} }),
-      useRouter: () => ({ replace: async () => {}, push: async () => {} }),
+      useRoute: () => route,
+      useRouter: () => {
+        const navigate = async (to: { query: typeof route.query }) => {
+          route.query = to.query
+        }
+        return { replace: navigate, push: navigate }
+      },
       definePageMeta: () => {},
       useHead: () => {},
       onMounted: (fn: () => void) => {
@@ -689,6 +700,47 @@ test('missed groupings load all Non-TMDB films only when shown and feed selectio
   state.toggleMissedGroupings()
   await state.loadRejectedMatches()
   assert.equal(state.rejectedCatalogLoaded.value, false)
+  unmount()
+})
+
+test('non-film sessions replace unresolved films on demand and join the missed groupings', async () => {
+  const route: MockRoute = { query: { page: '3' } }
+  const { state, api, unmount } = await mountPage(
+    async () => response([]),
+    route,
+  )
+  const talks: AdminPendingMatch[] = [
+    { ...rejected('ugc', '1', 'Conférence Vermeer'), status: 'unmatched' },
+    { ...rejected('cgr', '2', 'Conférence Vermeer'), status: 'unmatched' },
+  ]
+  const statuses: Array<[string, number]> = []
+  api.adminPendingMatches = async (...args: unknown[]) => {
+    const [status, limit, offset] = args
+    statuses.push([String(status), Number(offset)])
+    return {
+      items: status === 'non_film' ? talks : [],
+      limit: Number(limit),
+      offset: 0,
+    }
+  }
+  await state.applyRoute()
+  assert.equal(state.nonFilmOnly.value, false)
+  assert.equal(state.offset.value, 40)
+  state.toggleNonFilmOnly()
+  assert.equal(route.query.non_film, '1')
+  assert.equal(route.query.page, undefined)
+  statuses.length = 0
+  await state.applyRoute()
+  assert.deepEqual(statuses, [['non_film', 0]])
+  assert.equal(state.result.value.items.length, 2)
+  state.toggleMissedGroupings()
+  await settle()
+  assert.equal(state.missedGroupings.value.length, 1)
+  assert.equal(state.missedGroupings.value[0].members.length, 2)
+  state.toggleNonFilmOnly()
+  assert.equal(route.query.non_film, undefined)
+  await state.applyRoute()
+  assert.deepEqual(statuses.at(-1), ['unresolved', 0])
   unmount()
 })
 
