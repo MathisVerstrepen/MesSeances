@@ -76,6 +76,7 @@ How to read them:
 - Names, cast or a date that contradict the only candidate: do not approve, even if the title and runtime agree. *Dada* (Telugu, 24 December 2026) is not the Tamil film of 2023, and *Le Guet-apens* with Steve McQueen is `5916`, not the Japanese film the queue proposed.
 - The title in its original language on the poster is a good query for `search` (*Nuit de carnaval*, « Карнавальная ночь »).
 - For a stage or opera recording, the poster names the company and the season: match only that production.
+- Before approving such a recording, run `movie-search`: other cinemas' screenings may already share a page made by a local movie group, without TMDB (`get /local-movie-groups`). Approving then makes a second page. Report it and let the user choose between the group and TMDB.
 - A poster shared by a retrospective says nothing about the film: use the title and the runtime.
 
 About a third of the queue has no source poster, mostly SCARE one-off sessions, TicketingCiné and Notre-Billetterie. They need another signal.
