@@ -23,6 +23,19 @@ func pendingMatchPageSQL(condition string) string {
        WHERE (nf_s.source_provider,nf_s.source_movie_id)=(m.provider,m.provider_id) AND ` + condition + `)`
 }
 
+// pendingMatchSettledPageSQL is a condition for pendingMatchPageSQL: a source of
+// the page is matched on TMDB or belongs to a local movie group. An undecided m
+// is neither, so that source is another one: the event grouping of
+// publicmoviepg attached m to its page, and nothing is left to decide. A page
+// shared only by undecided sources is not settled.
+const pendingMatchSettledPageSQL = `c.id IN (SELECT coalesce(settled_p.redirect_to_id,settled_p.id)
+       FROM public_movie_sources settled_s JOIN public_movies settled_p ON settled_p.id=settled_s.public_movie_id
+       WHERE EXISTS (SELECT 1 FROM local_movie_group_members settled_l
+               WHERE settled_l.source_provider=settled_s.source_provider AND settled_l.source_movie_id=settled_s.source_movie_id)
+          OR EXISTS (SELECT 1 FROM movie_matches settled_m
+               WHERE settled_m.source_provider=settled_s.source_provider AND settled_m.source_movie_id=settled_s.source_movie_id
+                 AND settled_m.metadata_provider='tmdb' AND settled_m.status='matched'))`
+
 func (s *PostgresStore) PendingMatches(ctx context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
 	if !filter.valid() || limit < 1 || limit > 100 || offset < 0 || search != "" && (filter != PendingMatchFilterMatched || strings.TrimSpace(search) != search || !utf8.ValidString(search) || utf8.RuneCountInString(search) > 1024) {
 		return nil, fmt.Errorf("invalid review pagination")
@@ -52,6 +65,7 @@ WHERE (($1 IN ('unresolved', 'non_film') AND (mm.status IS NULL OR mm.status IN 
   AND NOT EXISTS (SELECT 1 FROM local_movie_group_members lmgm WHERE lmgm.source_provider=m.provider AND lmgm.source_movie_id=m.provider_id)
   AND ($1<>'unresolved' OR NOT `+pendingMatchPageSQL("NOT "+schedule.TMDBPageSQL)+`)
   AND ($1<>'non_film' OR `+pendingMatchPageSQL(schedule.PublicNonFilmPageSQL)+`)
+  AND ($1 NOT IN ('unresolved','non_film') OR NOT `+pendingMatchPageSQL(pendingMatchSettledPageSQL)+`)
   AND ($4::text='' OR strpos(lower(m.title), lower($4)) > 0
        OR strpos(lower(COALESCE(cache.localized_title, '')), lower($4)) > 0
        OR strpos(lower(COALESCE(cache.provider_title, '')), lower($4)) > 0

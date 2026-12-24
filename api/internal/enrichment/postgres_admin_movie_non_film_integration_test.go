@@ -189,3 +189,68 @@ INSERT INTO local_movie_group_members (local_movie_id,source_provider,source_mov
 		t.Fatalf("grouped non-film pending=%v", got)
 	}
 }
+
+// A source attached by its event to a page that is already identified needs no
+// decision. A page shared only by undecided sources still does.
+func TestPendingMatchesLeaveOutSettledPagesIntegration(t *testing.T) {
+	if strings.TrimSpace(os.Getenv("TEST_DATABASE_URL")) == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool := dbtest.Pool(t)
+	// Page 1: a local group. Page 2: a TMDB match, reached through the redirect of
+	// page 3. Page 4: undecided sources only. Page 5: a source alone in its group,
+	// and a talk. Page 6: a lone source.
+	if _, err := pool.Exec(ctx, `
+INSERT INTO schedule_snapshot (version,schema_version,provider,scope,generated_at,timezone,window_from,window_through)
+VALUES (1,1,'combined','all_cinemas','2026-12-21T12:00:00Z','Europe/Paris','2026-12-22','2026-12-23');
+INSERT INTO movies (generation_id,provider,provider_id,slug,title,runtime_minutes)
+SELECT 1,'ugc',id,'ugc-film-'||id,'Film '||id,100 FROM unnest(ARRAY['11','12','21','31','41','42','51','52','61']) id;
+INSERT INTO public_movies (id,identity_anchor_provider,identity_anchor_source_movie_id,title,runtime_minutes,confirmed_tmdb_id,redirect_to_id,non_film_category,non_film_kind)
+OVERRIDING SYSTEM VALUE VALUES
+    (1,'ugc','11','Film 11',100,NULL,NULL,NULL,NULL), (2,'ugc','21','Film 21',100,77,NULL,NULL,NULL),
+    (3,'ugc','31','Film 31',100,NULL,2,NULL,NULL), (4,'ugc','41','Film 41',100,NULL,NULL,NULL,NULL),
+    (5,'ugc','51','Film 51',100,NULL,NULL,'talk','lecture'), (6,'ugc','61','Film 61',100,NULL,NULL,NULL,NULL);
+INSERT INTO public_movie_sources (source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes)
+SELECT 'ugc',provider_id,left(provider_id,1)::bigint,slug,title,runtime_minutes FROM movies;`); err != nil {
+		t.Fatalf("seed fixtures failed: %v", err)
+	}
+	store := NewPostgresStore(pool)
+	pending := func(filter PendingMatchFilter) []string {
+		t.Helper()
+		items, err := store.PendingMatches(ctx, filter, "", 50, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, item := range items {
+			ids = append(ids, item.SourceMovieID)
+		}
+		slices.Sort(ids)
+		return ids
+	}
+	if got := pending(PendingMatchFilterUnresolved); !slices.Equal(got, []string{"11", "12", "21", "31", "41", "42", "61"}) {
+		t.Fatalf("undecided pending=%v", got)
+	}
+	if got := pending(PendingMatchFilterNonFilm); !slices.Equal(got, []string{"51", "52"}) {
+		t.Fatalf("undecided non-film pending=%v", got)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO local_movie_groups (id,primary_source_provider,primary_source_movie_id) OVERRIDING SYSTEM VALUE VALUES (1,'ugc','11'),(5,'ugc','51');
+INSERT INTO local_movie_group_members (local_movie_id,source_provider,source_movie_id) VALUES (1,'ugc','11'),(5,'ugc','51');
+INSERT INTO movie_matches (source_provider,source_movie_id,metadata_provider,status,metadata_movie_id,score,normalized_source_title,source_runtime_minutes,candidates,evaluated_at,retry_after,updated_at)
+VALUES ('ugc','21','tmdb','matched',77,1,'film 21',100,'[]',now(),now(),now());`); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(PendingMatchFilterUnresolved); !slices.Equal(got, []string{"41", "42", "61"}) {
+		t.Fatalf("pending=%v", got)
+	}
+	if got := pending(PendingMatchFilterNonFilm); len(got) != 0 {
+		t.Fatalf("non-film pending=%v", got)
+	}
+	// The decided source itself stays in its own list.
+	if got := pending(PendingMatchFilterMatched); !slices.Equal(got, []string{"21"}) {
+		t.Fatalf("matched=%v", got)
+	}
+}

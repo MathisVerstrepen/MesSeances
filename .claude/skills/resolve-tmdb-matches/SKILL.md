@@ -54,7 +54,7 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
 
 ## Workflow
 
-1. List `unresolved` items (statuses `review_required` and `unmatched`; `evaluated_at: null` means the matcher never reached the film, so wait for the next sync of its provider or decide by hand), paginating with `offset` until a page returns fewer than `limit` items.
+1. List `unresolved` items (statuses `review_required` and `unmatched`; `evaluated_at: null` means the matcher never reached the film, so wait for the next sync of its provider or decide by hand), paginating with `offset` until a page returns fewer than `limit` items. Films already attached to the right public page by their event (operas, ballets, filmed plays), next to a source that is matched or in a local group, are not listed: there is nothing to decide.
 2. For each item, decide from evidence, not from the score alone:
    - Compare `source_title` with candidate `title`/`original_title` (accents, articles, subtitles, sequel numbers).
    - Compare `source_runtime_minutes` with TMDB runtime (`tmdb <id>`); within ~10 min is consistent, a larger gap needs another signal.
