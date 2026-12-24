@@ -3,10 +3,14 @@
 
     posters.py OUTDIR [--status unresolved] [--provider P] [--title REGEX]
                [--id SOURCE_ID] [--add SOURCE_ID=TMDB_ID] [--search]
+               [--sources-only]
 
 --provider, --id and --add can be repeated. --search adds the TMDB results for
 the source title, --add one film found another way. Films without a source
 poster are only counted, unless --id names them.
+
+--sources-only shows the source posters alone, twelve per sheet, to tell films
+from events.
 
 Writes OUTDIR/sheet-NN.jpg, one film per row with the source poster first, and
 prints the same rows as text. Read-only: nothing is sent to the review routes.
@@ -35,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[4]
 TMDB_IMAGES = "https://image.tmdb.org/"
 WIDTH, HEIGHT, LABEL, GAP = 180, 270, 40, 10
 ROWS, COLUMNS, MAX_BYTES, PAGE = 5, 9, 15 * 2**20, 100
+GRID = 6  # Posters per line with --sources-only, on two lines.
 
 
 def admin(*args):
@@ -129,16 +134,27 @@ def plain(text):
     return "".join(c for c in text if not unicodedata.combining(c))[:25]
 
 
+def source_label(item):
+    return f"{item['row']}. {item['source_provider']} {minutes(item['source_runtime_minutes'])}"
+
+
 def draw_sheet(rows, images, destination):
-    columns = max(len(films) for _, films in rows) + 1
-    sheet = Image.new("RGB", (columns * (WIDTH + GAP), len(rows) * (HEIGHT + LABEL + GAP)), "white")
-    draw, font = ImageDraw.Draw(sheet), ImageFont.load_default(13)
-    for line, (item, films) in enumerate(rows):
-        top = line * (HEIGHT + LABEL + GAP)
-        cells = [(item.get("source_poster_url"), f"{item['row']}. {item['source_provider']} {minutes(item['source_runtime_minutes'])}",
-                  item["source_title"], "blue")]
+    """One line per film: its source poster, then those of its TMDB films."""
+    lines = []
+    for item, films in rows:
+        cells = [(item.get("source_poster_url"), source_label(item), item["source_title"], "blue")]
         cells += [(film.get("poster_url"), f"{film['id']} {film.get('release_date', '')[:4]} {minutes(film.get('runtime_minutes'))}",
                    film["title"], "black") for film in films]
+        lines.append(cells)
+    draw_cells(lines, images, destination)
+
+
+def draw_cells(lines, images, destination):
+    columns = max(map(len, lines))
+    sheet = Image.new("RGB", (columns * (WIDTH + GAP), len(lines) * (HEIGHT + LABEL + GAP)), "white")
+    draw, font = ImageDraw.Draw(sheet), ImageFont.load_default(13)
+    for line, cells in enumerate(lines):
+        top = line * (HEIGHT + LABEL + GAP)
         for column, (url, first, second, color) in enumerate(cells):
             left, image = column * (WIDTH + GAP), images[url]
             if isinstance(image, str):
@@ -152,13 +168,16 @@ def draw_sheet(rows, images, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("outdir", type=Path)
-    parser.add_argument("--status", default="unresolved", choices=["unresolved", "rejected", "matched"])
+    parser.add_argument("--status", default="unresolved", choices=["unresolved", "rejected", "matched", "non_film"])
     parser.add_argument("--provider", action="append", default=[])
     parser.add_argument("--title", type=lambda value: re.compile(value, re.IGNORECASE))
     parser.add_argument("--id", action="append", default=[])
     parser.add_argument("--add", action="append", default=[], type=lambda value: tuple(value.rsplit("=", 1)))
     parser.add_argument("--search", action="store_true")
+    parser.add_argument("--sources-only", action="store_true")
     args = parser.parse_args()
+    if args.sources_only and (args.add or args.search):
+        parser.error("--sources-only shows no TMDB film: drop --add and --search")
     if any(len(pair) != 2 or not pair[1].isdigit() for pair in args.add):
         parser.error("--add expects SOURCE_ID=TMDB_ID")
 
@@ -175,6 +194,22 @@ def main():
     cache = args.outdir / "images"
     cache.mkdir(parents=True, exist_ok=True)
     proxies = proxy_urls()
+    if args.sources_only:
+        for number, item in enumerate(items, 1):
+            item["row"] = number
+        urls = {item.get("source_poster_url") for item in items}
+        with ThreadPoolExecutor(8) as pool:
+            images = dict(zip(urls, pool.map(lambda url: fetch(url, proxies, cache), urls)))
+        for start in range(0, len(items), 2 * GRID):
+            page = items[start:start + 2 * GRID]
+            cells = [(item.get("source_poster_url"), source_label(item), item["source_title"], "blue") for item in page]
+            sheet = args.outdir / f"sheet-{start // (2 * GRID) + 1:02d}.jpg"
+            draw_cells([cells[i:i + GRID] for i in range(0, len(cells), GRID)], images, sheet)
+            print(f"\n{sheet}")
+            for item in page:
+                print(f"{item['row']}. {item['source_provider']} {item['source_movie_id']} | {item['source_title']} | "
+                      f"{minutes(item['source_runtime_minutes'])} | {item.get('source_detail_url', '')}")
+        return
     with ThreadPoolExecutor(4) as pool:
         ids = list(pool.map(lambda item: candidates(item, args), items))
         films = dict(zip(unique := sorted({i for row in ids for i in row}), pool.map(details, unique)))
