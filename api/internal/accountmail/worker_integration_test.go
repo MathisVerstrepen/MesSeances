@@ -256,6 +256,30 @@ func TestClaimCrashCeilingIntegration(t *testing.T) {
 		t.Fatal("exhausted crashed claim sent")
 	}
 }
+func TestSecurityNoticeSurvivesRevocationIntegration(t *testing.T) {
+	f := newMailFixture(t)
+	f.enqueue(t)
+	f.exec(t, `UPDATE account_mail_outbox SET state='failed',payload_key_id=NULL,payload_nonce=NULL,payload_ciphertext=NULL,finished_at=$1`, f.now)
+	ctx := context.Background()
+	address, _ := testAddress("person@example.com")
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	event := []byte(strings.Repeat("e", 32))
+	job := Job{EventDigest: event, AddressDigest: address, AccountID: f.id, Revision: 1, Purpose: "security_notification", CreatedAt: f.now, ExpiresAt: f.now.Add(24 * time.Hour), Message: Message{Recipient: "person@example.com", Subject: "notice", Text: "changed"}}
+	if err = (&Outbox{Cipher: f.worker.Cipher}).Enqueue(ctx, tx, job); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `UPDATE accounts SET auth_revision=2`)
+	if state, err := f.worker.step(ctx); err != nil || state != "accepted" || f.sender.calls != 1 || f.sender.messages[0].Text != "changed" {
+		t.Fatalf("notice %s, %d sent: %v", state, f.sender.calls, err)
+	}
+}
 func TestConcurrentClaimAndRecheckIntegration(t *testing.T) {
 	f := newMailFixture(t)
 	f.enqueue(t)

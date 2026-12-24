@@ -56,6 +56,16 @@ func (s *Service) tokenAccount(ctx context.Context, tx pgx.Tx, raw string, purpo
 	return a, t, err
 }
 
+// googleLogin names the linked Google login in a security notice.
+func googleLogin(a account) string {
+	if a.googleEmail == nil {
+		return "La connexion Google"
+	}
+	return "La connexion Google (" + *a.googleEmail + ")"
+}
+
+// ConfirmReset also removes the Google login: only the mailbox is proven here,
+// and someone who knew the old password could have linked their own identity.
 func (s *Service) ConfirmReset(ctx context.Context, token, password string) error {
 	if err := ValidatePassword(password); err != nil {
 		return err
@@ -84,7 +94,14 @@ func (s *Service) ConfirmReset(ctx context.Context, token, password string) erro
 		if _, err = tx.Exec(ctx, `UPDATE account_passwords SET encoded_hash=$2,tentative=false WHERE account_id=$1`, a.id, hash); err != nil {
 			return ErrUnavailable
 		}
-		return s.notify(ctx, tx, a, a.email, "Votre mot de passe MesSeances a été réinitialisé.")
+		text := "Votre mot de passe MesSeances a été réinitialisé."
+		if a.google {
+			if _, err = tx.Exec(ctx, `DELETE FROM account_google_identities WHERE account_id=$1`, a.id); err != nil {
+				return ErrUnavailable
+			}
+			text += " " + googleLogin(a) + " a été retirée de votre compte. Vous pouvez associer Google à nouveau dans les paramètres."
+		}
+		return s.notify(ctx, tx, a, a.email, text)
 	})
 }
 
@@ -235,7 +252,12 @@ func (s *Service) ChangePassword(ctx context.Context, raw, password, grant strin
 		}
 		a.hash = &hash
 		a.tentative = false
-		if err = s.notify(ctx, tx, a, a.email, "Le mot de passe de votre compte MesSeances a été modifié."); err != nil {
+		text := "Le mot de passe de votre compte MesSeances a été modifié."
+		// Adding a first password was proven with this same Google login.
+		if a.google && action == ActionPasswordChange {
+			text += " " + googleLogin(a) + " reste active. Si vous ne la reconnaissez pas, dissociez Google dans les paramètres."
+		}
+		if err = s.notify(ctx, tx, a, a.email, text); err != nil {
 			return err
 		}
 		rotated, err := s.mintSession(ctx, tx, a, &ss)
