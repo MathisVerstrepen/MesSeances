@@ -1,6 +1,6 @@
 # Playwright browser workflow
 
-Movieflow uses pinned `@playwright/test@1.63.0` for repeatable regression tests
+Movieflow uses pinned `@playwright/test@1.66.1` for repeatable regression tests
 and [Microsoft Playwright CLI](https://github.com/microsoft/playwright-cli)
 with its official `playwright-cli` skill for agent exploration. Existing tests
 are the first source of browser coverage; extend them when a new scenario
