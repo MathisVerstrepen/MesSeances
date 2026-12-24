@@ -3,7 +3,6 @@ package accountmail
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"time"
@@ -99,8 +98,11 @@ func (w *Worker) step(ctx context.Context) (string, error) {
 		return "idle", err
 	}
 	plain, err := w.Cipher.Open(OutboxBinding(d.event, d.purpose), d.envelope)
-	var message Message
-	if err != nil || json.Unmarshal(plain, &message) != nil {
+	if err != nil {
+		return "failed", w.finish(ctx, d, "failed")
+	}
+	message, err := DecodeMessage(plain)
+	if err != nil {
 		return "failed", w.finish(ctx, d, "failed")
 	}
 	address, err := w.Address(message.Recipient)

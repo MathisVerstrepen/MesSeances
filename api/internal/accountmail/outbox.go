@@ -3,7 +3,6 @@ package accountmail
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"time"
 
@@ -56,7 +55,7 @@ func (o *Outbox) Enqueue(ctx context.Context, tx pgx.Tx, job Job) error {
 	if count >= 10000 {
 		return ErrQueueFull
 	}
-	payload, err := json.Marshal(job.Message)
+	payload, err := EncodeMessage(job.Message)
 	if err != nil {
 		return ErrUnavailable
 	}

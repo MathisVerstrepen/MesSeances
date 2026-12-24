@@ -25,6 +25,8 @@ func runAccountDigestCycles(ctx context.Context, service accountDigestSweeper, l
 		}
 		if err != nil {
 			logger.Warn("account_digests_failed", "component", "accounts")
+		} else if result.Failed > 0 {
+			logger.Warn("account_digests_failed", "component", "accounts", "sent", result.Sent, "empty", result.Empty, "deferred", result.Deferred, "failed", result.Failed)
 		} else if result != (accounts.DigestResult{}) {
 			logger.Info("account_digests_completed", "component", "accounts", "sent", result.Sent, "empty", result.Empty, "deferred", result.Deferred)
 		}

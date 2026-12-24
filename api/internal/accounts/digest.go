@@ -27,6 +27,7 @@ const (
 	digestBatch      = 20
 	digestQueueLimit = 2000 // leave the shared outbox to security mail first
 	digestLifetime   = 12 * time.Hour
+	digestRetryDelay = time.Hour
 )
 
 var ErrDigestQueueBusy = errors.New("notification digest queue busy")
@@ -191,11 +192,12 @@ func (s *Service) UnsubscribeDigest(ctx context.Context, token string) error {
 }
 
 type DigestResult struct {
-	Sent, Empty, Deferred int
+	Sent, Empty, Deferred, Failed int
 }
 
 // SweepDigests sends due digests in bounded batches, one account transaction
-// each, taking the account lock before the shared mail admission lock.
+// each, taking the account lock before the shared mail admission lock. A failure
+// postpones only its own account, so it never holds back the digests behind it.
 func (s *Service) SweepDigests(ctx context.Context) (DigestResult, error) {
 	var result DigestResult
 	if s.mail == nil || !s.digestMu.TryLock() {
@@ -227,7 +229,14 @@ func (s *Service) SweepDigests(ctx context.Context) (DigestResult, error) {
 			break
 		}
 		if err != nil {
-			return result, err
+			if ctx.Err() != nil {
+				return result, err
+			}
+			if err := s.postponeDigest(ctx, id); err != nil {
+				return result, err
+			}
+			result.Failed++
+			continue
 		}
 		if outcome {
 			result.Sent++
@@ -236,6 +245,17 @@ func (s *Service) SweepDigests(ctx context.Context) (DigestResult, error) {
 		}
 	}
 	return result, nil
+}
+
+// postponeDigest retries a failed digest later and keeps its unsent entries.
+func (s *Service) postponeDigest(ctx context.Context, accountID int64) error {
+	return s.store.withTransaction(ctx, func(tx pgx.Tx) error {
+		now := s.now().UTC()
+		if _, err := tx.Exec(ctx, `UPDATE account_notification_digests SET next_due_at=$2 WHERE account_id=$1 AND next_due_at<=$3`, accountID, now.Add(digestRetryDelay), now); err != nil {
+			return ErrUnavailable
+		}
+		return nil
+	})
 }
 
 func (s *Service) sendDigest(ctx context.Context, accountID int64) (bool, error) {

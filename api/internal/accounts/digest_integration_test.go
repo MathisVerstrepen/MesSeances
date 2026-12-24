@@ -1,12 +1,14 @@
 package accounts
 
 import (
-	"encoding/json"
+	"context"
 	"errors"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"messeances/api/internal/accountmail"
 )
@@ -19,9 +21,12 @@ func testMail(t *testing.T, f *lifecycleFixture) accountmail.Message {
 		t.Fatal(err)
 	}
 	plain, err := f.cipher.Open(accountmail.OutboxBinding(event, "notification_test"), env)
-	var message accountmail.Message
-	if err != nil || json.Unmarshal(plain, &message) != nil {
+	if err != nil {
 		t.Fatal("undecryptable test mail", err)
+	}
+	message, err := accountmail.DecodeMessage(plain)
+	if err != nil {
+		t.Fatal("unreadable test mail", err)
 	}
 	return message
 }
@@ -43,8 +48,11 @@ func digestMail(t *testing.T, f *lifecycleFixture, email string) (accountmail.Me
 			t.Fatal(err)
 		}
 		plain, err := f.cipher.Open(accountmail.OutboxBinding(event, "notification_digest"), env)
-		if err != nil || json.Unmarshal(plain, &last) != nil {
+		if err != nil {
 			t.Fatal("undecryptable digest", err)
+		}
+		if last, err = accountmail.DecodeMessage(plain); err != nil {
+			t.Fatal("unreadable digest", err)
 		}
 		count++
 	}
@@ -162,5 +170,67 @@ func TestNotificationDigestIntegration(t *testing.T) {
 	}
 	if err := f.service.UnsubscribeDigest(ctx, raw); !errors.Is(err, ErrInvalidLink) {
 		t.Fatal("stale address token accepted", err)
+	}
+}
+
+// failingMail refuses the messages of one recipient.
+type failingMail struct {
+	accountmail.Enqueuer
+	recipient string
+}
+
+func (m failingMail) Enqueue(ctx context.Context, tx pgx.Tx, job accountmail.Job) error {
+	if job.Message.Recipient == m.recipient {
+		return accountmail.ErrUnavailable
+	}
+	return m.Enqueuer.Enqueue(ctx, tx, job)
+}
+
+func TestDigestFailurePostponesOnlyItsAccountIntegration(t *testing.T) {
+	f := newLifecycleFixture(t)
+	seedFollowedActivity(t, f)
+	ctx := t.Context()
+	f.clock.Store(time.Date(2026, 11, 26, 6, 0, 0, 0, time.UTC).UnixNano())
+	sweepNotifications(t, f)
+	// Both digests are due together, so the lower account ID, "first", is swept first.
+	tokens := map[string]string{}
+	for _, name := range []string{"first", "second"} {
+		token := f.complete(t, name+"@example.com", "digest_"+name).Cookie.Token
+		tokens[name] = token
+		rule := notificationRule(NotificationKindActivity, NotificationScopeCustom, []string{"ugc-1"}, false, true)
+		rule.Email = true
+		if _, err := f.service.CreateNotificationRule(ctx, token, "digest_"+name, rule); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.service.SaveNotificationDigest(ctx, token, "digest_"+name, DigestDaily); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notificationEpisode(t, f, 8, "ugc-1", "102", "added_to_program")
+	sweepNotifications(t, f)
+	mail := f.service.mail
+	f.service.mail = failingMail{mail, "first@example.com"}
+	f.advance(90 * time.Minute)
+	if r, err := f.service.SweepDigests(ctx); err != nil || r != (DigestResult{Sent: 1, Failed: 1}) {
+		t.Fatalf("sweep %+v %v", r, err)
+	}
+	if _, count := digestMail(t, f, "second@example.com"); count != 1 {
+		t.Fatal("second digest held back", count)
+	}
+	view, err := f.service.NotificationDigest(ctx, tokens["first"])
+	if err != nil || view.LastSentAt != nil || view.NextDueAt == nil || !view.NextDueAt.Equal(f.service.now().Add(digestRetryDelay)) {
+		t.Fatalf("postponed %+v %v", view, err)
+	}
+	if r, err := f.service.SweepDigests(ctx); err != nil || r != (DigestResult{}) {
+		t.Fatalf("retried at once %+v %v", r, err)
+	}
+	// The retry still mails the entries of the failed digest.
+	f.service.mail = mail
+	f.advance(digestRetryDelay)
+	if r, err := f.service.SweepDigests(ctx); err != nil || r != (DigestResult{Sent: 1}) {
+		t.Fatalf("retry %+v %v", r, err)
+	}
+	if message, count := digestMail(t, f, "first@example.com"); count != 1 || !strings.Contains(message.Text, "Current override") {
+		t.Fatalf("retried digest %d %+v", count, message)
 	}
 }

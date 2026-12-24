@@ -1,10 +1,14 @@
 package accounts
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"messeances/api/internal/accountmail"
 	"messeances/api/internal/schedule"
 )
 
@@ -158,5 +162,61 @@ func TestNotificationTextsNameChainOnlyCinemasWithTheirCity(t *testing.T) {
 	item.TheaterCount = 3
 	if body := renderPush(item, 1, nil).Body; body != "Dune arrive à Megarama Annecy et 2 autres cinémas" {
 		t.Fatalf("push body %q", body)
+	}
+}
+
+// digestEntries builds grouped entries, the largest layout: four posters each.
+func digestEntries(n int, poster func() string) []NotificationView {
+	items := make([]NotificationView, n)
+	for i := range items {
+		items[i] = NotificationView{Kind: NotificationKindActivity, MovieCount: 12, TheaterCount: 1, Theaters: []NotificationTheater{{ID: "ugc-1", Name: "UGC Ciné Cité Les Halles"}}}
+		for j := range 4 {
+			title := "Film " + strconv.Itoa(i) + "-" + strconv.Itoa(j)
+			items[i].Movies = append(items[i].Movies, schedule.ActivityMovie{Slug: "film-" + strconv.Itoa(i*4+j), Title: title, PosterURL: strPtr(poster())})
+		}
+	}
+	return items
+}
+
+func TestDigestMailFitsTheOutbox(t *testing.T) {
+	random := func(n int) string {
+		raw := make([]byte, n)
+		if _, err := rand.Read(raw); err != nil {
+			t.Fatal(err)
+		}
+		return hex.EncodeToString(raw)
+	}
+	tmdb := func() string { return "https://image.tmdb.org/t/p/w500/" + random(14) + ".jpg" }
+	long := func() string { return "https://cdn.example.com/" + random(950) + ".jpg" }
+	for name, tc := range map[string]struct {
+		items    []NotificationView
+		min, max int
+	}{
+		"usual digest":     {digestEntries(10, tmdb), 10, 10},
+		"full digest":      {digestEntries(digestMaxItems, tmdb), 10, digestMaxItems},
+		"long poster URLs": {digestEntries(digestMaxItems, long), 1, digestMaxItems - 1},
+	} {
+		total := len(tc.items)
+		m, err := digestMailMessage("https://messeances.fr", "a@example.com", DigestDaily, tc.items, total, "https://messeances.fr/u?token=a", "https://messeances.fr/d?token=a")
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if payload, err := accountmail.EncodeMessage(m); err != nil || len(payload) > accountmail.MaxPayloadBytes {
+			t.Fatalf("%s: %d bytes, %v", name, len(payload), err)
+		}
+		listed := strings.Count(m.Text, "12 nouveaux films")
+		if listed < tc.min || listed > tc.max {
+			t.Fatalf("%s: %d entries listed", name, listed)
+		}
+		if more := "Et " + strconv.Itoa(total-listed) + " de plus dans votre boîte"; strings.Contains(m.HTML, more) != (listed < total) {
+			t.Fatalf("%s: %d entries listed without the matching count", name, listed)
+		}
+		if !strings.Contains(m.Text, strconv.Itoa(total)+" notifications non lues") {
+			t.Fatalf("%s: total missing", name)
+		}
+		t.Logf("%s: %d of %d entries", name, listed, total)
+	}
+	if m, err := testDigestMailMessage("https://messeances.fr", "a@example.com", digestEntries(testEmailPreviewItems, tmdb)); err != nil || strings.Count(m.Text, "12 nouveaux films") != testEmailPreviewItems {
+		t.Fatal("test mail", err)
 	}
 }
