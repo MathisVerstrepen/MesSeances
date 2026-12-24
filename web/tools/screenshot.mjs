@@ -260,6 +260,9 @@ async function launchChrome(binary) {
         '--disable-background-networking',
         '--no-default-browser-check',
         '--no-first-run',
+        // Without a display, a locked desktop keyring cannot prompt and blocks
+        // Chrome for 25 s. The temporary profile has no secret to protect.
+        '--password-store=basic',
         '--remote-debugging-address=127.0.0.1',
         '--remote-debugging-port=0',
         `--user-data-dir=${profileDirectory}`,
