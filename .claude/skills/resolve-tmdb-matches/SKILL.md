@@ -76,7 +76,10 @@ How to read them:
 - Names, cast or a date that contradict the only candidate: do not approve, even if the title and runtime agree. *Dada* (Telugu, 24 December 2026) is not the Tamil film of 2023, and *Le Guet-apens* with Steve McQueen is `5916`, not the Japanese film the queue proposed.
 - The title in its original language on the poster is a good query for `search` (*Nuit de carnaval*, « Карнавальная ночь »).
 - For a stage or opera recording, the poster names the company and the season: match only that production.
-- Before approving such a recording, run `movie-search`: other cinemas' screenings may already share a page made by a local movie group, without TMDB (`get /local-movie-groups`). Approving then makes a second page. Report it and let the user choose between the group and TMDB.
+- Before approving such a recording, run `movie-search`: other cinemas' screenings may already share a page made by a local movie group, without TMDB (`get /local-movie-groups`). Approving then makes a second page. Report it and let the user choose between the group and TMDB. To move the group to TMDB:
+  1. Save its members, then `post /local-movie-groups/local-film-<n>/unmerge` (the full `local-film-<n>` ID; the bare number is a 400).
+  2. Approve its members one by one. As soon as one that names the institution ("(Comédie-Française)") is matched, its other labelled sources follow it to the same page, even the rejected and unscheduled ones. A `409` on a source whose runtime changed is therefore harmless.
+  3. Check that one page is left, that its upcoming screenings add up, and that the old addresses redirect. A bare title out of the schedule with another runtime can stay alone on a page without upcoming screenings.
 - A poster shared by a retrospective says nothing about the film: use the title and the runtime.
 
 About a third of the queue has no source poster, mostly SCARE one-off sessions, TicketingCiné and Notre-Billetterie. They need another signal.
