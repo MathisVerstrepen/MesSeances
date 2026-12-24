@@ -49,6 +49,7 @@ import {
   mergeOwnedQuery,
   positiveSafeInteger,
   queriesEqual,
+  searchQueryValue,
   singularQueryValue,
 } from '~/utils/routeQuery'
 import { serializeJsonLd } from '~/utils/jsonLd'
@@ -623,8 +624,7 @@ function filmQuery(state: FilmRouteState) {
 
 function hydrateRoute() {
   todayDate.value = todayInParis()
-  const rawSearch = singularQueryValue(route.query.q)
-  const nextSearch = rawSearch?.trim() ?? ''
+  const nextSearch = searchQueryValue(route.query.q)
   const nextSort =
     enumQueryValue(
       singularQueryValue(route.query.sort),

@@ -51,6 +51,7 @@ import {
   enumQueryValue,
   mergeOwnedQuery,
   queriesEqual,
+  searchQueryValue,
   singularQueryValue,
 } from '~/utils/routeQuery'
 import { safePosterUrl } from '~/utils/safeImageUrl'
@@ -135,9 +136,7 @@ const currentView = computed(
     ]) ?? 'showtimes',
 )
 const filmSearch = computed(() =>
-  currentView.value === 'films'
-    ? (singularQueryValue(route.query.q)?.trim() ?? '')
-    : '',
+  currentView.value === 'films' ? searchQueryValue(route.query.q) : '',
 )
 const filmSort = computed<MovieSort>(() =>
   currentView.value === 'films'

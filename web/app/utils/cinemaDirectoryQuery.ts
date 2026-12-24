@@ -10,7 +10,11 @@ import {
 import { normalizeCinemaTechnologies } from './cinemaDirectoryTechnologies.ts'
 import type { FormatBrand } from './formats.ts'
 import { frenchDepartment, frenchRegion } from './frenchTerritories.ts'
-import { mergeOwnedQuery, singularQueryValue } from './routeQuery.ts'
+import {
+  mergeOwnedQuery,
+  searchQueryValue,
+  singularQueryValue,
+} from './routeQuery.ts'
 
 export interface CinemaDirectoryState {
   search: string
@@ -70,7 +74,7 @@ export function parseCinemaDirectoryQuery(
   const department = singularQueryValue(query.departement)?.trim() ?? ''
   const city = singularQueryValue(query.ville)?.trim() ?? ''
   return {
-    search: singularQueryValue(query.q)?.trim() ?? '',
+    search: searchQueryValue(query.q),
     view: singularQueryValue(query.view) === 'map' ? 'map' : 'list',
     location:
       singularQueryValue(query.location) === 'nearby' ? 'nearby' : 'city',

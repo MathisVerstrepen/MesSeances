@@ -6,6 +6,18 @@ export function singularQueryValue(
   return Array.isArray(value) || value === null ? undefined : value
 }
 
+/** The API refuses longer film searches. */
+export const MAX_SEARCH_LENGTH = 200
+
+/** Trims a search and cuts it by character, never inside a surrogate pair. */
+export function searchQueryValue(
+  value: LocationQueryValue | LocationQueryValue[] | undefined,
+): string {
+  const search = singularQueryValue(value)?.trim() ?? ''
+  if (search.length <= MAX_SEARCH_LENGTH) return search
+  return [...search].slice(0, MAX_SEARCH_LENGTH).join('').trim()
+}
+
 export function positiveSafeInteger(
   value: string | undefined,
 ): number | undefined {

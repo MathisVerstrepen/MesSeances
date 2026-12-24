@@ -32,6 +32,16 @@ func (i clientIdentifier) key(r *http.Request) string {
 	return i.resolve(r).key
 }
 
+// rateLimitAddressKey groups an IPv6 address by its /64: one subscriber owns at
+// least that range and could otherwise use a new address for each request.
+func rateLimitAddressKey(address netip.Addr) string {
+	address = address.Unmap()
+	if address.Is6() {
+		return netip.PrefixFrom(address.WithZone(""), 64).Masked().String()
+	}
+	return address.String()
+}
+
 func (i clientIdentifier) resolve(r *http.Request) resolvedClientIdentity {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
@@ -39,18 +49,18 @@ func (i clientIdentifier) resolve(r *http.Request) resolvedClientIdentity {
 	}
 	peerAddr := peer.Addr().Unmap()
 	if !i.trusted(peerAddr) {
-		return resolvedClientIdentity{key: peerAddr.String(), keyClass: observability.RateLimitKeyDirectClient}
+		return resolvedClientIdentity{key: rateLimitAddressKey(peerAddr), keyClass: observability.RateLimitKeyDirectClient}
 	}
 
 	forwarded, ok := forwardedForAddresses(r.Header.Values("X-Forwarded-For"))
 	if !ok || len(forwarded) == 0 {
-		return resolvedClientIdentity{key: peerAddr.String(), keyClass: observability.RateLimitKeyTrustedPeerFallback}
+		return resolvedClientIdentity{key: rateLimitAddressKey(peerAddr), keyClass: observability.RateLimitKeyTrustedPeerFallback}
 	}
 	current := peerAddr
 	for index := len(forwarded) - 1; index >= 0 && i.trusted(current); index-- {
 		current = forwarded[index]
 	}
-	return resolvedClientIdentity{key: current.String(), keyClass: observability.RateLimitKeyForwardedClient}
+	return resolvedClientIdentity{key: rateLimitAddressKey(current), keyClass: observability.RateLimitKeyForwardedClient}
 }
 
 func (i clientIdentifier) trusted(addr netip.Addr) bool {

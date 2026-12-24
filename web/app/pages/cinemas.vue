@@ -22,6 +22,7 @@ import {
   directoryFacets,
   DIRECTORY_RADIUS_OPTIONS,
   matchesDirectoryFilters,
+  directorySearchWords,
   matchesDirectorySearch,
   theaterInPlace,
   type DirectoryPlace,
@@ -341,10 +342,11 @@ function recoverMapBoundary(clearError: () => void) {
 const placeTheaters = computed(() => {
   const state = routeState.value
   const current = place.value
+  const words = directorySearchWords(state.search)
   return directoryTheaters.value.filter(
     (theater) =>
       (!current || theaterInPlace(index.value, theater, current)) &&
-      matchesDirectorySearch(index.value, theater, state.search),
+      matchesDirectorySearch(index.value, theater, words),
   )
 })
 

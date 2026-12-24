@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"messeances/api/internal/moviesearch"
 	"messeances/api/internal/nonfilm"
@@ -57,6 +58,9 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return MovieCatalog{}, ErrNoCompleteSnapshot
 	}
 	result := MovieCatalog{GeneratedAt: view.data.GeneratedAt, CatalogRevision: view.catalogRevision, Items: []MovieCatalogItem{}, AvailableGenres: []string{}, AvailableDirectors: []MovieCatalogDirector{}, Page: page, PageSize: pageSize}
+	if err := validateMovieCatalogSearch(query.Search); err != nil {
+		return MovieCatalog{}, err
+	}
 	selectedGenres, err := validateMovieCatalogGenres(query.Genres)
 	if err != nil {
 		return MovieCatalog{}, err
@@ -292,9 +296,25 @@ func groupCatalogMovies(view *SnapshotView, selectedTheaters []int, theaterFilte
 	return grouped
 }
 
+const (
+	// The catalog has about 60 genres, and a filter may select all of them.
+	maxMovieCatalogGenres = 100
+	maxMovieCatalogSearch = 200
+)
+
+func validateMovieCatalogSearch(search string) error {
+	if utf8.RuneCountInString(strings.TrimSpace(search)) > maxMovieCatalogSearch {
+		return invalid("Le paramètre search accepte au plus 200 caractères.")
+	}
+	return nil
+}
+
 func validateMovieCatalogGenres(genres []string) ([]string, error) {
 	if genres == nil {
 		return nil, nil
+	}
+	if len(genres) > maxMovieCatalogGenres {
+		return nil, invalid("Le paramètre genres accepte au plus 100 genres.")
 	}
 	result := make([]string, 0, len(genres))
 	for _, genre := range genres {

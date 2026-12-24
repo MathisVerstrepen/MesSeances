@@ -9,6 +9,7 @@ import {
   citySurroundingTheaters,
   directoryFacets,
   matchesDirectoryFilters,
+  directorySearchWords,
   matchesDirectorySearch,
   normalizeDirectoryText,
   theaterInPlace,
@@ -297,13 +298,16 @@ test('city surroundings list the nearest located cinemas of other places around 
 test('search matches every word across display name, city and postal code', () => {
   const ids = (query: string) =>
     directory
-      .filter((item) => matchesDirectorySearch(index, item, query))
+      .filter((item) =>
+        matchesDirectorySearch(index, item, directorySearchWords(query)),
+      )
       .map((item) => item.id)
   assert.deepEqual(ids('merignac'), ['merignac'])
   assert.deepEqual(ids('ugc paris'), ['passy'])
   assert.deepEqual(ids('75011'), ['bastille'])
   assert.equal(ids('  ').length, directory.length)
   assert.deepEqual(ids('lyon'), [])
+  assert.deepEqual(directorySearchWords('Ugc  UGC paris'), ['ugc', 'paris'])
 })
 
 test('filters combine chains and any-of technologies; facets preview the other filter', () => {
