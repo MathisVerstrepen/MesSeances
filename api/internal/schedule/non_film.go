@@ -98,6 +98,11 @@ const SpecialScreeningSQL = `coalesce(` + effectiveNonFilmKindSQL + `,'')`
 // can identify.
 const TMDBPageSQL = `(` + effectiveNonFilmSQL + `) IS NULL`
 
+// PublicNonFilmPageSQL, joined likewise, is TMDBPageSQL's published
+// complement: an activity, a talk, an on-site show or a special screening.
+// Hidden sessions have no public page.
+const PublicNonFilmPageSQL = `coalesce(` + effectiveNonFilmSQL + `,'hidden')<>'hidden'`
+
 // FilmActivityEpisodeSQL is an SQL condition on an unaliased
 // cinema_activity_episodes row: the page of its anchor source is listed with films.
 // Cinema activity announces films only; rentals, activities, talks and on-site

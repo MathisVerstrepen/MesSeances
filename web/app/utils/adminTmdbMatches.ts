@@ -43,7 +43,9 @@ export function adminTMDBMatchedSearch(value: string | undefined): string {
   return value?.trim() ?? ''
 }
 
-export type AdminTMDBMatchesTab = AdminPendingMatchesFilter | 'groups'
+export type AdminTMDBMatchesTab =
+  | Exclude<AdminPendingMatchesFilter, 'non_film'>
+  | 'groups'
 
 export function adminTMDBMatchesTab(
   value: string | undefined,
