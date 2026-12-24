@@ -25,44 +25,41 @@
     "test:browser:report": "node ./node_modules/@playwright/test/cli.js show-report ../tmp/playwright/report"
   },
   "dependencies": {
-    "@fontsource-variable/noto-sans": "5.3.0",
-    "@lucide/vue": "1.31.0",
-    "@vuepic/vue-datepicker": "14.0.0",
-    "ag-grid-community": "36.1.0",
-    "ag-grid-vue3": "36.1.0",
+    "@fontsource-variable/noto-sans": "5.3.1",
+    "@lucide/vue": "1.94.0",
+    "@vuepic/vue-datepicker": "14.1.0",
+    "ag-grid-community": "37.0.0",
+    "ag-grid-vue3": "37.0.0",
     "date-fns": "4.4.0",
-    "maplibre-gl": "^6.6.0",
-    "nuxt": "4.6.4",
-    "vue": "3.5.46",
-    "vue-router": "5.5.3"
+    "maplibre-gl": "^6.23.1",
+    "nuxt": "4.7.1",
+    "vue": "3.5.48",
+    "vue-router": "5.7.6"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.14",
-    "@lhci/cli": "0.16.1",
-    "@oxlint/plugins": "1.78.0",
-    "@playwright/test": "1.63.0",
-    "@tailwindcss/vite": "4.3.3",
-    "@vite-pwa/assets-generator": "1.0.2",
+    "@lhci/cli": "0.18.0",
+    "@oxlint/plugins": "1.99.0",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@vite-pwa/assets-generator": "1.0.4",
     "@vite-pwa/nuxt": "1.1.1",
-    "oxlint": "1.78.0",
-    "tailwindcss": "4.3.3",
+    "oxlint": "1.99.0",
+    "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
-    "vue-tsc": "3.3.9"
+    "vue-tsc": "3.4.4"
   },
   "overrides": {
     "@vitejs/devtools": "^0.8.3",
-    "vite": "~8.3.8",
     "tar": "^8.0.0",
     "@vite-pwa/assets-generator": {
-      "sharp": "^0.35.5"
+      "sharp": "^0.35.6"
     },
     "readdir-glob": {
       "minimatch": "^11.0.1"
     },
     "workbox-build": {
-      "glob": {
-        "minimatch": "^11.0.1"
-      }
+      "glob": "^14.0.9"
     }
   }
 }

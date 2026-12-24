@@ -515,8 +515,8 @@ test('keeps grid client-only, authenticated, literal, synchronous, and Community
     /ag-grid-enterprise|AllEnterpriseModule|MasterDetailModule/,
   )
   const parsedPackage = JSON.parse(packageJson)
-  assert.equal(parsedPackage.dependencies['ag-grid-community'], '36.1.0')
-  assert.equal(parsedPackage.dependencies['ag-grid-vue3'], '36.1.0')
+  assert.equal(parsedPackage.dependencies['ag-grid-community'], '37.0.0')
+  assert.equal(parsedPackage.dependencies['ag-grid-vue3'], '37.0.0')
 })
 
 test('corrects, forces and restores the session class', () => {
