@@ -293,12 +293,16 @@ export function theaterInPlace(
   }
 }
 
+/** Words of a search, to prepare once before matching every cinema. */
+export function directorySearchWords(query: string): string[] {
+  return [...new Set(normalizeDirectoryText(query).split(' ').filter(Boolean))]
+}
+
 export function matchesDirectorySearch(
   index: CinemaDirectoryIndex,
   theater: Theater,
-  query: string,
+  words: readonly string[],
 ): boolean {
-  const words = normalizeDirectoryText(query).split(' ').filter(Boolean)
   if (words.length === 0) return true
   const searchable = index.searchOf.get(theater.id) ?? ''
   return words.every((word) => searchable.includes(word))

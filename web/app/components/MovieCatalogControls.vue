@@ -2,6 +2,7 @@
 import { Search } from '@lucide/vue'
 import type { MovieSort } from '~/types/api'
 import { movieCatalogSortOptions } from '~/utils/movieCatalogPresentation'
+import { MAX_SEARCH_LENGTH } from '~/utils/routeQuery'
 
 const props = withDefaults(
   defineProps<{
@@ -70,6 +71,7 @@ function changeSort(event: Event) {
           type="search"
           class="h-[3.25rem] min-w-0 flex-1 rounded-none border-2 border-r-0 border-ink bg-surface px-[0.9rem] text-[0.9rem] font-bold text-ink outline-none focus:shadow-[inset_0_0_0_2px_var(--color-highlight)] disabled:cursor-not-allowed disabled:opacity-55"
           autocomplete="off"
+          :maxlength="MAX_SEARCH_LENGTH"
           placeholder="Titre du film"
           :disabled="pending"
         >

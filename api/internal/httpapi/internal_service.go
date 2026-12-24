@@ -44,7 +44,7 @@ func (a internalServiceAuthenticator) authenticate(r *http.Request) bool {
 	return subtle.ConstantTimeCompare(a.expected[:], presented[:]) == 1
 }
 
-// internalVisitorKey returns the canonical visitor address, or empty when the
+// internalVisitorKey returns the rate limit key of the visitor address, or empty when the
 // header is missing, repeated or not a plain IP address.
 func internalVisitorKey(values []string) string {
 	if len(values) != 1 {
@@ -54,7 +54,7 @@ func internalVisitorKey(values []string) string {
 	if err != nil || address.Zone() != "" {
 		return ""
 	}
-	return address.Unmap().String()
+	return rateLimitAddressKey(address)
 }
 
 func (api *API) requireInternalService(next http.Handler) http.Handler {

@@ -1658,6 +1658,8 @@ func TestInvalidQueriesTransport(t *testing.T) {
 		{"screened boolean", "/api/v1/movies?currently_screened=non", "Le paramètre currently_screened doit être true ou false."},
 		{"screened numeric boolean", "/api/v1/movies?currently_screened=1", "Le paramètre currently_screened doit être true ou false."},
 		{"movies empty genre", "/api/v1/movies?genres=Drame,", "Le paramètre genres contient une valeur vide."},
+		{"movies too many genres", "/api/v1/movies?genres=" + strings.Repeat("Drame,", 100) + "Drame", "Le paramètre genres accepte au plus 100 genres."},
+		{"movies long search", "/api/v1/movies?search=" + strings.Repeat("%C3%A9", 201), "Le paramètre search accepte au plus 200 caractères."},
 		{"movies empty duration", "/api/v1/movies?duration=", "Le paramètre duration doit être short, medium ou long."},
 		{"movies invalid duration", "/api/v1/movies?duration=tiny", "Le paramètre duration doit être short, medium ou long."},
 		{"movies empty date", "/api/v1/movies?date=", "Le paramètre date doit être today, tomorrow, weekend ou respecter le format YYYY-MM-DD."},

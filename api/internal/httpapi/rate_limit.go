@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"container/list"
 	"math"
 	"net/http"
 	"strconv"
@@ -36,6 +37,7 @@ const (
 )
 
 type rateLimitEntry struct {
+	key        string
 	tokens     float64
 	updatedAt  time.Time
 	lastAccess time.Time
@@ -43,24 +45,23 @@ type rateLimitEntry struct {
 
 type tokenBucketLimiter struct {
 	mu          sync.Mutex
-	clients     map[string]rateLimitEntry
+	clients     map[string]*list.Element
+	recent      *list.List // of *rateLimitEntry, most recent access first
 	burst       float64
 	refillRate  float64
 	idleHorizon time.Duration
 	maxClients  int
-	nextSweep   time.Time
 	now         func() time.Time
 }
 
 func newTokenBucketLimiter(burst int, refillRate float64, idleHorizon time.Duration, maxClients int, now func() time.Time) *tokenBucketLimiter {
-	startedAt := now()
 	return &tokenBucketLimiter{
-		clients:     make(map[string]rateLimitEntry),
+		clients:     make(map[string]*list.Element),
+		recent:      list.New(),
 		burst:       float64(burst),
 		refillRate:  refillRate,
 		idleHorizon: idleHorizon,
 		maxClients:  maxClients,
-		nextSweep:   startedAt.Add(idleHorizon),
 		now:         now,
 	}
 }
@@ -70,39 +71,39 @@ func (l *tokenBucketLimiter) allow(key string) (bool, int) {
 	defer l.mu.Unlock()
 
 	now := l.now()
-	if entry, exists := l.clients[key]; exists {
+	if element, exists := l.clients[key]; exists {
+		entry := element.Value.(*rateLimitEntry)
 		if now.After(entry.updatedAt) {
 			entry.tokens = math.Min(l.burst, entry.tokens+now.Sub(entry.updatedAt).Seconds()*l.refillRate)
 			entry.updatedAt = now
 		}
 		entry.lastAccess = now
+		l.recent.MoveToFront(element)
 		if entry.tokens >= 1 {
 			entry.tokens--
-			l.clients[key] = entry
 			return true, 0
 		}
-		l.clients[key] = entry
 		return false, retryAfterSeconds((1 - entry.tokens) / l.refillRate)
 	}
 
-	if !now.Before(l.nextSweep) {
-		l.sweep(now)
-	}
-	if len(l.clients) >= l.maxClients {
-		return false, retryAfterSeconds(l.nextSweep.Sub(now).Seconds())
-	}
-	l.clients[key] = rateLimitEntry{tokens: l.burst - 1, updatedAt: now, lastAccess: now}
+	l.makeRoom(now)
+	l.clients[key] = l.recent.PushFront(&rateLimitEntry{key: key, tokens: l.burst - 1, updatedAt: now, lastAccess: now})
 	return true, 0
 }
 
-func (l *tokenBucketLimiter) sweep(now time.Time) {
+// makeRoom forgets idle clients, whose bucket is full again. When every client
+// is active, it forgets the least recent one: refusing newcomers instead would
+// let whoever fills the table lock out everyone else.
+func (l *tokenBucketLimiter) makeRoom(now time.Time) {
 	cutoff := now.Add(-l.idleHorizon)
-	for key, entry := range l.clients {
-		if !entry.lastAccess.After(cutoff) {
-			delete(l.clients, key)
+	for oldest := l.recent.Back(); oldest != nil; oldest = l.recent.Back() {
+		entry := oldest.Value.(*rateLimitEntry)
+		if len(l.clients) < l.maxClients && entry.lastAccess.After(cutoff) {
+			return
 		}
+		l.recent.Remove(oldest)
+		delete(l.clients, entry.key)
 	}
-	l.nextSweep = now.Add(l.idleHorizon)
 }
 
 func retryAfterSeconds(seconds float64) int {

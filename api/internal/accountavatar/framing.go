@@ -68,12 +68,17 @@ func pngFraming(b []byte) ([]byte, error) {
 	}
 	return nil, ErrInvalid
 }
+
+// maxJPEGScans bounds the decoder work: each progressive scan visits every block
+// again, even when it takes a few bytes. Usual encoders write at most 20 or so.
+const maxJPEGScans = 100
+
 func jpegFraming(b []byte) ([]byte, error) {
 	if len(b) < 4 || b[0] != 255 || b[1] != 216 {
 		return nil, ErrInvalid
 	}
 	var exif exifBlock
-	scan := false
+	scan, scans := false, 0
 	for pos := 2; pos < len(b); {
 		if scan {
 			for pos < len(b) && b[pos] != 255 {
@@ -114,6 +119,9 @@ func jpegFraming(b []byte) ([]byte, error) {
 		}
 		pos += n
 		if marker == 218 {
+			if scans++; scans > maxJPEGScans {
+				return nil, ErrInvalid
+			}
 			scan = true
 		}
 	}

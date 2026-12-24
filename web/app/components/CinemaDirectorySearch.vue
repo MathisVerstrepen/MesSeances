@@ -5,6 +5,7 @@ import {
   type CinemaDirectoryIndex,
   type DirectorySuggestion,
 } from '~/utils/cinemaDirectoryIndex'
+import { MAX_SEARCH_LENGTH } from '~/utils/routeQuery'
 
 const props = defineProps<{
   index: CinemaDirectoryIndex | null
@@ -174,6 +175,7 @@ function clear() {
           type="search"
           role="combobox"
           autocomplete="off"
+          :maxlength="MAX_SEARCH_LENGTH"
           spellcheck="false"
           enterkeyhint="search"
           aria-autocomplete="list"

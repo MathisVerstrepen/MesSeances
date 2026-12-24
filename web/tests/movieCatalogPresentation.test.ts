@@ -476,10 +476,7 @@ test('server-backed catalogs preserve raw trimmed route queries and server pagin
     films,
     /compileMovieTitleSearch|filterAndSortCatalogMovies/,
   )
-  assert.match(
-    films,
-    /const rawSearch = singularQueryValue\(route\.query\.q\)\s*const nextSearch = rawSearch\?\.trim\(\) \?\? ''/,
-  )
+  assert.match(films, /const nextSearch = searchQueryValue\(route\.query\.q\)/)
   assert.match(films, /appliedSearch\.value = nextSearch/)
   assert.match(films, /q: state\.search \|\| undefined/)
   assert.match(
@@ -548,10 +545,7 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
     fetchMovies,
     /search:|filmSearch|compileMovieTitleSearch|filterAndSortCatalogMovies/,
   )
-  assert.match(
-    cinema,
-    /singularQueryValue\(route\.query\.q\)\?\.trim\(\) \?\? ''/,
-  )
+  assert.match(cinema, /searchQueryValue\(route\.query\.q\)/)
   assert.match(cinema, /q: search \|\| undefined/)
   assert.match(cinema, /await collectPublicPages/)
   // Watched films and the session types the account hides leave every film row.

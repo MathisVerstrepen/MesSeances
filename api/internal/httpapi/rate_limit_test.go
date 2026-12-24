@@ -73,27 +73,25 @@ func TestInternalExpensiveReadProductionPolicy(t *testing.T) {
 	}
 }
 
-func TestTokenBucketEvictsIdleEntriesAndRejectsUnseenAtHardCap(t *testing.T) {
+func TestTokenBucketMakesRoomForNewClients(t *testing.T) {
 	now := time.Date(2026, 8, 28, 12, 0, 0, 0, time.UTC)
-	limiter := newTokenBucketLimiter(1, 1, 2*time.Second, 2, func() time.Time { return now })
-	for _, key := range []string{"first", "second"} {
-		if allowed, _ := limiter.allow(key); !allowed {
-			t.Fatalf("initial key %q rejected", key)
+	limiter := newTokenBucketLimiter(1, 0.1, 10*time.Second, 2, func() time.Time { return now })
+	expect := func(key string, wantAllowed bool, wantClients int) {
+		t.Helper()
+		if allowed, _ := limiter.allow(key); allowed != wantAllowed || len(limiter.clients) != wantClients || limiter.recent.Len() != wantClients {
+			t.Fatalf("key=%q allowed=%t clients=%d recent=%d", key, allowed, len(limiter.clients), limiter.recent.Len())
 		}
 	}
-	if allowed, retryAfter := limiter.allow("third"); allowed || retryAfter != 2 || len(limiter.clients) != 2 {
-		t.Fatalf("hard cap allowed=%t retry=%d clients=%d", allowed, retryAfter, len(limiter.clients))
-	}
-	if allowed, retryAfter := limiter.allow("first"); allowed || retryAfter != 1 || len(limiter.clients) != 2 {
-		t.Fatalf("known key allowed=%t retry=%d clients=%d", allowed, retryAfter, len(limiter.clients))
-	}
-	now = now.Add(2 * time.Second)
-	if allowed, retryAfter := limiter.allow("third"); !allowed || retryAfter != 0 || len(limiter.clients) != 1 {
-		t.Fatalf("post-sweep allowed=%t retry=%d clients=%d", allowed, retryAfter, len(limiter.clients))
-	}
-	if !limiter.nextSweep.Equal(now.Add(2 * time.Second)) {
-		t.Fatalf("next sweep=%s", limiter.nextSweep)
-	}
+	expect("first", true, 1)
+	expect("second", true, 2)
+	// A denied request also counts as an access, so "second" is the oldest.
+	expect("first", false, 2)
+	expect("third", true, 2)
+	expect("first", false, 2)
+	expect("third", false, 2)
+	// Idle clients leave together at the next new key.
+	now = now.Add(10 * time.Second)
+	expect("fourth", true, 1)
 }
 
 func TestTokenBucketConcurrentStateRemainsBounded(t *testing.T) {
@@ -127,8 +125,9 @@ func TestClientIdentifierTrustAndForwardedChain(t *testing.T) {
 	}{
 		{name: "plain IPv4", remoteAddr: "192.0.2.10:1234", want: "192.0.2.10"},
 		{name: "mapped IPv4", remoteAddr: "[::ffff:192.0.2.10]:1234", want: "192.0.2.10"},
-		{name: "IPv6", remoteAddr: "[2001:db8:2::10]:1234", want: "2001:db8:2::10"},
+		{name: "IPv6", remoteAddr: "[2001:db8:2::10]:1234", want: "2001:db8:2::/64"},
 		{name: "untrusted spoof ignored", remoteAddr: "192.0.2.10:1234", headers: map[string][]string{"X-Forwarded-For": {"198.51.100.1"}}, want: "192.0.2.10"},
+		{name: "forwarded IPv6", remoteAddr: "10.0.0.2:1234", headers: map[string][]string{"X-Forwarded-For": {"2001:db8:2:3:4:5:6:7"}}, want: "2001:db8:2:3::/64"},
 		{name: "trusted single proxy", remoteAddr: "10.0.0.2:1234", headers: map[string][]string{"X-Forwarded-For": {"198.51.100.1"}}, want: "198.51.100.1"},
 		{name: "trusted proxy chain", remoteAddr: "10.0.0.3:1234", headers: map[string][]string{"X-Forwarded-For": {"198.51.100.1, 10.0.0.1, 10.0.0.2"}}, want: "198.51.100.1"},
 		{name: "nearest untrusted wins", remoteAddr: "10.0.0.3:1234", headers: map[string][]string{"X-Forwarded-For": {"198.51.100.1, 203.0.113.2"}}, want: "203.0.113.2"},
@@ -183,7 +182,7 @@ func TestClientIdentifierExactTrustedLoopbackClassification(t *testing.T) {
 		{name: "missing forwarded fallback", remoteAddr: "127.0.0.1:4000", wantKey: "127.0.0.1", wantClass: "trusted_peer_fallback"},
 		{name: "malformed forwarded fallback", remoteAddr: "127.0.0.1:4000", forwarded: "not-an-address", wantKey: "127.0.0.1", wantClass: "trusted_peer_fallback"},
 		{name: "other loopback not trusted", remoteAddr: "127.0.0.2:4000", forwarded: "198.51.100.20", wantKey: "127.0.0.2", wantClass: "direct_client"},
-		{name: "IPv6 loopback not trusted", remoteAddr: "[::1]:4000", forwarded: "198.51.100.20", wantKey: "::1", wantClass: "direct_client"},
+		{name: "IPv6 loopback not trusted", remoteAddr: "[::1]:4000", forwarded: "198.51.100.20", wantKey: "::/64", wantClass: "direct_client"},
 		{name: "unknown peer", remoteAddr: "invalid-peer", forwarded: "198.51.100.20", wantKey: unknownClientKey, wantClass: "unknown_peer"},
 	}
 	for _, test := range tests {
@@ -362,6 +361,14 @@ func TestInternalVisitorsGetSeparateBudgetsUnderAGlobalCeiling(t *testing.T) {
 	// IPv4-mapped spellings of the same visitor share its budget.
 	assertRateLimited(t, requestFrom(t, handler, http.MethodGet, target, "172.18.0.2:1234", visitor("::ffff:203.0.113.7")), "1")
 
+	// So do the addresses of one IPv6 /64.
+	for request := 0; request < internalVisitorReadBurst; request++ {
+		if response := requestFrom(t, handler, http.MethodGet, target, "172.18.0.2:1234", visitor(fmt.Sprintf("2001:db8:1::%x", request+1))); response.Code != http.StatusOK {
+			t.Fatalf("IPv6 request=%d status=%d", request, response.Code)
+		}
+	}
+	assertRateLimited(t, requestFrom(t, handler, http.MethodGet, target, "172.18.0.2:1234", visitor("2001:db8:1::ffff")), "1")
+
 	// Other visitors and calls without a visitor keep their own budgets.
 	for _, headers := range []http.Header{visitor("198.51.100.4"), visitor("2001:db8::1"), {internalServiceTokenHeader: {secret}}} {
 		if response := requestFrom(t, handler, http.MethodGet, target, "172.18.0.2:1234", headers); response.Code != http.StatusOK {
@@ -370,7 +377,7 @@ func TestInternalVisitorsGetSeparateBudgetsUnderAGlobalCeiling(t *testing.T) {
 	}
 
 	// Many visitors together stop at the global ceiling.
-	spent := internalVisitorReadBurst + 3
+	spent := 2*internalVisitorReadBurst + 3
 	for client := 0; spent < internalExpensiveReadBurst; client++ {
 		for request := 0; request < internalVisitorReadBurst && spent < internalExpensiveReadBurst; request++ {
 			if response := requestFrom(t, handler, http.MethodGet, target, "172.18.0.2:1234", visitor(fmt.Sprintf("192.0.2.%d", client+1))); response.Code != http.StatusOK {
@@ -407,7 +414,7 @@ func TestInternalVisitorAddressNeedsAValidTokenAndAPlainAddress(t *testing.T) {
 	}{
 		{name: "ipv4", values: []string{"203.0.113.7"}, want: "203.0.113.7"},
 		{name: "mapped", values: []string{"::ffff:203.0.113.7"}, want: "203.0.113.7"},
-		{name: "ipv6", values: []string{"2001:DB8::1"}, want: "2001:db8::1"},
+		{name: "ipv6", values: []string{"2001:DB8::1"}, want: "2001:db8::/64"},
 		{name: "missing"},
 		{name: "repeated", values: []string{"203.0.113.7", "203.0.113.8"}},
 		{name: "list", values: []string{"203.0.113.7, 203.0.113.8"}},
