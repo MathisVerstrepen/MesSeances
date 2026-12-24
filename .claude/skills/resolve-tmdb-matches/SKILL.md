@@ -76,13 +76,24 @@ How to read them:
 - Names, cast or a date that contradict the only candidate: do not approve, even if the title and runtime agree. *Dada* (Telugu, 24 December 2026) is not the Tamil film of 2023, and *Le Guet-apens* with Steve McQueen is `5916`, not the Japanese film the queue proposed.
 - The title in its original language on the poster is a good query for `search` (*Nuit de carnaval*, « Карнавальная ночь »).
 - For a stage or opera recording, the poster names the company and the season: match only that production.
-- Before approving such a recording, run `movie-search`: other cinemas' screenings may already share a page made by a local movie group, without TMDB (`get /local-movie-groups`). Approving then makes a second page. Report it and let the user choose between the group and TMDB. To move the group to TMDB:
+- Before approving such a recording, run `movie-search`: other cinemas' screenings may already share a page made by a local movie group, without TMDB (`get /local-movie-groups`). A source can also sit on the group's page without being a member, through the automatic event grouping (LE CID at a SCARE cinema): approving it alone takes it off that page. Approving then makes a second page. Report it and let the user choose between the group and TMDB. To move the group to TMDB:
   1. Save its members, then `post /local-movie-groups/local-film-<n>/unmerge` (the full `local-film-<n>` ID; the bare number is a 400).
   2. Approve its members one by one. As soon as one that names the institution ("(Comédie-Française)") is matched, its other labelled sources follow it to the same page, even the rejected and unscheduled ones. A `409` on a source whose runtime changed is therefore harmless.
   3. Check that one page is left, that its upcoming screenings add up, and that the old addresses redirect. A bare title out of the schedule with another runtime can stay alone on a page without upcoming screenings.
 - A poster shared by a retrospective says nothing about the film: use the title and the runtime.
 
 About a third of the queue has no source poster, mostly SCARE one-off sessions, TicketingCiné and Notre-Billetterie. They need another signal.
+
+## Truncated titles without runtime or poster
+
+Notre-Billetterie cuts titles at about 25 characters, drops articles, accents and apostrophes, and usually gives neither runtime, poster nor director. The matcher cannot decide these, and `posters.py` cannot help, but many are obvious: do not skip them, review them apart and propose them to the user.
+
+- Approve when the words left are the start, or the distinctive words, of a single TMDB title: AMANTS DU PONT NEUF, ANGRY BIRDS GRANDE, TERMINATOR 2 JUGEMENT DER, BILLIE CROISEE MONDES (*Billie, à la croisée des mondes*).
+- When the cut title fits several films of a series, the screening dates decide: JUMANJI BIENVENUE DANS, shown two months after *Jumanji : Bienvenue dans notre Monde* (December 2026), is not *Bienvenue dans la jungle* (2017). The same goes for a short title (PATOUILLE) that a new release explains.
+- Look for the same film under its full title at the same site or in another cinema with `movie-search`.
+- A full, common title (JUPITER, ECLIPSE, RONDE, DON GIOVANNI, AVIS DE TEMPETE) is a homonym, not a cut title: without another signal, leave it and report it.
+
+A runtime far from TMDB's does not rule out a match either when the title is unique and the artwork is the same: Cotecine announced 2 h 01 for *Astérix et la Surprise de César* (1 h 19), probably because the session includes something else.
 
 ## What the matcher already weighed
 
