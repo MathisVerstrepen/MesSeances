@@ -124,6 +124,9 @@ paths:
         `non_film` returns the same undecided items whose public page is an activity, a talk, an
         on-site show or a special screening. `unresolved` leaves them out because TMDB rarely knows
         them, but they can join a local movie group.
+        Both leave out an item whose public page already has another source matched on TMDB or in a
+        local movie group (an opera or a play attached by its event). It can still be decided by its
+        source identity.
         `rejected` returns items marked non-TMDB. `matched` returns current matches
         (with `current_match` and `updated_at`, needed by `correct` and `unmatch`) and supports `search`.
       parameters:

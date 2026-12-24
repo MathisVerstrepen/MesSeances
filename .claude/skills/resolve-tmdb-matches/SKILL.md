@@ -42,6 +42,7 @@ Poster sheets (read-only, see step 2):
 
 ```sh
 .claude/skills/resolve-tmdb-matches/scripts/posters.py OUTDIR [--provider P] [--title REGEX] [--id SOURCE_ID] [--add SOURCE_ID=TMDB_ID] [--search]
+.claude/skills/resolve-tmdb-matches/scripts/posters.py OUTDIR --sources-only [--status unresolved|non_film|rejected|matched]   # source posters alone, 12 per sheet
 ```
 
 Local groups to complete or create (read-only, see "Local groups"):
@@ -54,7 +55,7 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
 
 ## Workflow
 
-1. List `unresolved` items (statuses `review_required` and `unmatched`; `evaluated_at: null` means the matcher never reached the film, so wait for the next sync of its provider or decide by hand), paginating with `offset` until a page returns fewer than `limit` items.
+1. List `unresolved` items (statuses `review_required` and `unmatched`; `evaluated_at: null` means the matcher never reached the film, so wait for the next sync of its provider or decide by hand), paginating with `offset` until a page returns fewer than `limit` items. Films already attached to the right public page by their event (operas, ballets, filmed plays), next to a source that is matched or in a local group, are not listed: there is nothing to decide.
 2. For each item, decide from evidence, not from the score alone:
    - Compare `source_title` with candidate `title`/`original_title` (accents, articles, subtitles, sequel numbers).
    - Compare `source_runtime_minutes` with TMDB runtime (`tmdb <id>`); within ~10 min is consistent, a larger gap needs another signal.
@@ -65,7 +66,7 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
    - If no candidate fits, `search` with title variants (without subtitle, original title, without accents), then confirm with `tmdb <id>`.
 3. Act only when confident:
    - **approve**: one TMDB film clearly matches. Works with a listed candidate or with a manual TMDB ID found via `search`.
-   - **reject**: the source is not a film in TMDB (events, opera/ballet broadcasts, concert, marathon/bundle sessions, short-film programs).
+   - **reject**: the source is not a film in TMDB (events, opera/ballet broadcasts, concert, marathon/bundle sessions, short-film programs). See "Events and films absent from TMDB".
    - **non-film** instead of reject when the session is not an ordinary film: a room rental, privatisation, private event, blocked room or box-office entry is `hidden:rental`, `hidden:closure` or `hidden:technical` (never published); a game, quiz, VR, karaoke, workshop, animation, exhibition, visit or meeting is `activity:<kind>`; a talk without a film is `talk:lecture` or `talk:encounter`; a show performed on site (not broadcast) is `stage:show`, `stage:comedy` or `stage:hypnosis` (these three stay on cinema programmes with a badge). A travel film lecture (Connaissance du Monde, Altaïr) is `screening:film_lecture` and a surprise film `screening:surprise`: they stay in the catalog with a badge. A film with an extra (team visit, debate, masterclass) stays a film. Find the page with `movie-search`, then `non-film <id> <class> <updated_at>`; the source leaves this queue. `film` forces a film the classifier got wrong, `auto` restores the automatic class.
    - **leave unresolved and report** anything ambiguous: two plausible films, same-title remakes, missing runtime and no other signal, unclear event vs film.
 4. Use `correct` only for `matched` items the user asked to fix, and `unmatch` for `matched` items the user asked to mark non-TMDB (a live show matched to an older production, an unrelated homonym). Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
@@ -100,6 +101,24 @@ Notre-Billetterie cuts titles at about 25 characters, drops articles, accents an
 - A full, common title (JUPITER, ECLIPSE, RONDE, DON GIOVANNI, AVIS DE TEMPETE) is a homonym, not a cut title: without another signal, leave it and report it.
 
 A runtime far from TMDB's does not rule out a match either when the title is unique and the artwork is the same: Cotecine announced 2 h 01 for *Astérix et la Surprise de César* (1 h 19), probably because the session includes something else.
+
+## Events and films absent from TMDB
+
+Once the TMDB matches are done, sort everything left into the lists below. Do not just count it: give the user each list, then act on the ones they accept. Titles are often too short to judge (P. ROCHE is a stage show, *L'enquête Petru Holmes* an escape game), so first look at all the source posters with `posters.py OUTDIR --sources-only` and read the overviews (`values.overview` in `movie-search`). Never download source posters with another script: they must go through the proxies.
+
+1. **TMDB films missed so far.** The poster or the overview often settles them: an original title (*Филателия* for PHILATELIE), an actor, the synopsis of a new release (AVIS DE TEMPETE). `search` with what they say. A film with a show around it (*La Féerie des Eaux & Billie*) or shown in two parts (*Les Misérables partie 1*) is still that film: approve it.
+2. **`non-film`**, when no film is the point of the session:
+   - `activity:visit`: visits of the cinema; `activity:game`: escape game, quiz, karaoke evening;
+   - `talk:lecture`: popular university courses (Unipop), "UTL :" sessions, art history lectures; `talk:encounter`: guests on stage, even with an extract;
+   - `stage:comedy` or `stage:show`: a play, a comedian or a gala performed in the room. A filmed play looks the same on a poster: without a date and a venue on it, or a performance mentioned in the overview, leave it and report it;
+   - `screening:surprise`: "Coup de cœur AFCAE" and other mystery films, even when the title does not say surprise;
+   - `hidden:technical`: something sold beside the session (a buffet). It removes the page from the site: say so when proposing it.
+3. **`reject`**, for films that TMDB cannot hold under that title: themed evenings, double sessions, trilogies, film clubs without a film title, short-film programmes made by a cinema or a festival, award ceremonies. The page stays on the site.
+4. **Leave in the queue**, and list apart:
+   - real films without a TMDB result (local documentaries, distributed short-film programmes for children). A rejection lasts as long as the title and the runtime do not change, so the film would not be matched once TMDB adds it. Reject them only if the user asks for it;
+   - homonyms that nothing settles.
+
+A rejected or non-film source can still join a local group, when several cinemas show the same event.
 
 ## Local groups
 
@@ -144,7 +163,7 @@ Do not suggest the admin TMDB rerun (`POST /tmdb-matches/rerun`) to empty the qu
 
 ## Final report
 
-End with a compact table: approved (source → TMDB id + title + year), rejected (reason), left unresolved (why, best candidates), errors. Include counts.
+End with a compact table: approved (source → TMDB id + title + year), marked non-film (class), rejected (reason), left unresolved (absent from TMDB, or homonym with its best candidates), errors. Include counts, and name the films of each list that still waits for a decision.
 
 ## Safety
 

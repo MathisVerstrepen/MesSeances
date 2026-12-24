@@ -308,9 +308,10 @@ paths:
       parameters:
         - name: search
           in: query
-          description: Recherche dans le titre français ou original.
+          description: Recherche dans le titre français ou original (200 caractères au plus).
           schema:
             type: string
+            maxLength: 200
         - name: currently_screened
           in: query
           description: Ne garder que les films à l'affiche (`true`) ou hors affiche (`false`).
@@ -323,7 +324,7 @@ paths:
             enum: [title_asc, title_desc, release_date_desc, runtime_asc, runtime_desc, showtimes_desc]
         - name: genres
           in: query
-          description: Genres séparés par des virgules (voir `available_genres`).
+          description: Genres séparés par des virgules (100 au plus, voir `available_genres`).
           schema:
             type: string
         - name: directors

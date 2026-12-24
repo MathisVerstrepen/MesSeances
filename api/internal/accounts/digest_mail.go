@@ -2,6 +2,7 @@ package accounts
 
 import (
 	"bytes"
+	"errors"
 	"html/template"
 	"net/url"
 	"regexp"
@@ -203,7 +204,23 @@ func digestMailMessage(origin, recipient, frequency string, items []Notification
 	return renderDigestMail(origin, recipient, frequency, items, total, oneClickURL, unsubscribePageURL, false)
 }
 
+// renderDigestMail lists as many entries as one outbox message can hold; the
+// others only count in the "more" line.
 func renderDigestMail(origin, recipient, frequency string, items []NotificationView, total int, oneClickURL, unsubscribePageURL string, test bool) (accountmail.Message, error) {
+	for {
+		message, err := renderDigestItems(origin, recipient, frequency, items, total, oneClickURL, unsubscribePageURL, test)
+		if err != nil {
+			return message, err
+		}
+		_, err = accountmail.EncodeMessage(message)
+		if !errors.Is(err, accountmail.ErrMessageTooLarge) || len(items) == 0 {
+			return message, err
+		}
+		items = items[:len(items)-1]
+	}
+}
+
+func renderDigestItems(origin, recipient, frequency string, items []NotificationView, total int, oneClickURL, unsubscribePageURL string, test bool) (accountmail.Message, error) {
 	cadence := "quotidien"
 	if frequency == DigestWeekly {
 		cadence = "hebdomadaire"

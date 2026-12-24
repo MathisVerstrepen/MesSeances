@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	webpdecoder "golang.org/x/image/webp"
@@ -222,5 +223,20 @@ func TestNormalizeTooHeavyPhotoFallsBackToSmallerEdge(t *testing.T) {
 	photo, err := Normalize(context.Background(), noisyJPEG(t, 2600, 1300, 85), "image/jpeg")
 	if err != nil || photo.Width != 1600 || photo.Height != 800 || len(photo.Bytes) > MaxOutput {
 		t.Fatal(photo.Width, photo.Height, len(photo.Bytes), err)
+	}
+}
+
+func TestJPEGScanLimit(t *testing.T) {
+	photo := noisyJPEG(t, 20, 10, 85)
+	start := bytes.Index(photo, []byte{0xff, 0xda})
+	scan, end := photo[start:len(photo)-2], photo[len(photo)-2:]
+	withScans := func(n int) []byte {
+		return slices.Concat(photo[:start], bytes.Repeat(scan, n), end)
+	}
+	if _, err := jpegFraming(withScans(maxJPEGScans)); err != nil {
+		t.Fatal("scans within the limit refused", err)
+	}
+	if _, err := Normalize(t.Context(), withScans(maxJPEGScans+1), "image/jpeg"); !errors.Is(err, ErrInvalid) {
+		t.Fatal("scans above the limit accepted", err)
 	}
 }
