@@ -23,6 +23,9 @@ type adminReviewStore struct{}
 func (adminReviewStore) PendingMatches(context.Context, enrichment.PendingMatchFilter, string, int, int) ([]enrichment.PendingMatch, error) {
 	return []enrichment.PendingMatch{{SourceProvider: enrichment.SourceUGC, SourceMovieID: "200", SourceTitle: "Film A", SourceRuntimeMinutes: 100, SourcePosterURL: "https://static.ugc.fr/posters/200.jpg", SourceDetailURL: "https://evil.example/source", Status: enrichment.StatusUnmatched, Candidates: []enrichment.Candidate{{ID: 42, Title: "Film A", PosterURL: "https://image.tmdb.org/t/p/w500/42.jpg", DetailURL: "https://evil.example/candidate"}}}}, nil
 }
+func (adminReviewStore) PendingMatchCount(context.Context, enrichment.PendingMatchFilter, string) (int, error) {
+	return 1, nil
+}
 func (adminReviewStore) ReviewCandidate(context.Context, string, string, int64) (enrichment.Candidate, int, error) {
 	return enrichment.Candidate{ID: 42, Title: "Film A", Score: 1}, 100, nil
 }
@@ -49,6 +52,14 @@ type adminReviewFilterStore struct {
 	limit  int
 	offset int
 	calls  int
+
+	countFilter enrichment.PendingMatchFilter
+	countSearch string
+}
+
+func (s *adminReviewFilterStore) PendingMatchCount(_ context.Context, filter enrichment.PendingMatchFilter, search string) (int, error) {
+	s.countFilter, s.countSearch = filter, search
+	return 137, nil
 }
 
 func (s *adminReviewFilterStore) PendingMatches(_ context.Context, filter enrichment.PendingMatchFilter, search string, limit, offset int) ([]enrichment.PendingMatch, error) {
@@ -198,7 +209,7 @@ func TestAdminPendingMatchesStatusFilter(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			response := adminRequest(handler, http.MethodGet, test.target, "", "", cookie)
-			if response.Code != http.StatusOK || store.filter != test.wantFilter || store.search != test.wantSearch || store.limit != 20 || store.offset != 40 || !strings.Contains(response.Body.String(), `"status":"`+test.wantStatus+`"`) {
+			if response.Code != http.StatusOK || store.filter != test.wantFilter || store.search != test.wantSearch || store.limit != 20 || store.offset != 40 || store.countFilter != test.wantFilter || store.countSearch != test.wantSearch || !strings.Contains(response.Body.String(), `"status":"`+test.wantStatus+`"`) || !strings.Contains(response.Body.String(), `"total":137,"limit":20,"offset":40`) {
 				t.Fatalf("status=%d filter=%q search=%q pagination=%d/%d body=%s", response.Code, store.filter, store.search, store.limit, store.offset, response.Body.String())
 			}
 		})

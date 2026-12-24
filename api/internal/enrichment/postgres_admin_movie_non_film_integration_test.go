@@ -254,3 +254,79 @@ VALUES ('ugc','21','tmdb','matched',77,1,'film 21',100,'[]',now(),now(),now());`
 		t.Fatalf("matched=%v", got)
 	}
 }
+
+// The review reads the evidence of the undecided source itself: its own
+// screenings, what its cinema publishes, and the public page it belongs to.
+func TestPendingMatchesCarryReviewEvidenceIntegration(t *testing.T) {
+	if strings.TrimSpace(os.Getenv("TEST_DATABASE_URL")) == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	pool := dbtest.Pool(t)
+	// Film 1 has a past and two upcoming screenings, film 2 only a past one and a
+	// page reached through a redirect, film 3 none and no page.
+	if _, err := pool.Exec(ctx, `
+INSERT INTO schedule_snapshot (version,schema_version,provider,scope,generated_at,timezone,window_from,window_through)
+VALUES (1,1,'combined','all_cinemas',now(),'Europe/Paris',CURRENT_DATE-1,CURRENT_DATE+9);
+INSERT INTO movies (generation_id,provider,provider_id,slug,title,runtime_minutes,source_overview,source_release_date,source_genres) VALUES
+    (1,'ugc','1','ugc-film-1','Alpha',100,'Un résumé.','2026-03-04',ARRAY['Drame','Policier']),
+    (1,'ugc','2','ugc-film-2','Bêta',90,NULL,NULL,ARRAY[]::text[]), (1,'ugc','3','ugc-film-3','Gamma',90,NULL,NULL,ARRAY[]::text[]);
+INSERT INTO theaters (generation_id,id,provider_id,slug,name,address,city,postal_code) VALUES
+    (1,'ugc-1','1','ugc-1','UGC Lille','1 rue','Lille','59000'), (1,'ugc-2','2','ugc-2','UGC Lyon','2 rue','Lyon','69000');
+INSERT INTO theater_dates (generation_id,theater_id,service_date)
+SELECT 1,id,CURRENT_DATE+d FROM theaters CROSS JOIN generate_series(-3,10) d;
+INSERT INTO showtimes (generation_id,id,provider_showing_id,service_date,theater_id,movie_provider_id,start_time,end_time,language,provider_version,format,room,booking_url,provider)
+SELECT 1,'ugc-showing-'||id,id,(now()+starts)::date,theater,movie,now()+starts,now()+starts+interval '90 minutes',language,language,'2D','1','https://example.test/'||id,'ugc'
+FROM (VALUES ('11','1','ugc-1',interval '-1 day','VF'), ('12','1','ugc-1',interval '3 days','VF'),
+             ('13','1','ugc-2',interval '2 days','VOSTFR'), ('21','2','ugc-1',interval '-1 day','VF')) s(id,movie,theater,starts,language);
+INSERT INTO public_movies (id,identity_anchor_provider,identity_anchor_source_movie_id,title,runtime_minutes,redirect_to_id)
+OVERRIDING SYSTEM VALUE VALUES (1,'ugc','1','Alpha',100,NULL), (4,'ugc','4','Bêta',90,NULL), (2,'ugc','2','Bêta',90,4);
+INSERT INTO public_movie_sources (source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes) VALUES
+    ('ugc','1',1,'ugc-film-1','Alpha',100), ('ugc','2',2,'ugc-film-2','Bêta',90);`); err != nil {
+		t.Fatalf("seed fixtures failed: %v", err)
+	}
+	store := NewPostgresStore(pool)
+	items, err := store.PendingMatches(ctx, PendingMatchFilterUnresolved, "", 50, 0)
+	if err != nil || len(items) != 3 {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+	alpha, beta, gamma := items[0], items[1], items[2]
+	if alpha.SourceOverview != "Un résumé." || alpha.SourceReleaseDate != "2026-03-04" || !slices.Equal(alpha.SourceGenres, []string{"Drame", "Policier"}) {
+		t.Fatalf("published evidence=%+v", alpha)
+	}
+	if next := alpha.NextShowtime; alpha.ShowtimeCount != 2 || next == nil || next.TheaterName != "UGC Lyon" || next.City != "Lyon" || next.Language != "VOSTFR" || !next.StartTime.After(time.Now()) {
+		t.Fatalf("screenings=%d next=%+v", alpha.ShowtimeCount, alpha.NextShowtime)
+	}
+	if beta.ShowtimeCount != 0 || beta.NextShowtime != nil || beta.MovieID != "4" {
+		t.Fatalf("past screening or redirected page: %+v", beta)
+	}
+	if gamma.ShowtimeCount != 0 || gamma.NextShowtime != nil || gamma.MovieID != "" || gamma.MovieUpdatedAt != nil {
+		t.Fatalf("movie without screening or page: %+v", gamma)
+	}
+	// The version is the one the movie update checks.
+	if alpha.MovieID != "1" || alpha.MovieUpdatedAt == nil {
+		t.Fatalf("public page=%+v", alpha)
+	}
+	talk := AdminMovieOverrides{NonFilm: AdminMovieOverrideValue[string]{Present: true, Value: stringPointer("talk:lecture")}}
+	if _, err := store.UpdateAdminMovie(ctx, 1, AdminMoviePatch{ExpectedUpdatedAt: *alpha.MovieUpdatedAt, Overrides: talk}); err != nil {
+		t.Fatalf("update with the listed version: %v", err)
+	}
+
+	for _, want := range []struct {
+		filter PendingMatchFilter
+		search string
+		total  int
+	}{{PendingMatchFilterUnresolved, "", 2}, {PendingMatchFilterNonFilm, "", 1}, {PendingMatchFilterRejected, "", 0}, {PendingMatchFilterMatched, "Alpha", 0}} {
+		if total, err := store.PendingMatchCount(ctx, want.filter, want.search); err != nil || total != want.total {
+			t.Fatalf("filter=%s search=%q total=%d err=%v", want.filter, want.search, total, err)
+		}
+	}
+	// The total covers every page, not the one read.
+	if page, err := store.PendingMatches(ctx, PendingMatchFilterUnresolved, "", 1, 1); err != nil || len(page) != 1 || page[0].SourceMovieID != "3" {
+		t.Fatalf("second page=%+v err=%v", page, err)
+	}
+	if _, err := store.PendingMatchCount(ctx, PendingMatchFilterUnresolved, "Alpha"); err == nil {
+		t.Fatal("search accepted outside matched items")
+	}
+}

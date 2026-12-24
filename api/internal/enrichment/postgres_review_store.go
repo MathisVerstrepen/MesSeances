@@ -15,43 +15,88 @@ import (
 	"messeances/api/internal/schedule"
 )
 
-// pendingMatchPageSQL is an SQL condition on the source movie m: its canonical
-// public page satisfies condition.
-func pendingMatchPageSQL(condition string) string {
-	return `EXISTS (SELECT 1 FROM public_movie_sources nf_s
-       JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)` + schedule.NonFilmOverrideJoinSQL + `
-       WHERE (nf_s.source_provider,nf_s.source_movie_id)=(m.provider,m.provider_id) AND ` + condition + `)`
+// pendingMatchesSQL selects as pending the identity of every source movie of the
+// active schedule with review state $1, optionally searched by $2 or by the TMDB
+// ID $3, with its canonical public page c.
+//
+// An undecided movie is left out when its page is settled: another source of
+// that page is matched on TMDB or belongs to a local movie group. The event
+// grouping of publicmoviepg attached the movie to it, and nothing is left to
+// decide. A page shared only by undecided sources is not settled.
+const pendingMatchesSQL = `WITH settled AS MATERIALIZED (
+    SELECT DISTINCT coalesce(settled_p.redirect_to_id,settled_p.id) AS id
+    FROM public_movie_sources settled_s JOIN public_movies settled_p ON settled_p.id=settled_s.public_movie_id
+    WHERE EXISTS (SELECT 1 FROM local_movie_group_members settled_l
+            WHERE settled_l.source_provider=settled_s.source_provider AND settled_l.source_movie_id=settled_s.source_movie_id)
+       OR EXISTS (SELECT 1 FROM movie_matches settled_m
+            WHERE settled_m.source_provider=settled_s.source_provider AND settled_m.source_movie_id=settled_s.source_movie_id
+              AND settled_m.metadata_provider='tmdb' AND settled_m.status='matched')
+), pending AS MATERIALIZED (
+    SELECT m.generation_id, m.provider, m.provider_id, m.title, c.id AS movie_id, c.updated_at AS movie_updated_at
+    FROM movies m JOIN schedule_snapshot ss ON ss.singleton=true AND m.generation_id=ss.version
+    LEFT JOIN movie_matches mm ON mm.source_provider=m.provider AND mm.source_movie_id=m.provider_id AND mm.metadata_provider='tmdb'
+    LEFT JOIN movie_metadata_cache cache ON cache.provider='tmdb' AND cache.provider_movie_id=mm.metadata_movie_id AND cache.locale='fr-FR'
+    LEFT JOIN public_movie_sources nf_s ON nf_s.source_provider=m.provider AND nf_s.source_movie_id=m.provider_id
+    LEFT JOIN public_movies nf_p ON nf_p.id=nf_s.public_movie_id
+    LEFT JOIN public_movies c ON c.id=coalesce(nf_p.redirect_to_id,nf_p.id)` + schedule.NonFilmOverrideJoinSQL + `
+    WHERE (($1 IN ('unresolved', 'non_film') AND (mm.status IS NULL OR mm.status IN ('review_required', 'unmatched')))
+        OR ($1='rejected' AND mm.status='rejected')
+        OR ($1='matched' AND mm.status='matched'))
+      AND NOT EXISTS (SELECT 1 FROM local_movie_group_members lmgm WHERE lmgm.source_provider=m.provider AND lmgm.source_movie_id=m.provider_id)
+      AND ($1<>'unresolved' OR ` + schedule.TMDBPageSQL + `)
+      AND ($1<>'non_film' OR ` + schedule.PublicNonFilmPageSQL + `)
+      AND ($1 NOT IN ('unresolved','non_film') OR NOT EXISTS (SELECT 1 FROM settled WHERE settled.id=c.id))
+      AND ($2::text='' OR strpos(lower(m.title), lower($2)) > 0
+           OR strpos(lower(COALESCE(cache.localized_title, '')), lower($2)) > 0
+           OR strpos(lower(COALESCE(cache.provider_title, '')), lower($2)) > 0
+           OR strpos(lower(m.provider_id), lower($2)) > 0
+           OR ($3::bigint IS NOT NULL AND mm.metadata_movie_id=$3))
+)
+`
+
+func validPendingMatchSearch(filter PendingMatchFilter, search string) bool {
+	return filter.valid() && (search == "" || filter == PendingMatchFilterMatched && strings.TrimSpace(search) == search && utf8.ValidString(search) && utf8.RuneCountInString(search) <= 1024)
 }
 
-// pendingMatchSettledPageSQL is a condition for pendingMatchPageSQL: a source of
-// the page is matched on TMDB or belongs to a local movie group. An undecided m
-// is neither, so that source is another one: the event grouping of
-// publicmoviepg attached m to its page, and nothing is left to decide. A page
-// shared only by undecided sources is not settled.
-const pendingMatchSettledPageSQL = `c.id IN (SELECT coalesce(settled_p.redirect_to_id,settled_p.id)
-       FROM public_movie_sources settled_s JOIN public_movies settled_p ON settled_p.id=settled_s.public_movie_id
-       WHERE EXISTS (SELECT 1 FROM local_movie_group_members settled_l
-               WHERE settled_l.source_provider=settled_s.source_provider AND settled_l.source_movie_id=settled_s.source_movie_id)
-          OR EXISTS (SELECT 1 FROM movie_matches settled_m
-               WHERE settled_m.source_provider=settled_s.source_provider AND settled_m.source_movie_id=settled_s.source_movie_id
-                 AND settled_m.metadata_provider='tmdb' AND settled_m.status='matched'))`
-
-func (s *PostgresStore) PendingMatches(ctx context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
-	if !filter.valid() || limit < 1 || limit > 100 || offset < 0 || search != "" && (filter != PendingMatchFilterMatched || strings.TrimSpace(search) != search || !utf8.ValidString(search) || utf8.RuneCountInString(search) > 1024) {
-		return nil, fmt.Errorf("invalid review pagination")
-	}
+func pendingMatchArgs(filter PendingMatchFilter, search string) []any {
 	var exactTMDBID *int64
 	if id, ok := exactTMDBSearchID(search); ok {
 		exactTMDBID = &id
 	}
-	rows, err := s.pool.Query(ctx, `SELECT m.provider, m.provider_id, m.title, m.runtime_minutes, COALESCE(m.poster_url, ''), COALESCE(mm.status, 'review_required'), COALESCE(mm.candidates, '[]'::jsonb), mm.evaluated_at,
+	return []any{string(filter), search, exactTMDBID}
+}
+
+// PendingMatchCount is the number of movies PendingMatches pages through.
+func (s *PostgresStore) PendingMatchCount(ctx context.Context, filter PendingMatchFilter, search string) (int, error) {
+	if !validPendingMatchSearch(filter, search) {
+		return 0, fmt.Errorf("invalid review search")
+	}
+	var total int
+	if err := s.pool.QueryRow(ctx, pendingMatchesSQL+"SELECT count(*) FROM pending", pendingMatchArgs(filter, search)...).Scan(&total); err != nil {
+		return 0, fmt.Errorf("count pending movie matches failed")
+	}
+	return total, nil
+}
+
+func (s *PostgresStore) PendingMatches(ctx context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
+	if !validPendingMatchSearch(filter, search) || limit < 1 || limit > 100 || offset < 0 {
+		return nil, fmt.Errorf("invalid review pagination")
+	}
+	// The page is cut before its screenings are read: only its movies need them.
+	rows, err := s.pool.Query(ctx, pendingMatchesSQL+`, listed AS MATERIALIZED (
+    SELECT * FROM pending ORDER BY LOWER(title), provider, provider_id LIMIT $4 OFFSET $5
+)
+SELECT m.provider, m.provider_id, m.title, m.runtime_minutes, COALESCE(m.poster_url, ''), COALESCE(m.source_overview, ''), m.source_release_date, m.source_genres,
+       COALESCE(mm.status, 'review_required'), COALESCE(mm.candidates, '[]'::jsonb), mm.evaluated_at,
        mm.updated_at, mm.metadata_movie_id, mm.score, cache.localized_title, cache.provider_title, cache.runtime_minutes, cache.poster_url,
-       COALESCE(screening.booking_url, ''), COALESCE(screening.provider_showing_id, ''), COALESCE(screening.theater_provider_id, '')
-FROM movies m JOIN schedule_snapshot ss ON ss.singleton=true AND m.generation_id=ss.version
+       COALESCE(screening.booking_url, ''), COALESCE(screening.provider_showing_id, ''), COALESCE(screening.theater_provider_id, ''),
+       listed.movie_id, listed.movie_updated_at, upcoming.showtime_count,
+       screening.start_time, screening.language, screening.theater_name, screening.city
+FROM listed JOIN movies m ON m.generation_id=listed.generation_id AND m.provider=listed.provider AND m.provider_id=listed.provider_id
 LEFT JOIN movie_matches mm ON mm.source_provider=m.provider AND mm.source_movie_id=m.provider_id AND mm.metadata_provider='tmdb'
 LEFT JOIN movie_metadata_cache cache ON cache.provider='tmdb' AND cache.provider_movie_id=mm.metadata_movie_id AND cache.locale='fr-FR'
 LEFT JOIN LATERAL (
-    SELECT st.booking_url, st.provider_showing_id, t.provider_id AS theater_provider_id
+    SELECT st.booking_url, st.provider_showing_id, t.provider_id AS theater_provider_id, st.start_time, st.language, t.name AS theater_name, t.city
     FROM showtimes st JOIN theaters t ON t.generation_id=st.generation_id AND t.id=st.theater_id AND t.provider=st.provider
     WHERE st.generation_id=m.generation_id AND st.provider=m.provider AND st.movie_provider_id=m.provider_id
     ORDER BY (st.start_time >= CURRENT_TIMESTAMP) DESC,
@@ -59,19 +104,11 @@ LEFT JOIN LATERAL (
              st.start_time DESC, st.id
     LIMIT 1
 ) screening ON true
-WHERE (($1 IN ('unresolved', 'non_film') AND (mm.status IS NULL OR mm.status IN ('review_required', 'unmatched')))
-    OR ($1='rejected' AND mm.status='rejected')
-    OR ($1='matched' AND mm.status='matched'))
-  AND NOT EXISTS (SELECT 1 FROM local_movie_group_members lmgm WHERE lmgm.source_provider=m.provider AND lmgm.source_movie_id=m.provider_id)
-  AND ($1<>'unresolved' OR NOT `+pendingMatchPageSQL("NOT "+schedule.TMDBPageSQL)+`)
-  AND ($1<>'non_film' OR `+pendingMatchPageSQL(schedule.PublicNonFilmPageSQL)+`)
-  AND ($1 NOT IN ('unresolved','non_film') OR NOT `+pendingMatchPageSQL(pendingMatchSettledPageSQL)+`)
-  AND ($4::text='' OR strpos(lower(m.title), lower($4)) > 0
-       OR strpos(lower(COALESCE(cache.localized_title, '')), lower($4)) > 0
-       OR strpos(lower(COALESCE(cache.provider_title, '')), lower($4)) > 0
-       OR strpos(lower(m.provider_id), lower($4)) > 0
-       OR ($5::bigint IS NOT NULL AND mm.metadata_movie_id=$5))
-ORDER BY LOWER(m.title), m.provider, m.provider_id LIMIT $2 OFFSET $3`, string(filter), limit, offset, search, exactTMDBID)
+CROSS JOIN LATERAL (
+    SELECT count(*) AS showtime_count FROM showtimes st
+    WHERE st.generation_id=m.generation_id AND st.provider=m.provider AND st.movie_provider_id=m.provider_id AND st.start_time >= CURRENT_TIMESTAMP
+) upcoming
+ORDER BY LOWER(m.title), m.provider, m.provider_id`, append(pendingMatchArgs(filter, search), limit, offset)...)
 	if err != nil {
 		return nil, fmt.Errorf("read pending movie matches failed")
 	}
@@ -80,13 +117,29 @@ ORDER BY LOWER(m.title), m.provider, m.provider_id LIMIT $2 OFFSET $3`, string(f
 	for rows.Next() {
 		var item PendingMatch
 		var candidates []byte
-		var updatedAt *time.Time
-		var metadataMovieID *int64
+		var updatedAt, movieUpdatedAt, startTime *time.Time
+		var metadataMovieID, movieID *int64
 		var score *float64
 		var localizedTitle, providerTitle, posterURL *string
+		var language, theaterName, city *string
+		var releaseDate *time.Time
 		var runtime *int
-		if err := rows.Scan(&item.SourceProvider, &item.SourceMovieID, &item.SourceTitle, &item.SourceRuntimeMinutes, &item.SourcePosterURL, &item.Status, &candidates, &item.EvaluatedAt, &updatedAt, &metadataMovieID, &score, &localizedTitle, &providerTitle, &runtime, &posterURL, &item.SourceDetailURL, &item.sourceShowingID, &item.sourceTheaterID); err != nil || json.Unmarshal(candidates, &item.Candidates) != nil {
+		if err := rows.Scan(&item.SourceProvider, &item.SourceMovieID, &item.SourceTitle, &item.SourceRuntimeMinutes, &item.SourcePosterURL, &item.SourceOverview, &releaseDate, &item.SourceGenres,
+			&item.Status, &candidates, &item.EvaluatedAt, &updatedAt, &metadataMovieID, &score, &localizedTitle, &providerTitle, &runtime, &posterURL,
+			&item.SourceDetailURL, &item.sourceShowingID, &item.sourceTheaterID,
+			&movieID, &movieUpdatedAt, &item.ShowtimeCount, &startTime, &language, &theaterName, &city); err != nil || json.Unmarshal(candidates, &item.Candidates) != nil {
 			return nil, fmt.Errorf("read pending movie matches failed")
+		}
+		if releaseDate != nil {
+			item.SourceReleaseDate = releaseDate.Format(time.DateOnly)
+		}
+		if movieID != nil && movieUpdatedAt != nil {
+			utc := movieUpdatedAt.UTC()
+			item.MovieID, item.MovieUpdatedAt = strconv.FormatInt(*movieID, 10), &utc
+		}
+		// Without an upcoming screening, the last one only gives the booking link.
+		if item.ShowtimeCount > 0 && startTime != nil && language != nil && theaterName != nil && city != nil {
+			item.NextShowtime = &PendingShowtime{StartTime: startTime.UTC(), Language: *language, TheaterName: *theaterName, City: *city}
 		}
 		if item.Status == StatusMatched {
 			if updatedAt == nil || metadataMovieID == nil || score == nil {
