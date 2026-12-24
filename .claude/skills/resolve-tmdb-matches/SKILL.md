@@ -38,14 +38,23 @@ scripts/admin-api get <path> | post|put|patch|delete <path> [json]   # other /ap
 
 Every admin route, its parameters, body, errors and `x-risk` are documented in `api/internal/httpapi/admin_openapi.yaml` (served as `scripts/admin-api spec` outside the repo). Read only the section you need (e.g. `grep -n -A40 '^  /tmdb-matches:'`). Honor `x-risk`: `read` freely, `review` for items the user asked about, `operational` only on an explicit request for that exact action.
 
+Poster sheets (read-only, see step 2):
+
+```sh
+.claude/skills/resolve-tmdb-matches/scripts/posters.py OUTDIR [--provider P] [--title REGEX] [--id SOURCE_ID] [--add SOURCE_ID=TMDB_ID] [--search]
+```
+
 Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches unresolved 100 | jq -c '.items[] | {source_provider, source_movie_id, source_title, source_runtime_minutes, status, candidates: [.candidates[] | {id, title, original_title, runtime_minutes, score}]}'`.
 
 ## Workflow
 
-1. List `unresolved` items (statuses `review_required` and `unmatched`; `evaluated_at: null` means the matcher never reached the film, so suggest a rerun instead of deciding by hand), paginating with `offset` until a page returns fewer than `limit` items.
+1. List `unresolved` items (statuses `review_required` and `unmatched`; `evaluated_at: null` means the matcher never reached the film, so wait for the next sync of its provider or decide by hand), paginating with `offset` until a page returns fewer than `limit` items.
 2. For each item, decide from evidence, not from the score alone:
    - Compare `source_title` with candidate `title`/`original_title` (accents, articles, subtitles, sequel numbers).
    - Compare `source_runtime_minutes` with TMDB runtime (`tmdb <id>`); within ~10 min is consistent, a larger gap needs another signal.
+     A Cotecine runtime may be deduced from the session end time, and Ciné Digital publishes provisional runtimes for upcoming films: there, the poster weighs more than the runtime.
+   - Compare the posters, before approving anything that is not an exact title and runtime match, and whenever TMDB has homonyms (see "Posters").
+   - Read the source overview, when there is one, with `movie-search "<titre>"` (`values.overview`) and compare it with `tmdb <id>`. `source_detail_url` opens the cinema's page, which often names the director; the TMDB page (`detail_url`) names them too.
    - Check release year plausibility: films in French cinemas now are usually recent releases or known re-releases (classics, ciné-club, festivals).
    - If no candidate fits, `search` with title variants (without subtitle, original title, without accents), then confirm with `tmdb <id>`.
 3. Act only when confident:
@@ -54,7 +63,34 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
    - **non-film** instead of reject when the session is not an ordinary film: a room rental, privatisation, private event, blocked room or box-office entry is `hidden:rental`, `hidden:closure` or `hidden:technical` (never published); a game, quiz, VR, karaoke, workshop, animation, exhibition, visit or meeting is `activity:<kind>`; a talk without a film is `talk:lecture` or `talk:encounter`; a show performed on site (not broadcast) is `stage:show`, `stage:comedy` or `stage:hypnosis` (these three stay on cinema programmes with a badge). A travel film lecture (Connaissance du Monde, Altaïr) is `screening:film_lecture` and a surprise film `screening:surprise`: they stay in the catalog with a badge. A film with an extra (team visit, debate, masterclass) stays a film. Find the page with `movie-search`, then `non-film <id> <class> <updated_at>`; the source leaves this queue. `film` forces a film the classifier got wrong, `auto` restores the automatic class.
    - **leave unresolved and report** anything ambiguous: two plausible films, same-title remakes, missing runtime and no other signal, unclear event vs film.
 4. Use `correct` only for `matched` items the user asked to fix, and `unmatch` for `matched` items the user asked to mark non-TMDB (a live show matched to an older production, an unrelated homonym). Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
-5. Do not batch more than ~25 mutations without a progress line to the user. Stop on repeated `5xx`/`502 tmdb_failed`/`503`.
+5. Do not batch more than ~25 mutations without a progress line to the user. Send them one after the other: each takes about 4 s, so run a batch in the background. Stop on repeated `5xx`/`502 tmdb_failed`/`503`.
+
+## Posters
+
+`posters.py` puts the source poster (first column, blue label) next to those of the candidates, five films per sheet, and prints the same rows as text with years and runtimes. Read each `sheet-NN.jpg`, and use a scratch directory as `OUTDIR`. `--search` adds the TMDB results for the source title: use it on homonyms, since the queue keeps only five candidates and the right one may be missing (Ruy Blas 2026 was the eighth). A whole unfiltered queue makes dozens of sheets: filter with `--provider`, `--title` or `--id`.
+
+How to read them:
+
+- Same artwork, even cropped, translated or with another release date: same film.
+- Different artwork proves nothing, re-releases have new posters. Read the names on it: a director or an actor settles homonyms (Lino Ventura: *Le Deuxième Souffle* of 1966, not of 2007, both 150 min).
+- Names, cast or a date that contradict the only candidate: do not approve, even if the title and runtime agree. *Dada* (Telugu, 24 December 2026) is not the Tamil film of 2023, and *Le Guet-apens* with Steve McQueen is `5916`, not the Japanese film the queue proposed.
+- The title in its original language on the poster is a good query for `search` (*Nuit de carnaval*, « Карнавальная ночь »).
+- For a stage or opera recording, the poster names the company and the season: match only that production.
+- A poster shared by a retrospective says nothing about the film: use the title and the runtime.
+
+About a third of the queue has no source poster, mostly SCARE one-off sessions, TicketingCiné and Notre-Billetterie. They need another signal.
+
+## What the matcher already weighed
+
+At each sync the matcher uses, beyond the title and the runtime, evidence that is neither stored nor shown in the queue:
+
+- the directors, named for most films by every provider except the Cotecine ticketing funnels and most Notre-Billetterie sites;
+- the production year (Ciné Digital, TicketingCiné platform cinemas, Cinéville, American Cosmograph);
+- the TMDB ID or AlloCiné ID some providers publish (TicketingCiné, SCARE, Ciné Digital).
+
+So an item still in the queue is usually absent from TMDB, listed there under another title or without its director, or a homonym no evidence settled. An undecided film is weighed again seven days after its last evaluation (24 hours for an unmatched film not shown yet), or at once when its title or runtime changes.
+
+Do not suggest the admin TMDB rerun (`POST /tmdb-matches/rerun`) to empty the queue: it reads the database only, so it matches without directors, years and provider IDs, and it postpones the next full evaluation by up to seven days. It is only useful for films never evaluated that have left the schedule.
 
 ## Error codes
 
@@ -69,6 +105,6 @@ End with a compact table: approved (source → TMDB id + title + year), rejected
 
 ## Safety
 
-- Never print or log the token, cookies, or raw provider error bodies.
+- Never print or log the token, cookies, proxies, or raw provider error bodies. Download cinema posters through `posters.py`, which uses the proxies.
 - Never call `x-risk: operational` routes (syncs, schedules, source toggles, geocoding, TMDB reruns/refreshes) unless the user explicitly asks for that specific action.
 - Production SSH/SQL is not an alternative path for review decisions: it bypasses `ReviewService` validation.
