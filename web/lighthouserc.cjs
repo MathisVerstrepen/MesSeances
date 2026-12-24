@@ -1,3 +1,6 @@
+const { accessSync, constants, statSync } = require('node:fs')
+const { delimiter, join, resolve } = require('node:path')
+
 const defaultUrl = 'http://localhost:3000/'
 const targetUrl = process.env.URL ?? defaultUrl
 const runsInput = process.env.RUNS ?? '3'
@@ -29,8 +32,28 @@ const collect = {
   },
 }
 
+// Lighthouse CI needs a file path, while CHROME_BIN may be a command name.
+function resolveExecutable(command) {
+  const candidates = command.includes('/')
+    ? [resolve(command)]
+    : (process.env.PATH ?? '')
+        .split(delimiter)
+        .filter(Boolean)
+        .map((directory) => join(directory, command))
+  const path = candidates.find((candidate) => {
+    try {
+      accessSync(candidate, constants.X_OK)
+      return statSync(candidate).isFile()
+    } catch {
+      return false
+    }
+  })
+  if (!path) throw new Error(`CHROME_BIN is not executable: ${command}`)
+  return path
+}
+
 if (process.env.CHROME_BIN) {
-  collect.chromePath = process.env.CHROME_BIN
+  collect.chromePath = resolveExecutable(process.env.CHROME_BIN)
 }
 
 module.exports = {

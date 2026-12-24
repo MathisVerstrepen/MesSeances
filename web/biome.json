@@ -9,6 +9,7 @@
       "!!**/.cache",
       "!!**/dist",
       "!!**/coverage",
+      "!!.lighthouseci",
       "!!public",
       "!!package-lock.json",
       "!!oxlint.config.ts",
