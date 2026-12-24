@@ -26,7 +26,7 @@ import { languageLabel, queryLanguageValues } from './showtimeFilters.ts'
 
 export const CITY_PAGE_SIZE = 40
 /** The « Classiques » tab shows from this many classics in the week. */
-export const CITY_CLASSICS_TAB_MINIMUM = 10
+export const CITY_CLASSICS_TAB_MINIMUM = 1
 /** Tabs, filters and sort show from this many films in the week. */
 const CITY_CONTROLS_MINIMUM = 15
 const CITY_MAX_MOVIES = 400
