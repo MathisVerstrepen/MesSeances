@@ -1,6 +1,6 @@
 ---
 name: resolve-tmdb-matches
-description: Resolve MesSeances production TMDB correspondences (admin "Correspondances TMDB" page) through the token-authenticated admin API with scripts/admin-api, and act on other production admin pages using the admin OpenAPI spec. Use when the user asks to resolve, review, approve, reject or correct TMDB matches, or to act on production admin pages via the API.
+description: Resolve MesSeances production TMDB correspondences (admin "Correspondances TMDB" page) through the token-authenticated admin API with scripts/admin-api, and act on other production admin pages using the admin OpenAPI spec. Use when the user asks to resolve, review, approve, reject or correct TMDB matches, to find films without TMDB identity that belong in one local movie group, or to act on production admin pages via the API.
 ---
 
 # Resolve TMDB Matches in Production
@@ -42,6 +42,12 @@ Poster sheets (read-only, see step 2):
 
 ```sh
 .claude/skills/resolve-tmdb-matches/scripts/posters.py OUTDIR [--provider P] [--title REGEX] [--id SOURCE_ID] [--add SOURCE_ID=TMDB_ID] [--search]
+```
+
+Local groups to complete or create (read-only, see "Local groups"):
+
+```sh
+.claude/skills/resolve-tmdb-matches/scripts/groups.py CACHE_DIR [--status all|unresolved|rejected] [--title REGEX] [--strong] [--offline]
 ```
 
 Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches unresolved 100 | jq -c '.items[] | {source_provider, source_movie_id, source_title, source_runtime_minutes, status, candidates: [.candidates[] | {id, title, original_title, runtime_minutes, score}]}'`.
@@ -94,6 +100,28 @@ Notre-Billetterie cuts titles at about 25 characters, drops articles, accents an
 - A full, common title (JUPITER, ECLIPSE, RONDE, DON GIOVANNI, AVIS DE TEMPETE) is a homonym, not a cut title: without another signal, leave it and report it.
 
 A runtime far from TMDB's does not rule out a match either when the title is unique and the artwork is the same: Cotecine announced 2 h 01 for *Astérix et la Surprise de César* (1 h 19), probably because the session includes something else.
+
+## Local groups
+
+A film absent from TMDB (film lecture, opera season, concert, local documentary) keeps one public page per source until a local movie group joins them. Once the TMDB matches are done, run `groups.py` on what is left: it compares the titles of the unresolved and rejected films with each other and with the existing groups, reads the page of each one found, and prints in five parts:
+
+1. the films to add to an existing group, with the command to do it;
+2. the new groups to create, with a `primary` whose title, overview and poster will show on the page;
+3. the pairs with a doubt, without a command;
+4. the pages of film lectures and surprise films that look like a group. The queue leaves these out and the admin API does not give their source ID, so they cannot be grouped from here: report them;
+5. the existing groups with a member of another series, house or AFCAE number: report them, only `unmerge` removes a member.
+
+A command only holds the films without `CHECK`. A first run reads about 300 pages at one per 1.3 seconds, because the public API limits each address: run it in the background. The pages stay in `CACHE_DIR` for the day.
+
+Before running a command, read its lines:
+
+- Under "unless TMDB has the film", the matcher's candidates are listed: when one of them is the film, approve the sources instead of grouping them (*Le Chat chapeauté*, *Jupiter*).
+- `same overview` is the best proof, `same runtime` alone is not one: film lectures all last 90 or 120 minutes.
+- Connaissance du Monde and Altaïr both have a film on Bolivia, Brittany or Canada, and two opera houses may show the same work: never join two different labels. A title without a label (*Canada, Terre des grands espaces*) belongs to the series whose subtitle it repeats.
+- The same work in two seasons makes two groups: compare the dates and the runtimes. When a film fits two groups of the same show, the two groups may have to be merged (`merge-groups`): ask.
+- Short films, quizzes, room rentals and shows with an everyday title (CONCERT, LISA, VISITE) are not the same event in two cinemas unless the overview says so.
+
+Creating a group or adding to one changes the public site: do it when the user asked for it, and give the list first when it holds doubtful films. The old pages redirect to the group. To undo, `unmerge` dissolves the whole group: save its members before.
 
 ## What the matcher already weighed
 
