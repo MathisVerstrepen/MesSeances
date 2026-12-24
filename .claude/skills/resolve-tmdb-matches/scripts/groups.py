@@ -10,9 +10,10 @@ public page of each film found, for its overview, runtime and dates.
 
 Prints the films to add to an existing group, then the new groups to create,
 each with its evidence and the admin-api command, then the doubtful pairs. Films already on the same
-page, through the automatic event grouping, are left out. The next section lists
-film lectures and surprise films, which the queue leaves out: the admin API
-gives their page, not their source ID. Read-only: it never runs the commands.
+page, through the automatic event grouping, are left out. Talks, shows, film
+lectures and surprise films come from the `non_film` list. An API without that
+list only gives their page, not their source ID: the next section then shows the
+film lectures and surprise films. Read-only: it never runs the commands.
 
 --strong keeps the proposals no doubt remains on. --title filters the queue.
 Page lookups are kept in CACHE_DIR/pages.json; the public API allows one per
@@ -258,6 +259,16 @@ class Lecture:
         self.showtimes = item["showtime_count"]
 
 
+def non_films():
+    """The sessions the unresolved list leaves out, None on an API without them."""
+    try:
+        return list_all("matches", "non_film", str(PAGE), "OFFSET")
+    except RuntimeError as error:
+        if "HTTP 400" not in str(error):
+            raise
+        return None
+
+
 def lectures():
     found = {}
     for words in LECTURES:
@@ -369,11 +380,14 @@ def main():
 
     statuses = ["unresolved", "rejected"] if args.status == "all" else [args.status]
     with ThreadPoolExecutor(4) as pool:
-        special = pool.submit(lectures)
+        special = pool.submit(non_films) if args.status != "rejected" else None
         lists = [pool.submit(list_all, "matches", status, str(PAGE), "OFFSET") for status in statuses]
         groups = [Group(item) for item in list_all("get", f"/local-movie-groups?limit={PAGE}&offset=OFFSET")]
-        films = [Film(item) for item in {(i["source_provider"], i["source_movie_id"]): i for l in lists for i in l.result()}.values()]
-    groups, special = [group for group in groups if group.available], special.result()
+        listed = special.result() if special else []
+        special = lectures() if listed is None else []
+        items = [item for rows in lists for item in rows.result()] + (listed or [])
+        films = [Film(item) for item in {(i["source_provider"], i["source_movie_id"]): i for i in items}.values()]
+    groups = [group for group in groups if group.available]
     counts = Counter(word for entry in films + groups for word in {w for t in entry.titles for w in t.words})
     total = len(films) + len(groups)
 

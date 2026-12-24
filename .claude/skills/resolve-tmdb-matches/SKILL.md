@@ -23,7 +23,7 @@ install -m 600 /dev/null ~/.config/messeances/admin-token && $EDITOR ~/.config/m
 ## Commands
 
 ```sh
-scripts/admin-api matches [unresolved|rejected|matched] [limit<=100] [offset]
+scripts/admin-api matches [unresolved|rejected|matched|non_film] [limit<=100] [offset]
 scripts/admin-api search "<titre>"          # TMDB search, fr-FR, max 20 results
 scripts/admin-api tmdb <tmdb_id>            # runtime, release date, original title/language, overview, imdb_id
 scripts/admin-api approve <provider> <source_id> <tmdb_id>
@@ -108,7 +108,7 @@ A film absent from TMDB (film lecture, opera season, concert, local documentary)
 1. the films to add to an existing group, with the command to do it;
 2. the new groups to create, with a `primary` whose title, overview and poster will show on the page;
 3. the pairs with a doubt, without a command;
-4. the pages of film lectures and surprise films that look like a group. The queue leaves these out and the admin API does not give their source ID, so they cannot be grouped from here: report them;
+4. only on an API without the `non_film` list: the pages of film lectures and surprise films that look like a group. Their source ID is unknown, so they cannot be grouped from here: report them. With that list, talks, shows, film lectures and surprise films take part in 1 to 3 like the others;
 5. the existing groups with a member of another series, house or AFCAE number: report them, only `unmerge` removes a member.
 
 A command only holds the films without `CHECK`. A first run reads about 300 pages at one per 1.3 seconds, because the public API limits each address: run it in the background. The pages stay in `CACHE_DIR` for the day.
@@ -121,7 +121,7 @@ Before running a command, read its lines:
 - The same work in two seasons makes two groups: compare the dates and the runtimes. When a film fits two groups of the same show, the two groups may have to be merged (`merge-groups`): ask.
 - Short films, quizzes, room rentals and shows with an everyday title (CONCERT, LISA, VISITE) are not the same event in two cinemas unless the overview says so.
 
-Creating a group or adding to one changes the public site: do it when the user asked for it, and give the list first when it holds doubtful films. The old pages redirect to the group. To undo, `unmerge` dissolves the whole group: save its members before.
+Creating a group or adding to one changes the public site: do it when the user asked for it, and give the list first when it holds doubtful films. The old pages redirect to the group. To undo, `unmerge` dissolves the whole group: save its members before. Recreating it can fail: a member that left the schedule, or whose stored decision dates from an older title (some providers reuse an ID every month), returns 409. Such a member joins again after the next sync of its provider. To correct one stray member, warn the user of this first.
 
 ## What the matcher already weighed
 
