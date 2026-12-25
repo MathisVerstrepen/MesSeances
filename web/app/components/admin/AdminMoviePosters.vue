@@ -177,7 +177,7 @@ defineExpose({ pickDigit })
         </div>
         <ul
           ref="list"
-          class="flex gap-2 overflow-x-auto p-1 pb-2.5 [scrollbar-width:thin] lg:grid lg:h-[340px] lg:grid-cols-4 lg:content-start lg:gap-y-2.5 lg:overflow-y-auto lg:pr-2 @[560px]:lg:grid-cols-4 @[680px]:lg:grid-cols-5 @[740px]:lg:h-[330px] @[740px]:lg:grid-cols-6"
+          class="flex gap-2 overflow-x-auto p-1 pb-2.5 [scrollbar-width:thin] lg:grid lg:h-[340px] lg:grid-cols-3 lg:content-start lg:gap-y-2.5 lg:overflow-y-auto lg:pr-2 @[560px]:lg:grid-cols-4 @[680px]:lg:grid-cols-5 @[740px]:lg:h-[330px] @[740px]:lg:grid-cols-6"
           aria-label="Affiches disponibles"
           @scroll.passive="growList"
         >

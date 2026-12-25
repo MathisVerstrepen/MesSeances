@@ -200,14 +200,14 @@ defineExpose({
       <button
         v-if="!narrow"
         type="button"
-        class="editorial-button"
+        class="editorial-button whitespace-nowrap"
         :disabled="!dirty || saving"
         aria-keyshortcuts="Control+Enter"
         @click="emit('saveNext')"
       >
         Enregistrer et suivant
         <kbd
-          class="border border-current px-1 text-[10px] opacity-80"
+          class="border border-current px-1 text-[10px] opacity-80 max-xl:hidden"
           aria-hidden="true"
           >Ctrl ↵</kbd
         >

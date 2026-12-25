@@ -88,7 +88,9 @@ defineExpose({
     role="search"
     aria-label="Films"
   >
-    <div class="relative min-w-0 flex-1 basis-40 lg:basis-60">
+    <div
+      class="relative min-w-0 flex-1 basis-40 lg:max-xl:basis-full xl:basis-60"
+    >
       <Search
         :size="18"
         class="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink"
