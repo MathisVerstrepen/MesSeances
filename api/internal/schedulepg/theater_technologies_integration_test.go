@@ -41,8 +41,9 @@ func TestTheaterTechnologiesHistoryIntegration(t *testing.T) {
 	historyProcess(t, store)
 	historyCount(t, pool, `SELECT count(*) FROM theater_technology_summary WHERE theater_id='ugc-25' AND format='IMAX'`, 1)
 	// A showing removed before it starts counts as cancelled and leaves no
-	// evidence. Make this one started, whatever the time of day.
-	if _, err := pool.Exec(t.Context(), `UPDATE screening_history_showtimes SET start_time=now()-interval '1 minute' WHERE theater_id='ugc-25' AND provider_showing_id='100'`); err != nil {
+	// evidence. Make this one started, whatever the time of day; its end moves
+	// along, since a fixed one would precede the start later in the day.
+	if _, err := pool.Exec(t.Context(), `UPDATE screening_history_showtimes SET start_time=now()-interval '1 minute',end_time=now()-interval '1 minute'+(end_time-start_time) WHERE theater_id='ugc-25' AND provider_showing_id='100'`); err != nil {
 		t.Fatal(err)
 	}
 	// Remove IMAX from the current programme without deleting retained evidence.
