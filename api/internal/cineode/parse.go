@@ -431,12 +431,13 @@ func setAddress(t *schedule.TheaterRecord, value string) {
 		t.PostalCode = strings.ReplaceAll(m[2], " ", "")
 		t.City = clean(m[3])
 	}
+	// Cinéode publishes no postal code for these two cinemas.
 	if t.City == "" {
 		switch t.ProviderID {
 		case "991":
-			t.City = "Montmirail"
+			t.City, t.PostalCode = "Montmirail", "51210"
 		case "4386":
-			t.City = "Plateau d'Hauteville"
+			t.City, t.PostalCode = "Plateau d'Hauteville", "01110"
 		}
 	}
 }
