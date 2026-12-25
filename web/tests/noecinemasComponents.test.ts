@@ -150,12 +150,7 @@ test('Noé BookingLink renders safe new-tab link or unavailable text, never unsa
 })
 
 test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', async () => {
-  for (const page of [
-    'sync',
-    'sync-schedules',
-    'theater-locations',
-    'tmdb-matches',
-  ]) {
+  for (const page of ['sync', 'sync-schedules', 'theater-locations']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /noecinemas: 'Noé Cinémas'/)
     if (page.startsWith('sync'))
@@ -164,6 +159,10 @@ test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', as
         /const providers = \[\s*'ugc',\s*'kinepolis',\s*'pathe',\s*'cgr',\s*'megarama',\s*'cineville',\s*'mk2',\s*'cinewest',\s*'grandecran',\s*'noecinemas',\s*'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',?\s*\] as const/,
       )
   }
+  assert.match(
+    await source('utils/adminCinemaFilters.ts'),
+    /noecinemas: 'Noé Cinémas'/,
+  )
   assert.match(
     await source('pages/admin/sync-schedules.vue'),
     /noecinemas: selectLatestProviderRun\(\s*'noecinemas'/,

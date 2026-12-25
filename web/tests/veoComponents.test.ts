@@ -223,12 +223,7 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     ),
     '',
   )
-  for (const page of [
-    'sync',
-    'sync-schedules',
-    'theater-locations',
-    'tmdb-matches',
-  ]) {
+  for (const page of ['sync', 'sync-schedules', 'theater-locations']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /veo: 'Véo Cinémas'/)
     if (page.startsWith('sync'))
@@ -237,6 +232,10 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
         /'noecinemas',\s*'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',\s*\] as const/,
       )
   }
+  assert.match(
+    await source('utils/adminCinemaFilters.ts'),
+    /veo: 'Véo Cinémas'/,
+  )
   assert.match(
     await source('pages/admin/sync-schedules.vue'),
     /veo: selectLatestProviderRun\(\s*'veo'/,

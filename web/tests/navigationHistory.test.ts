@@ -31,7 +31,7 @@ const [
     'utf8',
   ),
   readFile(
-    new URL('../app/pages/admin/tmdb-matches.vue', import.meta.url),
+    new URL('../app/composables/useAdminTmdbRoute.ts', import.meta.url),
     'utf8',
   ),
   readFile(
@@ -44,14 +44,16 @@ const [
 ])
 
 function functionSource(source: string, name: string): string {
-  const match = new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`).exec(
-    source,
-  )
+  const match = new RegExp(
+    `^([ \\t]*)(?:async\\s+)?function\\s+${name}\\s*\\(`,
+    'm',
+  ).exec(source)
   assert.ok(match, `missing function ${name}`)
   const start = match.index
   const followingSource = source.slice(start + match[0].length)
+  // The next function at the same level, in a page or inside a composable.
   const nextFunction = followingSource.search(
-    /\n(?:async\s+)?function\s+\w+\s*\(/,
+    new RegExp(`\\n${match[1]}(?:async\\s+)?function\\s+\\w+\\s*\\(`),
   )
   return nextFunction === -1
     ? source.slice(start)
@@ -279,13 +281,8 @@ test('cinema keeps explicit lines across date, grouping and tabs; boxes removes 
 
 test('TMDB matched search replaces history while pagination and tabs push', () => {
   assertRouterMethod(adminMatches, 'updateMatchedSearch', 'replace')
-  for (const name of [
-    'changePage',
-    'changeRejectedPage',
-    'changeMatchedPage',
-    'changeGroupsPage',
-    'selectTab',
-  ]) {
+  assertRouterMethod(adminMatches, 'changeFilter', 'replace')
+  for (const name of ['changeMatchedPage', 'selectTab']) {
     assertRouterMethod(adminMatches, name, 'push')
   }
 })
