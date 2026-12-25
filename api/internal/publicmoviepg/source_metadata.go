@@ -5,6 +5,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"messeances/api/internal/liveshow"
 )
 
 // sourceTitle names a public movie without a TMDB title. The first source in
@@ -56,6 +58,68 @@ func eventTitle(ordered []*source) string {
 		}
 	}
 	return sourceTitle(byWords[best])
+}
+
+// agreedSourceTitle is the title cinemas give a film TMDB names otherwise, or
+// "" to keep TMDB's. TMDB falls back to the original title without a French
+// one (Dikkie Dik 3 for Le Merveilleux Hiver de Tom le chat), and its French
+// title can be wrong (Le Vaisseau fantôme for Nausicaä). TMDB loses only when
+// no source uses its title and more than half agree on another one: at least
+// two sources when TMDB has no French title, three otherwise. A title that
+// only adds or drops words (007 Spectre, Jim Queen) is the same title, and a
+// live show keeps TMDB's: cinemas abbreviate its institution (RBO 2026 Carmen).
+func agreedSourceTitle(ordered []*source, tmdb tmdbMetadata) string {
+	official := comparableTitle(tmdb.title)
+	byTitle := make(map[string][]*source)
+	titled, best := 0, ""
+	for _, item := range ordered {
+		if item.live {
+			return ""
+		}
+		key := comparableTitle(item.title)
+		if key == "" {
+			continue
+		}
+		if strings.ReplaceAll(key, " ", "") == strings.ReplaceAll(official, " ", "") {
+			return ""
+		}
+		titled++
+		byTitle[key] = append(byTitle[key], item)
+		if len(byTitle[key]) > len(byTitle[best]) {
+			best = key
+		}
+	}
+	required := 3
+	if tmdb.title == tmdb.originalTitle && tmdb.originalLanguage != nil && *tmdb.originalLanguage != "fr" {
+		required = 2
+	}
+	agreed := byTitle[best]
+	if len(agreed) < required || 2*len(agreed) <= titled ||
+		containsTitleWords(official, best) || containsTitleWords(best, official) {
+		return ""
+	}
+	return sourceTitle(agreed)
+}
+
+// comparableTitle is liveshow.Normalize with the Latin letters that have no
+// accent to strip written as ticketing systems do (Çatlı, CATLI).
+func comparableTitle(title string) string {
+	return strings.NewReplacer("ı", "i", "ł", "l", "ø", "o", "đ", "d", "ß", "ss").
+		Replace(liveshow.Normalize(title))
+}
+
+// containsTitleWords reports whether every word of part is in title.
+func containsTitleWords(title, part string) bool {
+	words := make(map[string]bool)
+	for _, word := range strings.Fields(title) {
+		words[word] = true
+	}
+	for _, word := range strings.Fields(part) {
+		if !words[word] {
+			return false
+		}
+	}
+	return true
 }
 
 // collapseSpaceRuns trims a title and turns each run of several spaces into
