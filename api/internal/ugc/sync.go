@@ -24,12 +24,19 @@ type SyncOptions struct {
 	CinemaID string
 	Now      time.Time
 }
+
+// maxShowingsOutsideCinemaDay separates isolated typos, which are left out,
+// from a changed time format, which must fail the sync.
+const maxShowingsOutsideCinemaDay = 5
+
 type SyncSummary struct {
-	Scope       schedule.Scope
-	Cinemas     int
-	Dates       int
-	Requests    int
-	Showtimes   int
+	Scope     schedule.Scope
+	Cinemas   int
+	Dates     int
+	Requests  int
+	Showtimes int
+	// Skipped counts inactive or duplicate cinemas, plus showings left out for
+	// starting outside the cinema day.
 	Skipped     int
 	GeneratedAt time.Time
 }
@@ -167,8 +174,8 @@ func Sync(ctx context.Context, client Getter, options SyncOptions) (schedule.Dat
 		}
 	}
 	type showingResult struct {
-		records  []schedule.ShowtimeRecord
-		complete bool
+		records []schedule.ShowtimeRecord
+		page    showingsPage
 	}
 	showingsResults, err := parallel.MapOrdered(ctx, showingsJobs, parallel.Options{Workers: ugcWorkerCount}, func(phaseCtx context.Context, job showingsFetchJob) (showingResult, error) {
 		showingPage, requestErr := client.Get(phaseCtx, OperationShowings, job.rawURL)
@@ -178,25 +185,30 @@ func Sync(ctx context.Context, client Getter, options SyncOptions) (schedule.Dat
 		if !matchesFinalURL(showingPage.FinalURL, job.rawURL) {
 			return showingResult{}, requestError(OperationShowings, CategoryRedirect, 0, 0, nil)
 		}
-		complete := false
-		records, parseErr := parseShowings(bytes.NewReader(showingPage.Body), job.cinema, job.serviceDate, &complete)
+		records, page, parseErr := parseShowings(bytes.NewReader(showingPage.Body), job.cinema, job.serviceDate)
 		if parseErr != nil {
 			return showingResult{}, requestError(OperationShowings, CategoryInvalidPayload, 0, 0, parseErr)
 		}
-		return showingResult{records, complete}, nil
+		return showingResult{records, page}, nil
 	})
 	if err != nil {
 		return schedule.Dataset{}, SyncSummary{}, err
 	}
+	outsideDay := 0
 	for i, result := range showingsResults {
+		outsideDay += result.page.outsideDay
 		data.Showtimes = append(data.Showtimes, result.records...)
 		status, basis := schedule.CoverageComplete, schedule.CoverageDateResponse
-		if !result.complete {
+		if !result.page.complete {
 			status, basis = schedule.CoverageUnknown, schedule.CoverageAcceptedOmission
 		}
 		job := showingsJobs[i]
 		data.Coverage = append(data.Coverage, schedule.PublicationCoverage{TheaterID: "ugc-" + job.cinema.ProviderID, ServiceDate: job.serviceDate, Status: status, Basis: basis})
 	}
+	if outsideDay > maxShowingsOutsideCinemaDay {
+		return schedule.Dataset{}, SyncSummary{}, requestError(OperationShowings, CategoryInvalidPayload, 0, 0, showingsParseFailure(ParseReasonShowingOutsideCinemaDay, "too many showings outside cinema day"))
+	}
+	skipped += outsideDay
 	if len(data.Theaters) == 0 {
 		return schedule.Dataset{}, SyncSummary{}, newDatasetValidationError("sync produced no active cinemas", nil)
 	}
