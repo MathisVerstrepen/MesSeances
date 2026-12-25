@@ -88,6 +88,10 @@ ORDER BY LOWER(m.title), m.provider, m.provider_id LIMIT $2 OFFSET $3`, string(f
 		if err := rows.Scan(&item.SourceProvider, &item.SourceMovieID, &item.SourceTitle, &item.SourceRuntimeMinutes, &item.SourcePosterURL, &item.Status, &candidates, &item.EvaluatedAt, &updatedAt, &metadataMovieID, &score, &localizedTitle, &providerTitle, &runtime, &posterURL, &item.SourceDetailURL, &item.sourceShowingID, &item.sourceTheaterID); err != nil || json.Unmarshal(candidates, &item.Candidates) != nil {
 			return nil, fmt.Errorf("read pending movie matches failed")
 		}
+		if item.Status == StatusRejected && updatedAt != nil {
+			utc := updatedAt.UTC()
+			item.UpdatedAt = &utc
+		}
 		if item.Status == StatusMatched {
 			if updatedAt == nil || metadataMovieID == nil || score == nil {
 				return nil, fmt.Errorf("read pending movie matches failed")
@@ -144,7 +148,7 @@ func (s *PostgresStore) CorrectionSource(ctx context.Context, sourceProvider, so
 	var metadataMovieID int64
 	var sourceRuntime, currentRuntime int
 	var updatedAt time.Time
-	err = s.pool.QueryRow(ctx, `SELECT mm.status, mm.metadata_movie_id, mm.normalized_source_title, mm.source_runtime_minutes, mm.updated_at, m.title, m.runtime_minutes
+	err = s.pool.QueryRow(ctx, `SELECT mm.status, COALESCE(mm.metadata_movie_id, 0), mm.normalized_source_title, mm.source_runtime_minutes, mm.updated_at, m.title, m.runtime_minutes
 FROM movie_matches mm JOIN movies m ON m.provider=mm.source_provider AND m.provider_id=mm.source_movie_id
 JOIN schedule_snapshot ss ON ss.singleton=true AND m.generation_id=ss.version
 WHERE mm.source_provider=$1 AND mm.source_movie_id=$2 AND mm.metadata_provider='tmdb'`, sourceProvider, sourceMovieID).Scan(&status, &metadataMovieID, &normalizedTitle, &sourceRuntime, &updatedAt, &currentTitle, &currentRuntime)
@@ -174,7 +178,7 @@ func (s *PostgresStore) CorrectReview(ctx context.Context, sourceProvider, sourc
 		var metadataMovieID int64
 		var sourceRuntime, currentRuntime int
 		var updatedAt time.Time
-		err := tx.QueryRow(ctx, `SELECT mm.status, mm.metadata_movie_id, mm.normalized_source_title, mm.source_runtime_minutes, mm.updated_at, m.title, m.runtime_minutes
+		err := tx.QueryRow(ctx, `SELECT mm.status, COALESCE(mm.metadata_movie_id, 0), mm.normalized_source_title, mm.source_runtime_minutes, mm.updated_at, m.title, m.runtime_minutes
 FROM movie_matches mm JOIN movies m ON m.provider=mm.source_provider AND m.provider_id=mm.source_movie_id
 JOIN schedule_snapshot ss ON ss.singleton=true AND m.generation_id=ss.version
 WHERE mm.source_provider=$1 AND mm.source_movie_id=$2 AND mm.metadata_provider='tmdb' FOR UPDATE OF mm, m`, sourceProvider, sourceMovieID).Scan(&status, &metadataMovieID, &normalizedTitle, &sourceRuntime, &updatedAt, &currentTitle, &currentRuntime)
@@ -190,7 +194,7 @@ WHERE mm.source_provider=$1 AND mm.source_movie_id=$2 AND mm.metadata_provider='
 		if err := writeMetadata(ctx, tx, metadata); err != nil {
 			return nil, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE movie_matches SET metadata_movie_id=$3, score=1, evaluated_at=$4, retry_after=$5, updated_at=$4, decision_origin='admin'
+		if _, err := tx.Exec(ctx, `UPDATE movie_matches SET status='matched', metadata_movie_id=$3, score=1, evaluated_at=$4, retry_after=$5, updated_at=$4, decision_origin='admin'
 WHERE source_provider=$1 AND source_movie_id=$2 AND metadata_provider='tmdb'`, sourceProvider, sourceMovieID, replacementID, now, metadata.RefreshAfter); err != nil {
 			return nil, fmt.Errorf("write corrected match failed")
 		}
@@ -354,8 +358,10 @@ func validReviewRuntime(metadataRuntime, fallbackRuntime int) bool {
 		(fallbackRuntime == 0 || validRuntimeMinutes(fallbackRuntime) && metadataRuntime == fallbackRuntime)
 }
 
+// validCorrectionSource accepts the two settled decisions: a match, and a
+// rejection taken before TMDB listed the film.
 func validCorrectionSource(status string, metadataMovieID, replacementID int64, normalizedTitle string, sourceRuntime int, updatedAt time.Time, currentTitle string, currentRuntime int, expectedUpdatedAt time.Time, fallbackRuntime int) bool {
-	return status == StatusMatched &&
+	return (status == StatusMatched || status == StatusRejected) &&
 		metadataMovieID != replacementID &&
 		NormalizeTitle(currentTitle) == normalizedTitle &&
 		currentRuntime == sourceRuntime &&

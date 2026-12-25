@@ -41,6 +41,7 @@ type ReviewStore interface {
 	CorrectionSource(context.Context, string, string, int64, time.Time) (int, error)
 	CorrectReview(context.Context, string, string, int64, time.Time, Metadata, int, time.Time) error
 	UnmatchReview(context.Context, string, string, time.Time, time.Time) error
+	MatchLocalMovieGroup(context.Context, int64, Metadata, time.Time) error
 }
 
 type ReviewService struct {
@@ -305,4 +306,34 @@ func (s *ReviewService) Unmatch(ctx context.Context, sourceProvider, sourceMovie
 		return fmt.Errorf("review service unavailable")
 	}
 	return s.store.UnmatchReview(ctx, sourceProvider, sourceMovieID, expectedUpdatedAt, s.now().UTC())
+}
+
+// MatchGroup turns a local movie group into a TMDB match, for a film TMDB
+// listed after its sources were grouped. Every member is matched, those that
+// left the schedule included, so the group's page joins the TMDB one whole.
+func (s *ReviewService) MatchGroup(ctx context.Context, localMovieID string, tmdbID int64) error {
+	if s == nil || s.store == nil {
+		return fmt.Errorf("review service unavailable")
+	}
+	id, err := ParseLocalMovieID(localMovieID)
+	if err != nil {
+		return err
+	}
+	if tmdbID <= 0 {
+		return ErrLocalMovieInvalid
+	}
+	if s.provider == nil {
+		return ErrReviewUnavailable
+	}
+	details, err := s.provider.Details(ctx, tmdbID)
+	if err != nil {
+		return fmt.Errorf("fetch local group metadata failed")
+	}
+	if details.ID != tmdbID {
+		return fmt.Errorf("local group metadata is invalid")
+	}
+	now := s.now().UTC()
+	metadata := metadataFromDetails(details, 0, now)
+	metadata.RefreshAfter = now.Add(reviewMetadataTTL)
+	return s.store.MatchLocalMovieGroup(ctx, id, metadata, now)
 }

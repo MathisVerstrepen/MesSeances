@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"messeances/api/internal/tmdb"
 )
 
 type localMovieMemoryStore struct {
@@ -151,5 +153,28 @@ func TestLocalMovieServiceValidatesAddedMembers(t *testing.T) {
 	members[0].SourceMovieID = "changed"
 	if store.addedMembers[0] != ugc {
 		t.Fatalf("store members share caller backing array: %+v", store.addedMembers)
+	}
+}
+
+func TestReviewServiceMatchGroup(t *testing.T) {
+	store := &reviewStoreStub{}
+	provider := &reviewProviderStub{details: tmdb.Details{ID: 42, Title: "Film", OriginalTitle: "Film", Runtime: 40}}
+	service := NewReviewService(store, provider, nil)
+	for _, test := range []struct {
+		group  string
+		tmdbID int64
+	}{{"7", 42}, {"local-film-0", 42}, {"local-film-7", 0}} {
+		if err := service.MatchGroup(context.Background(), test.group, test.tmdbID); !errors.Is(err, ErrLocalMovieInvalid) || provider.calls != 0 {
+			t.Fatalf("group=%q tmdb=%d calls=%d err=%v", test.group, test.tmdbID, provider.calls, err)
+		}
+	}
+	if err := service.MatchGroup(context.Background(), "local-film-7", 43); err == nil || store.matchedGroupID != 0 {
+		t.Fatalf("mismatched details group=%d err=%v", store.matchedGroupID, err)
+	}
+	if err := service.MatchGroup(context.Background(), "local-film-7", 42); err != nil || store.matchedGroupID != 7 || store.approved.ProviderMovieID != 42 {
+		t.Fatalf("group=%d metadata=%+v err=%v", store.matchedGroupID, store.approved, err)
+	}
+	if err := NewReviewService(store, nil, nil).MatchGroup(context.Background(), "local-film-7", 42); !errors.Is(err, ErrReviewUnavailable) {
+		t.Fatalf("missing provider err=%v", err)
 	}
 }

@@ -34,6 +34,7 @@ type reviewStoreStub struct {
 	correctedError  error
 	unmatchedToken  time.Time
 	unmatchedAt     time.Time
+	matchedGroupID  int64
 }
 
 func (s *reviewStoreStub) PendingMatches(_ context.Context, filter PendingMatchFilter, search string, limit, offset int) ([]PendingMatch, error) {
@@ -62,6 +63,11 @@ func (s *reviewStoreStub) CorrectReview(_ context.Context, _, _ string, replacem
 }
 func (s *reviewStoreStub) UnmatchReview(_ context.Context, _, _ string, expectedUpdatedAt, now time.Time) error {
 	s.unmatchedToken, s.unmatchedAt = expectedUpdatedAt, now
+	return s.correctedError
+}
+
+func (s *reviewStoreStub) MatchLocalMovieGroup(_ context.Context, id int64, metadata Metadata, now time.Time) error {
+	s.matchedGroupID, s.approved, s.approvedAt = id, metadata, now
 	return s.correctedError
 }
 
