@@ -258,7 +258,7 @@ func TestStatisticsGenreAliases(t *testing.T) {
 		{"Court-métrage", []string{"Court-métrage", "Courts-Métrages", "Court-metrage"}},
 		{"Ballet", []string{"Ballet", "Ballets"}},
 		{"Comédie musicale", []string{"Comédie musicale", "Musical"}},
-		{"Événement sportif", []string{"Évènement sportif", "Sport event", "Événement sportif"}},
+		{"Événement sportif", []string{"Évènement sportif", "Sport event", "Sport", "Événement sportif"}},
 		{"Spectacle", []string{"Spectacle", "Show"}},
 		{"Théâtre", []string{"Théâtre", "Theatre"}},
 		{"Espionnage", []string{"Espionnage", "Tous les films d’espionnage du moment"}},
@@ -299,7 +299,7 @@ func TestStatisticsGenreAliases(t *testing.T) {
 			}
 			view := service.source.Snapshot()
 			movie := statisticsResolveMovie(view, "film-1", MovieRecord{})
-			if !slices.Equal(movie.item.Genres, originalGenres) || !slices.Equal(view.data.PublicMovies[0].Genres, originalGenres) || !slices.Equal(data.PublicMovies[0].Genres, originalGenres) {
+			if !slices.Equal(movie.item.Genres, []string{tc.label}) || !slices.Equal(view.data.PublicMovies[0].Genres, originalGenres) || !slices.Equal(data.PublicMovies[0].Genres, originalGenres) {
 				t.Fatal("statistics changed movie metadata")
 			}
 			slices.Reverse(data.Showtimes)
@@ -373,8 +373,8 @@ func TestStatisticsCompoundGenres(t *testing.T) {
 				}
 				if movie.ID <= 5 {
 					resolved := statisticsResolveMovie(view, fmt.Sprintf("film-%d", movie.ID), MovieRecord{})
-					if !slices.Equal(resolved.item.Genres, originalGenres[i]) {
-						t.Fatal("statistics changed display genres")
+					if !slices.Equal(resolved.item.Genres, publicGenres(originalGenres[i])) {
+						t.Fatal("statistics and movie pages show different genres")
 					}
 				}
 				slices.Reverse(data.PublicMovies[i].Genres)
