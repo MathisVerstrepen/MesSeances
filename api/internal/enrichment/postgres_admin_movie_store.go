@@ -148,8 +148,9 @@ func (s *PostgresStore) AdminMovies(ctx context.Context, query AdminMovieQuery) 
 	}
 	defer rollback(tx)
 	// The planner overestimates the per-movie showtime counts: compiling these
-	// queries took longer than running them.
-	if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+	// queries took longer than running them. Parallel hashes share the container's
+	// /dev/shm (64 MB): a few lists read at once fill it and fail.
+	if _, err := tx.Exec(ctx, "SET LOCAL jit = off; SET LOCAL max_parallel_workers_per_gather = 0"); err != nil {
 		return AdminMovieList{}, fmt.Errorf("prepare admin movie read failed")
 	}
 	where, args := adminMovieWhere(query)
