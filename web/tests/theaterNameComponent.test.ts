@@ -6,6 +6,7 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { computed, createSSRApp, defineComponent, h, type Component } from 'vue'
 import ts from 'typescript'
+import * as artEtEssai from '../app/utils/artEtEssai.ts'
 import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
 import * as cinemaChains from '../app/utils/cinemaChains.ts'
 import type { CinemaChain, Provider } from '../app/types/api.ts'
@@ -31,11 +32,13 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/cinemaBrands'
-        ? cinemaBrands
-        : id === '~/utils/cinemaChains'
-          ? cinemaChains
-          : require(id)
+      : id === '~/utils/artEtEssai'
+        ? artEtEssai
+        : id === '~/utils/cinemaBrands'
+          ? cinemaBrands
+          : id === '~/utils/cinemaChains'
+            ? cinemaChains
+            : require(id)
   new Function('require', 'exports', 'computed', compiled)(
     localRequire,
     exports,
@@ -431,7 +434,7 @@ test('all public theater-name surfaces supply provider metadata, while timeline 
   assert.match(timeline, /<BrandedText v-else :text="row\.label"/)
 })
 
-test('a cinema of a known brand shows its brand, not the independent badge', async () => {
+test('a cinema of a known brand shows its brand, others their classification or a neutral logo', async () => {
   const branded = await render("L'Arlequin", 'ticketingcine', {
     theaterId: 'ticketingcine-EMS0820',
     movieUrl: 'https://example.test/film',
@@ -441,10 +444,33 @@ test('a cinema of a known brand shows its brand, not the independent badge', asy
   assert.match(branded, /dulac_logo\.svg/)
   // The film link still names the site it opens.
   assert.match(branded, /Voir Film sur TicketingCiné/)
-  const independent = await render('Le Rex', 'ticketingcine', {
-    theaterId: 'ticketingcine-EMS0963',
+  const classified = await render('Le Balzac', 'scare', {
+    theaterId: 'scare-1000035',
   })
-  assert.match(independent, /independent_logo\.svg/)
+  assert.match(classified, /art_et_essai_logo_small\.svg/)
+  assert.match(classified, /alt="Cinéma classé Art et Essai"/)
+  const onImage = await render('Le Balzac', 'scare', {
+    theaterId: 'scare-1000035',
+    whiteLogo: true,
+  })
+  assert.match(onImage, /art_et_essai_logo_small_white\.svg/)
+  assert.doesNotMatch(onImage, /invert/)
+  // The frame of the cinema page has room for the full-length badge.
+  const classifiedHero = await render('Le Balzac', 'scare', {
+    theaterId: 'scare-1000035',
+    variant: 'hero',
+  })
+  assert.match(classifiedHero, /art_et_essai_logo\.svg/)
+  const neutral = await render('Le Grand Rex', 'cotecine', {
+    theaterId: 'cotecine-577',
+  })
+  assert.match(neutral, /cinema_logo\.svg/)
+  assert.doesNotMatch(neutral, /alt="[^"]/)
+  // The chain groups classified and other cinemas.
+  const group = await render('Cinémas indépendants', 'ticketingcine', {
+    chain: 'independants',
+  })
+  assert.match(group, /cinema_logo\.svg/)
   const chain = await render('Le Grand Club', 'ticketingcine', {
     chain: 'grandclub',
   })

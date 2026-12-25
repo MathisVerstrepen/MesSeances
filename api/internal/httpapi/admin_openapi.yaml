@@ -872,7 +872,7 @@ paths:
       tags: [syncs]
       operationId: listSyncSchedules
       x-risk: read
-      summary: Recurring sync schedules (Europe/Paris) and the targets that can be scheduled.
+      summary: Recurring sync schedules (Europe/Paris) with their recent runs, and the targets that can be scheduled.
       responses:
         "200":
           description: Schedules.
@@ -1514,6 +1514,39 @@ components:
         schedule: { $ref: "#/components/schemas/SyncScheduleDefinition" }
         next_runs: { type: array, items: { type: string, format: date-time } }
         updated_at: { type: string, format: date-time }
+        history: { $ref: "#/components/schemas/SyncScheduleHistory" }
+    SyncScheduleHistory:
+      type: object
+      required: [median_duration_seconds, max_duration_seconds, recent_runs]
+      description: |
+        Runs started by this schedule, whatever its revision. Manual runs are not counted.
+        Only in `GET /sync-schedules`; absent for the `tmdb_*` targets, whose runs are not stored.
+      properties:
+        median_duration_seconds: { type: [integer, "null"], description: "Successful attempts of the last 14 days; null without one." }
+        max_duration_seconds: { type: [integer, "null"], description: "Same period." }
+        recent_runs:
+          type: array
+          maxItems: 14
+          description: Last planned occurrences, newest first. The first one is the last run.
+          items:
+            type: object
+            required: [scheduled_for, wait_seconds, attempts]
+            properties:
+              scheduled_for: { type: string, format: date-time }
+              wait_seconds: { type: [integer, "null"], description: "Delay of the first attempt behind other syncs; null when that attempt is no longer stored." }
+              attempts:
+                type: array
+                description: First attempt then automatic retries. The last one gives the result.
+                items:
+                  type: object
+                  required: [attempt, state, started_at, finished_at]
+                  properties:
+                    attempt: { type: integer, minimum: 0, maximum: 2 }
+                    state: { type: string, enum: [pending, running, succeeded, failed, skipped] }
+                    started_at: { type: string, format: date-time }
+                    finished_at: { type: [string, "null"], format: date-time }
+                    error_code: { type: string }
+                    error_detail: { type: string, description: Technical cause from the sync journal. }
     Theater:
       type: object
       properties:
