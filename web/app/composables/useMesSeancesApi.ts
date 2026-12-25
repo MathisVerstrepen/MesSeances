@@ -38,7 +38,9 @@ import type {
   AdminImportTheaterImageRequest,
   AdminRemoveTheaterImageRequest,
   AdminTMDBMetadataRefreshResponse,
+  AdminTMDBMovie,
   AdminTMDBRerunResponse,
+  AdminTMDBSearchResponse,
   AdminMergeLocalMovieGroupsRequest,
   AdminMergeLocalMovieGroupsResponse,
   AdminUnmergeLocalMovieResponse,
@@ -452,6 +454,22 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
             query,
           },
         ),
+      )
+    },
+    adminTMDBSearch(query: string, signal?: AbortSignal) {
+      return withAdminRedirect(
+        apiFetch<AdminTMDBSearchResponse>(
+          `${apiBase}/api/v1/admin/tmdb-search`,
+          { credentials: 'include', query: { query }, signal },
+        ),
+      )
+    },
+    adminTMDBMovie(id: number, signal?: AbortSignal) {
+      return withAdminRedirect(
+        apiFetch<AdminTMDBMovie>(`${apiBase}/api/v1/admin/tmdb-search/${id}`, {
+          credentials: 'include',
+          signal,
+        }),
       )
     },
     adminApproveMatch(

@@ -146,9 +146,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, limit, offset]
+                required: [items, total, limit, offset]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/PendingMatch" } }
+                  total: { type: integer, description: "Items over all pages, with the same `status` and `search`." }
                   limit: { type: integer }
                   offset: { type: integer }
         "400": { $ref: "#/components/responses/InvalidQuery" }
@@ -1341,6 +1342,25 @@ components:
         evaluated_at: { type: [string, "null"], format: date-time, description: "Null, with status `review_required` and no candidate, when no matching run ever evaluated the film." }
         updated_at: { type: string, format: date-time, description: "Present for matched and rejected items; pass to `correct`, or to `unmatch` a matched item." }
         current_match: { $ref: "#/components/schemas/Candidate" }
+        source_overview: { type: string, description: Synopsis published by the cinema. }
+        source_release_date: { type: string, format: date, description: Release date published by the cinema. }
+        source_genres: { type: array, items: { type: string }, description: Genres published by the cinema. }
+        movie_id: { type: string, description: "Public page of the source movie; pass to `PATCH /movies/{movieID}`." }
+        movie_updated_at: { type: string, format: date-time, description: "Version of that page; pass as `expected_updated_at` to `PATCH /movies/{movieID}`." }
+        showtime_count: { type: integer, description: Upcoming screenings of this source. }
+        next_showtime:
+          description: Next upcoming screening of this source. Null when there is none.
+          oneOf:
+            - $ref: "#/components/schemas/PendingShowtime"
+            - type: "null"
+    PendingShowtime:
+      type: object
+      required: [start_time, language, theater_name, city]
+      properties:
+        start_time: { type: string, format: date-time }
+        language: { type: string, description: Version code of the screening. }
+        theater_name: { type: string }
+        city: { type: string }
     TMDBSearchItem:
       type: object
       required: [id, title, detail_url]
@@ -1353,7 +1373,7 @@ components:
         detail_url: { type: string }
     TMDBMovie:
       type: object
-      required: [id, title, genres, detail_url]
+      required: [id, title, genres, directors, detail_url]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -1363,6 +1383,7 @@ components:
         runtime_minutes: { type: integer }
         overview: { type: string }
         genres: { type: array, items: { type: string } }
+        directors: { type: array, items: { type: string } }
         imdb_id: { type: string }
         adult: { type: boolean }
         poster_url: { type: string }

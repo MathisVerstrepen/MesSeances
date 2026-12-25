@@ -104,7 +104,6 @@ test('admin loading and empty states reuse the public editorial state component'
     'sync',
     'sync-schedules',
     'theater-locations',
-    'tmdb-matches',
     'upcoming-movies',
   ]) {
     const source = await readFile(
@@ -113,6 +112,10 @@ test('admin loading and empty states reuse the public editorial state component'
     )
     assert.match(source, /<EditorialStatePanel/, name)
   }
+  assert.match(
+    await readFile(new URL('components/admin/AdminTmdbEmpty.vue', app), 'utf8'),
+    /<EditorialStatePanel/,
+  )
   // The movie poster list has its three states inside the film panel.
   const posters = await readFile(
     new URL('components/admin/AdminMoviePosters.vue', app),

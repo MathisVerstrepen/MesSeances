@@ -267,7 +267,7 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
       ),
       '',
     )
-  for (const page of ['sync', 'theater-locations', 'tmdb-matches']) {
+  for (const page of ['sync', 'theater-locations']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /majestic: 'Majestic Cinémas'/)
     if (page.startsWith('sync'))
@@ -276,6 +276,10 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
         /'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',\s*\] as const/,
       )
   }
+  assert.match(
+    await source('utils/adminCinemaFilters.ts'),
+    /majestic: 'Majestic Cinémas'/,
+  )
   const schedules = await source('utils/adminSyncScheduleTargets.ts')
   assert.match(schedules, /majestic: 'Majestic Cinémas'/)
   assert.match(schedules, /'veo',\s*'majestic',\s*'cineode'/)

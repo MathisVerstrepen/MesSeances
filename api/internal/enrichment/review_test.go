@@ -41,6 +41,10 @@ func (s *reviewStoreStub) PendingMatches(_ context.Context, filter PendingMatchF
 	s.filter, s.search, s.limit, s.offset = filter, search, limit, offset
 	return s.items, nil
 }
+func (s *reviewStoreStub) PendingMatchCount(_ context.Context, filter PendingMatchFilter, search string) (int, error) {
+	s.filter, s.search = filter, search
+	return len(s.items), nil
+}
 func (s *reviewStoreStub) ReviewCandidate(_ context.Context, _, _ string, candidateID int64) (Candidate, int, error) {
 	s.reviewedID = candidateID
 	return s.candidate, s.sourceRuntime, s.candidateErr

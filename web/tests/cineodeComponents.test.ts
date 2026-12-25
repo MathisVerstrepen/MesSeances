@@ -378,8 +378,11 @@ test('Cinéode schedule target availability and latest all-run status use existi
   )
   assert.equal(result.targetLabels.cineode, 'Cinéode')
   assert.equal(result.latest, job)
-  for (const name of ['theater-locations', 'tmdb-matches'])
-    assert.match(await source(`pages/admin/${name}.vue`), /cineode: 'Cinéode'/)
+  for (const name of [
+    'pages/admin/theater-locations.vue',
+    'utils/adminCinemaFilters.ts',
+  ])
+    assert.match(await source(name), /cineode: 'Cinéode'/)
 })
 
 test('Ociné supplied safe SVG preserves artwork, ratio, sizing and one accessible brand announcement', async () => {
@@ -662,8 +665,12 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
   )
   assert.equal(result.targetLabels.ocine, 'Ociné')
   assert.equal(result.latest, job)
-  for (const name of ['sync', 'theater-locations', 'tmdb-matches'])
-    assert.match(await source(`pages/admin/${name}.vue`), /ocine: 'Ociné'/)
+  for (const name of [
+    'pages/admin/sync.vue',
+    'pages/admin/theater-locations.vue',
+    'utils/adminCinemaFilters.ts',
+  ])
+    assert.match(await source(name), /ocine: 'Ociné'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
     /'ocine',\s*THEATER_PROVIDER_COLORS.ocine/,

@@ -35,6 +35,7 @@ func (filter PendingMatchFilter) valid() bool {
 
 type ReviewStore interface {
 	PendingMatches(context.Context, PendingMatchFilter, string, int, int) ([]PendingMatch, error)
+	PendingMatchCount(context.Context, PendingMatchFilter, string) (int, error)
 	ReviewCandidate(context.Context, string, string, int64) (Candidate, int, error)
 	ApproveReview(context.Context, string, string, int64, Metadata, int, time.Time) error
 	RejectReview(context.Context, string, string, time.Time) error
@@ -96,6 +97,14 @@ func (s *ReviewService) Pending(ctx context.Context, filter PendingMatchFilter, 
 		}
 	}
 	return items, nil
+}
+
+// PendingCount is the number of movies Pending pages through.
+func (s *ReviewService) PendingCount(ctx context.Context, filter PendingMatchFilter, search string) (int, error) {
+	if s == nil || s.store == nil {
+		return 0, fmt.Errorf("review service unavailable")
+	}
+	return s.store.PendingMatchCount(ctx, filter, search)
 }
 
 func ugcDetailURL(sourceMovieID string) string {

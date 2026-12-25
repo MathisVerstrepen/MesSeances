@@ -308,11 +308,12 @@ test('Ciné-Movida manual/scheduled targets and latest all-run exposure follow e
   )
   assert.equal(result.targetLabels.cinemovida, 'Ciné-Movida')
   assert.equal(result.latest, job)
-  for (const page of ['sync', 'theater-locations', 'tmdb-matches'])
-    assert.match(
-      await source(`pages/admin/${page}.vue`),
-      /cinemovida: 'Ciné-Movida'/,
-    )
+  for (const page of [
+    'pages/admin/sync.vue',
+    'pages/admin/theater-locations.vue',
+    'utils/adminCinemaFilters.ts',
+  ])
+    assert.match(await source(page), /cinemovida: 'Ciné-Movida'/)
   assert.match(
     await source('pages/admin/sync.vue'),
     /'cineode',\s*'cinemovida',/,

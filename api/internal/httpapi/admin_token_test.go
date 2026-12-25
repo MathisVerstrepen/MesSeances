@@ -40,6 +40,7 @@ func (p *adminSearchProvider) Details(ctx context.Context, id int64) (tmdb.Detai
 		details.ID = p.detailsID
 	}
 	details.ReleaseDate, details.OriginalLanguage, details.IMDBID = "2026-01-02", "fr", "tt1234567"
+	details.Directors = []tmdb.Person{{ID: 6817, Name: "Agnès Varda"}}
 	return details, err
 }
 
@@ -196,7 +197,7 @@ func TestAdminTMDBMovieDetails(t *testing.T) {
 	provider := &adminSearchProvider{}
 	handler := tokenAdminHandler(t, syntheticAdminToken, nil, provider)
 	response := tokenRequest(handler, http.MethodGet, "/api/v1/admin/tmdb-search/42", "", bearer(syntheticAdminToken), nil)
-	if response.Code != http.StatusOK || response.Body.String() != `{"id":42,"title":"Film A","original_title":"Film A","original_language":"fr","release_date":"2026-01-02","runtime_minutes":100,"genres":[],"imdb_id":"tt1234567","detail_url":"https://www.themoviedb.org/movie/42?language=fr-FR"}`+"\n" {
+	if response.Code != http.StatusOK || response.Body.String() != `{"id":42,"title":"Film A","original_title":"Film A","original_language":"fr","release_date":"2026-01-02","runtime_minutes":100,"genres":[],"directors":["Agnès Varda"],"imdb_id":"tt1234567","detail_url":"https://www.themoviedb.org/movie/42?language=fr-FR"}`+"\n" {
 		t.Fatalf("details status=%d body=%q", response.Code, response.Body.String())
 	}
 	for _, id := range []string{"0", "-1", "042", "abc", "9223372036854775808"} {
