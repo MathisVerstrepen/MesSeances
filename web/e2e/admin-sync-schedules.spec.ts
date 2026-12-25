@@ -1,0 +1,243 @@
+import { test, expect, openPage } from './fixtures'
+import type { Page } from '@playwright/test'
+import type {
+  AdminSaveSyncScheduleRequest,
+  AdminSyncScheduleItem,
+  AdminSyncScheduleTarget,
+} from '../app/types/api'
+
+const TARGETS: AdminSyncScheduleTarget[] = [
+  'ugc',
+  'pathe',
+  'cgr',
+  'tmdb_upcoming_movies',
+]
+
+function schedule(
+  id: string,
+  target: AdminSyncScheduleTarget,
+  time: string,
+): AdminSyncScheduleItem {
+  return {
+    id,
+    target,
+    enabled: true,
+    schedule: { kind: 'daily', time },
+    next_runs: [],
+    history: {
+      median_duration_seconds: 120,
+      max_duration_seconds: 360,
+      recent_runs: [],
+    },
+  }
+}
+
+async function mockSchedules(page: Page) {
+  const failed = schedule('3', 'cgr', '18:00')
+  failed.history?.recent_runs.push({
+    scheduled_for: '2026-12-21T17:00:00Z',
+    wait_seconds: 0,
+    attempts: [0, 1, 2].map((attempt) => ({
+      attempt,
+      state: 'failed',
+      started_at: `2026-12-21T17:${attempt * 15 || '00'}:00Z`,
+      finished_at: `2026-12-21T17:${attempt * 15 || '00'}:07Z`,
+      error_code: 'provider_sync_failed',
+      error_detail: 'showtime language is unknown',
+    })),
+  })
+  const writes: string[] = []
+  const state = {
+    schedules: [
+      schedule('1', 'ugc', '01:00'),
+      schedule('2', 'pathe', '01:05'),
+      failed,
+    ],
+    writes,
+    refuse: '',
+    listFails: false,
+  }
+  await page.route('**/api/v1/admin/**', async (route) => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    const method = request.method()
+    if (path.endsWith('/session'))
+      return route.fulfill({ json: { authenticated: true } })
+    if (path.endsWith('/admin/syncs'))
+      return route.fulfill({ json: { job: null, runs: [] } })
+    if (path.endsWith('/sync-schedules')) {
+      if (state.listFails)
+        return route.fulfill({
+          status: 502,
+          json: { error: { code: 'sync_schedule_failed', message: '' } },
+        })
+      return route.fulfill({
+        json: {
+          timezone: 'Europe/Paris',
+          available_targets: TARGETS,
+          schedules: state.schedules,
+        },
+      })
+    }
+    const match = /\/sync-schedules\/([a-z_]+)(?:\/(\d+))?$/.exec(path)
+    const target = TARGETS.find((item) => item === match?.[1])
+    if (!target) throw new Error(`Unexpected admin endpoint: ${path}`)
+    const id = match?.[2] ?? '9'
+    state.writes.push(`${method} ${target}/${match?.[2] ?? ''}`)
+    if (state.refuse === id)
+      return route.fulfill({
+        status: 502,
+        json: { error: { code: 'sync_schedule_failed', message: '' } },
+      })
+    if (method === 'DELETE') {
+      state.schedules = state.schedules.filter((item) => item.id !== id)
+      return route.fulfill({ status: 204 })
+    }
+    const input: AdminSaveSyncScheduleRequest = request.postDataJSON()
+    const { history, ...saved } = { ...schedule(id, target, ''), ...input }
+    state.schedules = [
+      ...state.schedules.filter((item) => item.id !== id),
+      { ...saved, history },
+    ]
+    return route.fulfill({ json: saved })
+  })
+  return state
+}
+
+const row = (page: Page, name: string) =>
+  page.getByRole('row', { name, exact: true })
+const save = (page: Page) => page.getByRole('button', { name: 'Enregistrer' })
+
+test('sync schedules save every change at once and keep refused ones pending', async ({
+  page,
+}) => {
+  const state = await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await row(page, 'UGC 01:00').getByRole('switch').click()
+  await row(page, 'Pathé 01:05').getByRole('switch').click()
+  await expect(page.getByText('2 modifications')).toBeVisible()
+  expect(state.writes).toEqual([])
+
+  state.refuse = '1'
+  await save(page).click()
+  await expect(page.getByText('1 modification', { exact: true })).toBeVisible()
+  expect(state.writes).toEqual(['PUT ugc/1', 'PUT pathe/2'])
+  await expect(row(page, 'UGC 01:00')).toContainText(
+    'Vos modifications sont conservées',
+  )
+
+  state.refuse = ''
+  await save(page).click()
+  await expect(page.getByText('1 enregistrée')).toBeVisible()
+  await expect(save(page)).toHaveCount(0)
+})
+
+test('a sync schedule shows its own last run and is deleted after confirmation', async ({
+  page,
+}) => {
+  const state = await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await row(page, 'CGR 18:00').click()
+  await expect(page.getByText('Échec · essai 3/3')).toBeVisible()
+  await expect(page.getByText('showtime language is unknown')).toBeVisible()
+  await page.getByRole('button', { name: 'Supprimer la planification' }).click()
+  await page.getByRole('button', { name: 'Fermer' }).click()
+  expect(state.writes).toEqual([])
+
+  await save(page).click()
+  const dialog = page.getByRole('dialog', { name: 'Supprimer' })
+  await expect(dialog).toContainText('CGR 18:00')
+  await dialog.getByRole('button', { name: 'Annuler' }).click()
+  expect(state.writes).toEqual([])
+  await save(page).click()
+  await dialog.getByRole('button', { name: 'Supprimer et enregistrer' }).click()
+  await expect(row(page, 'CGR 18:00')).toHaveCount(0)
+  expect(state.writes).toEqual(['DELETE cgr/3'])
+})
+
+test('a source without sync schedule is planned from its row', async ({
+  page,
+}) => {
+  const state = await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await page
+    .getByRole('button', { name: 'Planifier TMDB - Prochainement' })
+    .click()
+  const time = page.getByLabel('Heure', { exact: true })
+  await time.fill('0h30')
+  await time.press('Enter')
+  await expect(time).toHaveValue('00:30')
+  await page.getByRole('button', { name: 'Fermer' }).click()
+  await save(page).click()
+  await expect(row(page, 'TMDB - Prochainement 00:30')).toBeVisible()
+  expect(state.writes).toEqual(['POST tmdb_upcoming_movies/'])
+})
+
+test('leaving with unsaved sync schedules asks first', async ({ page }) => {
+  await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await row(page, 'UGC 01:00').getByRole('switch').click()
+  page.once('dialog', (dialog) => dialog.dismiss())
+  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await expect(page.getByText('1 modification', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Annuler' }).click()
+  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await expect(page).toHaveURL(/\/admin$/)
+})
+
+test('sync schedules can be loaded again after a failure', async ({ page }) => {
+  const state = await mockSchedules(page)
+  state.listFails = true
+  await openPage(page, '/admin/sync-schedules')
+  await expect(page.getByRole('alert')).toContainText('n’ont pas pu être')
+  state.listFails = false
+  await page.getByRole('button', { name: 'Réessayer' }).click()
+  await expect(row(page, 'UGC 01:00')).toBeVisible()
+})
+
+test('sync schedules are managed from the keyboard and in bulk', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'no keyboard nor selection')
+  const state = await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await expect(row(page, 'UGC 01:00')).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(row(page, 'UGC 01:00')).toBeFocused()
+  await page.keyboard.press('+')
+  await page.keyboard.press('+')
+  // The row moved below Pathé and kept the focus.
+  await expect(row(page, 'UGC 01:10')).toBeFocused()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Space')
+  await expect(page.getByText('2 sélectionnées')).toBeVisible()
+  await page.getByRole('button', { name: 'Retarder de 5 minutes' }).click()
+  await expect(row(page, 'UGC 01:15')).toBeVisible()
+  await expect(row(page, 'Pathé 01:10')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await page.keyboard.press('/')
+  await page.keyboard.type('ugc')
+  await expect(page.getByText('2 modifications')).toBeVisible()
+  // Letters typed in the search field are not shortcuts: no panel opened.
+  await expect(page.getByRole('heading', { name: 'UGC' })).toHaveCount(0)
+  await page.getByRole('searchbox').blur()
+  await page.keyboard.press('Control+s')
+  await expect(page.getByText('2 enregistrées')).toBeVisible()
+  expect(state.writes.toSorted()).toEqual(['PUT pathe/2', 'PUT ugc/1'])
+})
+
+test('sync schedules fit the screen width', async ({ page }) => {
+  await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await expect(row(page, 'UGC 01:00')).toBeVisible()
+  const overflow = () =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    )
+  expect(await overflow()).toBeLessThanOrEqual(0)
+  await row(page, 'UGC 01:00').click()
+  await expect(page.getByRole('heading', { name: 'UGC' })).toBeVisible()
+  expect(await overflow()).toBeLessThanOrEqual(0)
+})

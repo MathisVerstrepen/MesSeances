@@ -2,1024 +2,653 @@
 import {
   AlertTriangle,
   ArrowLeft,
-  CalendarClock,
-  CheckCircle2,
-  Clock3,
+  ArrowUpRight,
+  Check,
   LoaderCircle,
-  Plus,
   RefreshCw,
   Save,
-  Trash2,
+  Undo2,
+  X,
 } from '@lucide/vue'
-import type {
-  AdminSyncJob,
-  AdminSyncProviderState,
-  AdminSyncScheduleItem,
-  AdminSyncScheduleKind,
-  AdminSyncScheduleTarget,
-  AdminSyncSchedulesResponse,
-  AdminSyncTrigger,
-  AdminSyncWeekday,
-  AdminSyncResponse,
-  Provider,
-} from '~/types/api'
 import {
-  adminSyncRunDurationMilliseconds,
-  adminSyncScheduleDraftFingerprint,
-  adminSyncScheduleDraftFromItem,
-  blankAdminSyncScheduleDraft,
-  buildAdminSyncScheduleRequest,
-  isAdminSyncScheduleTargetAvailable,
+  SYNC_SCHEDULES_REFRESH_DELAY,
+  useAdminSyncSchedules,
+} from '~/composables/useAdminSyncSchedules'
+import AdminSyncScheduleDrawer from '~/components/admin/AdminSyncScheduleDrawer.vue'
+import type { AdminSyncScheduleTarget } from '~/types/api'
+import {
+  buildAdminSyncScheduleRows,
+  matchesScheduleFilter,
+  matchesScheduleSearch,
+  nextRowRuns,
+  runsOnWeekday,
+  spaceScheduleTimes,
+  unscheduledTargets,
+  type AdminSyncScheduleEntry,
+  type AdminSyncScheduleFilter,
+  type AdminSyncScheduleRow,
+} from '~/utils/adminSyncSchedulePlan'
+import { summarizeSourceRun } from '~/utils/adminSyncScheduleRuns'
+import { readScheduleShortcut } from '~/utils/adminSyncScheduleShortcuts'
+import {
+  ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+  ADMIN_SYNC_SCHEDULE_TARGETS,
+  isAdminSyncScheduleProvider,
+} from '~/utils/adminSyncScheduleTargets'
+import {
+  formatNextRun,
+  shiftScheduleDraft,
+} from '~/utils/adminSyncScheduleTime'
+import {
   selectLatestProviderRun,
-  validateAdminSyncScheduleDraft,
   type AdminSyncScheduleDraft,
 } from '~/utils/adminSyncSchedules'
 
 definePageMeta({ middleware: 'admin-auth' })
+useHead({ title: 'Planification des synchronisations - MesSeances' })
 
-type EntryOperation = 'save' | 'delete' | null
+const {
+  entries,
+  availableTargets,
+  loaded,
+  loading,
+  loadError,
+  syncStatus,
+  syncStatusError,
+  saving,
+  saveResult,
+  pendingEntries,
+  loadSyncStatus,
+  refresh,
+  load,
+  canToggle,
+  edit,
+  add,
+  remove,
+  restore,
+  restoreAll,
+  save,
+  dispose,
+} = useAdminSyncSchedules(useMesSeancesApi())
 
-interface ScheduleEntryState {
-  clientKey: string
-  target: AdminSyncScheduleTarget
-  persisted: AdminSyncScheduleItem | null
-  draft: AdminSyncScheduleDraft
-  baseline: string
-  dirty: boolean
-  pending: EntryOperation
-  showValidation: boolean
-  error: string
-  success: string
-}
+const now = ref(0)
+const filter = ref<AdminSyncScheduleFilter>('all')
+const weekday = ref<number | null>(null)
+const search = ref('')
+const checked = ref(new Set<string>())
+const openKey = ref<string | null>(null)
+/** Time of a schedule whose source is still to be chosen; '' without a time. */
+const addingAt = ref<string | null>(null)
+const focusedKey = ref<string | null>(null)
+const confirmingDeletion = ref(false)
+const besideTable = ref(true)
+const panelTitle = useTemplateRef<HTMLElement>('panelTitle')
+const sourceSelect = useTemplateRef<HTMLSelectElement>('sourceSelect')
+const toolbar = useTemplateRef<{ focusSearch: () => void }>('toolbar')
 
-interface TargetSectionState {
-  target: AdminSyncScheduleTarget
-  entries: ScheduleEntryState[]
-}
-
-const providers = [
-  'ugc',
-  'kinepolis',
-  'pathe',
-  'cgr',
-  'megarama',
-  'cineville',
-  'mk2',
-  'cinewest',
-  'grandecran',
-  'noecinemas',
-  'veo',
-  'majestic',
-  'cineode',
-  'cinemovida',
-  'ocine',
-  'ticketingcine',
-  'scare',
-  'webedia',
-  'cotecine',
-  'cinedigital',
-  'notrebilletterie',
-  'cinemasites',
-  'arinasoft',
-] as const
-const targets = [
-  ...providers,
-  'tmdb_metadata_refresh',
-  'tmdb_upcoming_movies',
-] as const
-const api = useMesSeancesApi()
-const schedulesPending = ref(true)
-const schedulesLoaded = ref(false)
-const schedulesError = ref('')
-const availableTargets = ref<AdminSyncScheduleTarget[]>([])
-const syncStatus = ref<AdminSyncResponse | null>(null)
-const syncStatusPending = ref(true)
-const syncStatusLoaded = ref(false)
-const syncStatusError = ref('')
-const sections = reactive<TargetSectionState[]>(
-  targets.map((target) => ({ target, entries: [] })),
+const rows = computed(() =>
+  buildAdminSyncScheduleRows(entries.value, availableTargets.value),
 )
-let active = false
-let nextClientKey = 0
+const openRow = computed(
+  () => rows.value.find((row) => row.key === openKey.value) ?? null,
+)
+const panelOpen = computed(
+  () => openRow.value !== null || addingAt.value !== null,
+)
 
-const targetLabels = {
-  ugc: 'UGC',
-  kinepolis: 'Kinepolis',
-  pathe: 'Pathé',
-  cgr: 'CGR',
-  megarama: 'Megarama',
-  cineville: 'Cinéville',
-  mk2: 'MK2',
-  cinewest: 'Cinewest',
-  grandecran: 'Grand Ecran',
-  noecinemas: 'Noé Cinémas',
-  veo: 'Véo Cinémas',
-  majestic: 'Majestic Cinémas',
-  cineode: 'Cinéode',
-  cinemovida: 'Ciné-Movida',
-  ocine: 'Ociné',
-  ticketingcine: 'TicketingCiné',
-  scare: 'SCARE',
-  webedia: 'Webedia',
-  cotecine: 'Cotecine',
-  cinedigital: 'Ciné Digital',
-  notrebilletterie: 'Notre-Billetterie',
-  cinemasites: 'Sites de cinémas',
-  arinasoft: 'ArinaSoft',
-  tmdb_metadata_refresh: 'Actualiser toutes les métadonnées TMDB',
-  tmdb_upcoming_movies: 'TMDB - Prochainement',
-} satisfies Record<AdminSyncScheduleTarget, string>
-
-const modeLabels = {
-  daily: 'Quotidien',
-  weekly: 'Hebdomadaire',
-  cron: 'Cron avancé',
-} satisfies Record<AdminSyncScheduleKind, string>
-
-const weekdayOptions: ReadonlyArray<{
-  value: AdminSyncWeekday
-  short: string
-  label: string
-}> = [
-  { value: 'mon', short: 'Lun', label: 'Lundi' },
-  { value: 'tue', short: 'Mar', label: 'Mardi' },
-  { value: 'wed', short: 'Mer', label: 'Mercredi' },
-  { value: 'thu', short: 'Jeu', label: 'Jeudi' },
-  { value: 'fri', short: 'Ven', label: 'Vendredi' },
-  { value: 'sat', short: 'Sam', label: 'Samedi' },
-  { value: 'sun', short: 'Dim', label: 'Dimanche' },
-]
-
-const providerStateLabels = {
-  not_requested: 'Non demandée',
-  pending: 'En attente',
-  running: 'En cours',
-  succeeded: 'Terminée avec succès',
-  failed: 'Échec',
-  skipped: 'Ignorée après un échec',
-} satisfies Record<AdminSyncProviderState, string>
-
-const triggerLabels = {
-  manual: 'Manuelle',
-  scheduled: 'Planifiée',
-} satisfies Record<AdminSyncTrigger, string>
-
-const dateTimeFormatter = new Intl.DateTimeFormat('fr-FR', {
-  dateStyle: 'full',
-  timeStyle: 'short',
-  timeZone: 'Europe/Paris',
-})
-
-const latestRuns = computed<Record<Provider, AdminSyncJob | null>>(() => ({
-  ugc: selectLatestProviderRun(
-    'ugc',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  kinepolis: selectLatestProviderRun(
-    'kinepolis',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  pathe: selectLatestProviderRun(
-    'pathe',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cgr: selectLatestProviderRun(
-    'cgr',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  megarama: selectLatestProviderRun(
-    'megarama',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cineville: selectLatestProviderRun(
-    'cineville',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  mk2: selectLatestProviderRun(
-    'mk2',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cinewest: selectLatestProviderRun(
-    'cinewest',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  grandecran: selectLatestProviderRun(
-    'grandecran',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  noecinemas: selectLatestProviderRun(
-    'noecinemas',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  veo: selectLatestProviderRun(
-    'veo',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  majestic: selectLatestProviderRun(
-    'majestic',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cineode: selectLatestProviderRun(
-    'cineode',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cinemovida: selectLatestProviderRun(
-    'cinemovida',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  ocine: selectLatestProviderRun(
-    'ocine',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  ticketingcine: selectLatestProviderRun(
-    'ticketingcine',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  scare: selectLatestProviderRun(
-    'scare',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  webedia: selectLatestProviderRun(
-    'webedia',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cotecine: selectLatestProviderRun(
-    'cotecine',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cinedigital: selectLatestProviderRun(
-    'cinedigital',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  notrebilletterie: selectLatestProviderRun(
-    'notrebilletterie',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  cinemasites: selectLatestProviderRun(
-    'cinemasites',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-  arinasoft: selectLatestProviderRun(
-    'arinasoft',
-    syncStatus.value?.job ?? null,
-    syncStatus.value?.runs ?? [],
-  ),
-}))
-
-function newClientKey(): string {
-  nextClientKey += 1
-  return `sync-schedule-${nextClientKey}`
-}
-
-function createEntry(
-  target: AdminSyncScheduleTarget,
-  item: AdminSyncScheduleItem | null = null,
-): ScheduleEntryState {
-  const draft = item
-    ? adminSyncScheduleDraftFromItem(item)
-    : blankAdminSyncScheduleDraft()
-  return {
-    clientKey: newClientKey(),
-    target,
-    persisted: item,
-    draft,
-    baseline: item ? adminSyncScheduleDraftFingerprint(draft) : '',
-    dirty: item === null,
-    pending: null,
-    showValidation: false,
-    error: '',
-    success: '',
-  }
-}
-
-function applyPersistedItem(
-  entry: ScheduleEntryState,
-  item: AdminSyncScheduleItem,
-) {
-  const draft = adminSyncScheduleDraftFromItem(item)
-  entry.persisted = item
-  entry.draft = draft
-  entry.baseline = adminSyncScheduleDraftFingerprint(draft)
-  entry.dirty = false
-  entry.showValidation = false
-  entry.error = ''
-}
-
-function targetAvailable(target: AdminSyncScheduleTarget): boolean {
-  return isAdminSyncScheduleTargetAvailable(target, availableTargets.value)
-}
-
-function updateDirty(entry: ScheduleEntryState) {
-  entry.dirty =
-    entry.persisted === null ||
-    adminSyncScheduleDraftFingerprint(entry.draft) !== entry.baseline
-  entry.success = ''
-  entry.error = ''
-}
-
-function setMode(entry: ScheduleEntryState, kind: AdminSyncScheduleKind) {
-  entry.draft.kind = kind
-  entry.showValidation = false
-  updateDirty(entry)
-}
-
-function revealValidation(entry: ScheduleEntryState) {
-  entry.showValidation = true
-}
-
-function validation(entry: ScheduleEntryState) {
-  return validateAdminSyncScheduleDraft(entry.draft)
-}
-
-function addSchedule(section: TargetSectionState) {
-  const entry = createEntry(section.target)
-  section.entries.push(entry)
-  void nextTick(() =>
-    document.getElementById(`${entry.clientKey}-title`)?.focus(),
+/** Rows being worked on stay in sight, whatever the filters. */
+function isKept(row: AdminSyncScheduleRow): boolean {
+  return (
+    row.key === openKey.value ||
+    checked.value.has(row.key) ||
+    row.entry.dirty ||
+    row.entry.removed
   )
 }
 
-function removeEntry(section: TargetSectionState, entry: ScheduleEntryState) {
-  const index = section.entries.indexOf(entry)
-  if (index !== -1) section.entries.splice(index, 1)
+const visibleRows = computed(() =>
+  rows.value.filter(
+    (row) =>
+      isKept(row) ||
+      (matchesScheduleFilter(row, filter.value) &&
+        (weekday.value === null || runsOnWeekday(row, weekday.value)) &&
+        matchesScheduleSearch(row.name, search.value)),
+  ),
+)
+const unscheduled = computed(() =>
+  unscheduledTargets(entries.value).map((target) => ({
+    key: `source-${target}`,
+    target,
+    name: ADMIN_SYNC_SCHEDULE_TARGET_LABELS[target],
+    lastRun: isAdminSyncScheduleProvider(target)
+      ? summarizeSourceRun(
+          target,
+          selectLatestProviderRun(
+            target,
+            syncStatus.value?.job ?? null,
+            syncStatus.value?.runs ?? [],
+          ),
+          now.value,
+        )
+      : null,
+  })),
+)
+const visibleSources = computed(() =>
+  ['all', 'unscheduled'].includes(filter.value) && weekday.value === null
+    ? unscheduled.value.filter((source) =>
+        matchesScheduleSearch(source.name, search.value),
+      )
+    : [],
+)
+const visibleKeys = computed(() => [
+  ...visibleRows.value.map((row) => row.key),
+  ...visibleSources.value.map((source) => source.key),
+])
+const currentKey = computed(() =>
+  focusedKey.value && visibleKeys.value.includes(focusedKey.value)
+    ? focusedKey.value
+    : (visibleKeys.value[0] ?? null),
+)
+const checkedRows = computed(() =>
+  rows.value.filter((row) => checked.value.has(row.key)),
+)
+const nextRun = computed(() => {
+  const runs = rows.value.flatMap((row) => {
+    const [at] = row.active ? nextRowRuns(row, now.value, 1) : []
+    return at === undefined ? [] : [{ at, name: row.name }]
+  })
+  return runs.sort((left, right) => left.at - right.at)[0] ?? null
+})
+const removedSchedules = computed(() =>
+  rows.value
+    .filter((row) => row.entry.removed)
+    .map((row) => ({
+      key: row.key,
+      label: `${row.name} ${row.entry.draft.time || row.entry.draft.expression}`,
+    })),
+)
+
+const plural = (count: number, word: string) =>
+  `${count} ${word}${count > 1 ? 's' : ''}`
+
+function findRowElement(key: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    `[data-schedule-key="${CSS.escape(key)}"]`,
+  )
 }
 
-async function loadSchedules() {
-  if (schedulesPending.value && schedulesLoaded.value) return
-  schedulesPending.value = true
-  schedulesError.value = ''
-  try {
-    const response: AdminSyncSchedulesResponse = await api.adminSyncSchedules()
-    if (!active) return
-    availableTargets.value = [...response.available_targets]
-    for (const section of sections) {
-      section.entries = response.schedules
-        .filter((item) => item.target === section.target)
-        .map((item) => createEntry(section.target, item))
+/** Rows move when their time changes: the focus follows. */
+async function focusRow(key: string) {
+  focusedKey.value = key
+  await nextTick()
+  findRowElement(key)?.focus()
+}
+
+async function openSchedule(key: string, focusPanel = false) {
+  addingAt.value = null
+  openKey.value = key
+  focusedKey.value = key
+  if (!focusPanel) return
+  await nextTick()
+  panelTitle.value?.focus()
+}
+
+async function startAdding(time = '') {
+  if (saving.value || !loaded.value) return
+  openKey.value = null
+  addingAt.value = time
+  await nextTick()
+  sourceSelect.value?.focus()
+}
+
+function plan(target: AdminSyncScheduleTarget, time = '') {
+  const entry = add(target, time)
+  if (entry) void openSchedule(entry.key, true)
+}
+
+function planChosenSource(event: Event) {
+  if (!(event.target instanceof HTMLSelectElement)) return
+  const { value } = event.target
+  const target = ADMIN_SYNC_SCHEDULE_TARGETS.find((item) => item === value)
+  if (target) plan(target, addingAt.value ?? '')
+}
+
+function closePanel() {
+  const key = openKey.value
+  const focusInside =
+    panelTitle.value?.closest('aside')?.contains(document.activeElement) ??
+    false
+  openKey.value = null
+  addingAt.value = null
+  if (key && focusInside) void focusRow(key)
+}
+
+function removeRow(entry: AdminSyncScheduleEntry) {
+  const { key, persisted } = entry
+  remove(entry)
+  if (!persisted) {
+    checked.value.delete(key)
+    if (openKey.value === key) openKey.value = null
+  }
+}
+
+function toggle(entry: AdminSyncScheduleEntry) {
+  edit(entry, { enabled: !entry.draft.enabled })
+}
+
+function shift(row: AdminSyncScheduleRow, minutes: number) {
+  const { entry } = row
+  const draft = shiftScheduleDraft(entry.draft, minutes)
+  if (draft !== entry.draft) edit(entry, draft)
+}
+
+function toggleChecked(key: string) {
+  if (!checked.value.delete(key)) checked.value.add(key)
+}
+
+function toggleAll() {
+  const keys = visibleRows.value.map((row) => row.key)
+  const all = keys.every((key) => checked.value.has(key))
+  checked.value = new Set(all ? [] : keys)
+}
+
+function enableChecked(enabled: boolean) {
+  for (const { entry } of checkedRows.value) edit(entry, { enabled })
+}
+
+function shiftChecked(minutes: number) {
+  for (const row of checkedRows.value) shift(row, minutes)
+}
+
+function spaceChecked() {
+  const drafts: Map<string, AdminSyncScheduleDraft> = spaceScheduleTimes(
+    checkedRows.value,
+  )
+  for (const { key, entry } of checkedRows.value) {
+    const draft = drafts.get(key)
+    if (draft) edit(entry, draft)
+  }
+}
+
+function removeChecked() {
+  for (const { entry } of checkedRows.value) removeRow(entry)
+}
+
+async function saveAll() {
+  await save()
+  const refused = rows.value.find((row) => row.entry.error)
+  if (!refused) return
+  await nextTick()
+  findRowElement(refused.key)?.scrollIntoView({ block: 'nearest' })
+}
+
+function requestSave() {
+  if (saving.value || !pendingEntries.value.length) return
+  if (removedSchedules.value.length) confirmingDeletion.value = true
+  else void saveAll()
+}
+
+function confirmDeletion() {
+  confirmingDeletion.value = false
+  void saveAll()
+}
+
+function cancelChanges() {
+  restoreAll()
+  if (openKey.value && !openRow.value) openKey.value = null
+}
+
+function moveTo(step: number) {
+  const keys = visibleKeys.value
+  const active = document.activeElement?.closest('[data-schedule-key]')
+  const index = currentKey.value ? keys.indexOf(currentKey.value) : -1
+  // The first arrow enters the table on its current row.
+  const key = active || openKey.value ? keys[index + step] : currentKey.value
+  if (!key) return
+  const isSchedule = rows.value.some((row) => row.key === key)
+  if (openKey.value && isSchedule) void openSchedule(key)
+  void focusRow(key)
+}
+
+function readFocus(target: EventTarget | null) {
+  if (!(target instanceof Element)) return 'other'
+  if (target.closest('input, textarea, select, [contenteditable]'))
+    return 'field'
+  return target.closest('button, a') ? 'control' : 'other'
+}
+
+function runShortcut(event: KeyboardEvent) {
+  if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+  const shortcut = readScheduleShortcut(event, readFocus(event.target))
+  if (!shortcut || !loaded.value) return
+  const row = rows.value.find((item) => item.key === currentKey.value)
+  const inTable = document.activeElement?.closest('[data-schedule-key]')
+  if (shortcut === 'close') {
+    if (panelOpen.value) closePanel()
+    else checked.value = new Set()
+    return
+  }
+  event.preventDefault()
+  if (shortcut === 'previous') moveTo(-1)
+  else if (shortcut === 'next') moveTo(1)
+  else if (shortcut === 'add') void startAdding()
+  else if (shortcut === 'search') toolbar.value?.focusSearch()
+  else if (shortcut === 'save') requestSave()
+  else if (shortcut === 'open') {
+    const source = visibleSources.value.find(
+      (item) => item.key === currentKey.value,
+    )
+    if (row) void openSchedule(row.key, true)
+    else if (source) plan(source.target)
+  } else if (row && (inTable || openKey.value === row.key)) {
+    if (shortcut === 'select') toggleChecked(row.key)
+    else if (shortcut === 'toggle') toggle(row.entry)
+    else {
+      shift(row, shortcut === 'later' ? 5 : -5)
+      if (inTable) void focusRow(row.key)
     }
-    schedulesLoaded.value = true
-  } catch {
-    if (!active) return
-    schedulesError.value =
-      'Les planifications n’ont pas pu être chargées. Le service est temporairement indisponible. Réessayez.'
-  } finally {
-    if (active) schedulesPending.value = false
   }
 }
 
-async function loadSyncStatus() {
-  if (syncStatusPending.value && syncStatusLoaded.value) return
-  syncStatusPending.value = true
-  syncStatusError.value = ''
-  try {
-    const response = await api.adminSyncStatus()
-    if (!active) return
-    syncStatus.value = response
-    syncStatusLoaded.value = true
-  } catch (error) {
-    if (!active) return
-    syncStatusError.value = getFrenchAdminApiError(error)
-  } finally {
-    if (active) syncStatusPending.value = false
-  }
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (pendingEntries.value.length) event.preventDefault()
 }
 
-async function saveSchedule(entry: ScheduleEntryState) {
-  if (entry.pending !== null || !entry.dirty) return
-  entry.showValidation = true
-  entry.error = ''
-  entry.success = ''
-  if (!validation(entry).valid) return
-  if (entry.draft.enabled && !targetAvailable(entry.target)) {
-    entry.error =
-      'Cette synchronisation est temporairement indisponible. Désactivez la planification pour l’enregistrer.'
-    return
-  }
+onBeforeRouteLeave(
+  () =>
+    !pendingEntries.value.length ||
+    window.confirm(
+      'Des modifications ne sont pas enregistrées. Quitter la page ?',
+    ),
+)
 
-  entry.pending = 'save'
-  try {
-    const request = buildAdminSyncScheduleRequest(entry.draft)
-    const saved =
-      entry.persisted === null
-        ? await api.adminCreateSyncSchedule(entry.target, request)
-        : await api.adminUpdateSyncSchedule(
-            entry.target,
-            entry.persisted.id,
-            request,
-          )
-    if (!active) return
-    applyPersistedItem(entry, saved)
-    entry.success = `Planification ${saved.enabled ? 'activée' : 'enregistrée et désactivée'}.`
-  } catch (error) {
-    if (!active) return
-    entry.error = getFrenchAdminApiError(error)
-  } finally {
-    if (active) entry.pending = null
-  }
+/** Selected or open rows that no longer exist are forgotten. */
+watch(rows, (current) => {
+  const keys = new Set(current.map((row) => row.key))
+  if ([...checked.value].some((key) => !keys.has(key)))
+    checked.value = checked.value.intersection(keys)
+  if (openKey.value && !keys.has(openKey.value)) openKey.value = null
+})
+
+let refreshTimer: ReturnType<typeof setInterval> | undefined
+let wide: MediaQueryList | undefined
+const readWidth = () => {
+  besideTable.value = wide?.matches ?? true
 }
 
-async function deleteSchedule(
-  section: TargetSectionState,
-  entry: ScheduleEntryState,
-) {
-  if (entry.pending !== null) return
-  entry.error = ''
-  entry.success = ''
-  if (entry.persisted === null) {
-    removeEntry(section, entry)
-    await nextTick()
-    document.getElementById(`${section.target}-add`)?.focus()
-    return
-  }
-
-  entry.pending = 'delete'
-  try {
-    await api.adminDeleteSyncSchedule(entry.target, entry.persisted.id)
-    if (!active) return
-    removeEntry(section, entry)
-    await nextTick()
-    document.getElementById(`${section.target}-add`)?.focus()
-  } catch (error) {
-    if (!active) return
-    entry.error = getFrenchAdminApiError(error)
-  } finally {
-    if (active) entry.pending = null
-  }
-}
-
-function entryLabel(entry: ScheduleEntryState): string {
-  if (!entry.persisted) return 'Nouvelle'
-  return entry.persisted.enabled ? 'Activée' : 'Désactivée'
-}
-
-function entryLabelClass(entry: ScheduleEntryState): string {
-  if (!entry.persisted) return 'bg-surface text-ink'
-  return entry.persisted.enabled
-    ? 'bg-highlight text-ink'
-    : 'bg-canvas text-ink'
-}
-
-function formatDateTime(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date)
-}
-
-function formatDuration(milliseconds: number): string {
-  const totalSeconds = Math.floor(milliseconds / 1000)
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-  if (hours > 0) return `${hours} h ${minutes} min ${seconds} s`
-  if (minutes > 0) return `${minutes} min ${seconds} s`
-  return `${seconds} s`
-}
-
-function latestRun(provider: Provider): AdminSyncJob | null {
-  return latestRuns.value[provider]
-}
-
-function latestProviderState(
-  provider: Provider,
-): AdminSyncProviderState | null {
-  return latestRun(provider)?.providers[provider].state ?? null
-}
-
-function latestDuration(provider: Provider): string {
-  const run = latestRun(provider)
-  return run
-    ? formatDuration(adminSyncRunDurationMilliseconds(run, Date.now()))
-    : ''
-}
-
-function latestTrigger(provider: Provider): string {
-  const trigger = latestRun(provider)?.trigger
-  return trigger ? triggerLabels[trigger] : ''
-}
-
-function outcomeClass(state: AdminSyncProviderState | null): string {
-  if (state === 'succeeded') return 'text-accent'
-  if (state === 'failed') return 'text-primary'
-  return 'text-muted'
-}
-
-function isProvider(target: AdminSyncScheduleTarget): target is Provider {
-  return providers.some((provider) => provider === target)
+function refreshUnlessBusy() {
+  now.value = Date.now()
+  const typing = readFocus(document.activeElement) === 'field'
+  if (document.visibilityState === 'visible' && !typing) void refresh()
 }
 
 onMounted(() => {
-  active = true
-  void loadSchedules()
-  void loadSyncStatus()
+  now.value = Date.now()
+  wide = window.matchMedia('(min-width: 1280px)')
+  wide.addEventListener('change', readWidth)
+  readWidth()
+  window.addEventListener('keydown', runShortcut)
+  window.addEventListener('beforeunload', warnBeforeUnload)
+  refreshTimer = setInterval(refreshUnlessBusy, SYNC_SCHEDULES_REFRESH_DELAY)
+  void refresh()
 })
 
 onBeforeUnmount(() => {
-  active = false
+  dispose()
+  clearInterval(refreshTimer)
+  wide?.removeEventListener('change', readWidth)
+  window.removeEventListener('keydown', runShortcut)
+  window.removeEventListener('beforeunload', warnBeforeUnload)
 })
-
-useHead({ title: 'Planification des synchronisations - MesSeances' })
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-    <div
-      class="flex flex-col gap-4 border-b-2 border-ink pb-6 sm:flex-row sm:items-center sm:justify-between"
+  <main
+    class="flex flex-col px-4 pt-2.5 pb-3 lg:h-[calc(100dvh-74px)] lg:min-h-[480px] lg:px-6"
+  >
+    <header
+      class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 lg:min-h-11"
     >
-      <div>
-        <NuxtLink
-          to="/admin"
-          class="mb-2 inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold text-ink underline underline-offset-4 hover:text-primary"
+      <NuxtLink
+        to="/admin"
+        class="inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold text-ink underline underline-offset-4 hover:text-primary"
+      >
+        <ArrowLeft :size="16" aria-hidden="true" />
+        Administration
+      </NuxtLink>
+      <h1
+        class="w-full editorial-heading text-2xl leading-[1.05] tracking-[-0.05em] sm:w-auto lg:text-[28px]"
+      >
+        Planification des synchronisations
+      </h1>
+      <div
+        v-if="loaded"
+        class="flex flex-wrap items-center gap-x-1.5 gap-y-2 sm:ml-auto sm:gap-x-3"
+      >
+        <p
+          v-if="saveResult"
+          class="inline-flex items-center gap-1 font-mono text-xs font-bold"
+          role="status"
         >
-          <ArrowLeft :size="16" aria-hidden="true" />
-          Administration
-        </NuxtLink>
-        <h1 class="editorial-title">Planification des synchronisations</h1>
+          <span
+            v-if="saveResult.saved"
+            class="inline-flex items-center gap-1 text-accent"
+          >
+            <Check :size="14" aria-hidden="true" />
+            {{ plural(saveResult.saved, 'enregistrée') }}
+          </span>
+          <span v-if="saveResult.refused" class="text-primary">{{
+            plural(saveResult.refused, 'refusée')
+          }}</span>
+        </p>
+        <template v-if="pendingEntries.length">
+          <p
+            class="flex h-11 items-center border-2 border-ink bg-amber-200 px-2.5 font-mono text-xs font-bold lg:h-9"
+            role="status"
+          >
+            {{ plural(pendingEntries.length, 'modification') }}
+          </p>
+          <button
+            type="button"
+            class="editorial-button-outline px-2.5 max-sm:[&_svg]:hidden sm:px-3 lg:h-9 lg:min-h-0 lg:py-0"
+            :disabled="saving"
+            @click="cancelChanges"
+          >
+            <Undo2 :size="16" aria-hidden="true" />
+            Annuler
+          </button>
+          <button
+            type="button"
+            class="editorial-button px-2.5 max-sm:[&_svg]:hidden sm:px-3 lg:h-9 lg:min-h-0 lg:py-0"
+            :disabled="saving"
+            @click="requestSave"
+          >
+            <LoaderCircle
+              v-if="saving"
+              :size="16"
+              class="motion-safe:animate-spin"
+              aria-hidden="true"
+            />
+            <Save v-else :size="16" aria-hidden="true" />
+            {{ saving ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+        </template>
+        <template v-else>
+          <p v-if="nextRun" class="font-mono text-xs font-bold">
+            <span class="text-muted">Prochaine</span>
+            {{ formatNextRun(nextRun.at, now) }} {{ nextRun.name }}
+          </p>
+          <NuxtLink
+            to="/admin/sync"
+            class="hidden min-h-11 items-center gap-1 font-mono text-xs font-bold underline underline-offset-4 hover:text-primary lg:inline-flex"
+          >
+            Synchronisations
+            <ArrowUpRight :size="16" aria-hidden="true" />
+          </NuxtLink>
+          <NuxtLink
+            to="/admin/sync-sources"
+            class="hidden min-h-11 items-center gap-1 font-mono text-xs font-bold underline underline-offset-4 hover:text-primary lg:inline-flex"
+          >
+            Cinémas sources
+            <ArrowUpRight :size="16" aria-hidden="true" />
+          </NuxtLink>
+        </template>
       </div>
-    </div>
+    </header>
 
     <div
-      class="mt-6 flex items-center gap-3 border-l-4 border-ink bg-highlight/30 p-4 text-sm text-ink"
+      v-if="loadError"
+      class="editorial-alert mt-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1"
+      role="alert"
     >
-      <CalendarClock
-        :size="20"
-        class="shrink-0 text-accent"
-        aria-hidden="true"
-      />
-      <p><span class="font-semibold">Fuseau horaire :</span> Europe/Paris</p>
+      <AlertTriangle :size="18" class="shrink-0" aria-hidden="true" />
+      <p>{{ loadError }}</p>
+      <button
+        type="button"
+        class="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-2 disabled:opacity-50 lg:min-h-8"
+        :disabled="loading"
+        @click="load"
+      >
+        <RefreshCw :size="16" aria-hidden="true" />
+        Réessayer
+      </button>
     </div>
 
     <EditorialStatePanel
-      v-if="schedulesPending && !schedulesLoaded"
-      class="mt-6"
+      v-if="!loaded && !loadError"
+      class="mt-3"
       semantic="status"
       live="polite"
       size="compact"
       shadow="small"
     >
-      <AdminSkeletonRows label="Chargement des planifications…" :rows="4" />
+      <AdminSkeletonRows label="Chargement des planifications…" :rows="6" />
     </EditorialStatePanel>
 
-    <div
-      v-else-if="schedulesError && !schedulesLoaded"
-      class="editorial-alert mt-6 p-4"
-      role="alert"
-    >
-      <div class="flex items-start gap-3">
-        <AlertTriangle :size="20" class="shrink-0" aria-hidden="true" />
-        <div>
-          <p>{{ schedulesError }}</p>
-          <button
-            type="button"
-            class="mt-3 inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-            :disabled="schedulesPending"
-            @click="loadSchedules"
-          >
-            <RefreshCw :size="16" aria-hidden="true" />
-            Réessayer
-          </button>
-        </div>
-      </div>
-    </div>
+    <template v-else-if="loaded">
+      <AdminSyncScheduleBulkBar
+        v-if="checked.size"
+        class="mt-1.5 mb-2.5 shrink-0"
+        :count="checked.size"
+        :saving="saving"
+        @enable="enableChecked"
+        @shift="shiftChecked"
+        @space="spaceChecked"
+        @remove="removeChecked"
+        @clear="checked = new Set()"
+      />
+      <AdminSyncScheduleToolbar
+        v-else
+        ref="toolbar"
+        v-model:filter="filter"
+        v-model:weekday="weekday"
+        v-model:search="search"
+        class="mt-1.5 mb-2.5 shrink-0"
+        :rows="rows"
+        :unscheduled-count="unscheduled.length"
+        :saving="saving"
+        @add="startAdding()"
+      />
 
-    <div v-else-if="schedulesLoaded" class="mt-6 grid gap-6">
-      <section
-        v-for="section in sections"
-        :key="section.target"
-        class="border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] sm:p-6"
-        :aria-labelledby="`${section.target}-title`"
-      >
-        <div
-          class="flex flex-wrap items-center justify-between gap-3 border-b-2 border-ink pb-4"
+      <div class="flex min-h-0 flex-1 gap-4">
+        <AdminSyncScheduleTable
+          :rows="rows"
+          :visible-rows="visibleRows"
+          :sources="visibleSources"
+          :sources-error="syncStatusError"
+          :weekday="weekday"
+          :checked="checked"
+          :open-key="openKey"
+          :current-key="currentKey"
+          :now="now"
+          :saving="saving"
+          :toggleable="canToggle"
+          @open="openSchedule($event)"
+          @add="startAdding"
+          @plan="plan($event)"
+          @check="toggleChecked"
+          @check-all="toggleAll"
+          @toggle="toggle"
+          @time="(entry, time) => edit(entry, { time })"
+          @focused="focusedKey = $event"
+          @typed="focusRow"
+          @retry-sources="loadSyncStatus"
+        />
+
+        <component
+          :is="besideTable ? 'aside' : AdminSyncScheduleDrawer"
+          v-if="panelOpen"
+          :label="openRow?.name ?? 'Nouvelle planification'"
+          :class="{
+            'mr-[5px] mb-[5px] w-[400px] shrink-0 self-start overflow-y-auto border-2 border-ink bg-surface shadow-[5px_5px_0_#27272a] max-h-[calc(100%-5px)]':
+              besideTable,
+          }"
+          @close="closePanel"
         >
-          <h2 :id="`${section.target}-title`" class="editorial-heading">
-            {{ targetLabels[section.target] }}
-          </h2>
-          <button
-            :id="`${section.target}-add`"
-            type="button"
-            class="editorial-button-outline"
-            @click="addSchedule(section)"
+          <div
+            class="sticky top-0 z-10 flex items-center gap-2 border-b-2 border-ink bg-highlight py-1 pr-1 pl-3.5"
           >
-            <Plus :size="17" aria-hidden="true" />
-            Ajouter une planification
-          </button>
-        </div>
-
-        <div
-          v-if="!targetAvailable(section.target)"
-          class="mt-4 flex items-start gap-3 border-l-4 border-ink bg-highlight/30 p-4 text-sm text-ink"
-          role="status"
-        >
-          <AlertTriangle :size="19" class="shrink-0" aria-hidden="true" />
-          <p>
-            Cette synchronisation est temporairement indisponible. Les
-            planifications désactivées restent modifiables.
-          </p>
-        </div>
-
-        <div
-          v-if="section.entries.length === 0"
-          class="mt-5 flex min-h-24 items-center justify-center border-y-2 border-ink bg-canvas p-4 text-center text-sm text-ink"
-        >
-          Aucune planification.
-        </div>
-
-        <div v-else>
-          <article
-            v-for="(entry, index) in section.entries"
-            :key="entry.clientKey"
-            class="border-b border-ink/30 py-6 last:border-b-0"
-            :aria-labelledby="`${entry.clientKey}-title`"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <h3
-                :id="`${entry.clientKey}-title`"
-                tabindex="-1"
-                class="font-semibold text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
-              >
-                Planification {{ index + 1 }}
-              </h3>
-              <span
-                class="border-2 border-ink px-3 py-1 font-mono text-xs font-bold"
-                :class="entryLabelClass(entry)"
-                >{{
-                  entryLabel(entry)
-                }}</span
-              >
-            </div>
-
-            <div
-              class="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(16rem,0.8fr)]"
+            <h2
+              ref="panelTitle"
+              tabindex="-1"
+              class="editorial-heading min-w-0 truncate text-lg focus:outline-none"
             >
-              <form
-                :aria-label="`Planification ${index + 1} - ${targetLabels[section.target]}`"
-                @submit.prevent="saveSchedule(entry)"
-              >
-                <fieldset :disabled="entry.pending !== null">
-                  <label
-                    class="flex min-h-11 cursor-pointer items-center gap-3 border-2 border-ink bg-canvas px-3 py-2 text-sm font-semibold text-ink has-checked:bg-highlight has-disabled:cursor-not-allowed has-disabled:opacity-60"
-                  >
-                    <input
-                      v-model="entry.draft.enabled"
-                      type="checkbox"
-                      class="size-5 shrink-0 accent-ink"
-                      :disabled="!targetAvailable(entry.target) && !entry.draft.enabled"
-                      @change="updateDirty(entry)"
-                    >
-                    Activer la planification
-                  </label>
-
-                  <fieldset class="mt-5">
-                    <legend class="text-sm font-semibold text-ink">
-                      Fréquence
-                    </legend>
-                    <div class="mt-2 grid gap-2 sm:grid-cols-3">
-                      <label
-                        v-for="(label, kind) in modeLabels"
-                        :key="kind"
-                        class="cursor-pointer"
-                      >
-                        <input
-                          class="peer sr-only"
-                          type="radio"
-                          :name="`${entry.clientKey}-mode`"
-                          :value="kind"
-                          :checked="entry.draft.kind === kind"
-                          @change="setMode(entry, kind)"
-                        >
-                        <span
-                          class="flex min-h-11 items-center justify-center border-2 border-ink px-3 text-center font-mono text-xs font-bold text-ink transition-colors hover:bg-canvas peer-checked:bg-highlight peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2"
-                        >
-                          {{ label }}
-                        </span>
-                      </label>
-                    </div>
-                  </fieldset>
-
-                  <div
-                    v-if="entry.draft.kind === 'daily' || entry.draft.kind === 'weekly'"
-                    class="mt-5"
-                  >
-                    <label
-                      :for="`${entry.clientKey}-time`"
-                      class="text-sm font-semibold text-ink"
-                      >Heure</label
-                    >
-                    <input
-                      :id="`${entry.clientKey}-time`"
-                      v-model="entry.draft.time"
-                      type="time"
-                      class="editorial-field mt-2"
-                      :aria-invalid="entry.showValidation && Boolean(validation(entry).errors.time)"
-                      :aria-describedby="entry.showValidation && validation(entry).errors.time ? `${entry.clientKey}-time-error` : undefined"
-                      @input="updateDirty(entry)"
-                      @blur="revealValidation(entry)"
-                    >
-                    <p
-                      v-if="entry.showValidation && validation(entry).errors.time"
-                      :id="`${entry.clientKey}-time-error`"
-                      class="mt-2 text-sm font-medium text-primary"
-                    >
-                      {{ validation(entry).errors.time }}
-                    </p>
-                  </div>
-
-                  <fieldset
-                    v-if="entry.draft.kind === 'weekly'"
-                    class="mt-5"
-                    :aria-describedby="entry.showValidation && validation(entry).errors.weekdays ? `${entry.clientKey}-weekdays-error` : undefined"
-                  >
-                    <legend class="text-sm font-semibold text-ink">
-                      Jours
-                    </legend>
-                    <div class="mt-2 grid grid-cols-4 gap-2 sm:grid-cols-7">
-                      <label
-                        v-for="weekday in weekdayOptions"
-                        :key="weekday.value"
-                        class="cursor-pointer"
-                      >
-                        <input
-                          v-model="entry.draft.weekdays"
-                          class="peer sr-only"
-                          type="checkbox"
-                          :value="weekday.value"
-                          :aria-label="weekday.label"
-                          @change="updateDirty(entry)"
-                          @blur="revealValidation(entry)"
-                        >
-                        <span
-                          class="flex min-h-11 items-center justify-center border-2 border-ink px-2 font-mono text-xs font-bold text-ink transition-colors hover:bg-canvas peer-checked:bg-highlight peer-focus-visible:ring-2 peer-focus-visible:ring-ink peer-focus-visible:ring-offset-2"
-                        >
-                          {{ weekday.short }}
-                        </span>
-                      </label>
-                    </div>
-                    <p
-                      v-if="entry.showValidation && validation(entry).errors.weekdays"
-                      :id="`${entry.clientKey}-weekdays-error`"
-                      class="mt-2 text-sm font-medium text-primary"
-                    >
-                      {{ validation(entry).errors.weekdays }}
-                    </p>
-                  </fieldset>
-
-                  <div v-if="entry.draft.kind === 'cron'" class="mt-5">
-                    <label
-                      :for="`${entry.clientKey}-cron`"
-                      class="text-sm font-semibold text-ink"
-                      >Expression cron</label
-                    >
-                    <input
-                      :id="`${entry.clientKey}-cron`"
-                      v-model="entry.draft.expression"
-                      type="text"
-                      class="editorial-field mt-2 font-mono"
-                      autocomplete="off"
-                      spellcheck="false"
-                      :aria-invalid="entry.showValidation && Boolean(validation(entry).errors.expression)"
-                      :aria-describedby="`${entry.clientKey}-cron-help${entry.showValidation && validation(entry).errors.expression ? ` ${entry.clientKey}-cron-error` : ''}`"
-                      @input="updateDirty(entry)"
-                      @blur="revealValidation(entry)"
-                    >
-                    <p
-                      :id="`${entry.clientKey}-cron-help`"
-                      class="mt-2 text-sm text-muted"
-                    >
-                      Cinq champs : minute, heure, jour du mois, mois, jour de
-                      la semaine.
-                    </p>
-                    <p
-                      v-if="entry.showValidation && validation(entry).errors.expression"
-                      :id="`${entry.clientKey}-cron-error`"
-                      class="mt-2 text-sm font-medium text-primary"
-                    >
-                      {{ validation(entry).errors.expression }}
-                    </p>
-                  </div>
-                </fieldset>
-
-                <div
-                  class="mt-6 flex flex-wrap items-center gap-3 border-t border-ink/30 pt-5"
-                >
-                  <button
-                    type="submit"
-                    class="editorial-button"
-                    :disabled="entry.pending !== null || !entry.dirty"
-                  >
-                    <LoaderCircle
-                      v-if="entry.pending === 'save'"
-                      :size="17"
-                      class="animate-spin"
-                      aria-hidden="true"
-                    />
-                    <Save v-else :size="17" aria-hidden="true" />
-                    {{
-                      entry.pending === 'save' ? 'Enregistrement…' : 'Enregistrer'
-                    }}
-                  </button>
-                  <button
-                    type="button"
-                    class="editorial-button-danger"
-                    :disabled="entry.pending !== null"
-                    :aria-label="`Supprimer la planification ${index + 1} - ${targetLabels[section.target]}`"
-                    @click="deleteSchedule(section, entry)"
-                  >
-                    <LoaderCircle
-                      v-if="entry.pending === 'delete'"
-                      :size="17"
-                      class="animate-spin"
-                      aria-hidden="true"
-                    />
-                    <Trash2 v-else :size="17" aria-hidden="true" />
-                    {{
-                      entry.pending === 'delete' ? 'Suppression…' : 'Supprimer'
-                    }}
-                  </button>
-                  <span
-                    v-if="!entry.dirty && entry.pending === null"
-                    class="text-sm text-muted"
-                    >Aucune modification</span
-                  >
-                </div>
-
-                <div
-                  v-if="entry.error"
-                  class="editorial-alert mt-4 flex items-start gap-3 p-4"
-                  role="alert"
-                >
-                  <AlertTriangle
-                    :size="20"
-                    class="shrink-0"
-                    aria-hidden="true"
-                  />
-                  <p>{{ entry.error }}</p>
-                </div>
-                <div
-                  v-if="entry.success"
-                  class="mt-4 flex items-start gap-3 border-l-4 border-ink bg-highlight/30 p-4 text-sm text-ink"
-                  role="status"
-                  aria-live="polite"
-                >
-                  <CheckCircle2
-                    :size="20"
-                    class="shrink-0"
-                    aria-hidden="true"
-                  />
-                  <p>{{ entry.success }}</p>
-                </div>
-              </form>
-
-              <section :aria-labelledby="`${entry.clientKey}-preview-title`">
-                <h4
-                  :id="`${entry.clientKey}-preview-title`"
-                  class="font-semibold text-ink"
-                >
-                  {{
-                    entry.persisted?.enabled ? 'Prochaines exécutions' : 'Prévisualisation'
-                  }}
-                </h4>
-                <p
-                  v-if="entry.dirty"
-                  class="mt-3 border-l-4 border-ink bg-canvas p-3 text-sm text-ink"
-                >
-                  Enregistrez les modifications pour recalculer les horaires.
-                </p>
-                <ol
-                  v-else-if="entry.persisted && entry.persisted.next_runs.length"
-                  class="mt-3 space-y-2 text-sm text-ink"
-                >
-                  <li
-                    v-for="(nextRun, runIndex) in entry.persisted.next_runs"
-                    :key="nextRun"
-                    class="flex gap-3"
-                  >
-                    <span class="font-semibold tabular-nums text-muted"
-                      >{{ runIndex + 1 }}.</span
-                    >
-                    <time :datetime="nextRun">{{
-                      formatDateTime(nextRun)
-                    }}</time>
-                  </li>
-                </ol>
-                <p v-else class="mt-3 text-sm text-muted">
-                  {{
-                    entry.persisted ? 'Aucun horaire disponible.' : 'Enregistrez cette planification pour afficher les cinq prochaines occurrences.'
-                  }}
-                </p>
-              </section>
-            </div>
-          </article>
-        </div>
-
-        <section
-          v-if="isProvider(section.target)"
-          class="mt-1 border-t-2 border-ink pt-5"
-          :aria-labelledby="`${section.target}-latest-title`"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <h3
-              :id="`${section.target}-latest-title`"
-              class="font-semibold text-ink"
-            >
-              Dernière exécution
-            </h3>
+              {{ openRow?.name ?? 'Nouvelle planification' }}
+            </h2>
             <button
-              v-if="syncStatusError"
               type="button"
-              class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent hover:text-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-              :disabled="syncStatusPending"
-              @click="loadSyncStatus"
+              class="ml-auto grid size-11 shrink-0 place-items-center hover:text-primary xl:size-9"
+              aria-label="Fermer"
+              @click="closePanel"
             >
-              <RefreshCw :size="16" aria-hidden="true" />
-              Réessayer
+              <X :size="18" aria-hidden="true" />
             </button>
           </div>
-
-          <div
-            v-if="syncStatusPending && !syncStatusLoaded"
-            class="mt-3 flex min-h-24 items-center justify-center gap-3 border-y-2 border-ink bg-canvas p-4 text-sm text-ink"
-            role="status"
-            aria-live="polite"
-          >
-            <LoaderCircle
-              :size="20"
-              class="animate-spin text-accent"
-              aria-hidden="true"
-            />
-            Chargement…
-          </div>
-          <div
-            v-else-if="syncStatusError && !syncStatusLoaded"
-            class="editorial-alert mt-3 flex items-start gap-3 p-3"
-            role="alert"
-          >
-            <AlertTriangle :size="18" class="shrink-0" aria-hidden="true" />
-            <p>{{ syncStatusError }}</p>
-          </div>
-          <dl
-            v-else-if="latestRun(section.target)"
-            class="mt-3 grid gap-3 text-sm sm:grid-cols-4"
-          >
-            <div>
-              <dt class="font-semibold text-muted">Résultat</dt>
-              <dd
-                class="mt-1 font-semibold"
-                :class="outcomeClass(latestProviderState(section.target))"
+          <AdminSyncSchedulePanel
+            v-if="openRow"
+            :row="openRow"
+            :rows="rows"
+            :now="now"
+            :saving="saving"
+            :toggleable="canToggle(openRow.entry)"
+            @open="openSchedule($event)"
+            @add="plan(openRow.target)"
+            @edit="edit(openRow.entry, $event)"
+            @remove="removeRow(openRow.entry)"
+            @restore="restore(openRow.entry)"
+          />
+          <div v-else class="px-3.5 py-4">
+            <label for="schedule-source" class="text-sm font-semibold"
+              >Source</label
+            >
+            <select
+              id="schedule-source"
+              ref="sourceSelect"
+              class="editorial-field mt-2"
+              @change="planChosenSource"
+            >
+              <option value="">Choisir</option>
+              <option
+                v-for="target in ADMIN_SYNC_SCHEDULE_TARGETS"
+                :key="target"
+                :value="target"
               >
-                {{
-                  providerStateLabels[latestProviderState(section.target) ?? 'not_requested']
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt class="font-semibold text-muted">Démarrée</dt>
-              <dd class="mt-1 text-ink">
-                {{
-                  formatDateTime(latestRun(section.target)?.started_at ?? '')
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt class="font-semibold text-muted">Durée</dt>
-              <dd class="mt-1 tabular-nums text-ink">
-                {{ latestDuration(section.target) }}
-              </dd>
-            </div>
-            <div>
-              <dt class="font-semibold text-muted">Déclenchement</dt>
-              <dd class="mt-1 text-ink">{{ latestTrigger(section.target) }}</dd>
-            </div>
-          </dl>
-          <div
-            v-else-if="syncStatusLoaded"
-            class="mt-3 flex min-h-24 flex-col items-center justify-center gap-2 border-y-2 border-ink bg-canvas p-4 text-center text-sm text-ink"
-          >
-            <Clock3 :size="20" aria-hidden="true" />
-            Aucune exécution enregistrée.
+                {{ ADMIN_SYNC_SCHEDULE_TARGET_LABELS[target] }}
+              </option>
+            </select>
+            <p v-if="addingAt" class="mt-3 font-mono text-sm font-bold">
+              {{ addingAt }}
+            </p>
           </div>
-        </section>
-      </section>
-    </div>
+        </component>
+      </div>
+    </template>
+
+    <AdminSyncScheduleDeleteDialog
+      v-if="confirmingDeletion"
+      :schedules="removedSchedules"
+      @cancel="confirmingDeletion = false"
+      @confirm="confirmDeletion"
+    />
   </main>
 </template>

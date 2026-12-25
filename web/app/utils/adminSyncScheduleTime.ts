@@ -27,7 +27,7 @@ export function formatClock(minute: number): string {
   return `${pad(Math.floor(inDay / 60))}:${pad(inDay % 60)}`
 }
 
-export function clockMinutes(time: string): number | null {
+export function readClock(time: string): number | null {
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
   return match ? Number(match[1]) * 60 + Number(match[2]) : null
 }
@@ -39,7 +39,7 @@ export function parseClockInput(value: string): string | null {
   )
   if (!match) return null
   const time = `${(match[1] ?? '').padStart(2, '0')}:${match[2] ?? match[3] ?? '00'}`
-  return clockMinutes(time) === null ? null : time
+  return readClock(time) === null ? null : time
 }
 
 /**
@@ -50,7 +50,7 @@ export function shiftScheduleDraft(
   draft: AdminSyncScheduleDraft,
   minutes: number,
 ): AdminSyncScheduleDraft {
-  const start = clockMinutes(draft.time)
+  const start = readClock(draft.time)
   if (draft.kind === 'cron' || start === null) return draft
   const moved = start + minutes
   const days = Math.floor(moved / DAY_MINUTES)
@@ -114,7 +114,7 @@ export function nextDraftRuns(
   now: number,
   count: number,
 ): number[] {
-  const start = clockMinutes(draft.time)
+  const start = readClock(draft.time)
   if (draft.kind === 'cron' || start === null) return []
   const weekdays = new Set(
     draft.kind === 'daily'
@@ -129,7 +129,7 @@ export function nextDraftRuns(
     if (!weekday || !weekdays.has(weekday.value)) continue
     // Paris is UTC+2 in summer and UTC+1 in winter.
     for (const zone of [120, 60]) {
-      const instant = midnight + (start - zone) * 60_000
+      const instant: number = midnight + (start - zone) * 60_000
       if (instant <= now || parisTime(instant).minute !== start) continue
       runs.push(instant)
       if (runs.length === count) return runs

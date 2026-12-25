@@ -10,7 +10,7 @@ import {
 } from './adminSyncSchedules.ts'
 import {
   ADMIN_SYNC_WEEKDAYS,
-  clockMinutes,
+  readClock,
   DAY_MINUTES,
   formatClock,
   nextDraftRuns,
@@ -87,7 +87,7 @@ function plannedDays(
     const plan = nextRuns && readCronPlan(draft.expression, nextRuns)
     return { departures: plan?.minutes ?? [], weekdays: plan?.weekdays ?? null }
   }
-  const start = clockMinutes(draft.time)
+  const start = readClock(draft.time)
   return {
     departures: start === null ? [] : [start],
     weekdays:
@@ -533,7 +533,7 @@ export function spaceScheduleTimes(
   const drafts = new Map<string, AdminSyncScheduleDraft>()
   let previous: number | null = null
   for (const row of rows) {
-    const start = clockMinutes(row.entry.draft.time)
+    const start = readClock(row.entry.draft.time)
     if (row.entry.draft.kind === 'cron' || start === null) continue
     const wanted: number =
       previous === null ? start : Math.max(start, previous + 5)
