@@ -32,10 +32,12 @@ var (
 	headerPattern      = regexp.MustCompile(`^(lun\.|mar\.|mer\.|jeu\.|ven\.|sam\.|dim\.)\s*([0-9]{1,2})$`)
 	clockPattern       = regexp.MustCompile(`^([0-9]{1,2})h([0-9]{2})$`)
 	runtimePattern     = regexp.MustCompile(`^Durée\s*:\s*([0-9]{1,2})\s*h\s*([0-9]{2})\b`)
-	tagPattern         = regexp.MustCompile(`/tag_([a-z0-9_]+)\.png$`)
+	// tagPattern is a pictogram; some sites write its name in capitals
+	// ("tag_3D.png") or under another prefix ("mer_3D.png").
+	tagPattern = regexp.MustCompile(`/(?:tag|mer)_([A-Za-z0-9_]+)\.png$`)
 	// bookingPattern is a session route below the site: film, start instant,
 	// version and auditorium.
-	bookingPattern = regexp.MustCompile(`^reserver/F([1-9][0-9]{0,9})/D([1-9][0-9]{0,11})/[A-Z]{2,5}/[1-9][0-9]{0,9}/$`)
+	bookingPattern = regexp.MustCompile(`^reserver/F([1-9][0-9]{0,9})/D([1-9][0-9]{0,11})/[A-Z]{2,5}/([1-9][0-9]{0,9})/$`)
 	// posterResize removes the Allociné CDN resize directive.
 	posterResize = regexp.MustCompile(`^(https://[a-z0-9.]+\.acsta\.net)/(?:c|r)_[0-9]+_[0-9]+(?:_[0-9]+_[0-9]+)?/`)
 )
@@ -48,6 +50,9 @@ type session struct {
 	version     string
 	format      schedule.Format
 	booking     string
+	// hall is the auditorium id of the booking route, room its public name;
+	// both are empty when unknown.
+	hall, room string
 }
 
 // programme is everything parsed from one site's programme page.
@@ -59,6 +64,9 @@ type programme struct {
 	// route contradicting the displayed time.
 	skipped int
 	through string
+	// detailFailure tells that the optional programme page of a ticketing
+	// funnel could not be read.
+	detailFailure bool
 }
 
 // decode returns the page text: UTF-8 when the body is valid multi-byte
@@ -161,6 +169,7 @@ func parseProgramme(body []byte, src Source, from string, now time.Time, locatio
 			return p, err
 		}
 	}
+	nameRooms(p.sessions, roomNames(p.sessions))
 	return p, nil
 }
 
@@ -345,12 +354,12 @@ func readSessions(p *programme, block *html.Node, website, movie string, dates [
 				if date < from {
 					continue
 				}
-				booking, consistent := bookingURL(item, website, movie, start)
+				booking, hall, consistent := bookingURL(item, website, movie, start)
 				if !known || !consistent {
 					p.skipped++
 					continue
 				}
-				p.sessions = append(p.sessions, session{movie: movie, date: date, start: start, language: language, version: version, format: formatTags(item), booking: booking})
+				p.sessions = append(p.sessions, session{movie: movie, date: date, start: start, language: language, version: version, format: formatTags(item), booking: booking, hall: hall, room: roomTag(item)})
 			}
 		}
 	}
@@ -385,6 +394,8 @@ func versionTags(row *html.Node) (schedule.Language, string, bool) {
 func formatTags(item *html.Node) schedule.Format {
 	tags := imageTags(item)
 	switch {
+	case tags["infinity_vision"]:
+		return schedule.FormatInfinityVision
 	case tags["3d_new"] || tags["3d"]:
 		return schedule.Format3D
 	case tags["imax_new"] || tags["imax"]:
@@ -402,27 +413,27 @@ func imageTags(n *html.Node) map[string]bool {
 	tags := map[string]bool{}
 	for _, img := range nodes(n, func(n *html.Node) bool { return n.Type == html.ElementNode && n.Data == "img" }) {
 		if m := tagPattern.FindStringSubmatch(attr(img, "src")); m != nil {
-			tags[m[1]] = true
+			tags[strings.ToLower(m[1])] = true
 		}
 	}
 	return tags
 }
 
-// bookingURL returns the session's booking route when it has one. A route
-// naming another film or start instant makes the session inconsistent.
-func bookingURL(item *html.Node, website, movie string, start time.Time) (string, bool) {
+// bookingURL returns the session's booking route and its auditorium id when it
+// has one. A route naming another film or start instant makes the session inconsistent.
+func bookingURL(item *html.Node, website, movie string, start time.Time) (string, string, bool) {
 	if item.Data != "a" {
-		return "", true
+		return "", "", true
 	}
 	raw := attr(item, "href")
 	route, ok := strings.CutPrefix(raw, website)
 	m := bookingPattern.FindStringSubmatch(route)
 	if !ok || m == nil || !schedule.ValidPublicHTTPSURL(raw) {
-		return "", true
+		return "", "", true
 	}
 	// A scoped repertory film books under a Cotecine id the page does not
 	// otherwise expose; only the start instant can be checked.
-	return raw, (m[1] == movie || schedule.CotecineScopedMovie(movie)) && m[2] == strconv.FormatInt(start.Unix(), 10)
+	return raw, m[3], (m[1] == movie || schedule.CotecineScopedMovie(movie)) && m[2] == strconv.FormatInt(start.Unix(), 10)
 }
 
 func clean(value string) string { return strings.Join(strings.Fields(value), " ") }

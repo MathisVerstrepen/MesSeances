@@ -47,6 +47,7 @@ var ticketingVersions = map[string]struct {
 	"VF":   {schedule.LanguageVF, "VF"},
 	"VO":   {schedule.LanguageVOSTFR, "VOSTF"},
 	"VOST": {schedule.LanguageVOSTFR, "VOSTF"},
+	"VFST": {schedule.LanguageVFSTF, "VFSTF"},
 }
 
 // errNoSession is a funnel answer without any session on sale, after a second
@@ -58,14 +59,16 @@ var (
 
 type ticketingFilm struct{ id, title string }
 
-// slot is a session with the auditorium that identifies the screening.
-type slot struct {
-	session
-	hall string
+// screening identifies a session among those of one cinema.
+type screening struct {
+	start int64
+	hall  string
 }
 
+func (x session) screening() screening { return screening{x.start.Unix(), x.hall} }
+
 // fetchTicketing reads the whole programme of one ticketing funnel.
-func fetchTicketing(ctx context.Context, getter Getter, s Source, from string, location *time.Location) (programme, error) {
+func fetchTicketing(ctx context.Context, getter Getter, s Source, from string, now time.Time, location *time.Location) (programme, error) {
 	p := programme{through: from}
 	body, err := getter.Ticketing(ctx, s.Website)
 	if err != nil {
@@ -76,7 +79,7 @@ func fetchTicketing(ctx context.Context, getter Getter, s Source, from string, l
 		return p, err
 	}
 	type listing struct {
-		slots   []slot
+		slots   []session
 		skipped int
 		failed  bool
 	}
@@ -118,13 +121,11 @@ func fetchTicketing(ctx context.Context, getter Getter, s Source, from string, l
 	}
 
 	// Screenings listed under their film; ticket categories only add to them.
-	type screening struct{ start, hall string }
-	key := func(x slot) screening { return screening{strconv.FormatInt(x.start.Unix(), 10), x.hall} }
 	listed := map[screening]bool{}
 	for i, l := range listings {
 		if !ticketCategory.MatchString(films[i].title) {
 			for _, x := range l.slots {
-				listed[key(x)] = true
+				listed[x.screening()] = true
 			}
 		}
 	}
@@ -137,11 +138,11 @@ func fetchTicketing(ctx context.Context, getter Getter, s Source, from string, l
 		}
 		category, kept := ticketCategory.MatchString(films[i].title), 0
 		for _, x := range l.slots {
-			if x.date < from || category && listed[key(x)] {
+			if x.date < from || category && listed[x.screening()] {
 				continue
 			}
 			kept++
-			p.sessions = append(p.sessions, x.session)
+			p.sessions = append(p.sessions, x)
 			p.through = max(p.through, x.date)
 		}
 		if kept > 0 {
@@ -154,7 +155,43 @@ func fetchTicketing(ctx context.Context, getter Getter, s Source, from string, l
 		// without selling any session is broken, not empty.
 		return p, fmt.Errorf("%w: ticketing errors only", ErrShape)
 	}
+	if s.ProgrammePage {
+		if err := addProgrammeDetails(ctx, getter, s, from, now, location, p.sessions); err != nil {
+			if ctx.Err() != nil {
+				return p, ctx.Err()
+			}
+			p.detailFailure = true
+		}
+	}
 	return p, nil
+}
+
+// addProgrammeDetails completes the sessions of a funnel with the rooms and
+// formats of the cinema's "seances/" page, which funnel labels rarely give. The
+// page lists fewer films and days than the funnel: it names every session's
+// room through the auditorium id, but only knows the format of its own sessions.
+func addProgrammeDetails(ctx context.Context, getter Getter, s Source, from string, now time.Time, location *time.Location, sessions []session) error {
+	body, err := getter.Programme(ctx, s.Website)
+	if err != nil {
+		return err
+	}
+	page, err := parseProgramme(body, s, from, now, location)
+	if err != nil {
+		return err
+	}
+	formats := map[screening]schedule.Format{}
+	for _, x := range page.sessions {
+		if x.hall != "" && x.format != schedule.Format2D {
+			formats[x.screening()] = x.format
+		}
+	}
+	for i, x := range sessions {
+		if format, ok := formats[x.screening()]; ok {
+			sessions[i].format = format
+		}
+	}
+	nameRooms(sessions, roomNames(page.sessions))
+	return nil
 }
 
 // parseTicketing reads the films on sale, without the excluded entries, and the
@@ -223,8 +260,8 @@ func ticketingObject(fetch func() ([]byte, error)) (map[string]string, error) {
 
 // readSlots reads the sessions of a film on a day. A session with an unknown
 // version, or whose instant contradicts its label or its day, is skipped.
-func readSlots(sessions map[string]string, website, film, day string, location *time.Location) ([]slot, int, error) {
-	var slots []slot
+func readSlots(sessions map[string]string, website, film, day string, location *time.Location) ([]session, int, error) {
+	var slots []session
 	skipped := 0
 	for _, key := range slices.Sorted(maps.Keys(sessions)) {
 		m := ticketingSession.FindStringSubmatch(key)
@@ -255,10 +292,11 @@ func readSlots(sessions map[string]string, website, film, day string, location *
 		if slices.Contains(strings.Fields(label[2]), "3D") {
 			format = schedule.Format3D
 		}
-		slots = append(slots, slot{hall: m[3], session: session{
+		slots = append(slots, session{
 			movie: film, date: date, start: start, language: version.language, version: version.version, format: format,
 			booking: website + ticketingRoute + "F" + film + "/D" + key + "/",
-		}})
+			hall:    m[3],
+		})
 	}
 	return slots, skipped, nil
 }
@@ -269,5 +307,5 @@ func validMode(s Source) bool {
 			return false
 		}
 	}
-	return s.Mode == ModeTicketing || s.Mode == "" && len(s.ExcludedFilms) == 0
+	return s.Mode == ModeTicketing || s.Mode == "" && len(s.ExcludedFilms) == 0 && !s.ProgrammePage
 }

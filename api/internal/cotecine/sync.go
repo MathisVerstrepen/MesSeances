@@ -36,6 +36,9 @@ type Source struct {
 	// ExcludedFilms are the film ids of funnel entries that are not films, such
 	// as a guided tour sold every day; their days are never requested.
 	ExcludedFilms []string
+	// ProgrammePage tells that a ModeTicketing cinema also has a "seances/"
+	// page, read for the rooms and formats of its sessions.
+	ProgrammePage bool
 }
 
 type Getter interface {
@@ -71,7 +74,10 @@ type SyncSummary struct {
 	// BookingFailures counts films whose booking page could not be read; their
 	// poster and runtime are searched again at the next synchronization.
 	BookingFailures int
-	GeneratedAt     time.Time
+	// ProgrammePageFailures counts ticketing funnels whose programme page could
+	// not be read; their sessions are published without its rooms and formats.
+	ProgrammePageFailures int
+	GeneratedAt           time.Time
 }
 
 func validSource(s Source) bool {
@@ -129,6 +135,9 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderCotecine, ID: theaterID, ProviderID: s.TheaterID, Slug: theaterID, Name: p.name, Address: clean(s.Address), City: clean(s.City), PostalCode: s.PostalCode, AcceptedPasses: []string{}})
 		summary.Cinemas++
 		summary.Skipped += p.skipped
+		if p.detailFailure {
+			summary.ProgrammePageFailures++
+		}
 		builder.ExtendWindow(p.through)
 		for _, x := range p.sessions {
 			m := builder.Movie(x.movie)
@@ -140,7 +149,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 			showing := schedule.ShowtimeRecord{
 				Provider: schedule.ProviderCotecine, ID: string(schedule.ProviderCotecine) + "-showing-" + id, ProviderShowingID: id,
 				TheaterID: theaterID, ServiceDate: x.date, Movie: m, StartTime: x.start, EndTime: end,
-				Language: x.language, ProviderVersion: x.version, Format: x.format, BookingURL: x.booking,
+				Language: x.language, ProviderVersion: x.version, Format: x.format, Room: x.room, BookingURL: x.booking,
 			}
 			if err := builder.AddShowtime(showing); err != nil {
 				// The same film at the same instant in two auditoriums.
@@ -162,7 +171,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 func fetchProgramme(ctx context.Context, getter Getter, s Source, from string, now time.Time, location *time.Location) (programme, error) {
 	read := func() (programme, error) {
 		if s.Mode == ModeTicketing {
-			return fetchTicketing(ctx, getter, s, from, location)
+			return fetchTicketing(ctx, getter, s, from, now, location)
 		}
 		body, err := getter.Programme(ctx, s.Website)
 		if err != nil {
