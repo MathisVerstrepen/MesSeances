@@ -21,7 +21,7 @@ type CreditBrand =
   | 'Cinéparadis'
   | 'Dulac Cinémas'
   | 'Le Grand Club'
-  | 'Indépendant'
+  | 'Cinéma'
   | 'IMAX'
   | 'KINEPOLIS'
   | 'PATHE'
@@ -131,12 +131,12 @@ const creditSections: Array<{
         url: 'https://www.cinemas-legrandclub.fr/',
       },
       {
-        brand: 'Indépendant',
+        brand: 'Cinéma',
         name: 'TicketingCiné (cinémas indépendants)',
         url: 'https://www.ticketingcine.com/',
       },
       {
-        brand: 'Indépendant',
+        brand: 'Cinéma',
         name: 'SCARE, Programmation des cinémas indépendants (Licence Ouverte)',
         url: 'https://datacinesindes.fr/datasets/programmation-cinemas',
       },

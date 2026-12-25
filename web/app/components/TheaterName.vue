@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { CinemaBrand, CinemaChain, Provider } from '~/types/api'
+import { isArtEtEssai } from '~/utils/artEtEssai'
 import { isCinemaBrand } from '~/utils/cinemaBrands'
 import { publicChain } from '~/utils/cinemaChains'
 
@@ -44,14 +45,14 @@ const providerBrands = {
   cineode: 'Cinéode',
   cinemovida: 'Ciné-Movida',
   ocine: 'Ociné',
-  ticketingcine: 'Indépendant',
-  scare: 'Indépendant',
-  webedia: 'Indépendant',
-  cotecine: 'Indépendant',
-  cinedigital: 'Indépendant',
-  notrebilletterie: 'Indépendant',
-  cinemasites: 'Indépendant',
-  arinasoft: 'Indépendant',
+  ticketingcine: 'Cinéma',
+  scare: 'Cinéma',
+  webedia: 'Cinéma',
+  cotecine: 'Cinéma',
+  cinedigital: 'Cinéma',
+  notrebilletterie: 'Cinéma',
+  cinemasites: 'Cinéma',
+  arinasoft: 'Cinéma',
 } as const satisfies Record<Provider, string>
 
 const cinemaBrandLogos = {
@@ -67,14 +68,17 @@ const cinemaBrand = computed(() => {
   const chain = props.chain ?? publicChain(props.provider, props.theaterId)
   return isCinemaBrand(chain) ? chain : null
 })
-const logoBrand = computed(() =>
-  cinemaBrand.value
-    ? cinemaBrandLogos[cinemaBrand.value]
-    : providerBrands[props.provider],
-)
+const logoBrand = computed(() => {
+  if (cinemaBrand.value) return cinemaBrandLogos[cinemaBrand.value]
+  if (!props.chain && props.theaterId && isArtEtEssai(props.theaterId))
+    return 'Art et Essai'
+  return providerBrands[props.provider]
+})
 
 // Framed logo of the cinema page: most logos are wide, a few are not.
 const heroFrameSize = computed(() => {
+  if (logoBrand.value === 'Art et Essai') return 'h-[52px] w-44 lg:h-14 lg:w-52'
+  if (logoBrand.value === 'Cinéma') return 'h-16 w-16 lg:h-20 lg:w-20'
   switch (cinemaBrand.value ?? props.provider) {
     case 'cinemovida':
     case 'cineplanet':
@@ -113,6 +117,8 @@ const sourceName = computed(() => {
 // Normalize only for accessible-name detection, never for visible source text.
 // Accent folding also covers multi-word Grand Écran, including decomposed accents.
 const nameIncludesProvider = computed(() => {
+  // The neutral reel says nothing the name does not.
+  if (logoBrand.value === 'Cinéma') return true
   const name = props.name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   if (cinemaBrand.value)
     return cinemaBrand.value === 'grandclub'

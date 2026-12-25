@@ -417,6 +417,62 @@ func TestSyncCarriesBoundedShowingsParseReason(t *testing.T) {
 	}
 }
 
+func TestSyncSkipsIsolatedShowingsOutsideCinemaDay(t *testing.T) {
+	sitemap := []byte(`<?xml version="1.0"?><urlset><url><loc>https://www.ugc.fr/cinema.html?id=25</loc></url></urlset>`)
+	showing := func(id int, hour, end string) string {
+		return fmt.Sprintf(`<button data-showing="%d" data-film="1" data-cinema="25" data-version="VF" data-seancedate="15/08/2026" data-seancehour="%s"><span class="screening-time-end">(fin %s)</span></button>`, id, hour, end)
+	}
+	for _, test := range []struct {
+		name      string
+		valid     bool
+		outside   int
+		wantError string
+		reason    ParseReason
+	}{
+		{name: "none", valid: true},
+		{name: "isolated", valid: true, outside: 1},
+		{name: "at the limit", valid: true, outside: maxShowingsOutsideCinemaDay},
+		{name: "above the limit", valid: true, outside: maxShowingsOutsideCinemaDay + 1, wantError: "UGC request failed", reason: ParseReasonShowingOutsideCinemaDay},
+		{name: "alone on the page", outside: 1, wantError: "sync produced no showtimes"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			buttons := ""
+			if test.valid {
+				buttons = showing(100, "20:05", "22:34")
+			}
+			for i := range test.outside {
+				buttons += showing(200+i, "02:40", "05:04")
+			}
+			getter := &fakeGetter{responses: map[string][]byte{
+				SitemapURL:                             sitemap,
+				"https://www.ugc.fr/cinema.html?id=25": singleDateCinemaFixture(t),
+				"https://www.ugc.fr/showingsCinemaAjaxAction!getShowingsForCinemaPage.action?cinemaId=25&date=15%2F08%2F2026&page=30007": []byte(`<article id="bloc-showing-film-1"><a data-film="1" title="Film">Film</a><span>(2h)</span>` + buttons + `</article>`),
+			}}
+			data, summary, err := Sync(context.Background(), getter, SyncOptions{From: "2026-08-15", Now: time.Date(2026, 8, 15, 0, 0, 0, 0, time.UTC)})
+			if test.wantError != "" {
+				var requestErr *RequestError
+				if err == nil || err.Error() != test.wantError || test.reason != "" && (!errors.As(err, &requestErr) || requestErr.ParseReason != test.reason) {
+					t.Fatalf("error=%v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(data.Showtimes) != 1 || data.Showtimes[0].ProviderShowingID != "100" || summary.Skipped != test.outside {
+				t.Fatalf("summary=%+v showtimes=%+v", summary, data.Showtimes)
+			}
+			status := schedule.CoverageComplete
+			if test.outside > 0 {
+				status = schedule.CoverageUnknown
+			}
+			if len(data.Coverage) != 1 || data.Coverage[0].Status != status {
+				t.Fatalf("coverage=%+v", data.Coverage)
+			}
+		})
+	}
+}
+
 func TestSyncStopsOnFailure(t *testing.T) {
 	sitemap := readFixture(t, "sitemap.xml")
 	siblingStarted := make(chan struct{}, 2)

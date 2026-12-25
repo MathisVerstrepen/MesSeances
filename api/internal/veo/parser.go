@@ -81,7 +81,7 @@ func parseCinemas(b []byte, origin string) ([]cinema, error) {
 		c.Name = strings.TrimSpace(c.Name)
 		l.Address = strings.TrimSpace(l.Address)
 		l.City = strings.TrimSpace(l.City)
-		l.Zip = strings.TrimSpace(l.Zip)
+		l.Zip = schedule.NormalizePostalCode(l.Zip)
 		c.origin = origin
 		if origin == MainOrigin && c.ID == "G06DB" {
 			c.origin, c.upstreamID = GueretOrigin, "P1394"

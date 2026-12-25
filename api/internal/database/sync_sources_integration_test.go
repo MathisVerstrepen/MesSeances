@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"messeances/api/internal/geocoding"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/syncsource"
 )
@@ -215,6 +216,29 @@ func TestOutdatedCinemaAddressesMigrationIntegration(t *testing.T) {
 	}
 }
 
+// Migration 128 makes the connector read the programme page of Le Grand Rex,
+// keeping its enabled state and every other parameter.
+func TestGrandRexProgrammePageMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "sync_sources_grand_rex_")
+	if err := RunMigrationsThrough(ctx, pool, 127); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sync_sources SET enabled = true WHERE provider = 'cotecine' AND source_key = '577'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	const params = `{"address": "1 boulevard Poissonnière", "postal_code": "75002", "city": "Paris", "mode": "ticketing", "excluded_films": ["529536", "608494", "117574"], "programme_page": true}`
+	var matches bool
+	var pages int
+	if err := pool.QueryRow(ctx, `SELECT bool_or(source_key = '577' AND params = $1::jsonb AND enabled), count(*) FILTER (WHERE params ? 'programme_page') FROM sync_sources WHERE provider = 'cotecine'`, params).Scan(&matches, &pages); err != nil || !matches || pages != 1 {
+		t.Fatalf("matches=%t pages=%d err=%v", matches, pages, err)
+	}
+}
+
 // Migration 121 moves Cineville Lorient out of Vannes and leaves any other
 // position, such as a later manual correction, untouched.
 func TestCinevilleLorientLocationMigrationIntegration(t *testing.T) {
@@ -253,6 +277,53 @@ func TestCinevilleLorientLocationMigrationIntegration(t *testing.T) {
 				t.Fatalf("location=%v,%v advance=%d", latitude, longitude, after-before)
 			}
 		})
+	}
+}
+
+// Migration 125 removes the space from two Véo postal codes and rehashes their
+// IGN locations, so the map positions stay valid for the corrected addresses.
+func TestVeoPostalCodesMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "veo_postal_codes_")
+	if err := RunMigrationsThrough(ctx, pool, 124); err != nil {
+		t.Fatal(err)
+	}
+	cinemas := []struct{ id, address, city, before, after string }{
+		{"P6864", "10 Allée du Rouergue", "Colomiers", "31 770", "31770"},
+		{"G0699", "6 Place de la Charte des Libertés Communales", "Toulouse", "31 300", "31300"},
+		{"P1028", "1 rue Test", "Castelnaudary", "11400", "11400"},
+	}
+	for _, cinema := range cinemas {
+		if _, err := pool.Exec(ctx, `INSERT INTO theaters (generation_id, id, provider, provider_id, slug, name, address, city, postal_code)
+			VALUES (1, 'veo-' || $1::text, 'veo', $1, 'veo-' || $1::text, 'Véo', $2, $3, $4)`, cinema.id, cinema.address, cinema.city, cinema.before); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO theater_locations (provider, provider_theater_id, latitude, longitude, source, matched_label, match_score, address_hash, status, updated_at)
+			VALUES ('veo', $1, 43.6, 1.33, 'ign', 'Label', 0.9, $2, 'matched', now())`, cinema.id, geocoding.AddressHash(cinema.address, cinema.before, cinema.city)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var before, after int64
+	if err := pool.QueryRow(ctx, `SELECT version FROM theater_location_state`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT version FROM theater_location_state`).Scan(&after); err != nil || after-before != 1 {
+		t.Fatalf("advance=%d err=%v", after-before, err)
+	}
+	for _, cinema := range cinemas {
+		var postalCode, hash string
+		if err := pool.QueryRow(ctx, `SELECT t.postal_code, l.address_hash FROM theaters t
+			JOIN theater_locations l ON l.provider = t.provider AND l.provider_theater_id = t.provider_id
+			WHERE t.provider = 'veo' AND t.provider_id = $1`, cinema.id).Scan(&postalCode, &hash); err != nil {
+			t.Fatal(err)
+		}
+		if postalCode != cinema.after || hash != geocoding.AddressHash(cinema.address, cinema.after, cinema.city) {
+			t.Fatalf("%s postal code=%q hash=%s", cinema.id, postalCode, hash)
+		}
 	}
 }
 

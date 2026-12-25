@@ -35,7 +35,7 @@ var runtimePattern = regexp.MustCompile(`^Durée\s*:\s*([0-9]+)\s*h\s*([0-9]{0,2
 var resizePattern = regexp.MustCompile(`^(https://fr\.web\.img[0-9]*\.acsta\.net)/r_[0-9]+_[0-9]+/`)
 var addressPattern = regexp.MustCompile(`^(.*?)[,\-]?\s*([0-9]{2}\s?[0-9]{3})\s+(.+)$`)
 var popupPattern = regexp.MustCompile(`Adresse\s*:\s*</strong>\s*<span>([^<]*)</span>\s*(?:<br\s*/?>\s*<span>([^<]*)</span>)?`)
-var contactPattern = regexp.MustCompile(`(?i)([0-9]{1,4}(?:\s?(?:bis|ter))?\s+[a-zà-ÿ'’\- ]{3,60}?)\s+([0-9]{5})\s+([a-zà-ÿ'’\- ]{2,40})`)
+var contactPattern = regexp.MustCompile(`(?i)([0-9]{1,4}(?:\s?(?:bis|ter))?,?\s+[a-zà-ÿ'’\- ]{3,60}?)\s+([0-9]{5})\s+([a-zà-ÿ'’\- ]{2,40})`)
 var contactStop = regexp.MustCompile(`(?i)\s+(?:Tél|Tel|Fax|Email|Mail|Site|Accueil|Contact|Horaires|Tarifs)\b`)
 var tagPattern = regexp.MustCompile(`tag_([a-z0-9_]+)\.png(?:$|[?#])`)
 
@@ -405,7 +405,8 @@ func metadataAddress(body []byte, id, route string) (string, error) {
 		return "", nil
 	}
 	for _, n := range byClass(doc, "page") {
-		text := clean(nodeText(n))
+		// Lines stay separate so the city cannot absorb the line below it.
+		text := strings.Join(textLines(n), "\n")
 		for _, m := range contactPattern.FindAllStringSubmatch(text, -1) {
 			city := contactStop.Split(m[3], 2)[0]
 			if address := safeAddress(m[1]+", "+m[2]+" "+city, id); address != "" {
@@ -430,12 +431,13 @@ func setAddress(t *schedule.TheaterRecord, value string) {
 		t.PostalCode = strings.ReplaceAll(m[2], " ", "")
 		t.City = clean(m[3])
 	}
+	// Cinéode publishes no postal code for these two cinemas.
 	if t.City == "" {
 		switch t.ProviderID {
 		case "991":
-			t.City = "Montmirail"
+			t.City, t.PostalCode = "Montmirail", "51210"
 		case "4386":
-			t.City = "Plateau d'Hauteville"
+			t.City, t.PostalCode = "Plateau d'Hauteville", "01110"
 		}
 	}
 }
@@ -472,6 +474,39 @@ func nodes(n *html.Node, match func(*html.Node) bool) []*html.Node {
 	}
 	walk(n)
 	return result
+}
+
+// textLines returns the non-empty cleaned lines of n, as split by its line
+// breaks and block elements.
+func textLines(n *html.Node) []string {
+	var lines []string
+	var line strings.Builder
+	flush := func() {
+		if text := clean(line.String()); text != "" {
+			lines = append(lines, text)
+		}
+		line.Reset()
+	}
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			line.WriteString(n.Data)
+			line.WriteByte(' ')
+		}
+		breaks := n.Type == html.ElementNode && (n.Data == "br" || n.Data == "div" || n.Data == "p" || n.Data == "li" || n.Data == "blockquote")
+		if breaks {
+			flush()
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+		if breaks {
+			flush()
+		}
+	}
+	walk(n)
+	flush()
+	return lines
 }
 func nodeText(n *html.Node) string {
 	var b strings.Builder

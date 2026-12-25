@@ -173,10 +173,29 @@ func (cache *showingsParseCache) text(node *html.Node) string {
 }
 
 func ParseShowings(r io.Reader, cinema Cinema, serviceDate string) ([]schedule.ShowtimeRecord, error) {
-	return parseShowings(r, cinema, serviceDate, nil)
+	records, _, err := parseShowings(r, cinema, serviceDate)
+	return records, err
 }
 
-func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *bool) ([]schedule.ShowtimeRecord, error) {
+// showingsPage tells how much of a page its records cover.
+type showingsPage struct {
+	// complete is false when the page lists showings the records lack.
+	complete bool
+	// outsideDay counts the showings left out because they start between 02:01
+	// and 07:59, when no cinema is open: UGC typos whose real time is unknown.
+	outsideDay int
+}
+
+func parseShowings(r io.Reader, cinema Cinema, serviceDate string) ([]schedule.ShowtimeRecord, showingsPage, error) {
+	var page showingsPage
+	records, err := parseShowingsPage(r, cinema, serviceDate, &page)
+	if err != nil {
+		return nil, showingsPage{}, err
+	}
+	return records, page, nil
+}
+
+func parseShowingsPage(r io.Reader, cinema Cinema, serviceDate string, page *showingsPage) ([]schedule.ShowtimeRecord, error) {
 	root, err := html.Parse(io.LimitReader(r, 8<<20))
 	if err != nil {
 		return nil, newShowingsParseError(ParseReasonDocumentParse, fmt.Errorf("parse showings: %w", err))
@@ -189,9 +208,7 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 	if err := validateShowingOwnership(root, cache, derivedFilmIDs, identitylessPackages); err != nil {
 		return nil, err
 	}
-	if complete != nil {
-		*complete = len(identitylessPackages) == 0 && !strings.Contains(strings.ToLower(cache.text(root)), "prochaine séance")
-	}
+	page.complete = len(identitylessPackages) == 0 && !strings.Contains(strings.ToLower(cache.text(root)), "prochaine séance")
 	location, err := scheduleLocation()
 	if err != nil {
 		return nil, newShowingsParseError(ParseReasonTimezoneUnavailable, err)
@@ -229,6 +246,11 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 		selection, directors := blockSelection(block, cache), blockDirectors(block, cache)
 		for _, button := range buttons {
 			record, buttonErr := parseShowingButton(button, cinema.ProviderID, filmID, serviceDate, date, location, title, runtime, poster, cache)
+			if parseReasonFromError(buttonErr) == ParseReasonShowingOutsideCinemaDay {
+				page.outsideDay++
+				page.complete = false
+				continue
+			}
 			if buttonErr != nil {
 				err = buttonErr
 				return
@@ -250,10 +272,8 @@ func parseShowings(r io.Reader, cinema Cinema, serviceDate string, complete *boo
 	if err != nil {
 		return nil, err
 	}
-	if len(records) == 0 && !hasEmptyScheduleMarker(root) {
-		if complete != nil {
-			*complete = false
-		}
+	if len(records) == 0 && page.outsideDay == 0 && !hasEmptyScheduleMarker(root) {
+		page.complete = false
 		if hasOnlyIdentitylessPackageBlocks(root, identitylessPackages) {
 			return records, nil
 		}

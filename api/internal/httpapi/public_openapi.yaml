@@ -324,7 +324,7 @@ paths:
             enum: [title_asc, title_desc, release_date_desc, runtime_asc, runtime_desc, showtimes_desc]
         - name: genres
           in: query
-          description: Genres séparés par des virgules (100 au plus, voir `available_genres`).
+          description: Genres séparés par des virgules (100 au plus, voir `available_genres`). Les variantes d’écriture d’un genre sont acceptées.
           schema:
             type: string
         - name: directors
@@ -1193,6 +1193,7 @@ components:
           format: date
         genres:
           type: array
+          description: Genres sous leur libellé commun à tous les cinémas (`Famille` pour `Familial`), le même que dans `available_genres`. Une séance sans film (`non_film`) garde ceux de sa source.
           items:
             type: string
         directors:

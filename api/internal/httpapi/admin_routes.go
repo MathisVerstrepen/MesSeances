@@ -47,6 +47,7 @@ func (a *adminAPI) routes(router chi.Router) {
 		router.With(a.requireOrigin).Post("/local-movie-groups/{localMovieID}/members", a.addLocalMovieMembers)
 		router.With(a.requireOrigin).Post("/local-movie-groups/{localMovieID}/unmerge", a.unmergeLocalMovie)
 		router.With(a.requireOrigin).Post("/local-movie-groups/{localMovieID}/merge-groups", a.mergeLocalMovieGroups)
+		router.With(a.requireOrigin).Post("/local-movie-groups/{localMovieID}/match", a.matchLocalMovieGroup)
 		router.Get("/syncs", a.syncStatus)
 		router.With(a.requireOrigin).Post("/syncs/{target}", a.startSync)
 		router.Get("/sync-sources", a.syncSources)

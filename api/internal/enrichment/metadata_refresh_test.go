@@ -3,6 +3,7 @@ package enrichment
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -87,6 +88,22 @@ func TestMetadataRefreshFetchesDistinctIDsAndPublishesAllCurrentFields(t *testin
 	}
 	if !store.published[1].FetchedAt.Equal(now) || !store.published[1].RefreshAfter.Equal(now.Add(metadataTTL)) {
 		t.Fatalf("unchanged metadata freshness=%+v", store.published[1])
+	}
+}
+
+func TestMetadataRefreshSpokenLanguages(t *testing.T) {
+	details := tmdb.Details{ID: 42, Title: "Film", OriginalTitle: "Film", OriginalLanguage: "fr"}
+	store := &metadataRefreshStore{ids: []int64{42}, metadata: map[int64]Metadata{42: metadataFromDetails(details, 0, matcherNow.Add(-time.Hour))}}
+	details.SpokenLanguages = []string{"fr"}
+	provider := &metadataRefreshProvider{results: map[int64]metadataDetailsResult{42: {details: details}}}
+	summary, err := NewMetadataRefreshService(store, provider, func() time.Time { return matcherNow }, nil).Refresh(t.Context())
+	if err != nil || summary != (MetadataRefreshSummary{Processed: 1, Updated: 1}) || !slices.Equal(store.published[0].SpokenLanguages, []string{"fr"}) {
+		t.Fatalf("summary=%+v published=%+v err=%v", summary, store.published, err)
+	}
+	invalid := store.published[0]
+	invalid.SpokenLanguages = []string{"FR"}
+	if validateMetadata(invalid) == nil {
+		t.Fatal("invalid spoken language accepted")
 	}
 }
 

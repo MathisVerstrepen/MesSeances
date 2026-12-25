@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -256,6 +257,70 @@ func (s *PostgresStore) MergeLocalMovieGroups(ctx context.Context, targetID int6
 			advanceVersion: true,
 			mapCommitError: func(err error) error {
 				return localMovieWriteError("commit local movie group merge failed", err)
+			},
+		}, nil
+	})
+}
+
+// MatchLocalMovieGroup dissolves a group and matches all its members to one
+// TMDB movie at once. Members are read from the public sources rather than the
+// active schedule: one left out would keep a page of its own, and the group's
+// page with it when that member is the primary. An earlier rejection of a
+// member gives way to this decision.
+func (s *PostgresStore) MatchLocalMovieGroup(ctx context.Context, id int64, metadata Metadata, now time.Time) error {
+	if id <= 0 || now.IsZero() || validateMetadata(metadata) != nil {
+		return ErrLocalMovieInvalid
+	}
+	return s.withWriteTransaction(ctx, "begin local movie match failed", func(ctx context.Context, tx pgx.Tx, _ int64) (*writeFinalization, error) {
+		var lockedID int64
+		if err := tx.QueryRow(ctx, "SELECT id FROM local_movie_groups WHERE id=$1 FOR UPDATE", id).Scan(&lockedID); errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrLocalMovieNotFound
+		} else if err != nil {
+			return nil, fmt.Errorf("lock local movie group failed")
+		}
+		rows, err := tx.Query(ctx, `SELECT source.source_provider, source.source_movie_id, source.title, source.runtime_minutes
+FROM local_movie_group_members member
+JOIN public_movie_sources source ON source.source_provider=member.source_provider AND source.source_movie_id=member.source_movie_id
+WHERE member.local_movie_id=$1
+ORDER BY source.source_provider, source.source_movie_id`, lockedID)
+		if err != nil {
+			return nil, fmt.Errorf("read local movie members failed")
+		}
+		type member struct {
+			LocalMovieSource
+			title   string
+			runtime int
+		}
+		members, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (member, error) {
+			var item member
+			err := row.Scan(&item.SourceProvider, &item.SourceMovieID, &item.title, &item.runtime)
+			return item, err
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read local movie members failed")
+		}
+		if len(members) == 0 {
+			return nil, ErrLocalMovieConflict
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM local_movie_groups WHERE id=$1", lockedID); err != nil {
+			return nil, fmt.Errorf("delete local movie group failed")
+		}
+		if err := writeMetadata(ctx, tx, metadata); err != nil {
+			return nil, err
+		}
+		for _, item := range members {
+			if _, err := tx.Exec(ctx, `INSERT INTO movie_matches (source_provider, source_movie_id, metadata_provider, status, metadata_movie_id, score, normalized_source_title, source_runtime_minutes, candidates, evaluated_at, retry_after, updated_at, decision_origin)
+VALUES ($1,$2,'tmdb','matched',$3,1,$4,$5,'[]',$6,$7,$6,'admin')
+ON CONFLICT (source_provider, source_movie_id, metadata_provider) DO UPDATE SET status=EXCLUDED.status, metadata_movie_id=EXCLUDED.metadata_movie_id, score=EXCLUDED.score, normalized_source_title=EXCLUDED.normalized_source_title, source_runtime_minutes=EXCLUDED.source_runtime_minutes, evaluated_at=EXCLUDED.evaluated_at, retry_after=EXCLUDED.retry_after, updated_at=EXCLUDED.updated_at, decision_origin=EXCLUDED.decision_origin`,
+				item.SourceProvider, item.SourceMovieID, metadata.ProviderMovieID, NormalizeTitle(item.title), item.runtime, now, metadata.RefreshAfter); err != nil {
+				return nil, localMovieWriteError("write local movie member match failed", err)
+			}
+		}
+		return &writeFinalization{
+			reconcileError: "reconcile public movies after local group match",
+			advanceVersion: true,
+			mapCommitError: func(err error) error {
+				return localMovieWriteError("commit local movie group match failed", err)
 			},
 		}, nil
 	})

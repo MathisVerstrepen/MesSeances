@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +56,8 @@ type Details struct {
 	Runtime             int
 	Genres              []string
 	Directors           []Person
+	// SpokenLanguages is empty when TMDB lists none or an unreadable one.
+	SpokenLanguages []string
 }
 
 // Person is a TMDB person credited on a movie.
@@ -63,7 +66,10 @@ type Person struct {
 	Name string `json:"name"`
 }
 
-const maxDirectors = 16
+const (
+	maxDirectors       = 16
+	maxSpokenLanguages = 32
+)
 
 type video struct {
 	Key      string `json:"key"`
@@ -77,6 +83,7 @@ type movieDetailsResponse struct {
 	ExternalIDs      json.RawMessage `json:"external_ids"`
 	Translations     json.RawMessage `json:"translations"`
 	Credits          json.RawMessage `json:"credits"`
+	SpokenLanguages  json.RawMessage `json:"spoken_languages"`
 	Adult            *bool           `json:"adult"`
 	ID               int64           `json:"id"`
 	IMDBID           string          `json:"imdb_id"`
@@ -240,6 +247,7 @@ func (c *Client) Details(ctx context.Context, id int64) (Details, error) {
 	}
 	details.Adult = response.Adult
 	details.Directors = selectDirectors(response.Credits)
+	details.SpokenLanguages = selectSpokenLanguages(response.SpokenLanguages)
 	var externalIDs struct {
 		ID         *int64 `json:"id"`
 		WikidataID string `json:"wikidata_id"`
@@ -377,6 +385,27 @@ func selectDirectors(raw json.RawMessage) []Person {
 	return directors
 }
 
+// selectSpokenLanguages reads the ISO 639-1 codes in TMDB order. A single
+// unreadable entry yields none: a partial list would misname the languages.
+func selectSpokenLanguages(raw json.RawMessage) []string {
+	var spoken []struct {
+		Code string `json:"iso_639_1"`
+	}
+	if len(raw) == 0 || json.Unmarshal(raw, &spoken) != nil || len(spoken) > maxSpokenLanguages {
+		return []string{}
+	}
+	languages := make([]string, 0, len(spoken))
+	for _, language := range spoken {
+		if !ValidLanguageCode(language.Code) {
+			return []string{}
+		}
+		if !slices.Contains(languages, language.Code) {
+			languages = append(languages, language.Code)
+		}
+	}
+	return languages
+}
+
 func readablePersonName(name string) bool {
 	if !validText(name, 256) {
 		return false
@@ -422,9 +451,11 @@ func selectTrailerYouTubeKey(videos []video, language string) string {
 }
 
 func validOriginalLanguage(value string) bool {
-	if value == "" {
-		return true
-	}
+	return value == "" || ValidLanguageCode(value)
+}
+
+// ValidLanguageCode reports a lowercase two-letter language code.
+func ValidLanguageCode(value string) bool {
 	return len(value) == 2 && value[0] >= 'a' && value[0] <= 'z' && value[1] >= 'a' && value[1] <= 'z'
 }
 

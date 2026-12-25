@@ -87,10 +87,10 @@ func TestCensusSourceFactsMetadataAndStableKeys(t *testing.T) {
 		if g.calls[th.ProviderID+"/seances"] != 1 {
 			t.Fatal("programme request duplicated")
 		}
-		if th.ProviderID == "991" && (th.City != "Montmirail" || th.Address != "" || th.PostalCode != "") {
+		if th.ProviderID == "991" && (th.City != "Montmirail" || th.Address != "" || th.PostalCode != "51210") {
 			t.Fatal("unknown address invented")
 		}
-		if th.ProviderID == "4386" && (th.City != "Plateau d'Hauteville" || th.Address != "D'HAUTEVILLE" || th.PostalCode != "") {
+		if th.ProviderID == "4386" && (th.City != "Plateau d'Hauteville" || th.Address != "D'HAUTEVILLE" || th.PostalCode != "01110") {
 			t.Fatal("partial address lost")
 		}
 		if th.ProviderID != "4640" && th.ProviderID != "597" && (th.AvailableDates == nil || len(th.AvailableDates) != 0) {
@@ -364,6 +364,37 @@ func TestMetadataPrecedenceSentinelAndFailure(t *testing.T) {
 	}
 	if safeAddress("12 rue Brinon, 02300 Chauny", "592") == "" {
 		t.Fatal("own address sentinel rejected")
+	}
+}
+
+// The contact page can put a comma after the street number and unrelated text
+// on the line below the city, which must not become part of the city.
+func TestContactAddressOnSeparateLines(t *testing.T) {
+	g := newFixtureGetter()
+	g.change = func(id, route string, b []byte) ([]byte, error) {
+		if id != "981" {
+			return b, nil
+		}
+		switch route {
+		case "seances":
+			return fixturePage(id, "", ""), nil
+		case "infos-cine":
+			return []byte(`<html><body><script>Adresse : </strong><span>Place Yves Brinon</span><br><span>02300 Chauny</span></script></body></html>`), nil
+		}
+		return []byte(`<html><body><div class="page cadre"><div><strong>Cin&eacute;ma</strong></div>
+<div><span>7, rue Emile Planchon</span></div>
+<div><span>34190 Ganges</span></div>
+<div><span>&nbsp;</span></div>
+<div><span>Propri&eacute;t&eacute; de la <strong>Communaut&eacute; de communes</strong>.</span></div></div></body></html>`), nil
+	}
+	d, _, err := Sync(t.Context(), g, SyncOptions{From: "2026-10-16", Now: fixtureNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, th := range d.Theaters {
+		if th.ProviderID == "981" && (th.Address != "7, rue Emile Planchon" || th.PostalCode != "34190" || th.City != "Ganges") {
+			t.Fatal("contact address", th)
+		}
 	}
 }
 

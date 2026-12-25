@@ -77,7 +77,9 @@ type PublicMovieRecord struct {
 	MetacriticID           string
 	SensCritiqueID         int64
 	OriginalLanguage       string
-	UpdatedAt              time.Time
+	// SpokenLanguages are the TMDB spoken languages, empty when unknown.
+	SpokenLanguages []string
+	UpdatedAt       time.Time
 	// LiveShowKind and LiveShowInstitution are derived from the sources when
 	// the snapshot view is built.
 	LiveShowKind        string
@@ -229,6 +231,7 @@ func cloneDataset(in Dataset) Dataset {
 	for i := range out.PublicMovies {
 		out.PublicMovies[i].Trailer = cloneTrailer(in.PublicMovies[i].Trailer)
 		out.PublicMovies[i].Genres = append([]string(nil), in.PublicMovies[i].Genres...)
+		out.PublicMovies[i].SpokenLanguages = append([]string(nil), in.PublicMovies[i].SpokenLanguages...)
 	}
 	out.MovieSources = append([]PublicMovieSourceRecord(nil), in.MovieSources...)
 	for i := range out.MovieSources {

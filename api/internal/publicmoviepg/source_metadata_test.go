@@ -1,6 +1,10 @@
 package publicmoviepg
 
-import "testing"
+import (
+	"testing"
+
+	"messeances/api/internal/liveshow"
+)
 
 func titledSource(provider, id, title string, runtime int) *source {
 	return &source{key: sourceKey{provider: provider, id: id}, title: title, runtime: runtime}
@@ -103,11 +107,95 @@ func TestChooseMetadataTMDBTitleAndRuntimeStillWin(t *testing.T) {
 		titledSource("veo", "2", "Rbo 2026 Carmen", 190),
 		titledSource("scare", "3", "Rbo 2026 Carmen", 190),
 	}}
+	for _, item := range component.members {
+		item.show, item.live = liveshow.Parse(item.key.provider, item.title, item.genres)
+	}
 	chosen := chooseMetadata(component, tmdbMetadata{title: "Royal Ballet & Opera 2026/27: Carmen", runtime: 0})
 	if chosen.title != "Royal Ballet & Opera 2026/27: Carmen" || chosen.runtime != 190 {
 		t.Fatalf("title=%q runtime=%d", chosen.title, chosen.runtime)
 	}
 	if chosen = chooseMetadata(component, tmdbMetadata{title: "Carmen", runtime: 210}); chosen.runtime != 210 {
 		t.Fatalf("runtime=%d", chosen.runtime)
+	}
+}
+
+func TestChooseMetadataPrefersTheTitleCinemasAgreeOn(t *testing.T) {
+	tmdbTitle := func(title, original, language string) tmdbMetadata {
+		return tmdbMetadata{title: title, originalTitle: original, originalLanguage: &language}
+	}
+	untranslated := tmdbTitle("Trefliki ratują Święta", "Trefliki ratują Święta", "pl")
+	misnamed := tmdbTitle("Le Vaisseau fantôme", "風の谷のナウシカ", "ja")
+	tests := []struct {
+		name    string
+		tmdb    tmdbMetadata
+		sources []string
+		want    string
+	}{
+		{"no French title", untranslated, []string{"IL FAUT SAUVER NOEL !", "Il faut sauver Noël"}, "Il faut sauver Noël"},
+		{"no French title, one source", untranslated, []string{"Il faut sauver Noël"}, untranslated.title},
+		{"no French title, one source uses it", untranslated, []string{"Il faut sauver Noël", "Il faut sauver Noël", "TREFLIKI RATUJA SWIETA"}, untranslated.title},
+		{"no French title, no majority", untranslated, []string{"Il faut sauver Noël", "Il faut sauver Noël", "Sauver Noël", "Noël"}, untranslated.title},
+		{"no French title, event prefix outvoted", untranslated, []string{"Ma mini-séance Il faut sauver Noël", "Il faut sauver Noël", "IL FAUT SAUVER NOEL"}, "Il faut sauver Noël"},
+		{"wrong French title", misnamed, []string{"NAUSICAA DE LA VALLEE DU VENT", "Nausicaä de la vallée du vent", "Nausicaa de la vallée du vent"}, "Nausicaä de la vallée du vent"},
+		{"French title, two sources", misnamed, []string{"Nausicaä de la vallée du vent", "Nausicaä de la vallée du vent"}, misnamed.title},
+		{"French film under its English title", tmdbTitle("The human factor", "Le facteur humain", "fr"), []string{"Le Facteur Humain", "LE FACTEUR HUMAIN", "Le Facteur Humain"}, "Le Facteur Humain"},
+		{"French film, two sources", tmdbTitle("Mr. Klein", "Mr. Klein", "fr"), []string{"Monsieur Klein", "Monsieur Klein"}, "Mr. Klein"},
+		{"words added", tmdbTitle("Spectre", "Spectre", "en"), []string{"007 SPECTRE", "007 Spectre"}, "Spectre"},
+		{"words dropped", tmdbTitle("Jim Queen à la recherche de la Chloroqueer", "Jim Queen à la recherche de la Chloroqueer", "fr"), []string{"Jim Queen", "Jim Queen", "JIM QUEEN"}, "Jim Queen à la recherche de la Chloroqueer"},
+		{"ampersand", tmdbTitle("Thelma & Louise", "Thelma & Louise", "en"), []string{"Thelma et Louise", "THELMA ET LOUISE"}, "Thelma & Louise"},
+		{"split word", tmdbTitle("The DiamondDust Rebellion", "The DiamondDust Rebellion", "ja"), []string{"The Diamond Dust Rebellion", "The Diamond Dust Rebellion"}, "The DiamondDust Rebellion"},
+		{"letters without an accent", tmdbTitle("Çatlı 2", "Çatlı 2", "tr"), []string{"CATLI 2", "CATLI 2"}, "Çatlı 2"},
+		{"no source title", untranslated, []string{"", " "}, untranslated.title},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			members := make([]*source, len(test.sources))
+			for index, title := range test.sources {
+				members[index] = titledSource("veo", string(rune('a'+index)), title, 90)
+			}
+			if got := chooseMetadata(&component{tmdbID: 42, members: members}, test.tmdb).title; got != test.want {
+				t.Fatalf("title=%q want=%q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestChooseMetadataPrefersTheRuntimeCinemasAgreeOn(t *testing.T) {
+	tests := []struct {
+		name    string
+		tmdb    int
+		sources []int
+		want    int
+	}{
+		{"programme named after its short", 7, []int{41, 41}, 41},
+		{"programme, one source", 2, []int{37}, 37},
+		{"programme, some sources time the short", 26, []int{26, 26, 44, 44, 44, 45, 0}, 44},
+		{"programme, most sources time the short", 26, []int{26, 26, 26, 44, 44}, 26},
+		{"short, one source times it shorter", 25, []int{9}, 25},
+		{"short, close runtime", 26, []int{36}, 26},
+		{"wrong feature runtime", 90, []int{117, 117, 118}, 117},
+		{"feature shorter in cinemas", 95, []int{81, 82, 81, 0}, 81},
+		{"feature, two sources", 90, []int{117, 117}, 90},
+		{"feature, no majority", 153, []int{182, 182, 182, 153, 153, 153}, 153},
+		{"feature, close runtime", 100, []int{110, 110, 110}, 100},
+		{"no source runtime", 7, []int{0, 0}, 7},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			members := make([]*source, len(test.sources))
+			for index, runtime := range test.sources {
+				members[index] = titledSource("veo", string(rune('a'+index)), "Film", runtime)
+			}
+			if got := chooseMetadata(&component{tmdbID: 42, members: members}, tmdbMetadata{title: "Film", runtime: test.tmdb}).runtime; got != test.want {
+				t.Fatalf("runtime=%d want=%d", got, test.want)
+			}
+		})
+	}
+
+	live := titledSource("ugc", "1", "RBO 2026 CARMEN", 190)
+	live.live = true
+	members := []*source{live, titledSource("veo", "2", "Carmen", 190), titledSource("scare", "3", "Carmen", 190)}
+	if got := chooseMetadata(&component{tmdbID: 42, members: members}, tmdbMetadata{title: "Carmen", runtime: 210}).runtime; got != 210 {
+		t.Fatalf("live show runtime=%d", got)
 	}
 }

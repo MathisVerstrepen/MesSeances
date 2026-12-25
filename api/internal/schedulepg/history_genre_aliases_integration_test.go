@@ -40,7 +40,7 @@ func TestHistoryGenreAliasesIntegration(t *testing.T) {
 		{"Court-métrage", []string{"Court-métrage", "Courts-Métrages", "Court-metrage"}},
 		{"Ballet", []string{"Ballet", "Ballets"}},
 		{"Comédie musicale", []string{"Comédie musicale", "Musical"}},
-		{"Événement sportif", []string{"Évènement sportif", "Sport event", "Événement sportif"}},
+		{"Événement sportif", []string{"Évènement sportif", "Sport event", "Sport", "Événement sportif"}},
 		{"Spectacle", []string{"Spectacle", "Show"}},
 		{"Théâtre", []string{"Théâtre", "Theatre"}},
 		{"Espionnage", []string{"Espionnage", "Tous les films d’espionnage du moment"}},

@@ -30,6 +30,7 @@ scripts/admin-api approve <provider> <source_id> <tmdb_id>
 scripts/admin-api reject <provider> <source_id>
 scripts/admin-api correct <provider> <source_id> <tmdb_id> <updated_at>
 scripts/admin-api unmatch <provider> <source_id> <updated_at>
+scripts/admin-api match-group <local-film-n> <tmdb_id>    # whole local group to TMDB
 scripts/admin-api movie-search "<titre>" [limit]          # published pages: id, updated_at, values.non_film
 scripts/admin-api movies-by-class <film|hidden|activity|talk|stage|screening>   # pages by effective session class
 scripts/admin-api non-film <movie_id> <class|film|auto> <updated_at>
@@ -69,7 +70,7 @@ Pipe JSON through `jq` to keep context small, e.g. `scripts/admin-api matches un
    - **reject**: the source is not a film in TMDB (events, opera/ballet broadcasts, concert, marathon/bundle sessions, short-film programs). See "Events and films absent from TMDB".
    - **non-film** instead of reject when the session is not an ordinary film: a room rental, privatisation, private event, blocked room or box-office entry is `hidden:rental`, `hidden:closure` or `hidden:technical` (never published); a game, quiz, VR, karaoke, workshop, animation, exhibition, visit or meeting is `activity:<kind>`; a talk without a film is `talk:lecture` or `talk:encounter`; a show performed on site (not broadcast) is `stage:show`, `stage:comedy` or `stage:hypnosis` (these three stay on cinema programmes with a badge). A travel film lecture (Connaissance du Monde, Altaïr) is `screening:film_lecture` and a surprise film `screening:surprise`: they stay in the catalog with a badge. A film with an extra (team visit, debate, masterclass) stays a film. Find the page with `movie-search`, then `non-film <id> <class> <updated_at>`; the source leaves this queue. `film` forces a film the classifier got wrong, `auto` restores the automatic class.
    - **leave unresolved and report** anything ambiguous: two plausible films, same-title remakes, missing runtime and no other signal, unclear event vs film.
-4. Use `correct` only for `matched` items the user asked to fix, and `unmatch` for `matched` items the user asked to mark non-TMDB (a live show matched to an older production, an unrelated homonym). Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
+4. Use `correct` only for `matched` items the user asked to fix, or for a `rejected` film TMDB has listed since, and `unmatch` for `matched` items the user asked to mark non-TMDB (a live show matched to an older production, an unrelated homonym). Pass the item's `updated_at` verbatim; a `409 review_conflict` means it changed or is locally merged: re-read, never retry blindly.
 5. Do not batch more than ~25 mutations without a progress line to the user. Send them one after the other: each takes about 4 s, so run a batch in the background. Stop on repeated `5xx`/`502 tmdb_failed`/`503`.
 
 ## Posters
@@ -84,9 +85,8 @@ How to read them:
 - The title in its original language on the poster is a good query for `search` (*Nuit de carnaval*, « Карнавальная ночь »).
 - For a stage or opera recording, the poster names the company and the season: match only that production.
 - Before approving such a recording, run `movie-search`: other cinemas' screenings may already share a page made by a local movie group, without TMDB (`get /local-movie-groups`). A source can also sit on the group's page without being a member, through the automatic event grouping (LE CID at a SCARE cinema): approving it alone takes it off that page. Approving then makes a second page. Report it and let the user choose between the group and TMDB. To move the group to TMDB:
-  1. Save its members, then `post /local-movie-groups/local-film-<n>/unmerge` (the full `local-film-<n>` ID; the bare number is a 400).
-  2. Approve its members one by one. As soon as one that names the institution ("(Comédie-Française)") is matched, its other labelled sources follow it to the same page, even the rejected and unscheduled ones. A `409` on a source whose runtime changed is therefore harmless.
-  3. Check that one page is left, that its upcoming screenings add up, and that the old addresses redirect. A bare title out of the schedule with another runtime can stay alone on a page without upcoming screenings.
+  1. Save its members (`get /local-movie-groups`), then `match-group local-film-<n> <tmdb_id>`. It matches every member at once, those that left the schedule and those rejected earlier included. Do not `unmerge` and approve one by one: each member out of the schedule would keep a page of its own, and the group's address with it when that member is the `primary`.
+  2. Check that one page is left, that its upcoming screenings add up, and that the old addresses redirect.
 - A poster shared by a retrospective says nothing about the film: use the title and the runtime.
 
 About a third of the queue has no source poster, mostly SCARE one-off sessions, TicketingCiné and Notre-Billetterie. They need another signal.
@@ -135,6 +135,7 @@ A command only holds the films without `CHECK`. A first run reads about 300 page
 Before running a command, read its lines:
 
 - Under "unless TMDB has the film", the matcher's candidates are listed: when one of them is the film, approve the sources instead of grouping them (*Le Chat chapeauté*, *Jupiter*).
+- The matcher ignores grouped sources, so a film TMDB lists later gets a second page from its other sources. When a TMDB page and a group share a title and a runtime, propose `match-group`.
 - `same overview` is the best proof, `same runtime` alone is not one: film lectures all last 90 or 120 minutes.
 - Connaissance du Monde and Altaïr both have a film on Bolivia, Brittany or Canada, and two opera houses may show the same work: never join two different labels. A title without a label (*Canada, Terre des grands espaces*) belongs to the series whose subtitle it repeats.
 - The same work in two seasons makes two groups: compare the dates and the runtimes. When a film fits two groups of the same show, the two groups may have to be merged (`merge-groups`): ask.

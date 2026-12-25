@@ -435,14 +435,7 @@ func availableMovieCatalogGenres(movies []catalogGroupedMovie) []string {
 	genres := make([]string, 0)
 	for _, movie := range movies {
 		for _, genre := range movie.item.Genres {
-			duplicate := false
-			for _, available := range genres {
-				if strings.EqualFold(available, genre) {
-					duplicate = true
-					break
-				}
-			}
-			if !duplicate {
+			if !hasPublicGenre(genres, genre) {
 				genres = append(genres, genre)
 			}
 		}
@@ -473,15 +466,14 @@ func filterCatalogMovies(movies []catalogGroupedMovie, genres []string, duration
 	return filtered
 }
 
+// movieMatchesCatalogGenres accepts the source spellings of older links: a
+// compound genre selects the movies carrying all its parents, and a placeholder
+// selects none.
 func movieMatchesCatalogGenres(movie MovieCatalogItem, selected []string) bool {
-	for _, genre := range movie.Genres {
-		for _, requested := range selected {
-			if strings.EqualFold(genre, requested) {
-				return true
-			}
-		}
-	}
-	return false
+	return slices.ContainsFunc(selected, func(requested string) bool {
+		parents := publicGenres([]string{requested})
+		return len(parents) > 0 && !slices.ContainsFunc(parents, func(parent string) bool { return !hasPublicGenre(movie.Genres, parent) })
+	})
 }
 
 func movieMatchesCatalogDuration(runtime int, duration MovieCatalogDuration) bool {
