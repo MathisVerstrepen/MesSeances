@@ -132,6 +132,15 @@ function applyTyped(keepInvalid: boolean) {
   if (time !== null && time !== entry.value.draft.time) emit('time', time)
   if (keepInvalid) emit('typed')
 }
+
+/** An invalid time is kept as a change, which the save refuses with its error. */
+function applyBeforeSave() {
+  if (typed.value === null) return
+  const time = parseClockInput(typed.value) ?? typed.value.trim()
+  stopTyping()
+  if (time !== entry.value.draft.time) emit('time', time)
+  emit('typed')
+}
 </script>
 
 <template>
@@ -186,6 +195,8 @@ function applyTyped(keepInvalid: boolean) {
         :aria-invalid="invalid"
         @keydown.enter.prevent.stop="applyTyped(true)"
         @keydown.esc.prevent.stop="cancelTyping"
+        @keydown.ctrl.s="applyBeforeSave"
+        @keydown.meta.s="applyBeforeSave"
         @blur="applyTyped(false)"
       >
       <button

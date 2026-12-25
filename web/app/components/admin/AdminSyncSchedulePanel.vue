@@ -245,6 +245,8 @@ const small =
             :aria-describedby="fieldErrors.time ? 'schedule-time-error' : undefined"
             @change="applyTime"
             @keydown.enter.prevent="applyTime"
+            @keydown.ctrl.s="applyTime"
+            @keydown.meta.s="applyTime"
           >
           <button
             v-for="minutes in [-5, 5]"

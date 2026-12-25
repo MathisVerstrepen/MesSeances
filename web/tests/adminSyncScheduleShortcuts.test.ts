@@ -52,11 +52,25 @@ test('Ctrl+S and Cmd+S save, other browser shortcuts stay free', () => {
   )
 })
 
-test('no shortcut runs while typing', () => {
+test('only the save works while typing', () => {
   for (const key of ['n', 'e', '-', '/', 'Escape', 'ArrowDown', 'Enter'])
     assert.equal(readScheduleShortcut(press(key), 'field'), null)
   assert.equal(
     readScheduleShortcut(press('s', { ctrlKey: true }), 'field'),
+    'save',
+  )
+  assert.equal(
+    readScheduleShortcut(press('S', { metaKey: true }), 'field'),
+    'save',
+  )
+  assert.equal(readScheduleShortcut(press('s'), 'field'), null)
+  assert.equal(
+    readScheduleShortcut(press('a', { ctrlKey: true }), 'field'),
+    null,
+  )
+  // AltGr types a letter on some keyboards.
+  assert.equal(
+    readScheduleShortcut(press('s', { ctrlKey: true, altKey: true }), 'field'),
     null,
   )
 })

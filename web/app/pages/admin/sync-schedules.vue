@@ -29,7 +29,10 @@ import {
   type AdminSyncScheduleRow,
 } from '~/utils/adminSyncSchedulePlan'
 import { summarizeSourceRun } from '~/utils/adminSyncScheduleRuns'
-import { readScheduleShortcut } from '~/utils/adminSyncScheduleShortcuts'
+import {
+  readScheduleShortcut,
+  type AdminSyncScheduleShortcut,
+} from '~/utils/adminSyncScheduleShortcuts'
 import {
   ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
   ADMIN_SYNC_SCHEDULE_TARGETS,
@@ -274,8 +277,22 @@ function removeChecked() {
   for (const { entry } of checkedRows.value) removeRow(entry)
 }
 
+/** What had the focus when the save was asked for: fields lock meanwhile. */
+let saveOrigin: Element | null = null
+
+async function returnFocus() {
+  await nextTick()
+  if (
+    document.activeElement === document.body &&
+    saveOrigin instanceof HTMLElement &&
+    saveOrigin.isConnected
+  )
+    saveOrigin.focus({ preventScroll: true })
+}
+
 async function saveAll() {
   await save()
+  void returnFocus()
   const refused = rows.value.find((row) => row.entry.error)
   if (!refused) return
   await nextTick()
@@ -284,6 +301,7 @@ async function saveAll() {
 
 function requestSave() {
   if (saving.value || !pendingEntries.value.length) return
+  saveOrigin = document.activeElement
   if (removedSchedules.value.length) confirmingDeletion.value = true
   else void saveAll()
 }
@@ -317,10 +335,19 @@ function readFocus(target: EventTarget | null) {
   return target.closest('button, a') ? 'control' : 'other'
 }
 
+/** The save also works in the panel when it is a dialog, not in another one. */
+function isBlockedByDialog(shortcut: AdminSyncScheduleShortcut) {
+  return [...document.querySelectorAll('dialog[open]')].some(
+    (dialog) => shortcut !== 'save' || !dialog.contains(panelTitle.value),
+  )
+}
+
 function runShortcut(event: KeyboardEvent) {
-  if (event.defaultPrevented || document.querySelector('dialog[open]')) return
+  if (event.defaultPrevented) return
   const shortcut = readScheduleShortcut(event, readFocus(event.target))
-  if (!shortcut || !loaded.value) return
+  // The browser never offers to save the page itself.
+  if (shortcut === 'save') event.preventDefault()
+  if (!shortcut || !loaded.value || isBlockedByDialog(shortcut)) return
   const row = rows.value.find((item) => item.key === currentKey.value)
   const inTable = document.activeElement?.closest('[data-schedule-key]')
   if (shortcut === 'close') {

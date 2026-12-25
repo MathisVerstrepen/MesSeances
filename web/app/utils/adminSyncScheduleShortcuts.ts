@@ -36,16 +36,17 @@ const SHORTCUTS = new Map<string, AdminSyncScheduleShortcut>([
 const CONTROL_KEYS = new Set(['Enter', ' '])
 
 /**
- * The action of a key press. Nothing while typing in a field; on a button or a
- * link, Enter and Space keep activating it.
+ * The action of a key press. Only the save works while typing in a field; on a
+ * button or a link, Enter and Space keep activating it.
  */
 export function readScheduleShortcut(
   event: ShortcutKey,
   focus: 'field' | 'control' | 'other',
 ): AdminSyncScheduleShortcut | null {
-  if (focus === 'field' || event.altKey) return null
+  if (event.altKey) return null
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
   if (event.ctrlKey || event.metaKey) return key === 's' ? 'save' : null
+  if (focus === 'field') return null
   if (focus === 'control' && CONTROL_KEYS.has(key)) return null
   return SHORTCUTS.get(key) ?? null
 }

@@ -222,10 +222,83 @@ test('sync schedules are managed from the keyboard and in bulk', async ({
   await expect(page.getByText('2 modifications')).toBeVisible()
   // Letters typed in the search field are not shortcuts: no panel opened.
   await expect(page.getByRole('heading', { name: 'UGC' })).toHaveCount(0)
-  await page.getByRole('searchbox').blur()
   await page.keyboard.press('Control+s')
   await expect(page.getByText('2 enregistrées')).toBeVisible()
   expect(state.writes.toSorted()).toEqual(['PUT pathe/2', 'PUT ugc/1'])
+})
+
+test('sync schedules are saved from a field with Ctrl+S', async ({
+  page,
+}, info) => {
+  const state = await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  // Runs after the page: tells whether the browser would save the page.
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 's' && !event.defaultPrevented)
+        document.title = 'browser save'
+    })
+  })
+
+  // In the panel, a dialog on mobile: the time is taken without leaving it.
+  await row(page, 'UGC 01:00').click()
+  const time = page.getByLabel('Heure', { exact: true })
+  await time.fill('0h30')
+  await time.press('Control+s')
+  await expect(page.getByText('1 enregistrée')).toBeVisible()
+  await expect(time).toHaveValue('00:30')
+  await expect(time).toBeFocused()
+  expect(state.writes).toEqual(['PUT ugc/1'])
+  expect(state.schedules.find((item) => item.id === '1')?.schedule).toEqual({
+    kind: 'daily',
+    time: '00:30',
+  })
+
+  await time.fill('99')
+  await time.press('Meta+s')
+  await expect(page.getByText('1 refusée')).toBeAttached()
+  await expect(time).toHaveAttribute('aria-invalid', 'true')
+  await expect(time).toHaveValue('99')
+  expect(state.writes).toHaveLength(1)
+  await time.fill('0h30')
+  await time.press('Enter')
+
+  // A deletion still asks first, and Ctrl+S does not confirm it.
+  await page.getByRole('button', { name: 'Fermer' }).click()
+  await row(page, 'CGR 18:00').click()
+  await page.getByRole('button', { name: 'Supprimer la planification' }).click()
+  await page.keyboard.press('Control+s')
+  const dialog = page.getByRole('dialog', { name: 'Supprimer' })
+  await expect(dialog).toContainText('CGR 18:00')
+  await page.keyboard.press('Control+s')
+  await expect(dialog).toBeVisible()
+  expect(state.writes).toHaveLength(1)
+  await dialog.getByRole('button', { name: 'Supprimer et enregistrer' }).click()
+  await expect(row(page, 'CGR 18:00')).toHaveCount(0)
+  expect(state.writes).toEqual(['PUT ugc/1', 'DELETE cgr/3'])
+
+  // In the table; an invalid time stays pending while the others are saved.
+  if (info.project.name !== 'mobile') {
+    await row(page, 'UGC 00:30').getByRole('switch').click()
+    await page
+      .getByRole('button', { name: 'Modifier l’heure de Pathé 01:05' })
+      .click()
+    const typed = page.getByLabel('Heure de Pathé 01:05')
+    await typed.fill('25h')
+    await typed.press('Control+s')
+    await expect(page.getByText('1 refusée')).toBeVisible()
+    await expect(page.getByText('1 enregistrée')).toBeVisible()
+    await expect(row(page, 'Pathé 25h')).toBeFocused()
+    await page
+      .getByRole('button', { name: 'Modifier l’heure de Pathé 25h' })
+      .click()
+    await page.getByLabel('Heure de Pathé 25h').fill('1h20')
+    await page.getByLabel('Heure de Pathé 25h').press('Control+s')
+    await expect(page.getByText('1 enregistrée')).toBeVisible()
+    await expect(row(page, 'Pathé 01:20')).toBeFocused()
+    expect(state.writes.slice(2)).toEqual(['PUT ugc/1', 'PUT pathe/2'])
+  }
+  await expect(page).not.toHaveTitle('browser save')
 })
 
 test('sync schedules fit the screen width', async ({ page }) => {
