@@ -10,6 +10,7 @@ import {
   type AdminMovieSort,
   type AdminMovieSortDirection,
 } from '../types/api.ts'
+import { formatRuntime } from './formats.ts'
 import { isNonFilmToken, nonFilmTokenLabel } from './nonFilm.ts'
 
 export const ADMIN_MOVIE_PAGE_SIZE = 50
@@ -23,10 +24,21 @@ export const ADMIN_MOVIE_ROUTE_KEYS = [
   'override_status',
   'override_field',
   'non_film',
+  'view',
   'sort',
   'direction',
   'page',
 ] as const
+
+/** « Sans affiche » and « Incomplets » keep upcoming films only. */
+export const adminMovieViews = [
+  { value: 'upcoming', label: 'À venir', total: 'upcoming' },
+  { value: 'no-poster', label: 'Sans affiche', total: 'missing_poster' },
+  { value: 'incomplete', label: 'Incomplets', total: 'incomplete' },
+  { value: 'all', label: 'Tous', total: 'all' },
+] as const
+
+export type AdminMovieView = (typeof adminMovieViews)[number]['value']
 
 export const adminMovieFieldLabels = {
   title: 'Titre',
@@ -99,6 +111,7 @@ export interface AdminMovieRouteQueryInput {
   override_status?: RouteInputValue
   override_field?: RouteInputValue
   non_film?: RouteInputValue
+  view?: RouteInputValue
   sort?: RouteInputValue
   direction?: RouteInputValue
   page?: RouteInputValue
@@ -114,6 +127,7 @@ export interface AdminMovieOwnedRouteQuery {
   override_status?: string
   override_field?: string
   non_film?: string
+  view?: string
   sort?: string
   direction?: string
   page?: string
@@ -129,6 +143,7 @@ export interface AdminMovieRouteState {
   override_status: AdminMovieOverrideStatus
   override_field?: AdminMovieField
   non_film?: AdminMovieNonFilmFilter
+  view: AdminMovieView
   sort: AdminMovieSort
   direction: AdminMovieSortDirection
   page: number
@@ -168,6 +183,14 @@ const adminMovieSorts = [
   'updated_at',
   'id',
 ] as const
+export const adminMovieSortLabels = {
+  showtime_count: 'Séances à venir',
+  title: 'Titre',
+  runtime_minutes: 'Durée',
+  release_date: 'Date de sortie',
+  updated_at: 'Actualisé',
+  id: 'ID',
+} satisfies Record<AdminMovieSort, string>
 const adminMovieDirections = ['asc', 'desc'] as const
 const adminMovieOverrideStatuses = ['all', 'overridden', 'automatic'] as const
 const maxRuntime = 2_147_483_647
@@ -221,6 +244,213 @@ export function isAdminMovieFieldOverridden(
   const operation = draft?.operations[field]
   if (operation) return operation.kind === 'override'
   return item.overridden_fields.includes(field)
+}
+
+export type AdminMovieMark = 'modified' | 'manual' | 'auto'
+
+export function adminMovieFieldMark(
+  item: AdminMovieItem,
+  draft: AdminMovieDraft | undefined,
+  field: AdminMovieField,
+): AdminMovieMark {
+  if (draft?.operations[field]) return 'modified'
+  return item.overridden_fields.includes(field) ? 'manual' : 'auto'
+}
+
+export function adminMovieMark(
+  item: AdminMovieItem,
+  draft: AdminMovieDraft | undefined,
+): AdminMovieMark {
+  if (isAdminMovieDraftDirty(draft)) return 'modified'
+  return item.overridden_fields.length ? 'manual' : 'auto'
+}
+
+// The poster and runtime have their own columns, which show when they are empty.
+const adminMovieMissingLabels = [
+  { field: 'overview', short: 'Syn.' },
+  { field: 'release_date', short: 'Date' },
+  { field: 'genres', short: 'Gen.' },
+  { field: 'trailer_vf_youtube_key', short: 'VF' },
+  { field: 'trailer_vo_youtube_key', short: 'VO' },
+] satisfies ReadonlyArray<{ field: AdminMovieField; short: string }>
+
+/** Fields of the « Manque » column left empty once the changes are applied. */
+export function adminMovieMissingFields(
+  item: AdminMovieItem,
+  draft: AdminMovieDraft | undefined,
+): Array<{ field: AdminMovieField; short: string }> {
+  return adminMovieMissingLabels.filter(({ field }) =>
+    isEmptyAdminMovieValue(field, adminMovieFieldValue(item, draft, field)),
+  )
+}
+
+export function isEmptyAdminMovieValue(
+  field: AdminMovieField,
+  value: AdminMovieDraftValue,
+): boolean {
+  if (field === 'non_film') return false
+  if (Array.isArray(value)) return value.length === 0
+  return value === null || value === '' || value === 0
+}
+
+/** Effect of the class, only where it changes what visitors see. */
+export function adminMovieNonFilmHint(value: AdminMovieDraftValue): string {
+  if (!isStringValue(value)) return ''
+  if (value.startsWith('hidden:'))
+    return 'La page disparaît du site et n’est plus cherchée sur TMDB.'
+  if (value.startsWith('activity:'))
+    return 'La page reste sur les programmes des cinémas, sort des listes de films et n’est plus cherchée sur TMDB.'
+  return ''
+}
+
+export function formatAdminMovieValue(
+  field: AdminMovieField,
+  value: AdminMovieDraftValue,
+): string {
+  if (field === 'non_film') return formatAdminMovieNonFilm(value)
+  if (isEmptyAdminMovieValue(field, value)) return ''
+  if (Array.isArray(value)) return value.join(', ')
+  if (field === 'runtime_minutes' && isNumberValue(value))
+    return formatRuntime(value)
+  if (field === 'release_date' && isStringValue(value) && isCalendarDate(value))
+    return value.split('-').reverse().join('/')
+  return String(value)
+}
+
+/**
+ * Stands for a date or a number the browser cannot read yet, such as a date
+ * typed halfway. It reads as empty: without this, saving would erase the value.
+ */
+export const UNREADABLE_ADMIN_MOVIE_INPUT = ' '
+
+/** Text of a value in its form field. */
+export function adminMovieInputText(
+  field: AdminMovieField,
+  value: AdminMovieDraftValue,
+): string {
+  if (Array.isArray(value)) return value.join(', ')
+  if (value === null || (field === 'runtime_minutes' && value === 0)) return ''
+  return String(value)
+}
+
+/** Value typed in a form field; invalid text is kept for the validation. */
+export function parseAdminMovieInput(
+  field: AdminMovieField,
+  text: string,
+): AdminMovieDraftValue {
+  if (field === 'genres')
+    return text
+      .split(/[,\n]/)
+      .map((genre) => genre.trim())
+      .filter(Boolean)
+  if (field === 'runtime_minutes') {
+    const minutes = text.trim()
+    if (minutes === '') return 0
+    return /^\d+$/.test(minutes) ? Number(minutes) : text
+  }
+  if (field === 'title') return text.trim()
+  return text === '' ? null : text
+}
+
+/** Whether a form text already stands for this value, so it can stay as typed. */
+export function adminMovieInputMatches(
+  field: AdminMovieField,
+  text: string,
+  value: AdminMovieDraftValue,
+): boolean {
+  return valuesEqual(parseAdminMovieInput(field, text), value)
+}
+
+/** Fields whose saved value differs between two versions of a movie. */
+export function changedAdminMovieFields(
+  before: AdminMovieItem,
+  after: AdminMovieItem,
+): AdminMovieField[] {
+  return adminMovieFields.filter(
+    (field) => !valuesEqual(before.values[field], after.values[field]),
+  )
+}
+
+/** Keeps what was typed and points it at the version just read again. */
+export function rebaseAdminMovieDraft(
+  item: AdminMovieItem,
+  draft: AdminMovieDraft,
+): AdminMovieDraft {
+  let next: AdminMovieDraft = {
+    operations: {},
+    expected_updated_at: item.updated_at,
+  }
+  for (const field of adminMovieFields) {
+    const operation = draft.operations[field]
+    if (operation?.kind === 'override')
+      next = stageAdminMovieOverride(item, next, field, operation.value)
+    else if (operation) next = stageAdminMovieRestore(item, next, field)
+  }
+  return next
+}
+
+export interface AdminMovieSelectionSummary {
+  showtimes: number
+  /** Class shared by every movie; undefined when they differ. */
+  nonFilm: string | null | undefined
+  nonFilmModified: boolean
+  /** Fields with a manual value in at least one movie. */
+  restorable: AdminMovieField[]
+  /** What will change, else the class, by movie ID. */
+  changes: Map<string, string>
+}
+
+export function adminMovieSelectionSummary(
+  items: readonly AdminMovieItem[],
+  draftOf: (id: string) => AdminMovieDraft | undefined,
+): AdminMovieSelectionSummary {
+  const classes = new Set<string>()
+  const changes = new Map<string, string>()
+  for (const item of items) {
+    const draft = draftOf(item.id)
+    const next = adminMovieFieldValue(item, draft, 'non_film')
+    classes.add(isStringValue(next) ? next : '')
+    const label = formatAdminMovieNonFilm(next)
+    const previous = formatAdminMovieNonFilm(item.values.non_film)
+    const others = adminMovieFields
+      .filter((field) => field !== 'non_film' && draft?.operations[field])
+      .map((field) => adminMovieFieldLabels[field])
+    changes.set(
+      item.id,
+      [label === previous ? label : `${previous} → ${label}`, ...others].join(
+        ' · ',
+      ),
+    )
+  }
+  const [only] = classes
+  return {
+    showtimes: items.reduce((sum, item) => sum + item.showtime_count, 0),
+    nonFilm: classes.size === 1 ? only || null : undefined,
+    nonFilmModified: items.some(
+      ({ id }) => draftOf(id)?.operations.non_film !== undefined,
+    ),
+    restorable: adminMovieFields.filter((field) =>
+      items.some((item) =>
+        isAdminMovieFieldOverridden(item, draftOf(item.id), field),
+      ),
+    ),
+    changes,
+  }
+}
+
+/** RFC 3339 dates with a variable number of decimals, compared exactly. */
+export function isOlderAdminMovie(
+  left: AdminMovieItem,
+  right: AdminMovieItem,
+): boolean {
+  return sortableTimestamp(left) < sortableTimestamp(right)
+}
+
+function sortableTimestamp(item: AdminMovieItem): string {
+  const [seconds = '', decimals = ''] = item.updated_at
+    .replace(/Z$/, '')
+    .split('.')
+  return `${seconds}.${decimals.padEnd(9, '0')}`
 }
 
 export function stageAdminMovieOverride(
@@ -376,12 +606,17 @@ export function parseAdminMovieRouteQuery(
     queryValue(query.non_film),
     adminMovieNonFilmFilters,
   )
-  const sort = enumValue(queryValue(query.sort), adminMovieSorts) ?? 'title'
-  const direction =
-    enumValue(queryValue(query.direction), adminMovieDirections) ?? 'asc'
+  // Without a sort, busiest films first; an explicit sort defaults to ascending.
+  const explicitSort = enumValue(queryValue(query.sort), adminMovieSorts)
+  const sort = explicitSort ?? 'showtime_count'
+  const direction = explicitSort
+    ? (enumValue(queryValue(query.direction), adminMovieDirections) ?? 'asc')
+    : 'desc'
   const page = positiveSafeInteger(queryValue(query.page)) ?? 1
+  const q = boundedTrimmed(queryValue(query.q), 1024)
   const state: AdminMovieRouteState = {
-    q: boundedTrimmed(queryValue(query.q), 1024),
+    q,
+    view: adminMovieView(queryValue(query.view)) ?? defaultAdminMovieView(q),
     genre: boundedTrimmed(queryValue(query.genre), 256),
     override_status: overrideStatus,
     sort,
@@ -413,8 +648,16 @@ export function adminMovieRouteQuery(
       state.override_status === 'all' ? undefined : state.override_status,
     override_field: state.override_field,
     non_film: state.non_film,
-    sort: state.sort === 'title' ? undefined : state.sort,
-    direction: state.direction === 'asc' ? undefined : state.direction,
+    view:
+      state.view === defaultAdminMovieView(state.q) ? undefined : state.view,
+    sort:
+      state.sort === 'showtime_count' && state.direction === 'desc'
+        ? undefined
+        : state.sort,
+    direction:
+      state.sort === 'showtime_count' || state.direction === 'asc'
+        ? undefined
+        : state.direction,
     page: state.page === 1 ? undefined : String(state.page),
   }
 }
@@ -455,8 +698,8 @@ export function adminMovieRouteStateFromGrid(
     sort:
       sortEntry && isAdminMovieSort(sortEntry.colId)
         ? sortEntry.colId
-        : 'title',
-    direction: sortEntry?.sort ?? 'asc',
+        : 'showtime_count',
+    direction: sortEntry?.sort ?? 'desc',
     page: 1,
   }
 }
@@ -519,8 +762,23 @@ export function adminMovieQueryFromGrid(
   if (translated.genre) query.genre = translated.genre
   if (translated.override_field)
     query.override_field = translated.override_field
-  if (translated.non_film) query.non_film = translated.non_film
+  if (translated.view !== 'all') query.showtimes = 'upcoming'
+  if (translated.view === 'no-poster') query.missing = 'poster_url'
+  if (translated.view === 'incomplete') query.missing = 'any'
+  // Talks, shows and activities have no TMDB metadata to complete.
+  const nonFilm =
+    translated.non_film ?? (query.missing === undefined ? undefined : 'film')
+  if (nonFilm) query.non_film = nonFilm
   return query
+}
+
+/** A link with a search opens « Tous »: the film may have no screening left. */
+function defaultAdminMovieView(q: string): AdminMovieView {
+  return q ? 'all' : 'upcoming'
+}
+
+function adminMovieView(value: string | undefined): AdminMovieView | undefined {
+  return adminMovieViews.find((view) => view.value === value)?.value
 }
 
 function cloneDraft(draft: AdminMovieDraft | undefined): AdminMovieDraft {

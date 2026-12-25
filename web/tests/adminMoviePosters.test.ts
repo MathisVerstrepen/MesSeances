@@ -3,7 +3,13 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { useAdminMoviePosters } from '../app/composables/useAdminMoviePosters.ts'
 import { useMesSeancesApi } from '../app/composables/useMesSeancesApi.ts'
+import {
+  adminMoviePosterChoices,
+  adminMoviePosterGroups,
+} from '../app/utils/adminMoviePosters.ts'
+import { stageAdminMovieOverride } from '../app/utils/adminMovies.ts'
 import type {
+  AdminMovieItem,
   AdminMoviePoster,
   AdminMoviePostersResponse,
 } from '../app/types/api.ts'
@@ -148,57 +154,172 @@ test('poster API GET encodes movie IDs, includes credentials and signal, and lea
   ])
 })
 
-test('dialog wires native focus, dismissal, cancellation and draft-only selection through safe lazy previews', async () => {
-  const [picker, grid, api, image] = await Promise.all([
-    readFile(
-      new URL(
-        '../app/components/admin/AdminMoviePosterPicker.vue',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-    readFile(
-      new URL(
-        '../app/components/admin/AdminMoviesGrid.client.vue',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-    readFile(
-      new URL('../app/composables/useMesSeancesApi.ts', import.meta.url),
-      'utf8',
-    ),
-    readFile(
-      new URL('../app/components/PosterImage.vue', import.meta.url),
-      'utf8',
-    ),
-  ])
-  assert.match(picker, /<dialog/)
-  assert.match(picker, /dialog.value.showModal\(\)/)
-  assert.match(picker, /:aria-labelledby="titleId"/)
-  assert.match(picker, /aria-haspopup="dialog"/)
-  assert.match(picker, /:aria-pressed=/)
-  assert.match(picker, /closeButton.value\?\.focus/)
-  assert.match(picker, /trigger\?\.isConnected/)
-  assert.match(picker, /@cancel.prevent="closeModal\(\)"/)
-  assert.match(picker, /@click.self="closeModal\(\)"/)
-  assert.match(picker, /watch\(\s*\(\) => props.movieId,\s*\(\) => closeModal/)
-  assert.match(picker, /onBeforeUnmount\(\(\) => closeModal/)
-  assert.match(picker, /function closeModal[^]*?reset\(\)/)
-  assert.match(picker, /emit\('select', url\)/)
-  assert.doesNotMatch(picker, /adminUpdateMovie|\bPATCH\b|<img|v-html/)
-  assert.match(picker, /<PosterImage\s+:src="poster.url"/)
-  assert.match(image, /loading="lazy"/)
-  assert.match(
-    grid,
-    /<AdminMoviePosterPicker[^>]+:key="selectedDetailsItem.id"[^>]+@select="selectPoster"/,
+test('waits for the selection to settle, then keeps each film for the session', async () => {
+  const requested: string[] = []
+  const picker = useAdminMoviePosters((id) => {
+    requested.push(id)
+    return Promise.resolve({ posters: [poster(id)] })
+  }, 20)
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 60))
+  picker.show('1')
+  picker.show('2')
+  assert.equal(picker.status.value, 'loading')
+  picker.show('3')
+  assert.deepEqual(requested, [])
+  await settled()
+  assert.deepEqual(requested, ['3'])
+  assert.deepEqual(picker.posters.value, [poster('3')])
+
+  picker.show('1')
+  await settled()
+  picker.show('3')
+  assert.equal(picker.status.value, 'ready')
+  assert.deepEqual(picker.posters.value, [poster('3')])
+  await settled()
+  assert.deepEqual(requested, ['3', '1'])
+
+  picker.show('4')
+  picker.reset()
+  await settled()
+  assert.deepEqual(requested, ['3', '1'], 'closing cancels the wait')
+})
+
+test('a failed film is asked again instead of being cached', async () => {
+  let calls = 0
+  const picker = useAdminMoviePosters(() => {
+    calls += 1
+    return calls === 1
+      ? Promise.reject(new Error('down'))
+      : Promise.resolve({ posters: [poster('1')] })
+  }, 0)
+  await picker.load('1')
+  assert.equal(picker.status.value, 'error')
+  picker.show('1')
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(picker.status.value, 'ready')
+})
+
+function movieWithPosters(
+  automatic: string | null,
+  manual?: string,
+): AdminMovieItem {
+  const metadata = {
+    title: 'Le Film',
+    runtime_minutes: 100,
+    release_date: null,
+    genres: [],
+    overview: null,
+    poster_url: automatic,
+    backdrop_url: null,
+    trailer_vf_youtube_key: null,
+    trailer_vo_youtube_key: null,
+    non_film: null,
+  }
+  return {
+    id: '1',
+    updated_at: '2026-08-30T09:15:00Z',
+    showtime_count: 0,
+    automatic: metadata,
+    values: { ...metadata, poster_url: manual ?? automatic },
+    overridden_fields: manual ? ['poster_url'] : [],
+  }
+}
+
+test('numbers the automatic poster 0 and the next nine in TMDB order', () => {
+  const posters = Array.from({ length: 12 }, (_, index) =>
+    poster(String(index), index % 2 ? 'en' : 'fr'),
   )
-  assert.match(
-    grid,
-    /function selectPoster\(url: string\) \{[^}]+updateDraft\(item, 'poster_url', url\)/,
+  const item = movieWithPosters(posters[2]!.url)
+  const choices = adminMoviePosterChoices(item, undefined, posters, 'all')
+  assert.equal(choices.length, 12, 'the automatic poster is not repeated')
+  assert.deepEqual(
+    choices.map(({ digit }) => digit),
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, null, null],
   )
+  assert.equal(choices[0]?.url, null)
+  assert.equal(choices[0]?.selected, true)
+  assert.equal(choices[1]?.url, posters[0]!.url)
+
+  const draft = stageAdminMovieOverride(
+    item,
+    undefined,
+    'poster_url',
+    posters[1]!.url,
+  )
+  const english = adminMoviePosterChoices(item, draft, posters, 'en')
+  assert.equal(english[0]?.selected, false)
+  assert.deepEqual(
+    [english[1]?.digit, english[1]?.url, english[1]?.selected],
+    [1, posters[1]!.url, true],
+  )
+})
+
+test('offers no automatic choice when there is nothing to go back to', () => {
+  const url = poster('manuel').url
+  assert.deepEqual(
+    adminMoviePosterChoices(movieWithPosters(null), undefined, [], 'all'),
+    [],
+  )
+  const [restore] = adminMoviePosterChoices(
+    movieWithPosters(null, url),
+    undefined,
+    [],
+    'all',
+  )
+  assert.deepEqual(
+    [restore?.url, restore?.image, restore?.selected],
+    [null, null, false],
+  )
+})
+
+test('groups posters by language and hides empty groups', () => {
+  assert.deepEqual(
+    adminMoviePosterGroups([
+      poster('1', 'fr'),
+      poster('2', null),
+      poster('3', 'ja'),
+      poster('4', 'fr'),
+    ]).map(({ label, count }) => [label, count]),
+    [
+      ['Toutes', 4],
+      ['FR', 2],
+      ['Sans texte', 1],
+      ['Autres', 1],
+    ],
+  )
+})
+
+test('panel picks posters as pending changes only, through safe lazy previews', async () => {
+  const [picker, phone, modal, api, image] = await Promise.all(
+    [
+      'components/admin/AdminMoviePosters.vue',
+      'components/admin/AdminMovieDialog.vue',
+      'composables/useModalDialog.ts',
+      'composables/useMesSeancesApi.ts',
+      'components/PosterImage.vue',
+    ].map((path) =>
+      readFile(new URL(`../app/${path}`, import.meta.url), 'utf8'),
+    ),
+  )
+  // The phone dialog keeps the native focus and dismissal of the old picker.
+  assert.match(phone!, /<dialog/)
+  assert.match(phone!, /useModalDialog\(dialog\)/)
+  assert.match(phone!, /@cancel.prevent="emit\('close'\)"/)
+  assert.match(modal!, /dialog.value\?.showModal\(\)/)
+  assert.match(modal!, /trigger\?.isConnected/)
+  assert.match(picker!, /:aria-pressed=/)
+  assert.match(picker!, /watch\(\s*\(\) => props.item.id,/)
+  assert.match(picker!, /onBeforeUnmount\(reset\)/)
   assert.match(
-    api,
+    picker!,
+    /props.drafts.stage\(props.item.id, 'poster_url', choice.url\)/,
+  )
+  assert.match(picker!, /props.drafts.restore\(props.item.id, 'poster_url'\)/)
+  assert.doesNotMatch(picker!, /adminUpdateMovie|\bPATCH\b|<img|v-html/)
+  assert.match(picker!, /<PosterImage\s+:src="choice.image"/)
+  assert.match(image!, /loading="lazy"/)
+  assert.match(
+    api!,
     /adminMoviePosters\(id: string, signal\?: AbortSignal\) \{\s+return withAdminRedirect/,
   )
 })
