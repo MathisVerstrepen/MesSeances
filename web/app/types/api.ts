@@ -744,10 +744,28 @@ export interface AdminPendingMatch {
   evaluated_at: string | null
   updated_at?: string
   current_match?: AdminTMDBCandidate
+  /** What the cinema publishes beyond the title. */
+  source_overview?: string
+  source_release_date?: string
+  source_genres?: string[]
+  /** Public page of the source movie, and the version its update expects. */
+  movie_id?: string
+  movie_updated_at?: string
+  /** Upcoming screenings of this source only. */
+  showtime_count: number
+  next_showtime: AdminPendingShowtime | null
+}
+
+export interface AdminPendingShowtime {
+  start_time: string
+  language: string
+  theater_name: string
+  city: string
 }
 
 export interface AdminPendingMatchesResponse {
   items: AdminPendingMatch[]
+  total: number
   limit: number
   offset: number
 }
@@ -757,6 +775,27 @@ export interface AdminPendingMatchesQuery {
   limit: number
   offset: number
   search?: string
+}
+
+export interface AdminTMDBSearchItem {
+  id: number
+  title: string
+  original_title?: string
+  release_date?: string
+  poster_url?: string
+  detail_url: string
+}
+
+export interface AdminTMDBSearchResponse {
+  items: AdminTMDBSearchItem[]
+}
+
+export interface AdminTMDBMovie extends AdminTMDBSearchItem {
+  original_language?: string
+  runtime_minutes?: number
+  overview?: string
+  genres: string[]
+  directors: string[]
 }
 
 export interface AdminMatchDecisionResponse {

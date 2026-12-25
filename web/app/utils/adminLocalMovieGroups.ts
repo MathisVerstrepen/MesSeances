@@ -351,6 +351,48 @@ export function findMissedLocalGroupings<T extends MissedLocalGroupingSource>(
   )
 }
 
+/** Best title similarity of each title to another one, or to the extra titles. */
+export function localMovieMemberSimilarities(
+  titles: readonly string[],
+  extraTitles: readonly (string | null)[] = [],
+): number[] {
+  const signatures = titles.map(titleSignature)
+  const extra = extraTitles.map(titleSignature)
+  return signatures.map((signature, index) =>
+    [...signatures.filter((_, other) => other !== index), ...extra].reduce(
+      (best, other) => Math.max(best, signatureSimilarity(signature, other)),
+      0,
+    ),
+  )
+}
+
+/** Films outside a group whose title is close to one of its films, best first. */
+export function rankSimilarSources<T extends MissedLocalGroupingSource>(
+  titles: readonly string[],
+  sources: readonly T[],
+  threshold: number,
+): Array<{ source: T; score: number }> {
+  const selected = titles.map(titleSignature)
+  return sources
+    .map((source) => ({
+      source,
+      score: bestSignatureSimilarity(
+        [titleSignature(source.source_title)],
+        selected,
+        threshold,
+      ),
+    }))
+    .filter(({ score }) => score >= threshold)
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        compareText(
+          missedSourceKey(left.source),
+          missedSourceKey(right.source),
+        ),
+    )
+}
+
 export interface MissedLocalGroupMerge {
   key: string
   groups: Array<{
