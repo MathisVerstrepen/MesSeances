@@ -226,7 +226,7 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     ),
     '',
   )
-  for (const page of ['sync', 'sync-schedules', 'theater-locations']) {
+  for (const page of ['sync', 'theater-locations']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /veo: 'Véo Cinémas'/)
     if (page.startsWith('sync'))
@@ -239,10 +239,9 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     await source('utils/adminCinemaFilters.ts'),
     /veo: 'Véo Cinémas'/,
   )
-  assert.match(
-    await source('pages/admin/sync-schedules.vue'),
-    /veo: selectLatestProviderRun\(\s*'veo'/,
-  )
+  const schedules = await source('utils/adminSyncScheduleTargets.ts')
+  assert.match(schedules, /veo: 'Véo Cinémas'/)
+  assert.match(schedules, /'noecinemas',\s*'veo',\s*'majestic'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
     /'veo',\s*THEATER_PROVIDER_COLORS.veo/,

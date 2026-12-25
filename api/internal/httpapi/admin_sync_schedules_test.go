@@ -2,13 +2,16 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"messeances/api/internal/enrichment"
+	"messeances/api/internal/synccontrol"
 	"messeances/api/internal/syncschedule"
 )
 
@@ -170,4 +173,85 @@ func TestAdminNoeCinemasScheduleCRUDAndOrder(t *testing.T) {
 	}
 	c.err = syncschedule.ErrTargetUnavailable
 	assertAPIError(t, adminRequest(h, http.MethodPost, path, body, origin, cookie), http.StatusServiceUnavailable, "sync_schedule_target_unavailable", "Cette synchronisation n'est pas disponible.")
+}
+
+type fakeSyncScheduleHistoryReader struct {
+	histories map[int64]synccontrol.ScheduleHistory
+	err       error
+	ids       []int64
+	since     time.Time
+}
+
+func (r *fakeSyncScheduleHistoryReader) ScheduleHistories(_ context.Context, ids []int64, since time.Time) (map[int64]synccontrol.ScheduleHistory, error) {
+	r.ids, r.since = ids, since
+	return r.histories, r.err
+}
+
+func TestAdminSyncSchedulesListRunHistoryPerSchedule(t *testing.T) {
+	now := time.Date(2026, 12, 24, 13, 0, 0, 0, time.UTC)
+	daily := syncschedule.Definition{Kind: syncschedule.KindDaily, Time: "01:30"}
+	controller := &fakeSyncScheduleController{now: now, list: []syncschedule.Schedule{
+		{ID: 4, Target: syncschedule.TargetCGR, Revision: 2, Definition: daily, UpdatedAt: now},
+		{ID: 27, Target: syncschedule.TargetCGR, Revision: 1, Definition: daily, UpdatedAt: now},
+		{ID: 28, Target: syncschedule.TargetCotecine, Revision: 1, Definition: daily, UpdatedAt: now},
+		{ID: 7, Target: syncschedule.TargetMetadataRefresh, Revision: 1, Definition: daily, UpdatedAt: now},
+	}}
+	planned := time.Date(2026, 12, 21, 17, 0, 0, 0, time.UTC)
+	finished := planned.Add(30*time.Minute + 7*time.Second)
+	median, longest := 54*time.Second+499*time.Millisecond, 69*time.Second+500*time.Millisecond
+	reader := &fakeSyncScheduleHistoryReader{histories: map[int64]synccontrol.ScheduleHistory{
+		4: {MedianDuration: &median, MaxDuration: &longest},
+		27: {Runs: []synccontrol.ScheduleRun{{ScheduledFor: planned, Attempts: []synccontrol.ScheduleAttempt{
+			{Attempt: 0, State: synccontrol.ProviderFailed, StartedAt: planned.Add(48 * time.Second), FinishedAt: &finished},
+			{Attempt: 2, State: synccontrol.ProviderFailed, StartedAt: planned.Add(30 * time.Minute), FinishedAt: &finished, ErrorCode: synccontrol.FailureProviderSync, ErrorDetail: "showtime language is unknown"},
+		}}}},
+	}}
+	reviews := enrichment.NewReviewService(adminReviewStore{}, adminProvider{}, time.Now)
+	handler := testHandlerWithAdmin(t, AdminOptions{Password: "password", SessionSecret: "test-session-secret", Reviews: reviews, SyncSchedules: controller, SyncHistory: reader, Now: func() time.Time { return now }})
+	cookie := loginAdmin(t, handler, "password")
+
+	response := adminRequest(handler, http.MethodGet, "/api/v1/admin/sync-schedules", "", "", cookie)
+	var body struct {
+		Schedules []struct {
+			ID      string `json:"id"`
+			History *struct {
+				Median     *int64 `json:"median_duration_seconds"`
+				Max        *int64 `json:"max_duration_seconds"`
+				RecentRuns []struct {
+					Wait     *int64 `json:"wait_seconds"`
+					Attempts []struct {
+						Attempt     int    `json:"attempt"`
+						State       string `json:"state"`
+						ErrorCode   string `json:"error_code"`
+						ErrorDetail string `json:"error_detail"`
+					} `json:"attempts"`
+				} `json:"recent_runs"`
+			} `json:"history"`
+		} `json:"schedules"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK || len(body.Schedules) != 4 {
+		t.Fatalf("status=%d err=%v body=%s", response.Code, err, response.Body.String())
+	}
+	if !slices.Equal(reader.ids, []int64{4, 27, 28}) || !reader.since.Equal(now.AddDate(0, 0, -14)) {
+		t.Fatalf("ids=%v since=%v", reader.ids, reader.since)
+	}
+	daily4, monday, empty, metadata := body.Schedules[0].History, body.Schedules[1].History, body.Schedules[2].History, body.Schedules[3].History
+	if daily4 == nil || *daily4.Median != 54 || *daily4.Max != 70 {
+		t.Fatalf("daily history=%+v", daily4)
+	}
+	if monday == nil || monday.Median != nil || len(monday.RecentRuns) != 1 || *monday.RecentRuns[0].Wait != 48 || len(monday.RecentRuns[0].Attempts) != 2 || monday.RecentRuns[0].Attempts[1].State != "failed" || monday.RecentRuns[0].Attempts[1].ErrorCode != "provider_sync_failed" || monday.RecentRuns[0].Attempts[1].ErrorDetail != "showtime language is unknown" {
+		t.Fatalf("monday history=%+v", monday)
+	}
+	if empty == nil || empty.RecentRuns == nil || len(empty.RecentRuns) != 0 || metadata != nil {
+		t.Fatalf("empty=%+v metadata=%+v", empty, metadata)
+	}
+
+	saved := adminRequest(handler, http.MethodPut, "/api/v1/admin/sync-schedules/cgr/27", `{"enabled":false,"schedule":{"kind":"daily","time":"09:30"}}`, "http://localhost:3000", cookie)
+	if saved.Code != http.StatusOK || strings.Contains(saved.Body.String(), "history") {
+		t.Fatalf("saved status=%d body=%s", saved.Code, saved.Body.String())
+	}
+
+	reader.err = errors.New("database synthetic-secret")
+	failure := adminRequest(handler, http.MethodGet, "/api/v1/admin/sync-schedules", "", "", cookie)
+	assertAPIError(t, failure, http.StatusBadGateway, "sync_schedule_failed", "La planification des synchronisations n'a pas pu être traitée.")
 }

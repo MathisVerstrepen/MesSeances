@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import {
@@ -45,6 +44,10 @@ import {
   statisticsChainLabels,
   statisticsCount,
 } from '../app/utils/statistics.ts'
+import {
+  ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+  ADMIN_SYNC_SCHEDULE_TARGETS,
+} from '../app/utils/adminSyncScheduleTargets.ts'
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
 import { formatRuntime } from '../app/utils/formats.ts'
@@ -348,21 +351,6 @@ test('Cinéode empty venues remain in chain directory, maps, admin filters, stat
 })
 
 test('Cinéode schedule target availability and latest all-run status use existing provider selection flow', async () => {
-  const page = await source('pages/admin/sync-schedules.vue')
-  const { descriptor } = parse(page)
-  const script = descriptor.scriptSetup!.content
-  const declarations = [
-    'providers',
-    'targets',
-    'targetLabels',
-    'latestRuns',
-  ].map((name) => {
-    const declaration = script.match(
-      new RegExp(`const ${name} = [\\s\\S]*?(?=\\n\\n|\\nconst )`),
-    )?.[0]
-    assert.ok(declaration, name)
-    return declaration
-  })
   const job = {
     id: 'cineode-run',
     target: 'all',
@@ -375,17 +363,11 @@ test('Cinéode schedule target availability and latest all-run status use existi
       ]),
     ),
   }
-  const compiled = ts.transpileModule(declarations.join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  const result = runInNewContext(
-    `${compiled}; ({targets, targetLabels, latest: latestRuns.value.cineode})`,
-    {
-      computed,
-      selectLatestProviderRun,
-      syncStatus: { value: { job, runs: [] } },
-    },
-  )
+  const result = {
+    targets: ADMIN_SYNC_SCHEDULE_TARGETS,
+    targetLabels: ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+    latest: selectLatestProviderRun('cineode', job, []),
+  }
   assert.equal(
     result.targets.indexOf('cineode'),
     result.targets.indexOf('majestic') + 1,
@@ -652,20 +634,6 @@ test('Ociné all identities flow through provider maps, directory, URL filters, 
 })
 
 test('Ociné admin ordering, latest all-run status and public statistics use coherent provider admission', async () => {
-  const { descriptor } = parse(await source('pages/admin/sync-schedules.vue'))
-  const script = descriptor.scriptSetup!.content
-  const declarations = [
-    'providers',
-    'targets',
-    'targetLabels',
-    'latestRuns',
-  ].map((name) => {
-    const declaration = script.match(
-      new RegExp(`const ${name} = [\\s\\S]*?(?=\\n\\n|\\nconst )`),
-    )?.[0]
-    assert.ok(declaration, name)
-    return declaration
-  })
   const job = {
     id: 'ocine-run',
     target: 'all',
@@ -678,17 +646,11 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
       ]),
     ),
   }
-  const compiled = ts.transpileModule(declarations.join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  const result = runInNewContext(
-    `${compiled}; ({targets, targetLabels, latest: latestRuns.value.ocine})`,
-    {
-      computed,
-      selectLatestProviderRun,
-      syncStatus: { value: { job, runs: [] } },
-    },
-  )
+  const result = {
+    targets: ADMIN_SYNC_SCHEDULE_TARGETS,
+    targetLabels: ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+    latest: selectLatestProviderRun('ocine', job, []),
+  }
   assert.equal(
     result.targets.indexOf('ocine'),
     result.targets.indexOf('cinemovida') + 1,

@@ -153,7 +153,7 @@ test('Noé BookingLink renders safe new-tab link or unavailable text, never unsa
 })
 
 test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', async () => {
-  for (const page of ['sync', 'sync-schedules', 'theater-locations']) {
+  for (const page of ['sync', 'theater-locations']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /noecinemas: 'Noé Cinémas'/)
     if (page.startsWith('sync'))
@@ -166,10 +166,9 @@ test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', as
     await source('utils/adminCinemaFilters.ts'),
     /noecinemas: 'Noé Cinémas'/,
   )
-  assert.match(
-    await source('pages/admin/sync-schedules.vue'),
-    /noecinemas: selectLatestProviderRun\(\s*'noecinemas'/,
-  )
+  const schedules = await source('utils/adminSyncScheduleTargets.ts')
+  assert.match(schedules, /noecinemas: 'Noé Cinémas'/)
+  assert.match(schedules, /'grandecran',\s*'noecinemas',\s*'veo'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
     /'noecinemas',\s+THEATER_PROVIDER_COLORS\.noecinemas/,

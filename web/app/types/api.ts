@@ -1076,6 +1076,30 @@ export interface AdminSyncScheduleItem {
   schedule: AdminSyncSchedule
   next_runs: string[]
   updated_at: string
+  /** Listed for providers only: absent for the TMDB tasks and after a save. */
+  history?: AdminSyncScheduleHistory
+}
+
+export interface AdminSyncScheduleHistory {
+  median_duration_seconds: number | null
+  max_duration_seconds: number | null
+  /** Newest first, at most 14. */
+  recent_runs: AdminSyncScheduleRun[]
+}
+
+export interface AdminSyncScheduleRun {
+  scheduled_for: string
+  wait_seconds: number | null
+  attempts: AdminSyncScheduleAttempt[]
+}
+
+export interface AdminSyncScheduleAttempt {
+  attempt: number
+  state: AdminSyncProviderState
+  started_at: string
+  finished_at: string | null
+  error_code?: AdminSyncFailureCode
+  error_detail?: string
 }
 
 export interface AdminSyncSchedulesResponse {
