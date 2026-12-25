@@ -327,8 +327,8 @@ func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLi
 
 // CotecineConnector serves the Cotecine (Cinegroup) cinemas listed in
 // sync_sources: the source key is the Cinegroup theater id, the website the
-// site base URL and params the cinema address, plus "mode" and "excluded_films"
-// for a cinema read from its ticketing funnel. A source whose params do not
+// site base URL and params the cinema address, plus "mode", "excluded_films" and
+// "programme_page" for a cinema read from its ticketing funnel. A source whose params do not
 // decode keeps an empty address, which the synchronizer rejects.
 func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister, details MovieDetailLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
 	return &SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary]{
@@ -354,19 +354,20 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 					City          string   `json:"city"`
 					Mode          string   `json:"mode"`
 					ExcludedFilms []string `json:"excluded_films"`
+					ProgrammePage bool     `json:"programme_page"`
 				}
 				o.Sources[i] = cotecine.Source{TheaterID: source.Key, Website: source.Website}
 				if json.Unmarshal(source.Params, &params) != nil {
 					continue
 				}
 				o.Sources[i].Address, o.Sources[i].PostalCode, o.Sources[i].City = params.Address, params.PostalCode, params.City
-				o.Sources[i].Mode, o.Sources[i].ExcludedFilms = params.Mode, params.ExcludedFilms
+				o.Sources[i].Mode, o.Sources[i].ExcludedFilms, o.Sources[i].ProgrammePage = params.Mode, params.ExcludedFilms, params.ProgrammePage
 			}
 			return o
 		},
 		report: func(e *ProductionExecutor, s cotecine.SyncSummary, _ error, _ *[]string) {
-			if s.BookingFailures > 0 {
-				e.logger.Info("cotecine_source_summary", "booking_failures", s.BookingFailures)
+			if s.BookingFailures > 0 || s.ProgrammePageFailures > 0 {
+				e.logger.Info("cotecine_source_summary", "booking_failures", s.BookingFailures, "programme_page_failures", s.ProgrammePageFailures)
 			}
 		},
 		outcome: func(s cotecine.SyncSummary) SyncOutcome {

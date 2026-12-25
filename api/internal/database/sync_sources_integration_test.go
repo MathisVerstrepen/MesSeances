@@ -216,6 +216,29 @@ func TestOutdatedCinemaAddressesMigrationIntegration(t *testing.T) {
 	}
 }
 
+// Migration 128 makes the connector read the programme page of Le Grand Rex,
+// keeping its enabled state and every other parameter.
+func TestGrandRexProgrammePageMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "sync_sources_grand_rex_")
+	if err := RunMigrationsThrough(ctx, pool, 127); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sync_sources SET enabled = true WHERE provider = 'cotecine' AND source_key = '577'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	const params = `{"address": "1 boulevard Poissonnière", "postal_code": "75002", "city": "Paris", "mode": "ticketing", "excluded_films": ["529536", "608494", "117574"], "programme_page": true}`
+	var matches bool
+	var pages int
+	if err := pool.QueryRow(ctx, `SELECT bool_or(source_key = '577' AND params = $1::jsonb AND enabled), count(*) FILTER (WHERE params ? 'programme_page') FROM sync_sources WHERE provider = 'cotecine'`, params).Scan(&matches, &pages); err != nil || !matches || pages != 1 {
+		t.Fatalf("matches=%t pages=%d err=%v", matches, pages, err)
+	}
+}
+
 // Migration 121 moves Cineville Lorient out of Vannes and leaves any other
 // position, such as a later manual correction, untouched.
 func TestCinevilleLorientLocationMigrationIntegration(t *testing.T) {

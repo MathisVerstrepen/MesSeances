@@ -96,6 +96,8 @@ type fixtureSession struct {
 	link    bool
 	linkSec int64 // overrides the booking instant when non-zero
 	format  string
+	images  []string // other pictogram file names
+	hall    string   // auditorium id of the booking route, 1156 by default
 }
 
 type fixtureFilm struct {
@@ -141,12 +143,19 @@ func page(theater, website string, films ...fixtureFilm) string {
 				if s.format != "" {
 					extra = fmt.Sprintf(`<img src="%simage/tags/%s.png" class="tag"/>`, website, s.format)
 				}
+				for _, image := range s.images {
+					extra += fmt.Sprintf(`<img src="https://static.cotecine.fr/img/tags/%s.png" class="tag"/>`, image)
+				}
+				hall := s.hall
+				if hall == "" {
+					hall = "1156"
+				}
 				if s.link {
 					sec := instant(day, s.clock).Unix()
 					if s.linkSec != 0 {
 						sec = s.linkSec
 					}
-					fmt.Fprintf(&b, `<a href="%sreserver/F%s/D%d/VF/1156/" class="seance hr_seance sc_mor"><span class="hor">%s</span><span class="infos_seance">%s</span></a>`, website, f.id, sec, s.clock, extra)
+					fmt.Fprintf(&b, `<a href="%sreserver/F%s/D%d/VF/%s/" class="seance hr_seance sc_mor"><span class="hor">%s</span><span class="infos_seance">%s</span></a>`, website, f.id, sec, hall, s.clock, extra)
 				} else {
 					fmt.Fprintf(&b, `<div class="seance hr_seance sc_mor past"><span class="hor">%s</span><span class="infos_seance">%s</span></div>`, s.clock, extra)
 				}
@@ -320,6 +329,7 @@ func TestSyncValidatesSources(t *testing.T) {
 		func(s *Source) { s.City = "" },
 		func(s *Source) { s.Mode = "vad" },
 		func(s *Source) { s.ExcludedFilms = []string{"1"} },
+		func(s *Source) { s.ProgrammePage = true },
 		func(s *Source) { s.Mode, s.ExcludedFilms = ModeTicketing, []string{"F1"} },
 	} {
 		s := valid
