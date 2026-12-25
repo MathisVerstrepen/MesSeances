@@ -182,6 +182,50 @@ func titleTypography(title string) int {
 	return lower*1000 + accents
 }
 
+const (
+	// shortFilmRuntime is the runtime under which cinemas show a film within a
+	// programme of several.
+	shortFilmRuntime = 40
+	// agreedRuntimeTolerance is how far apart sources that agree may be.
+	agreedRuntimeTolerance = 5
+	// agreedRuntimeDifference is the difference with TMDB up to which its
+	// runtime stays: credits, rounding, frame rate.
+	agreedRuntimeDifference = 10
+	// agreedRuntimeSources is the number of agreeing sources that outweigh
+	// TMDB on a feature: one alone may count a debate or an intermission.
+	agreedRuntimeSources = 3
+)
+
+// agreedSourceRuntime is the runtime cinemas give a film TMDB times otherwise,
+// or 0 to keep TMDB's. TMDB times a children's programme by its title short
+// (Le Rêve de Sam, 7 minutes for a 41-minute session), and some features by
+// another cut or by mistake (Nausicaä, 90 for 117). More than half of the
+// sources with a runtime must agree. A live show keeps TMDB's: chains count
+// its intermission or not.
+func agreedSourceRuntime(ordered []*source, official int) int {
+	best := commonSourceRuntime(ordered)
+	timed, agreeing := 0, 0
+	for _, item := range ordered {
+		if item.live {
+			return 0
+		}
+		if item.runtime == 0 {
+			continue
+		}
+		timed++
+		if abs(item.runtime-best) <= agreedRuntimeTolerance {
+			agreeing++
+		}
+	}
+	if 2*agreeing <= timed || abs(best-official) <= agreedRuntimeDifference {
+		return 0
+	}
+	if official < shortFilmRuntime && best > official || agreeing >= agreedRuntimeSources {
+		return best
+	}
+	return 0
+}
+
 // commonSourceRuntime is the runtime most sources give, the first in metadata
 // order on a tie, or 0 when none is known. Chains disagree on stage shows
 // (intermission, introduction): one source should not set it alone.

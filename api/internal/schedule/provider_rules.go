@@ -128,6 +128,7 @@ var providerRuleSet = map[Provider]providerRules{
 	},
 	ProviderPathe: {
 		identity: patheIdentity, booking: patheBookingURL, poster: pathePosterURL,
+		unknownRuntime:   true,
 		serviceDay:       serviceDayPathe,
 		completeCoverage: anyTheater,
 	},

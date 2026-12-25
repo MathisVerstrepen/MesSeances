@@ -58,7 +58,7 @@ func TestProviderTargetsFollowCanonicalOrder(t *testing.T) {
 }
 
 func TestProviderTraitsPreserveRunPolicies(t *testing.T) {
-	unknownRuntime := []Target{TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital, TargetNotreBilletterie, TargetCinemaSites, TargetArinasoft}
+	unknownRuntime := []Target{TargetPathe, TargetMegarama, TargetCineville, TargetMK2, TargetCinewest, TargetGrandEcran, TargetNoeCinemas, TargetVeo, TargetMajestic, TargetCineode, TargetCinemovida, TargetOcine, TargetTicketingcine, TargetScare, TargetWebedia, TargetCotecine, TargetCinedigital, TargetNotreBilletterie, TargetCinemaSites, TargetArinasoft}
 	budgets := map[Target]fetchBudget{TargetCineode: fetchBudgetOperation, TargetCinemovida: fetchBudgetCrawl, TargetOcine: fetchBudgetCrawl, TargetWebedia: fetchBudgetCrawl, TargetCotecine: fetchBudgetCrawl}
 	for _, target := range ProviderTargets() {
 		traits, ok := traitsFor(target)

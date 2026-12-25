@@ -159,3 +159,43 @@ func TestChooseMetadataPrefersTheTitleCinemasAgreeOn(t *testing.T) {
 		})
 	}
 }
+
+func TestChooseMetadataPrefersTheRuntimeCinemasAgreeOn(t *testing.T) {
+	tests := []struct {
+		name    string
+		tmdb    int
+		sources []int
+		want    int
+	}{
+		{"programme named after its short", 7, []int{41, 41}, 41},
+		{"programme, one source", 2, []int{37}, 37},
+		{"programme, some sources time the short", 26, []int{26, 26, 44, 44, 44, 45, 0}, 44},
+		{"programme, most sources time the short", 26, []int{26, 26, 26, 44, 44}, 26},
+		{"short, one source times it shorter", 25, []int{9}, 25},
+		{"short, close runtime", 26, []int{36}, 26},
+		{"wrong feature runtime", 90, []int{117, 117, 118}, 117},
+		{"feature shorter in cinemas", 95, []int{81, 82, 81, 0}, 81},
+		{"feature, two sources", 90, []int{117, 117}, 90},
+		{"feature, no majority", 153, []int{182, 182, 182, 153, 153, 153}, 153},
+		{"feature, close runtime", 100, []int{110, 110, 110}, 100},
+		{"no source runtime", 7, []int{0, 0}, 7},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			members := make([]*source, len(test.sources))
+			for index, runtime := range test.sources {
+				members[index] = titledSource("veo", string(rune('a'+index)), "Film", runtime)
+			}
+			if got := chooseMetadata(&component{tmdbID: 42, members: members}, tmdbMetadata{title: "Film", runtime: test.tmdb}).runtime; got != test.want {
+				t.Fatalf("runtime=%d want=%d", got, test.want)
+			}
+		})
+	}
+
+	live := titledSource("ugc", "1", "RBO 2026 CARMEN", 190)
+	live.live = true
+	members := []*source{live, titledSource("veo", "2", "Carmen", 190), titledSource("scare", "3", "Carmen", 190)}
+	if got := chooseMetadata(&component{tmdbID: 42, members: members}, tmdbMetadata{title: "Carmen", runtime: 210}).runtime; got != 210 {
+		t.Fatalf("live show runtime=%d", got)
+	}
+}

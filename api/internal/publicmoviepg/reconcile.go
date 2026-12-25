@@ -453,6 +453,9 @@ func chooseMetadata(component *component, tmdb tmdbMetadata) metadata {
 	}
 	if tmdb.runtime > 0 {
 		result.runtime = tmdb.runtime
+		if agreed := agreedSourceRuntime(ordered, tmdb.runtime); agreed > 0 {
+			result.runtime = agreed
+		}
 	} else {
 		result.runtime = commonSourceRuntime(ordered)
 	}

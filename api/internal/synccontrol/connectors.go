@@ -47,7 +47,7 @@ var (
 var providerRegistry = [...]providerTraits{
 	{target: TargetUGC, classify: classifyUGC, typedFetchError: isUGCRequestError},
 	{target: TargetKinepolis, classify: classifyKinepolis, typedFetchError: isKinepolisRequestError},
-	{target: TargetPathe, classify: classifyPathe},
+	{target: TargetPathe, enrichUnknownRuntime: true, classify: classifyPathe},
 	{target: TargetCGR, classify: classifyCGR},
 	{target: TargetMegarama, enrichUnknownRuntime: true, classify: classifyProxy},
 	{target: TargetCineville, enrichUnknownRuntime: true, classify: classifyProxy},

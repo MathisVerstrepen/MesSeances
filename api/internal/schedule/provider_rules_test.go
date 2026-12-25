@@ -27,7 +27,7 @@ func TestProviderRulesCoverEverySourceProvider(t *testing.T) {
 // The policy table is intentionally explicit: changing a provider's policy
 // must be a visible, reviewed edit.
 func TestProviderRulesPolicies(t *testing.T) {
-	unknownRuntime := []Provider{ProviderCGR, ProviderMegarama, ProviderMajestic, ProviderCineode, ProviderCinemovida, ProviderOcine, ProviderCineville, ProviderMK2, ProviderCinewest, ProviderGrandEcran, ProviderNoeCinemas, ProviderVeo, ProviderTicketingcine, ProviderScare, ProviderWebedia, ProviderCotecine, ProviderCinedigital, ProviderNotreBilletterie, ProviderCinemaSites, ProviderArinasoft}
+	unknownRuntime := []Provider{ProviderPathe, ProviderCGR, ProviderMegarama, ProviderMajestic, ProviderCineode, ProviderCinemovida, ProviderOcine, ProviderCineville, ProviderMK2, ProviderCinewest, ProviderGrandEcran, ProviderNoeCinemas, ProviderVeo, ProviderTicketingcine, ProviderScare, ProviderWebedia, ProviderCotecine, ProviderCinedigital, ProviderNotreBilletterie, ProviderCinemaSites, ProviderArinasoft}
 	strictAlias := []Provider{ProviderCineville, ProviderMK2, ProviderCinewest, ProviderGrandEcran, ProviderNoeCinemas, ProviderVeo, ProviderMajestic, ProviderCineode, ProviderCinemovida, ProviderOcine, ProviderTicketingcine, ProviderScare, ProviderWebedia, ProviderCotecine, ProviderCinedigital, ProviderNotreBilletterie, ProviderCinemaSites, ProviderArinasoft}
 	address := map[Provider]addressRule{ProviderKinepolis: addressOptional, ProviderCineode: addressOptional, ProviderOcine: addressOptional, ProviderCineville: addressPostalOnly, ProviderScare: addressPostalOnly}
 	completeCoverage := []Provider{ProviderUGC, ProviderPathe, ProviderCGR, ProviderGrandEcran, ProviderNoeCinemas, ProviderCinemovida, ProviderVeo}
