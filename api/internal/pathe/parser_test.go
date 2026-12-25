@@ -349,6 +349,34 @@ func TestSessionProviderEndTimeAndFallback(t *testing.T) {
 	}
 }
 
+// Pathé lists a film whose runtime it does not know yet as one minute long,
+// and computes the end of its sessions from it.
+func TestPlaceholderDurationIsUnknown(t *testing.T) {
+	location, err := time.LoadLocation(schedule.Timezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shows, err := parseShows([]byte(`{"shows":[{"slug":"film","title":"Film","duration":1,"isMovie":true}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := sessionResponse{
+		Time:           "2026-08-15 20:00:00",
+		EndTime:        "2026-08-15 20:21:00",
+		Version:        "vf",
+		RefCmd:         "https://s.pathe.fr/fr/V1S42/booking",
+		AuditoriumName: json.RawMessage(`"1"`),
+	}
+	theater := cinema{slug: "lille", name: "Pathé Lille", address: "1 rue", city: "Lille", postalCode: "59000"}
+	record, err := parseSession(session, shows["film"], theater, "2026-08-15", location)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Movie.RuntimeMinutes != 0 || !record.EndTime.Equal(record.StartTime) {
+		t.Fatalf("runtime=%d start=%s end=%s", record.Movie.RuntimeMinutes, record.StartTime, record.EndTime)
+	}
+}
+
 func TestSessionTagsGiveLabels(t *testing.T) {
 	for _, test := range []struct {
 		tags []string

@@ -47,7 +47,9 @@ cp deploy/.env.example deploy/.env
 
 MesSeances can start after migrations without a complete schedule snapshot. In this pending state, `/healthz` returns `200`, `/readyz` returns `503`, and public schedule reads return `503 schedule_unavailable`. Configure `ADMIN_PASSWORD`, an independently generated `ADMIN_SESSION_SECRET`, and `PROXY_FILE`, then trigger the first provider synchronization from the authenticated admin area. Its atomic snapshot publication becomes visible to the running API during the next five-second source poll; no restart is required.
 
-Pathé ingestion uses only `https://www.pathe.fr/api/*` JSON endpoints. Like other provider ingestion, it requires configured proxies and the built-in Chrome-compatible TLS fingerprint transport, and always publishes a complete national Pathé snapshot.
+Pathé ingestion uses only `https://www.pathe.fr/api/*` JSON endpoints. Like other provider ingestion, it requires configured proxies and the built-in Chrome-compatible TLS fingerprint transport, and always publishes a complete national Pathé snapshot. Pathé lists a film whose runtime it does not know yet as one minute long: that runtime and the session ends computed from it are stored as unknown.
+
+A film page shows TMDB's runtime unless cinemas agree on another one, more than 10 minutes away: more than half of the sources with a runtime, within 5 minutes of each other, and at least three of them. For a film under 40 minutes one source is enough to give a longer runtime, since cinemas show it within a programme of several shorts. Live shows keep TMDB's runtime, and an administrator's runtime always wins.
 
 CGR ingestion uses its public Gatsby cinema query and `https://www.cgrcinemas.fr/api/gatsby-source-boxofficeapi/*` JSON endpoints. Movie detail requests are capped at 50 IDs. It always publishes a complete national CGR snapshot. Missing CGR runtimes, unpublished room names and sessions without a recognizable version tag are preserved as unknown values instead of dropping showtimes. A snapshot where more than 10 sessions and more than 1% of all sessions lack a version fails instead, since that means the tag scheme changed.
 
