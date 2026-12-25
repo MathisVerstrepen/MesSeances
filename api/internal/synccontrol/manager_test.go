@@ -431,10 +431,11 @@ func TestManagerCloseBeforeStartAndConcurrentStarts(t *testing.T) {
 }
 
 func TestManagerPublishesTypedOutcomeAndStableFailureCode(t *testing.T) {
-	now := func() time.Time { return time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC) }
+	// The outcome window is fixed, so the clock must be too.
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
 	counts := &EnrichmentCounts{Matched: 2}
 	outcome := ProviderOutcome{Sync: SyncOutcome{Version: 9, Cinemas: 3, Showtimes: 12, Through: "2026-12-24"}, Enrichment: EnrichmentOutcome{Status: "complete", Counts: counts}}
-	manager, err := newTestManager(context.Background(), now, executorFunc(func(context.Context, Target, Window) (ProviderOutcome, error) { return outcome, nil }))
+	manager, err := newTestManager(context.Background(), func() time.Time { return now }, executorFunc(func(context.Context, Target, Window) (ProviderOutcome, error) { return outcome, nil }))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -451,7 +452,7 @@ func TestManagerPublishesTypedOutcomeAndStableFailureCode(t *testing.T) {
 		t.Fatal("returned outcome aliases manager state")
 	}
 
-	manager, err = newTestManager(context.Background(), now, executorFunc(func(context.Context, Target, Window) (ProviderOutcome, error) {
+	manager, err = newTestManager(context.Background(), time.Now, executorFunc(func(context.Context, Target, Window) (ProviderOutcome, error) {
 		return ProviderOutcome{}, NewRunError(FailureDatasetRejected, errors.New("secret"))
 	}))
 	if err != nil {
