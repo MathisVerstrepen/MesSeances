@@ -99,7 +99,7 @@ func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalo
 		return materializePublicMovie(view.data.PublicMovies[position])
 	}
 	poster, _ := materializeMovieMedia(view, record)
-	item := MovieCatalogItem{Slug: legacyPublicMovieSlug(record), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, PosterURL: poster, Genres: append([]string{}, record.Genres...)}
+	item := MovieCatalogItem{Slug: legacyPublicMovieSlug(record), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, PosterURL: poster, Genres: publicGenres(record.Genres)}
 	if language := movieOriginalLanguage(view, record); language != "" {
 		item.OriginalLanguage = &language
 	}
@@ -139,7 +139,7 @@ func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalo
 			item.ReleaseDate = &value
 		}
 		if len(record.Enrichment.Genres) > 0 {
-			item.Genres = append([]string{}, record.Enrichment.Genres...)
+			item.Genres = publicGenres(record.Enrichment.Genres)
 		}
 	}
 	if item.TrailerVFYouTubeKey != nil {
@@ -151,7 +151,11 @@ func materializeCatalogMovie(view *SnapshotView, record MovieRecord) MovieCatalo
 }
 
 func materializePublicMovie(record PublicMovieRecord) MovieCatalogItem {
-	item := MovieCatalogItem{Slug: publicMovieIDSlug(record.ID), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, UpdatedAt: record.UpdatedAt, Genres: append([]string{}, record.Genres...), LiveShow: materializeLiveShow(record), NonFilm: materializeNonFilm(record), SpecialScreening: materializeSpecialScreening(record)}
+	item := MovieCatalogItem{Slug: publicMovieIDSlug(record.ID), Title: record.Title, RuntimeMinutes: record.RuntimeMinutes, UpdatedAt: record.UpdatedAt, Genres: publicGenres(record.Genres), LiveShow: materializeLiveShow(record), NonFilm: materializeNonFilm(record), SpecialScreening: materializeSpecialScreening(record)}
+	if item.NonFilm != nil {
+		// Talks keep their theme (Philosophie, Société), which no filter lists.
+		item.Genres = append([]string{}, record.Genres...)
+	}
 	if title := strings.TrimSpace(record.OriginalTitle); record.TMDBID > 0 && title != "" {
 		item.OriginalTitle = &title
 	}
