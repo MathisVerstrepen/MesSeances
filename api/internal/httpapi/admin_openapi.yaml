@@ -629,7 +629,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Limit50"
         - $ref: "#/components/parameters/Offset"
-        - { name: search, in: query, schema: { type: string, maxLength: 1024 } }
+        - { name: search, in: query, description: "Part of the effective title, ignoring case, accents and ligatures.", schema: { type: string, maxLength: 1024 } }
         - { name: genre, in: query, schema: { type: string, maxLength: 256 } }
         - { name: runtime_min, in: query, schema: { type: integer, minimum: 0 } }
         - { name: runtime_max, in: query, schema: { type: integer, minimum: 0 } }
@@ -638,6 +638,9 @@ paths:
         - { name: override_status, in: query, schema: { type: string, enum: [all, overridden, automatic], default: all } }
         - { name: override_field, in: query, description: "Not with `override_status=automatic`.", schema: { $ref: "#/components/schemas/MovieField" } }
         - { name: non_film, in: query, description: "Effective session class: ordinary films, or a class category.", schema: { type: string, enum: [film, hidden, activity, talk, stage, screening] } }
+        - { name: showtimes, in: query, description: "`upcoming` keeps movies with a published future screening.", schema: { type: string, enum: [upcoming] } }
+        - { name: missing, in: query, description: "Effective field left empty; `any` keeps movies with at least one of them empty. Trailers do not count.", schema: { type: string, enum: [any, runtime_minutes, release_date, genres, overview, poster_url] } }
+        - { name: totals, in: query, description: "`true` adds `totals` to the response.", schema: { type: boolean, default: false } }
         - { name: sort, in: query, schema: { type: string, enum: [title, runtime_minutes, release_date, updated_at, id, showtime_count], default: title } }
         - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
@@ -653,6 +656,15 @@ paths:
                   total: { type: integer }
                   limit: { type: integer }
                   offset: { type: integer }
+                  totals:
+                    type: object
+                    description: Whole catalog, whatever the filters; only with `totals=true`.
+                    required: [all, upcoming, missing_poster, incomplete]
+                    properties:
+                      all: { type: integer }
+                      upcoming: { type: integer, description: "Movies with a published future screening." }
+                      missing_poster: { type: integer, description: "Upcoming ordinary films without a poster." }
+                      incomplete: { type: integer, description: "Upcoming ordinary films with an empty runtime, date, genres, overview or poster." }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }

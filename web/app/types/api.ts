@@ -546,6 +546,16 @@ export interface AdminMoviesResponse {
   total: number
   limit: number
   offset: number
+  /** Only when the query asks for totals. */
+  totals?: AdminMovieTotals
+}
+
+/** Whole catalog, whatever the filters; the last two count upcoming films. */
+export interface AdminMovieTotals {
+  all: number
+  upcoming: number
+  missing_poster: number
+  incomplete: number
 }
 
 export interface AdminMoviePoster {
@@ -571,6 +581,9 @@ export interface AdminMoviesQuery {
   override_status: AdminMovieOverrideStatus
   override_field?: AdminMovieField
   non_film?: AdminMovieNonFilmFilter
+  showtimes?: 'upcoming'
+  missing?: 'any' | 'poster_url'
+  totals?: true
   sort: AdminMovieSort
   direction: AdminMovieSortDirection
 }

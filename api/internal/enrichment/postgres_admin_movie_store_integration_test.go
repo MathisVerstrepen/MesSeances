@@ -180,6 +180,83 @@ WHERE generation_id=2 AND id='ugc-showing-601'`, test.microseconds); err != nil 
 		}
 	})
 
+	t.Run("upcoming and missing filters use published screenings and effective values", func(t *testing.T) {
+		// 2 is complete, 3 gets its poster from an override, 5 is a stage show,
+		// 6 is incomplete but has no future screening.
+		if _, err := pool.Exec(ctx, `
+UPDATE public_movies SET release_date='2026-01-01', genres='{Drame}', overview='Synopsis',
+    poster_url=CASE WHEN id=2 THEN 'https://image.tmdb.org/t/p/w500/a.jpg' END WHERE id IN (2,3);
+UPDATE public_movies SET non_film_category='stage', non_film_kind='show' WHERE id=5;
+INSERT INTO public_movie_metadata_overrides (public_movie_id,poster_url,poster_url_overridden)
+VALUES (3,'https://image.tmdb.org/t/p/w500/b.jpg',true);
+`); err != nil {
+			t.Fatalf("seed missing field fixtures failed: %v", err)
+		}
+		ids := func(change func(*AdminMovieQuery)) []string {
+			t.Helper()
+			filtered := AdminMovieQuery{Limit: 100, OverrideStatus: "all", Sort: "id", Direction: "asc", Totals: true}
+			change(&filtered)
+			list, err := store.AdminMovies(ctx, filtered)
+			if err != nil || int(list.Total) != len(list.Items) || list.Totals == nil {
+				t.Fatalf("query=%+v list=%+v err=%v", filtered, list, err)
+			}
+			if want := (AdminMovieTotals{All: 6, Upcoming: 3}); *list.Totals != want {
+				t.Fatalf("totals=%+v want=%+v", *list.Totals, want)
+			}
+			got := []string{}
+			for _, item := range list.Items {
+				got = append(got, item.ID)
+			}
+			return got
+		}
+		for name, test := range map[string]struct {
+			change func(*AdminMovieQuery)
+			want   []string
+		}{
+			"upcoming":            {func(q *AdminMovieQuery) { q.Showtimes = "upcoming" }, []string{"2", "3", "5"}},
+			"poster":              {func(q *AdminMovieQuery) { q.Missing = "poster_url" }, []string{"1", "4", "5", "6"}},
+			"runtime":             {func(q *AdminMovieQuery) { q.Missing = "runtime_minutes" }, []string{}},
+			"any upcoming":        {func(q *AdminMovieQuery) { q.Showtimes, q.Missing = "upcoming", "any" }, []string{"5"}},
+			"any upcoming film":   {func(q *AdminMovieQuery) { q.Showtimes, q.Missing, q.NonFilm = "upcoming", "any", "film" }, []string{}},
+			"overview and search": {func(q *AdminMovieQuery) { q.Missing, q.Search = "overview", "ONLY" }, []string{"4", "6"}},
+		} {
+			if got := ids(test.change); !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("%s ids=%v want=%v", name, got, test.want)
+			}
+		}
+
+		// An override can also empty a field, and each empty field counts once.
+		if _, err := pool.Exec(ctx, `UPDATE public_movie_metadata_overrides
+SET poster_url=NULL, runtime_minutes=0, runtime_minutes_overridden=true WHERE public_movie_id=3`); err != nil {
+			t.Fatal("empty overridden fields failed")
+		}
+		plain := AdminMovieQuery{Limit: 1, OverrideStatus: "all", Sort: "title", Direction: "asc"}
+		list, err := store.AdminMovies(ctx, plain)
+		if err != nil || list.Totals != nil {
+			t.Fatalf("unrequested totals=%+v err=%v", list.Totals, err)
+		}
+		plain.Totals = true
+		list, err = store.AdminMovies(ctx, plain)
+		if want := (AdminMovieTotals{All: 6, Upcoming: 3, MissingPoster: 1, Incomplete: 1}); err != nil || list.Totals == nil || *list.Totals != want {
+			t.Fatalf("totals=%+v want=%+v err=%v", list.Totals, want, err)
+		}
+	})
+
+	t.Run("search ignores case, accents, ligatures and apostrophe style", func(t *testing.T) {
+		if _, err := pool.Exec(ctx, `UPDATE public_movies SET title='L’Œuvre de Léo' WHERE id=1`); err != nil {
+			t.Fatal("rename search fixture failed")
+		}
+		for search, want := range map[string]int64{
+			"leo": 1, "LÉO": 1, "l'oeuvre": 1, "L’œuvre": 1, "le\u0301o": 1, "lea": 0, "%": 0,
+		} {
+			filtered := query
+			filtered.Search = search
+			if list, err := store.AdminMovies(ctx, filtered); err != nil || list.Total != want {
+				t.Fatalf("search=%q total=%d want=%d err=%v", search, list.Total, want, err)
+			}
+		}
+	})
+
 	t.Run("no published generation retains movies with zero counts", func(t *testing.T) {
 		if _, err := pool.Exec(ctx, "DELETE FROM schedule_snapshot"); err != nil {
 			t.Fatal("remove test snapshot failed")

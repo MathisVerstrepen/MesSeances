@@ -35,10 +35,7 @@ const [
     'utf8',
   ),
   readFile(
-    new URL(
-      '../app/components/admin/AdminMoviesGrid.client.vue',
-      import.meta.url,
-    ),
+    new URL('../app/composables/useAdminMovieRoute.ts', import.meta.url),
     'utf8',
   ),
 ])
@@ -287,17 +284,11 @@ test('TMDB matched search replaces history while pagination and tabs push', () =
   }
 })
 
-test('admin movie grid separates transient controls from pagination history', () => {
-  assert.match(
-    functionSource(adminMovies, 'onSortOrFilterChanged'),
-    /replaceRoute\(next\)/,
-  )
+test('admin movie editor separates transient controls from pagination history', () => {
   assert.match(functionSource(adminMovies, 'updateSearch'), /replaceRoute\(/)
-  assert.match(functionSource(adminMovies, 'updateOverrides'), /replaceRoute\(/)
-  assert.match(
-    functionSource(adminMovies, 'onPaginationChanged'),
-    /pushRoute\(/,
-  )
+  assert.match(functionSource(adminMovies, 'updateFilters'), /replaceRoute\(/)
+  assert.match(functionSource(adminMovies, 'selectView'), /pushRoute\(/)
+  assert.match(functionSource(adminMovies, 'changePage'), /pushRoute\(/)
   assertRouterMethod(adminMovies, 'replaceRoute', 'replace')
   assertRouterMethod(adminMovies, 'pushRoute', 'push')
 })

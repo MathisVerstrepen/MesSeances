@@ -35,7 +35,11 @@ func (store *adminMovieStoreStub) AdminMovies(_ context.Context, query enrichmen
 	if store.listErr != nil {
 		return enrichment.AdminMovieList{}, store.listErr
 	}
-	return enrichment.AdminMovieList{Items: []enrichment.AdminMovieItem{{ID: "7", UpdatedAt: "2026-08-30T12:00:00.123456Z", ShowtimeCount: store.showtimeCount}}, Total: 1, Limit: query.Limit, Offset: query.Offset}, nil
+	list := enrichment.AdminMovieList{Items: []enrichment.AdminMovieItem{{ID: "7", UpdatedAt: "2026-08-30T12:00:00.123456Z", ShowtimeCount: store.showtimeCount}}, Total: 1, Limit: query.Limit, Offset: query.Offset}
+	if query.Totals {
+		list.Totals = &enrichment.AdminMovieTotals{All: 9, Upcoming: 4, MissingPoster: 1, Incomplete: 2}
+	}
+	return list, nil
 }
 
 func (store *adminMovieStoreStub) UpdateAdminMovie(_ context.Context, id int64, patch enrichment.AdminMoviePatch) (enrichment.AdminMovieItem, error) {
@@ -177,6 +181,34 @@ func TestAdminMovieListAuthenticationAndStrictQuery(t *testing.T) {
 		response := adminRequest(handler, http.MethodGet, "/api/v1/admin/movies?"+query, "", "", cookie)
 		if response.Code != http.StatusBadRequest {
 			t.Fatalf("query=%q status=%d body=%s", query, response.Code, response.Body.String())
+		}
+	}
+}
+
+func TestAdminMovieListViewsAndTotals(t *testing.T) {
+	store := &adminMovieStoreStub{}
+	handler := adminMovieHandler(t, store)
+	cookie := loginAdmin(t, handler, "password")
+	get := func(query string) *httptest.ResponseRecorder {
+		return adminRequest(handler, http.MethodGet, "/api/v1/admin/movies?"+query, "", "", cookie)
+	}
+	response := get("showtimes=upcoming&missing=poster_url&totals=true")
+	if response.Code != http.StatusOK || store.query.Showtimes != "upcoming" || store.query.Missing != "poster_url" || !store.query.Totals {
+		t.Fatalf("status=%d query=%+v", response.Code, store.query)
+	}
+	if body := response.Body.String(); !strings.Contains(body, `"totals":{"all":9,"upcoming":4,"missing_poster":1,"incomplete":2}`) {
+		t.Fatalf("body=%s", body)
+	}
+	// Existing clients keep the same response.
+	for _, query := range []string{"limit=50", "totals=false"} {
+		response := get(query)
+		if response.Code != http.StatusOK || store.query.Showtimes != "" || store.query.Missing != "" || strings.Contains(response.Body.String(), "totals") {
+			t.Fatalf("query=%q status=%d stored=%+v body=%s", query, response.Code, store.query, response.Body.String())
+		}
+	}
+	for _, query := range []string{"showtimes=past", "showtimes=", "missing=title", "missing=trailer_vo_youtube_key", "missing=any&missing=genres", "totals=1", "totals="} {
+		if response := get(query); response.Code != http.StatusBadRequest {
+			t.Fatalf("query=%q status=%d", query, response.Code)
 		}
 	}
 }

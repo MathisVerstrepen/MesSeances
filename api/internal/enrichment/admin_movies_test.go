@@ -121,7 +121,17 @@ func TestAdminMovieServiceValidatesAndNormalizesList(t *testing.T) {
 		}
 	}
 
+	for _, missing := range []string{"any", "runtime_minutes", "release_date", "genres", "overview", "poster_url"} {
+		query := AdminMovieQuery{Limit: 25, OverrideStatus: "all", Showtimes: "upcoming", Missing: missing, Totals: true, Sort: "title", Direction: "asc"}
+		if _, err := service.List(context.Background(), query); err != nil || store.query != query {
+			t.Fatalf("missing query=%+v stored=%+v err=%v", query, store.query, err)
+		}
+	}
+
 	invalid := []AdminMovieQuery{
+		{Limit: 50, OverrideStatus: "all", Showtimes: "past", Sort: "title", Direction: "asc"},
+		{Limit: 50, OverrideStatus: "all", Missing: "trailer_vf_youtube_key", Sort: "title", Direction: "asc"},
+		{Limit: 50, OverrideStatus: "all", Missing: "title OR true", Sort: "title", Direction: "asc"},
 		{Limit: 0, OverrideStatus: "all", Sort: "title", Direction: "asc"},
 		{Limit: 50, Offset: -1, OverrideStatus: "all", Sort: "title", Direction: "asc"},
 		{Limit: 50, RuntimeMin: &runtimeMax, RuntimeMax: &runtimeMin, OverrideStatus: "all", Sort: "title", Direction: "asc"},
