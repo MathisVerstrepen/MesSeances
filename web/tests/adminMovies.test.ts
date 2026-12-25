@@ -14,14 +14,22 @@ import {
 } from '../app/types/api.ts'
 import {
   adminMovieDraftFingerprint,
+  adminMovieFieldMark,
   adminMovieFieldValue,
   adminMovieGridFilterModel,
+  adminMovieInputMatches,
+  adminMovieInputText,
+  adminMovieMark,
+  adminMovieMissingFields,
   adminMovieQueryFromGrid,
   adminMovieRouteQuery,
   adminMovieRouteStateFromGrid,
+  adminMovieSelectionSummary,
+  adminMovieViews,
   buildAdminMoviePatch,
   emptyAdminMovieDraft,
   isAdminMovieFieldOverridden,
+  parseAdminMovieInput,
   parseAdminMovieRouteQuery,
   stageAdminMovieOverride,
   stageAdminMovieRestore,
@@ -77,6 +85,7 @@ test('canonicalizes all owned route query values and invalid combinations', () =
     override_status: 'overridden',
     override_field: 'overview',
     non_film: 'activity',
+    view: 'all',
     sort: 'updated_at',
     direction: 'desc',
     page: 3,
@@ -91,6 +100,7 @@ test('canonicalizes all owned route query values and invalid combinations', () =
     override_status: 'overridden',
     override_field: 'overview',
     non_film: 'activity',
+    view: undefined,
     sort: 'updated_at',
     direction: 'desc',
     page: '3',
@@ -189,8 +199,9 @@ for (const direction of ['asc', 'desc'] as const) {
     assert.equal(sorted.page, 1)
 
     const url = adminMovieRouteQuery({ ...sorted, page: 3 })
-    assert.equal(url.sort, 'showtime_count')
-    assert.equal(url.direction, direction === 'asc' ? undefined : 'desc')
+    // Busiest first is the default: only the other direction needs the URL.
+    assert.equal(url.sort, direction === 'asc' ? 'showtime_count' : undefined)
+    assert.equal(url.direction, undefined)
     assert.equal(url.page, '3')
     const restored = parseAdminMovieRouteQuery(url)
     assert.deepEqual(adminMovieRouteQuery(restored), url)
@@ -220,20 +231,18 @@ for (const direction of ['asc', 'desc'] as const) {
   })
 }
 
-test('keeps title ascending as the default and when screening sort is cleared', () => {
+test('opens on the busiest films and comes back to them when a sort is cleared', () => {
   for (const query of [{}, { sort: 'invalid', direction: 'invalid' }]) {
     const state = parseAdminMovieRouteQuery(query)
-    assert.equal(state.sort, 'title')
-    assert.equal(state.direction, 'asc')
+    assert.equal(state.sort, 'showtime_count')
+    assert.equal(state.direction, 'desc')
   }
-  const state = parseAdminMovieRouteQuery({
-    sort: 'showtime_count',
-    direction: 'desc',
-    page: '3',
-  })
+  // Links made before the change of default keep their order.
+  const state = parseAdminMovieRouteQuery({ sort: 'title', page: '3' })
+  assert.equal(state.direction, 'asc')
   const cleared = adminMovieRouteStateFromGrid(state, [], {})
-  assert.equal(cleared.sort, 'title')
-  assert.equal(cleared.direction, 'asc')
+  assert.equal(cleared.sort, 'showtime_count')
+  assert.equal(cleared.direction, 'desc')
   assert.equal(cleared.page, 1)
 })
 
@@ -247,16 +256,14 @@ test('exposes upcoming screenings as a read-only numeric column without filterin
   )
   const column = grid.match(/\{\s*colId: 'showtime_count',[^}]+\}/)?.[0]
   assert.ok(column)
-  assert.match(column, /headerName: 'Séances à venir'/)
+  assert.match(column, /headerName: 'Séances'/)
+  assert.match(column, /headerTooltip: 'Séances à venir'/)
   assert.match(column, /field: 'showtime_count'/)
   assert.match(column, /cellDataType: 'number'/)
   assert.match(column, /sortable: true/)
   assert.match(column, /filter: false/)
   assert.match(column, /editable: false/)
-  assert.doesNotMatch(
-    column,
-    /valueGetter|valueFormatter|valueSetter|cellRenderer|cellEditor/,
-  )
+  assert.doesNotMatch(column, /valueGetter|valueSetter|cellRenderer|cellEditor/)
   assert.ok(
     !adminMovieFields.some((field: string) => field === 'showtime_count'),
   )
@@ -265,7 +272,7 @@ test('exposes upcoming screenings as a read-only numeric column without filterin
     grid,
     /state: \[\{ colId: state.sort, sort: state.direction \}\]/,
   )
-  assert.match(grid, /adminMovieQueryFromGrid\(routeState.value, params\)/)
+  assert.match(grid, /adminMovieQueryFromGrid\(\s*props.routeState,/)
 })
 
 test('keeps independent drafts and distinguishes equal automatic override, explicit null, and restore', () => {
@@ -474,49 +481,163 @@ test('maps exact admin movie errors to safe French messages', () => {
   )
 })
 
-test('keeps grid client-only, authenticated, literal, synchronous, and Community-only', async () => {
-  const [grid, actions, page, packageJson, lock] = await Promise.all([
-    readFile(
-      new URL(
-        '../app/components/admin/AdminMoviesGrid.client.vue',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-    readFile(
-      new URL(
-        '../app/components/admin/AdminMoviesActionsCell.vue',
-        import.meta.url,
-      ),
-      'utf8',
-    ),
-    readFile(new URL('../app/pages/admin/movies.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../package.json', import.meta.url), 'utf8'),
-    readFile(new URL('../package-lock.json', import.meta.url), 'utf8'),
-  ])
-  assert.match(page, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
-  assert.match(grid, /import AdminMoviesActionsCell from/)
-  assert.match(grid, /import AdminMoviesMetadataCell from/)
-  assert.match(grid, /InfiniteRowModelModule/)
-  assert.match(grid, /:cache-block-size="ADMIN_MOVIE_PAGE_SIZE"/)
-  assert.match(grid, /:max-blocks-in-cache="4"/)
-  assert.match(grid, /pinned: 'left'/)
-  assert.match(grid, /pinned: 'right'/)
-  assert.match(grid, /const NARROW_VIEWPORT_QUERY = '\(max-width: 767px\)'/)
-  assert.match(grid, /\{ colId: 'title', pinned: narrow \? null : 'left' \}/)
-  assert.match(grid, /\{ colId: 'actions', pinned: narrow \? null : 'right' \}/)
-  assert.match(grid, /addEventListener\('change', onViewportWidthChange\)/)
-  assert.match(grid, /removeEventListener\('change', onViewportWidthChange\)/)
-  assert.match(actions, /aria-controls/)
-  assert.match(grid, />\s*Restaurer la valeur automatique\s*</)
-  assert.doesNotMatch(grid + actions + page, /\bv-html\b/)
+test('keeps the editor client-only, authenticated, literal, synchronous, and Community-only', async () => {
+  const app = new URL('../app/', import.meta.url)
+  const [grid, workspace, field, panel, page, packageJson, lock] =
+    await Promise.all(
+      [
+        'components/admin/AdminMoviesGrid.client.vue',
+        'components/admin/AdminMoviesWorkspace.vue',
+        'components/admin/AdminMovieField.vue',
+        'components/admin/AdminMoviePanel.vue',
+        'pages/admin/movies.vue',
+        '../package.json',
+        '../package-lock.json',
+      ].map((path) => readFile(new URL(path, app), 'utf8')),
+    )
+  assert.match(page!, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
+  assert.match(page!, /<ClientOnly>\s*<AdminMoviesWorkspace/)
+  assert.match(grid!, /import AdminMoviesCell from/)
+  assert.match(grid!, /InfiniteRowModelModule/)
+  assert.match(grid!, /:cache-block-size="ADMIN_MOVIE_PAGE_SIZE"/)
+  assert.match(grid!, /:max-blocks-in-cache="4"/)
+  assert.match(grid!, /pinned: 'left'/)
+  assert.match(
+    workspace!,
+    /const NARROW_VIEWPORT_QUERY = '\(max-width: 1023px\)'/,
+  )
+  assert.match(workspace!, /addEventListener\('change', onViewportChange\)/)
+  assert.match(workspace!, /removeEventListener\('change', onViewportChange\)/)
+  assert.match(field!, /`Restaurer la valeur automatique : \$\{label\}`/)
+  const source = grid! + workspace! + field! + panel! + page!
+  assert.doesNotMatch(source, /\bv-html\b/)
   assert.doesNotMatch(
-    grid + actions + page + packageJson + lock,
+    source + packageJson! + lock!,
     /ag-grid-enterprise|AllEnterpriseModule|MasterDetailModule/,
   )
-  const parsedPackage = JSON.parse(packageJson)
+  const parsedPackage = JSON.parse(packageJson!)
   assert.equal(parsedPackage.dependencies['ag-grid-community'], '37.0.0')
   assert.equal(parsedPackage.dependencies['ag-grid-vue3'], '37.0.0')
+})
+
+test('opens « À venir », and « Tous » for a link that only carries a search', () => {
+  assert.equal(parseAdminMovieRouteQuery({}).view, 'upcoming')
+  assert.equal(parseAdminMovieRouteQuery({ view: 'nope' }).view, 'upcoming')
+  assert.equal(parseAdminMovieRouteQuery({ q: 'Alien' }).view, 'all')
+  const kept = parseAdminMovieRouteQuery({ q: 'Alien', view: 'upcoming' })
+  assert.equal(kept.view, 'upcoming')
+  assert.equal(adminMovieRouteQuery(kept).view, 'upcoming')
+  assert.equal(adminMovieRouteQuery({ ...kept, q: '' }).view, undefined)
+  assert.equal(adminMovieRouteQuery({ ...kept, view: 'all' }).view, undefined)
+})
+
+test('maps each view to the list API', () => {
+  const query = (input: Parameters<typeof parseAdminMovieRouteQuery>[0]) => {
+    const { showtimes, missing, non_film } = adminMovieQueryFromGrid(
+      parseAdminMovieRouteQuery(input),
+      {},
+    )
+    return { showtimes, missing, non_film }
+  }
+  const none = { showtimes: undefined, missing: undefined, non_film: undefined }
+  assert.deepEqual(query({}), { ...none, showtimes: 'upcoming' })
+  assert.deepEqual(query({ view: 'all' }), none)
+  assert.deepEqual(query({ view: 'no-poster' }), {
+    showtimes: 'upcoming',
+    missing: 'poster_url',
+    non_film: 'film',
+  })
+  assert.deepEqual(query({ view: 'incomplete', non_film: 'stage' }), {
+    showtimes: 'upcoming',
+    missing: 'any',
+    non_film: 'stage',
+  })
+  assert.deepEqual(
+    adminMovieViews.map(({ value }) => value),
+    ['upcoming', 'no-poster', 'incomplete', 'all'],
+  )
+})
+
+test('marks a film as modified, manual or automatic, whatever the field', () => {
+  const item = movie({ overridden_fields: ['poster_url'] })
+  assert.equal(adminMovieMark(movie(), undefined), 'auto')
+  assert.equal(adminMovieMark(item, undefined), 'manual')
+  assert.equal(adminMovieFieldMark(item, undefined, 'poster_url'), 'manual')
+  assert.equal(adminMovieFieldMark(item, undefined, 'title'), 'auto')
+  const draft = stageAdminMovieOverride(item, undefined, 'title', 'Autre')
+  assert.equal(adminMovieMark(item, draft), 'modified')
+  assert.equal(adminMovieFieldMark(item, draft, 'title'), 'modified')
+  assert.equal(adminMovieFieldMark(item, draft, 'poster_url'), 'manual')
+})
+
+test('lists the empty fields once the pending changes are applied', () => {
+  const item = movie({
+    values: { ...movie().values, overview: '', genres: [], release_date: null },
+  })
+  const short = (draft?: ReturnType<typeof stageAdminMovieOverride>) =>
+    adminMovieMissingFields(item, draft).map((field) => field.short)
+  assert.deepEqual(short(), ['Syn.', 'Date', 'Gen.', 'VO'])
+  const draft = stageAdminMovieOverride(item, undefined, 'genres', ['Drame'])
+  assert.deepEqual(short(draft), ['Syn.', 'Date', 'VO'])
+})
+
+test('reads typed text back into values without rewriting what is being typed', () => {
+  assert.deepEqual(parseAdminMovieInput('genres', ' Drame, , Histoire,'), [
+    'Drame',
+    'Histoire',
+  ])
+  assert.equal(
+    adminMovieInputMatches('genres', 'Drame, ', ['Drame']),
+    true,
+    'a trailing comma stays in the field',
+  )
+  assert.equal(adminMovieInputMatches('title', 'Dune ', 'Dune'), true)
+  assert.equal(adminMovieInputMatches('title', 'Dune', 'Alien'), false)
+  assert.equal(parseAdminMovieInput('runtime_minutes', ' 128 '), 128)
+  assert.equal(parseAdminMovieInput('runtime_minutes', ''), 0)
+  assert.equal(parseAdminMovieInput('overview', ''), null)
+  assert.equal(adminMovieInputText('runtime_minutes', 0), '')
+  // Invalid text is kept so that the field can explain it.
+  const typed = parseAdminMovieInput('runtime_minutes', '1h30')
+  assert.equal(typed, '1h30')
+  const draft = stageAdminMovieOverride(
+    movie(),
+    undefined,
+    'runtime_minutes',
+    typed,
+  )
+  assert.match(
+    validateAdminMovieDraft(movie(), draft).runtime_minutes ?? '',
+    /entière/,
+  )
+})
+
+test('summarizes a selection: shared class, changes and restorable fields', () => {
+  const show = movie({ id: '1', showtime_count: 3 })
+  const other = movie({
+    id: '2',
+    showtime_count: 2,
+    values: { ...movie().values, non_film: 'hidden:rental' },
+    overridden_fields: ['non_film', 'title'],
+  })
+  const before = adminMovieSelectionSummary([show, other], () => undefined)
+  assert.equal(before.showtimes, 5)
+  assert.equal(before.nonFilm, undefined)
+  assert.equal(before.nonFilmModified, false)
+  assert.deepEqual(before.restorable.toSorted(), ['non_film', 'title'])
+
+  const drafts = new Map(
+    [show, other].map((item) => [
+      item.id,
+      stageAdminMovieOverride(item, undefined, 'non_film', 'activity:game'),
+    ]),
+  )
+  const after = adminMovieSelectionSummary([show, other], (id) =>
+    drafts.get(id),
+  )
+  assert.equal(after.nonFilm, 'activity:game')
+  assert.equal(after.nonFilmModified, true)
+  assert.match(after.changes.get('1') ?? '', /^Film → /)
 })
 
 test('corrects, forces and restores the session class', () => {
