@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [126_scare_null_genres.sql](126_scare_null_genres.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [127_movie_spoken_languages.sql](127_movie_spoken_languages.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -410,6 +410,7 @@ Primary key: `(provider, provider_movie_id, locale)`.
 | `metacritic_id` | `varchar(255)` | Nullable; exact ASCII `movie/` prefix plus 1-249 lowercase-letter, digit or `!+_()-` slug bytes; total length 7-255 bytes |
 | `original_language` | `varchar(2)` | Nullable; matches `^[a-z]{2}$`; TMDB original audio language, independent of the metadata locale |
 | `directors` | `jsonb` | Default `'[]'`; validated by `movie_directors_valid`: an array of at most 16 objects with a positive integer `id` (TMDB person ID) and a nonblank `name` of at most 256 characters (migration 093) |
+| `spoken_languages` | `text[]` | Default `'{}'`, meaning unknown; at most 32 non-null `^[a-z]{2}$` codes in TMDB order (migration 127) |
 | `senscritique_id` | `bigint` | Nullable; positive; SensCritique film page ID (migration 119) |
 
 Cache backdrops must start with `https://image.tmdb.org/t/p/w780/` and have a nonempty suffix that does not start with `/`. The URL cannot contain `%`, `?`, `#`, a backslash, or `..`. This is not the same check as the public catalog backdrop check. The former single `trailer_youtube_key` column was removed in migration 026.
@@ -417,6 +418,8 @@ Cache backdrops must start with `https://image.tmdb.org/t/p/w780/` and have a no
 Existing cache and public movie rows start with unknown (`NULL`) original language. Normal TMDB metadata writes and the existing metadata refresh populate it; a successful refresh with unknown language clears the old value. No title, country, locale, or screening-language inference or data backfill is performed. Ordinary cache users retain the existing freshness policy until refresh succeeds.
 
 Directors are the TMDB credits crew members whose job is `Director`, in TMDB order. Migration 093 leaves existing rows with no directors and performs no backfill; normal TMDB metadata writes and the metadata refresh populate them. The schedule loader reads them through the joined row's JSON form, so loading a database that predates 093 yields no directors.
+
+Spoken languages tell a film spoken only in French from the foreign-language co-productions TMDB also files under `fr`. A session a cinema labels VOSTFR is read as VF (shown as VOF) when the film's only spoken language is French, or as VFSTF at CGR, which tags subtitles apart; stored sessions keep the cinema's label. Migration 127 performs no backfill: the metadata refresh fills the column.
 
 Metacritic paths come from the TMDB movie's validated Wikidata association and direct, unambiguous non-deprecated P1712 movie claims. Migration 057 leaves existing cache and public values NULL without network acquisition or backfill. A successful positive observation replaces the cached path; a successful absence clears it. Failed, malformed or ambiguous secondary observations preserve the current cache value while allowing successful TMDB metadata updates. The successful-observation flag is transient, not stored. Cache reads do not count as new observations, and acquisition never occurs during public reads or SQL writes.
 
