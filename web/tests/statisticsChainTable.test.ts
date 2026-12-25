@@ -5,6 +5,7 @@ import test from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import ts from 'typescript'
+import * as artEtEssai from '../app/utils/artEtEssai.ts'
 import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
 import { computed, createSSRApp, h, type Component } from 'vue'
 import type { HistoryChainRank, Provider } from '../app/types/api.ts'
@@ -43,6 +44,7 @@ async function component(name: string): Promise<Component> {
     if (id === '~/utils/statistics')
       return { statisticsChainLabels, statisticsCount }
     if (id === '~/utils/cinemaChains') return cinemaChains
+    if (id === '~/utils/artEtEssai') return artEtEssai
     if (id === '~/utils/cinemaBrands') return cinemaBrands
     if (id.startsWith('~/assets/')) return { __esModule: true, default: id }
     return require(id)
