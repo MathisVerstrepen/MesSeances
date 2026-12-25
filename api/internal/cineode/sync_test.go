@@ -367,6 +367,37 @@ func TestMetadataPrecedenceSentinelAndFailure(t *testing.T) {
 	}
 }
 
+// The contact page can put a comma after the street number and unrelated text
+// on the line below the city, which must not become part of the city.
+func TestContactAddressOnSeparateLines(t *testing.T) {
+	g := newFixtureGetter()
+	g.change = func(id, route string, b []byte) ([]byte, error) {
+		if id != "981" {
+			return b, nil
+		}
+		switch route {
+		case "seances":
+			return fixturePage(id, "", ""), nil
+		case "infos-cine":
+			return []byte(`<html><body><script>Adresse : </strong><span>Place Yves Brinon</span><br><span>02300 Chauny</span></script></body></html>`), nil
+		}
+		return []byte(`<html><body><div class="page cadre"><div><strong>Cin&eacute;ma</strong></div>
+<div><span>7, rue Emile Planchon</span></div>
+<div><span>34190 Ganges</span></div>
+<div><span>&nbsp;</span></div>
+<div><span>Propri&eacute;t&eacute; de la <strong>Communaut&eacute; de communes</strong>.</span></div></div></body></html>`), nil
+	}
+	d, _, err := Sync(t.Context(), g, SyncOptions{From: "2026-10-16", Now: fixtureNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, th := range d.Theaters {
+		if th.ProviderID == "981" && (th.Address != "7, rue Emile Planchon" || th.PostalCode != "34190" || th.City != "Ganges") {
+			t.Fatal("contact address", th)
+		}
+	}
+}
+
 func TestHeaderSequenceFilmBoundaryRolloverAndDST(t *testing.T) {
 	loc, err := time.LoadLocation(schedule.Timezone)
 	if err != nil {
