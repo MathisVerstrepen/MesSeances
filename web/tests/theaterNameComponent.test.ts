@@ -447,14 +447,20 @@ test('a cinema of a known brand shows its brand, others their classification or 
   const classified = await render('Le Balzac', 'scare', {
     theaterId: 'scare-1000035',
   })
-  assert.match(classified, /art_et_essai_logo\.svg/)
+  assert.match(classified, /art_et_essai_logo_small\.svg/)
   assert.match(classified, /alt="Cinéma classé Art et Essai"/)
   const onImage = await render('Le Balzac', 'scare', {
     theaterId: 'scare-1000035',
     whiteLogo: true,
   })
-  assert.match(onImage, /art_et_essai_logo_white\.svg/)
+  assert.match(onImage, /art_et_essai_logo_small_white\.svg/)
   assert.doesNotMatch(onImage, /invert/)
+  // The frame of the cinema page has room for the full-length badge.
+  const classifiedHero = await render('Le Balzac', 'scare', {
+    theaterId: 'scare-1000035',
+    variant: 'hero',
+  })
+  assert.match(classifiedHero, /art_et_essai_logo\.svg/)
   const neutral = await render('Le Grand Rex', 'cotecine', {
     theaterId: 'cotecine-577',
   })

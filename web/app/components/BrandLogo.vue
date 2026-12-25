@@ -21,6 +21,8 @@ import utopiaLogoLarge from '~/assets/imgs/utopia_logo_large.webp?no-inline'
 import utopiaLogoSmall from '~/assets/brands/utopia_logo_small.svg?no-inline'
 import artEtEssaiLogo from '~/assets/brands/art_et_essai_logo.svg?no-inline'
 import artEtEssaiLogoWhite from '~/assets/brands/art_et_essai_logo_white.svg?no-inline'
+import artEtEssaiLogoSmall from '~/assets/brands/art_et_essai_logo_small.svg?no-inline'
+import artEtEssaiLogoSmallWhite from '~/assets/brands/art_et_essai_logo_small_white.svg?no-inline'
 import cinemaLogo from '~/assets/brands/cinema_logo.svg?no-inline'
 import megaramaLogoSmall from '~/assets/imgs/megarama_logo_small.webp?no-inline'
 import imaxLogoLarge from '~/assets/imgs/imax_logo_large.webp?no-inline'
@@ -111,7 +113,7 @@ const sources = {
   Cinéparadis: { inline: cineparadisLogo, display: cineparadisLogo },
   'Dulac Cinémas': { inline: dulacLogo, display: dulacLogo },
   'Le Grand Club': { inline: grandclubLogo, display: grandclubLogo },
-  'Art et Essai': { inline: artEtEssaiLogo, display: artEtEssaiLogo },
+  'Art et Essai': { inline: artEtEssaiLogoSmall, display: artEtEssaiLogo },
   Cinéma: { inline: cinemaLogo, display: cinemaLogo },
   IMAX: { inline: imaxLogoSmall, display: imaxLogoLarge },
   KINEPOLIS: { inline: kinepolisLogoSmall, display: kinepolisLogoLarge },
@@ -149,7 +151,7 @@ const dimensions = {
   Cinéparadis: { inline: [400, 228], display: [400, 228] },
   'Dulac Cinémas': { inline: [400, 124], display: [400, 124] },
   'Le Grand Club': { inline: [400, 241], display: [400, 241] },
-  'Art et Essai': { inline: [187, 40], display: [187, 40] },
+  'Art et Essai': { inline: [58, 40], display: [187, 40] },
   Cinéma: { inline: [40, 40], display: [40, 40] },
   IMAX: { inline: [300, 57], display: [3840, 728] },
   KINEPOLIS: { inline: [300, 302], display: [1488, 1498] },
@@ -184,8 +186,14 @@ const filledBrands: ReadonlySet<Brand> = new Set([
   'PATHE',
 ])
 // Logos whose white version keeps a color have their own file.
-const whiteSources: ReadonlyMap<Brand, string> = new Map([
-  ['Art et Essai', artEtEssaiLogoWhite],
+const whiteSources: ReadonlyMap<
+  Brand,
+  Record<'inline' | 'display', string>
+> = new Map([
+  [
+    'Art et Essai',
+    { inline: artEtEssaiLogoSmallWhite, display: artEtEssaiLogoWhite },
+  ],
 ])
 const whitened = computed(
   () =>
@@ -197,7 +205,7 @@ const whitened = computed(
 const source = computed(() =>
   props.brand === '3D'
     ? ''
-    : (props.white && whiteSources.get(props.brand)) ||
+    : (props.white && whiteSources.get(props.brand)?.[props.variant]) ||
       sources[props.brand][props.variant],
 )
 const dimension = computed(() =>
@@ -293,7 +301,7 @@ const cinemaBrandSize = computed(
       : brand === 'Ociné'
       ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.6em] w-auto align-middle')
       : brand === 'Art et Essai'
-      ? (variant === 'display' ? 'w-36 sm:w-40' : 'h-[1.15em] w-auto align-[-0.18em]')
+      ? (variant === 'display' ? 'w-36 sm:w-40' : 'h-[1.6em] w-auto align-middle')
       : brand === 'Cinéma'
       ? (variant === 'display' ? 'aspect-square w-12 sm:w-14' : 'h-[1.15em] w-auto align-[-0.18em]')
       : brand === 'Ciné-Movida'
