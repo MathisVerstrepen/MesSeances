@@ -19,7 +19,9 @@ import dulacLogo from '~/assets/brands/dulac_logo.svg?no-inline'
 import grandclubLogo from '~/assets/brands/grandclub_logo.svg?no-inline'
 import utopiaLogoLarge from '~/assets/imgs/utopia_logo_large.webp?no-inline'
 import utopiaLogoSmall from '~/assets/brands/utopia_logo_small.svg?no-inline'
-import independentLogo from '~/assets/brands/independent_logo.svg?no-inline'
+import artEtEssaiLogo from '~/assets/brands/art_et_essai_logo.svg?no-inline'
+import artEtEssaiLogoWhite from '~/assets/brands/art_et_essai_logo_white.svg?no-inline'
+import cinemaLogo from '~/assets/brands/cinema_logo.svg?no-inline'
 import megaramaLogoSmall from '~/assets/imgs/megarama_logo_small.webp?no-inline'
 import imaxLogoLarge from '~/assets/imgs/imax_logo_large.webp?no-inline'
 import imaxLogoSmall from '~/assets/imgs/imax_logo_small.webp?no-inline'
@@ -61,7 +63,8 @@ type Brand =
   | 'Cinéparadis'
   | 'Dulac Cinémas'
   | 'Le Grand Club'
-  | 'Indépendant'
+  | 'Art et Essai'
+  | 'Cinéma'
   | 'IMAX'
   | 'KINEPOLIS'
   | 'PATHE'
@@ -108,7 +111,8 @@ const sources = {
   Cinéparadis: { inline: cineparadisLogo, display: cineparadisLogo },
   'Dulac Cinémas': { inline: dulacLogo, display: dulacLogo },
   'Le Grand Club': { inline: grandclubLogo, display: grandclubLogo },
-  Indépendant: { inline: independentLogo, display: independentLogo },
+  'Art et Essai': { inline: artEtEssaiLogo, display: artEtEssaiLogo },
+  Cinéma: { inline: cinemaLogo, display: cinemaLogo },
   IMAX: { inline: imaxLogoSmall, display: imaxLogoLarge },
   KINEPOLIS: { inline: kinepolisLogoSmall, display: kinepolisLogoLarge },
   PATHE: { inline: patheLogoSmall, display: patheLogoLarge },
@@ -145,7 +149,8 @@ const dimensions = {
   Cinéparadis: { inline: [400, 228], display: [400, 228] },
   'Dulac Cinémas': { inline: [400, 124], display: [400, 124] },
   'Le Grand Club': { inline: [400, 241], display: [400, 241] },
-  Indépendant: { inline: [112, 40], display: [112, 40] },
+  'Art et Essai': { inline: [187, 40], display: [187, 40] },
+  Cinéma: { inline: [40, 40], display: [40, 40] },
   IMAX: { inline: [300, 57], display: [3840, 728] },
   KINEPOLIS: { inline: [300, 302], display: [1488, 1498] },
   PATHE: { inline: [300, 224], display: [1280, 956] },
@@ -175,14 +180,25 @@ const filledBrands: ReadonlySet<Brand> = new Set([
   'Confluences',
   'Cineplanet',
   'Le Grand Club',
-  'Indépendant',
   'KINEPOLIS',
   'PATHE',
 ])
-const whitened = computed(() => props.white && !filledBrands.has(props.brand))
+// Logos whose white version keeps a color have their own file.
+const whiteSources: ReadonlyMap<Brand, string> = new Map([
+  ['Art et Essai', artEtEssaiLogoWhite],
+])
+const whitened = computed(
+  () =>
+    props.white &&
+    !filledBrands.has(props.brand) &&
+    !whiteSources.has(props.brand),
+)
 
 const source = computed(() =>
-  props.brand === '3D' ? '' : sources[props.brand][props.variant],
+  props.brand === '3D'
+    ? ''
+    : (props.white && whiteSources.get(props.brand)) ||
+      sources[props.brand][props.variant],
 )
 const dimension = computed(() =>
   props.brand === '3D' ? undefined : dimensions[props.brand][props.variant],
@@ -207,7 +223,8 @@ const accessibleNames = {
   Cinéparadis: 'Cinéparadis',
   'Dulac Cinémas': 'Dulac Cinémas',
   'Le Grand Club': 'Le Grand Club',
-  Indépendant: 'Cinéma indépendant',
+  'Art et Essai': 'Cinéma classé Art et Essai',
+  Cinéma: 'Cinéma',
   IMAX: 'IMAX',
   KINEPOLIS: 'Kinepolis',
   PATHE: 'Pathé',
@@ -275,8 +292,10 @@ const cinemaBrandSize = computed(
       ? cinemaBrandSize
       : brand === 'Ociné'
       ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.6em] w-auto align-middle')
-      : brand === 'Indépendant'
-      ? (variant === 'display' ? 'w-24 sm:w-28' : 'h-[1.15em] w-auto align-[-0.18em]')
+      : brand === 'Art et Essai'
+      ? (variant === 'display' ? 'w-36 sm:w-40' : 'h-[1.15em] w-auto align-[-0.18em]')
+      : brand === 'Cinéma'
+      ? (variant === 'display' ? 'aspect-square w-12 sm:w-14' : 'h-[1.15em] w-auto align-[-0.18em]')
       : brand === 'Ciné-Movida'
       ? (variant === 'display' ? 'aspect-square w-20 sm:w-24' : 'h-[2em] w-[2em] align-middle')
       : brand === 'ICE'

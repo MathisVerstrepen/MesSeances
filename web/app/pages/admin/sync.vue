@@ -145,14 +145,14 @@ const providerBrands = {
   cineode: 'Cinéode',
   cinemovida: 'Ciné-Movida',
   ocine: 'Ociné',
-  ticketingcine: 'Indépendant',
-  scare: 'Indépendant',
-  webedia: 'Indépendant',
-  cotecine: 'Indépendant',
-  cinedigital: 'Indépendant',
-  notrebilletterie: 'Indépendant',
-  cinemasites: 'Indépendant',
-  arinasoft: 'Indépendant',
+  ticketingcine: 'Cinéma',
+  scare: 'Cinéma',
+  webedia: 'Cinéma',
+  cotecine: 'Cinéma',
+  cinedigital: 'Cinéma',
+  notrebilletterie: 'Cinéma',
+  cinemasites: 'Cinéma',
+  arinasoft: 'Cinéma',
 } as const satisfies Record<Provider, string>
 
 const providerLabels = {
