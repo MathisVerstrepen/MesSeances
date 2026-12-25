@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,6 +80,7 @@ type Metadata struct {
 	MetacriticID        string
 	MetacriticChecked   bool
 	OriginalLanguage    string
+	SpokenLanguages     []string
 	Locale              string
 	ProviderTitle       string
 	LocalizedTitle      string
@@ -236,6 +238,9 @@ func validateMetadata(metadata Metadata) error {
 	}
 	if language := metadata.OriginalLanguage; language != "" && (len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z') {
 		return fmt.Errorf("invalid metadata original language")
+	}
+	if len(metadata.SpokenLanguages) > 32 || slices.ContainsFunc(metadata.SpokenLanguages, func(language string) bool { return !tmdb.ValidLanguageCode(language) }) {
+		return fmt.Errorf("invalid metadata spoken languages")
 	}
 	if metadata.ReleaseDate != "" {
 		parsed, err := time.Parse("2006-01-02", metadata.ReleaseDate)

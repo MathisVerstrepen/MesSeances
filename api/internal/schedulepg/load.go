@@ -378,17 +378,17 @@ ORDER BY m.provider, m.provider_id`, version)
 	return movies, nil
 }
 
-// loadPublicMovieCatalog reads cached TMDB directors, SensCritique IDs and the
+// loadPublicMovieCatalog reads cached TMDB directors, spoken languages, SensCritique IDs and the
 // non-film classification through the rows' JSON form so that a schema predating
 // migration 093 loads with no directors, one predating 104 with films only and
-// one predating 119 with no SensCritique IDs. OFFSET 0 converts each cached row
+// one predating 119 or 127 with no SensCritique IDs or spoken languages. OFFSET 0 converts each cached row
 // once instead of once per field.
 // An administrator's non-film class (migration 105) wins over reconciliation's.
 func loadPublicMovieCatalog(ctx context.Context, tx pgx.Tx) ([]schedule.PublicMovieRecord, []schedule.PublicMovieSourceRecord, []schedule.MovieSlugAliasRecord, error) {
 	movies := []schedule.PublicMovieRecord{}
 	rows, err := tx.Query(ctx, `SELECT movie.id, COALESCE(movie.redirect_to_id,0), COALESCE(movie.identity_anchor_provider,''), COALESCE(movie.identity_anchor_source_movie_id,''),
 	       CASE WHEN override.title_overridden THEN override.title ELSE movie.title END,
-	       COALESCE(tmdb.provider_title,''), COALESCE(cached.document->'directors','[]'::jsonb), COALESCE((cached.document->>'senscritique_id')::bigint,0),
+	       COALESCE(tmdb.provider_title,''), COALESCE(cached.document->'directors','[]'::jsonb), COALESCE(cached.document->'spoken_languages','[]'::jsonb), COALESCE((cached.document->>'senscritique_id')::bigint,0),
 	       CASE WHEN override.runtime_minutes_overridden THEN override.runtime_minutes ELSE movie.runtime_minutes END,
 	       COALESCE(CASE WHEN override.poster_url_overridden THEN override.poster_url ELSE movie.poster_url END,''),
 	       COALESCE(CASE WHEN override.backdrop_url_overridden THEN override.backdrop_url ELSE movie.backdrop_url END,''),
@@ -412,7 +412,7 @@ ORDER BY movie.id`)
 	for rows.Next() {
 		var movie schedule.PublicMovieRecord
 		var provider string
-		if err := rows.Scan(&movie.ID, &movie.RedirectToID, &provider, &movie.IdentityAnchorSourceID, &movie.Title, &movie.OriginalTitle, &movie.Directors, &movie.SensCritiqueID, &movie.RuntimeMinutes, &movie.PosterURL, &movie.BackdropURL, &movie.Overview, &movie.ReleaseDate, &movie.Genres, &movie.TMDBID, &movie.IMDBID, &movie.OriginalLanguage, &movie.MetacriticID, &movie.TrailerVFYouTubeKey, &movie.TrailerVOYouTubeKey, &movie.UpdatedAt, &movie.TMDBRuntimeMinutes, &movie.IdentityAnchorTMDBID, &movie.FrenchReleaseDate, &movie.HasUpcomingRelease, &movie.UpcomingActive, &movie.UpcomingExcluded, &movie.NonFilmCategory, &movie.NonFilmKind, &movie.TrailerSource); err != nil {
+		if err := rows.Scan(&movie.ID, &movie.RedirectToID, &provider, &movie.IdentityAnchorSourceID, &movie.Title, &movie.OriginalTitle, &movie.Directors, &movie.SpokenLanguages, &movie.SensCritiqueID, &movie.RuntimeMinutes, &movie.PosterURL, &movie.BackdropURL, &movie.Overview, &movie.ReleaseDate, &movie.Genres, &movie.TMDBID, &movie.IMDBID, &movie.OriginalLanguage, &movie.MetacriticID, &movie.TrailerVFYouTubeKey, &movie.TrailerVOYouTubeKey, &movie.UpdatedAt, &movie.TMDBRuntimeMinutes, &movie.IdentityAnchorTMDBID, &movie.FrenchReleaseDate, &movie.HasUpcomingRelease, &movie.UpcomingActive, &movie.UpcomingExcluded, &movie.NonFilmCategory, &movie.NonFilmKind, &movie.TrailerSource); err != nil {
 			rows.Close()
 			return nil, nil, nil, fmt.Errorf("read public movies failed")
 		}

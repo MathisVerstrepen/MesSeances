@@ -148,5 +148,5 @@ func sameMetadataContent(left, right Metadata) bool {
 			return false
 		}
 	}
-	return slices.Equal(left.Directors, right.Directors)
+	return slices.Equal(left.Directors, right.Directors) && slices.Equal(left.SpokenLanguages, right.SpokenLanguages)
 }
