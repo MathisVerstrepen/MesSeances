@@ -213,10 +213,10 @@ paths:
       tags: [tmdb-matches]
       operationId: correctTMDBMatch
       x-risk: review
-      summary: Replace the TMDB movie of an already matched source movie.
+      summary: Replace the TMDB movie of a matched source movie, or match a rejected one.
       description: |
         Optimistic concurrency: send the item's `updated_at` from `GET /tmdb-matches?status=matched`
-        verbatim. 409 means the item changed, is locally merged, or the replacement equals the
+        (or `status=rejected`) verbatim. 409 means the item changed, is locally merged, or the replacement equals the
         current match: re-read before deciding again.
       parameters:
         - $ref: "#/components/parameters/SourceProvider"
@@ -556,6 +556,36 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/LocalMovieConflict" }
         "502": { $ref: "#/components/responses/LocalMovieFailed" }
+  /local-movie-groups/{localMovieID}/match:
+    post:
+      tags: [local-movies]
+      operationId: matchLocalMovieGroup
+      x-risk: review
+      summary: Match a whole group to a TMDB movie listed after the group was made.
+      description: |
+        Dissolves the group and matches every member, those that left the schedule and those
+        rejected earlier included, so its page and the TMDB one become a single page and the
+        other address redirects. Only the sources still on the schedule can then be corrected.
+      parameters:
+        - $ref: "#/components/parameters/LocalMovieID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tmdb_id]
+              properties:
+                tmdb_id: { type: integer, minimum: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/LocalMovieStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/LocalMovieConflict" }
+        "502": { $ref: "#/components/responses/LocalMovieFailed" }
+        "503": { $ref: "#/components/responses/ReviewUnavailable" }
   /local-movie-groups/{localMovieID}/merge-groups:
     post:
       tags: [local-movies]
@@ -1297,7 +1327,7 @@ components:
         status: { type: string, enum: [review_required, unmatched, rejected, matched] }
         candidates: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Candidate" } }
         evaluated_at: { type: [string, "null"], format: date-time, description: "Null, with status `review_required` and no candidate, when no matching run ever evaluated the film." }
-        updated_at: { type: string, format: date-time, description: "Present for matched items; pass to `correct` or `unmatch`." }
+        updated_at: { type: string, format: date-time, description: "Present for matched and rejected items; pass to `correct`, or to `unmatch` a matched item." }
         current_match: { $ref: "#/components/schemas/Candidate" }
     TMDBSearchItem:
       type: object
@@ -1544,7 +1574,7 @@ components:
           schema:
             type: object
             properties:
-              status: { type: string, enum: [members_added, unmerged, groups_merged] }
+              status: { type: string, enum: [members_added, unmerged, groups_merged, matched] }
               local_movie_id: { type: string }
     ManualLocationStatus:
       description: Location saved.

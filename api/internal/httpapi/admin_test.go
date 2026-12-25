@@ -40,6 +40,10 @@ func (adminReviewStore) UnmatchReview(context.Context, string, string, time.Time
 	return nil
 }
 
+func (adminReviewStore) MatchLocalMovieGroup(context.Context, int64, enrichment.Metadata, time.Time) error {
+	return nil
+}
+
 type adminProvider struct{}
 
 type adminReviewFilterStore struct {

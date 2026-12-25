@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"messeances/api/internal/enrichment"
 )
@@ -247,5 +248,48 @@ func TestAdminLocalMovieErrorMappings(t *testing.T) {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
 		})
+	}
+}
+
+type adminGroupMatchStore struct {
+	adminReviewStore
+	id     int64
+	tmdbID int64
+	err    error
+}
+
+func (s *adminGroupMatchStore) MatchLocalMovieGroup(_ context.Context, id int64, metadata enrichment.Metadata, _ time.Time) error {
+	s.id, s.tmdbID = id, metadata.ProviderMovieID
+	return s.err
+}
+
+func TestAdminLocalMovieGroupMatchContract(t *testing.T) {
+	const target = "/api/v1/admin/local-movie-groups/local-film-7/match"
+	store := &adminGroupMatchStore{}
+	handler := testHandlerWithAdmin(t, AdminOptions{Password: "password", SessionSecret: "test-session-secret", Reviews: enrichment.NewReviewService(store, adminProvider{}, nil)})
+	assertAPIError(t, adminRequest(handler, http.MethodPost, target, `{"tmdb_id":42}`, "http://localhost:3000", nil), http.StatusUnauthorized, "unauthorized", "Authentification requise.")
+	cookie := loginAdmin(t, handler, "password")
+	assertAPIError(t, adminRequest(handler, http.MethodPost, target, `{"tmdb_id":42}`, "https://evil.example", cookie), http.StatusForbidden, "origin_forbidden", "Origine non autorisée.")
+	response := adminRequest(handler, http.MethodPost, target, `{"tmdb_id":42}`, "http://localhost:3000", cookie)
+	if response.Code != http.StatusOK || store.id != 7 || store.tmdbID != 42 || strings.TrimSpace(response.Body.String()) != `{"status":"matched","local_movie_id":"local-film-7"}` {
+		t.Fatalf("status=%d id=%d tmdb=%d body=%s", response.Code, store.id, store.tmdbID, response.Body.String())
+	}
+	for _, body := range []string{`{}`, `{"tmdb_id":0}`, `{"tmdb_id":42,"unknown":true}`} {
+		assertAPIError(t, adminRequest(handler, http.MethodPost, target, body, "http://localhost:3000", cookie), http.StatusBadRequest, "invalid_request", "Requête invalide.")
+	}
+	for _, test := range []struct {
+		err    error
+		status int
+		code   string
+	}{
+		{enrichment.ErrLocalMovieNotFound, http.StatusNotFound, "not_found"},
+		{enrichment.ErrLocalMovieConflict, http.StatusConflict, "local_movie_conflict"},
+		{errors.New("database detail must not escape"), http.StatusBadGateway, "local_movie_failed"},
+	} {
+		store.err = test.err
+		response := adminRequest(handler, http.MethodPost, target, `{"tmdb_id":42}`, "http://localhost:3000", cookie)
+		if response.Code != test.status || !strings.Contains(response.Body.String(), `"code":"`+test.code+`"`) || strings.Contains(response.Body.String(), "database detail") {
+			t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+		}
 	}
 }

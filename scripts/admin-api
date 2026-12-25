@@ -24,9 +24,11 @@ TMDB matches
   approve <provider> <source_id> <tmdb_id> Approve a candidate or a manual TMDB ID
   reject <provider> <source_id>            Mark as non-TMDB
   correct <provider> <source_id> <tmdb_id> <expected_updated_at>
-                                           Replace an existing match
+                                           Replace an existing match, or match a
+                                           rejected item
   unmatch <provider> <source_id> <expected_updated_at>
                                            Mark an existing match as non-TMDB
+  match-group <local-film-n> <tmdb_id>     Match a whole local group to TMDB
 
 Session class (film, room rental, activity, talk, on-site show...)
   movie-search <title> [limit]             Find published pages (id, updated_at, class)
@@ -151,6 +153,11 @@ correct)
 unmatch)
 	[[ $# -eq 3 ]] || usage
 	request POST "/tmdb-matches/$(seg "$1")/$(seg "$2")/unmatch" "{\"expected_updated_at\":$(json_string "$3")}"
+	;;
+match-group)
+	[[ $# -eq 2 ]] || usage
+	positive_int "$2"
+	request POST "/local-movie-groups/$(seg "$1")/match" "{\"tmdb_id\":$2}"
 	;;
 movie-search)
 	[[ $# -ge 1 && $# -le 2 ]] || usage
