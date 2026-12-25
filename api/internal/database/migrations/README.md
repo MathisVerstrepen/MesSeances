@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [124_arinasoft_sources.sql](124_arinasoft_sources.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [125_veo_postal_codes.sql](125_veo_postal_codes.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -590,6 +590,8 @@ Primary key: `(provider, provider_theater_id)`. No FK to generation-scoped theat
 - The IGN hash pattern check does not explicitly require a nonnull hash, so SQL null is accepted.
 
 Migration 121 moves the manual location of the Cinéville cinema of Lorient (`cineville` `693`), saved in Vannes, to Lorient and advances `theater_location_state`. Only that exact wrong position is replaced; the admin cannot edit a manual location.
+
+Migration 125 removes the space from the stored postal codes of two Véo cinemas (`veo` `P6864` and `G0699`), replaces the `address_hash` of their IGN locations to match and advances `theater_location_state`. Without the new hash their positions would be ignored, and geocoding runs skip `matched` rows. Any other hash is left untouched.
 
 ### `theater_geocoding_runs`
 

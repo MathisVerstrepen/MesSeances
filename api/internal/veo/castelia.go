@@ -62,7 +62,7 @@ func parseCastelia(b []byte, from string, loc *time.Location) (schedule.TheaterR
 	if p.EMS.ID != "1361" || p.Events == nil || strings.TrimSpace(p.Name) == "" || strings.TrimSpace(p.Address) == "" || strings.TrimSpace(p.City) == "" || strings.TrimSpace(p.Zip) == "" {
 		return bad()
 	}
-	t := schedule.TheaterRecord{Provider: schedule.ProviderVeo, ID: "veo-EMS1361", Slug: "veo-EMS1361", ProviderID: "EMS1361", Name: strings.TrimSpace(p.Name), Address: strings.TrimSpace(p.Address), City: strings.TrimSpace(p.City), PostalCode: strings.TrimSpace(p.Zip), AcceptedPasses: []string{}, AvailableDates: []string{}}
+	t := schedule.TheaterRecord{Provider: schedule.ProviderVeo, ID: "veo-EMS1361", Slug: "veo-EMS1361", ProviderID: "EMS1361", Name: strings.TrimSpace(p.Name), Address: strings.TrimSpace(p.Address), City: strings.TrimSpace(p.City), PostalCode: schedule.NormalizePostalCode(p.Zip), AcceptedPasses: []string{}, AvailableDates: []string{}}
 	rows := []schedule.ShowtimeRecord{}
 	movies := map[string]bool{}
 	seen := map[string]schedule.ShowtimeRecord{}
