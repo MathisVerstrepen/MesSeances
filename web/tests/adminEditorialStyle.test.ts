@@ -104,7 +104,6 @@ test('admin loading and empty states reuse the public editorial state component'
     'sync',
     'sync-schedules',
     'theater-locations',
-    'tmdb-matches',
     'upcoming-movies',
   ]) {
     const source = await readFile(
@@ -113,19 +112,22 @@ test('admin loading and empty states reuse the public editorial state component'
     )
     assert.match(source, /<EditorialStatePanel/, name)
   }
-  const picker = await readFile(
-    new URL('components/admin/AdminMoviePosterPicker.vue', app),
+  assert.match(
+    await readFile(new URL('components/admin/AdminTmdbEmpty.vue', app), 'utf8'),
+    /<EditorialStatePanel/,
+  )
+  // The movie poster list has its three states inside the film panel.
+  const posters = await readFile(
+    new URL('components/admin/AdminMoviePosters.vue', app),
     'utf8',
   )
   assert.match(
-    picker,
-    /<EditorialStatePanel\s+v-if="status === 'loading'"\s+semantic="status"/,
+    posters,
+    /v-if="status === 'error'"[^>]+border-primary bg-primary-soft[^>]+role="alert"/,
   )
-  assert.match(picker, /v-else-if="status === 'error'"\s+semantic="alert"/)
   assert.match(
-    picker,
-    /v-else-if="status === 'ready' && !posters.length"\s+semantic="status"/,
+    posters,
+    /v-if="status === 'loading'">\s*<li[^>]+class="skeleton/,
   )
-  assert.match(picker, /@cancel.prevent="closeModal\(\)"/)
-  assert.match(picker, /trigger\.focus\(\{ preventScroll: true \}\)/)
+  assert.match(posters, /role="status"\s*>\s*Aucune affiche TMDB/)
 })

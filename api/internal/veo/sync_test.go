@@ -301,6 +301,34 @@ func TestStartedCheckoutsSkippedButFutureFailureStillAtomic(t *testing.T) {
 	}
 }
 
+func TestSyncRemovesSpacesFromPostalCodes(t *testing.T) {
+	f := &fixtureGetter{modify: func(op Operation, _ string, b []byte) ([]byte, error) {
+		switch op {
+		case OperationCinemas:
+			return []byte(strings.ReplaceAll(string(b), `"zip":"75001"`, `"zip":"31 770"`)), nil
+		case OperationCastelia:
+			return []byte(strings.ReplaceAll(string(b), `"zip_code":"31780"`, `"zip_code":" 31 780 "`)), nil
+		}
+		return b, nil
+	}}
+	d, _, err := Sync(t.Context(), f, fixtureOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Theaters) != 3 {
+		t.Fatalf("theaters=%d", len(d.Theaters))
+	}
+	for _, cinema := range d.Theaters {
+		want := "31770"
+		if cinema.ProviderID == "EMS1361" {
+			want = "31780"
+		}
+		if cinema.PostalCode != want {
+			t.Fatalf("%s postal code=%q", cinema.ID, cinema.PostalCode)
+		}
+	}
+}
+
 func TestEmptyProgramCinemaRemainsDiscoverableWithoutInventedCoverage(t *testing.T) {
 	f := &fixtureGetter{modify: func(op Operation, _ string, b []byte) ([]byte, error) {
 		if op == OperationProgram {

@@ -134,6 +134,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 		theaterCity:         make([]int, len(data.Theaters)),
 	}
 	classifyLiveShows(&view.data)
+	correctFrenchVersions(&view.data)
 	hidden := removeHiddenSessions(&view.data)
 	if len(revisions) > 0 {
 		view.revision = revisions[0]

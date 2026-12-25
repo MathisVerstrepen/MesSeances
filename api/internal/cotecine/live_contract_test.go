@@ -67,11 +67,14 @@ func seeded(t *testing.T) []Source {
 			City          string   `json:"city"`
 			Mode          string   `json:"mode"`
 			ExcludedFilms []string `json:"excluded_films"`
+			ProgrammePage bool     `json:"programme_page"`
 		}
 		if err := json.Unmarshal([]byte(strings.ReplaceAll(m[3], "''", "'")), &params); err != nil {
 			t.Fatalf("source %s params: %v", m[1], err)
 		}
-		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Address: params.Address, PostalCode: params.PostalCode, City: params.City, Mode: params.Mode, ExcludedFilms: params.ExcludedFilms})
+		// Migration 128 makes the connector read the page of Le Grand Rex.
+		params.ProgrammePage = m[1] == "577"
+		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Address: params.Address, PostalCode: params.PostalCode, City: params.City, Mode: params.Mode, ExcludedFilms: params.ExcludedFilms, ProgrammePage: params.ProgrammePage})
 	}
 	if len(moved) != 0 {
 		t.Fatal("a moved source was never seeded")
@@ -176,7 +179,15 @@ func TestProxySeededSourcesContractIntegration(t *testing.T) {
 			t.Errorf("cinema %s: %v", source.TheaterID, err)
 			return false, nil
 		}
-		t.Logf("cinema %s (%s) movies=%d sessions=%d skipped=%d in %s", source.TheaterID, dataset.Theaters[0].Name, summary.Movies, summary.Showtimes, summary.Skipped, time.Since(started).Round(time.Second))
+		rooms, formats := map[string]int{}, map[schedule.Format]int{}
+		for _, x := range dataset.Showtimes {
+			rooms[x.Room]++
+			formats[x.Format]++
+		}
+		if source.ProgrammePage && (summary.ProgrammePageFailures != 0 || len(rooms) < 2) {
+			t.Errorf("cinema %s: programme page failures=%d rooms=%v", source.TheaterID, summary.ProgrammePageFailures, rooms)
+		}
+		t.Logf("cinema %s (%s) movies=%d sessions=%d skipped=%d rooms=%v formats=%v in %s", source.TheaterID, dataset.Theaters[0].Name, summary.Movies, summary.Showtimes, summary.Skipped, rooms, formats, time.Since(started).Round(time.Second))
 		return true, nil
 	})
 	if err != nil || slices.Contains(results, false) {

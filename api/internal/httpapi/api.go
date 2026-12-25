@@ -76,6 +76,7 @@ type AdminOptions struct {
 	LocalMovies      *enrichment.LocalMovieService
 	Syncs            SyncController
 	SyncSchedules    SyncScheduleController
+	SyncHistory      SyncScheduleHistoryReader
 	SyncSources      SyncSourceController
 	TheaterLocations TheaterLocationController
 	TheaterGeocoding TheaterGeocodingController
@@ -119,6 +120,10 @@ type SyncScheduleController interface {
 	Update(context.Context, syncschedule.Target, int64, bool, syncschedule.Definition) (syncschedule.Schedule, error)
 	Delete(context.Context, syncschedule.Target, int64) error
 	NextRuns(syncschedule.Definition) ([]time.Time, error)
+}
+
+type SyncScheduleHistoryReader interface {
+	ScheduleHistories(ctx context.Context, scheduleIDs []int64, since time.Time) (map[int64]synccontrol.ScheduleHistory, error)
 }
 
 type TheaterLocationController interface {

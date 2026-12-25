@@ -146,9 +146,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items, limit, offset]
+                required: [items, total, limit, offset]
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/PendingMatch" } }
+                  total: { type: integer, description: "Items over all pages, with the same `status` and `search`." }
                   limit: { type: integer }
                   offset: { type: integer }
         "400": { $ref: "#/components/responses/InvalidQuery" }
@@ -213,10 +214,10 @@ paths:
       tags: [tmdb-matches]
       operationId: correctTMDBMatch
       x-risk: review
-      summary: Replace the TMDB movie of an already matched source movie.
+      summary: Replace the TMDB movie of a matched source movie, or match a rejected one.
       description: |
         Optimistic concurrency: send the item's `updated_at` from `GET /tmdb-matches?status=matched`
-        verbatim. 409 means the item changed, is locally merged, or the replacement equals the
+        (or `status=rejected`) verbatim. 409 means the item changed, is locally merged, or the replacement equals the
         current match: re-read before deciding again.
       parameters:
         - $ref: "#/components/parameters/SourceProvider"
@@ -556,6 +557,36 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/LocalMovieConflict" }
         "502": { $ref: "#/components/responses/LocalMovieFailed" }
+  /local-movie-groups/{localMovieID}/match:
+    post:
+      tags: [local-movies]
+      operationId: matchLocalMovieGroup
+      x-risk: review
+      summary: Match a whole group to a TMDB movie listed after the group was made.
+      description: |
+        Dissolves the group and matches every member, those that left the schedule and those
+        rejected earlier included, so its page and the TMDB one become a single page and the
+        other address redirects. Only the sources still on the schedule can then be corrected.
+      parameters:
+        - $ref: "#/components/parameters/LocalMovieID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tmdb_id]
+              properties:
+                tmdb_id: { type: integer, minimum: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/LocalMovieStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/LocalMovieConflict" }
+        "502": { $ref: "#/components/responses/LocalMovieFailed" }
+        "503": { $ref: "#/components/responses/ReviewUnavailable" }
   /local-movie-groups/{localMovieID}/merge-groups:
     post:
       tags: [local-movies]
@@ -598,7 +629,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Limit50"
         - $ref: "#/components/parameters/Offset"
-        - { name: search, in: query, schema: { type: string, maxLength: 1024 } }
+        - { name: search, in: query, description: "Part of the effective title, ignoring case, accents and ligatures.", schema: { type: string, maxLength: 1024 } }
         - { name: genre, in: query, schema: { type: string, maxLength: 256 } }
         - { name: runtime_min, in: query, schema: { type: integer, minimum: 0 } }
         - { name: runtime_max, in: query, schema: { type: integer, minimum: 0 } }
@@ -607,6 +638,9 @@ paths:
         - { name: override_status, in: query, schema: { type: string, enum: [all, overridden, automatic], default: all } }
         - { name: override_field, in: query, description: "Not with `override_status=automatic`.", schema: { $ref: "#/components/schemas/MovieField" } }
         - { name: non_film, in: query, description: "Effective session class: ordinary films, or a class category.", schema: { type: string, enum: [film, hidden, activity, talk, stage, screening] } }
+        - { name: showtimes, in: query, description: "`upcoming` keeps movies with a published future screening.", schema: { type: string, enum: [upcoming] } }
+        - { name: missing, in: query, description: "Effective field left empty; `any` keeps movies with at least one of them empty. Trailers do not count.", schema: { type: string, enum: [any, runtime_minutes, release_date, genres, overview, poster_url] } }
+        - { name: totals, in: query, description: "`true` adds `totals` to the response.", schema: { type: boolean, default: false } }
         - { name: sort, in: query, schema: { type: string, enum: [title, runtime_minutes, release_date, updated_at, id, showtime_count], default: title } }
         - { name: direction, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
       responses:
@@ -622,6 +656,15 @@ paths:
                   total: { type: integer }
                   limit: { type: integer }
                   offset: { type: integer }
+                  totals:
+                    type: object
+                    description: Whole catalog, whatever the filters; only with `totals=true`.
+                    required: [all, upcoming, missing_poster, incomplete]
+                    properties:
+                      all: { type: integer }
+                      upcoming: { type: integer, description: "Movies with a published future screening." }
+                      missing_poster: { type: integer, description: "Upcoming ordinary films without a poster." }
+                      incomplete: { type: integer, description: "Upcoming ordinary films with an empty runtime, date, genres, overview or poster." }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -830,7 +873,7 @@ paths:
       tags: [syncs]
       operationId: listSyncSchedules
       x-risk: read
-      summary: Recurring sync schedules (Europe/Paris) and the targets that can be scheduled.
+      summary: Recurring sync schedules (Europe/Paris) with their recent runs, and the targets that can be scheduled.
       responses:
         "200":
           description: Schedules.
@@ -1297,8 +1340,27 @@ components:
         status: { type: string, enum: [review_required, unmatched, rejected, matched] }
         candidates: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Candidate" } }
         evaluated_at: { type: [string, "null"], format: date-time, description: "Null, with status `review_required` and no candidate, when no matching run ever evaluated the film." }
-        updated_at: { type: string, format: date-time, description: "Present for matched items; pass to `correct` or `unmatch`." }
+        updated_at: { type: string, format: date-time, description: "Present for matched and rejected items; pass to `correct`, or to `unmatch` a matched item." }
         current_match: { $ref: "#/components/schemas/Candidate" }
+        source_overview: { type: string, description: Synopsis published by the cinema. }
+        source_release_date: { type: string, format: date, description: Release date published by the cinema. }
+        source_genres: { type: array, items: { type: string }, description: Genres published by the cinema. }
+        movie_id: { type: string, description: "Public page of the source movie; pass to `PATCH /movies/{movieID}`." }
+        movie_updated_at: { type: string, format: date-time, description: "Version of that page; pass as `expected_updated_at` to `PATCH /movies/{movieID}`." }
+        showtime_count: { type: integer, description: Upcoming screenings of this source. }
+        next_showtime:
+          description: Next upcoming screening of this source. Null when there is none.
+          oneOf:
+            - $ref: "#/components/schemas/PendingShowtime"
+            - type: "null"
+    PendingShowtime:
+      type: object
+      required: [start_time, language, theater_name, city]
+      properties:
+        start_time: { type: string, format: date-time }
+        language: { type: string, description: Version code of the screening. }
+        theater_name: { type: string }
+        city: { type: string }
     TMDBSearchItem:
       type: object
       required: [id, title, detail_url]
@@ -1311,7 +1373,7 @@ components:
         detail_url: { type: string }
     TMDBMovie:
       type: object
-      required: [id, title, genres, detail_url]
+      required: [id, title, genres, directors, detail_url]
       properties:
         id: { type: integer }
         title: { type: string }
@@ -1321,6 +1383,7 @@ components:
         runtime_minutes: { type: integer }
         overview: { type: string }
         genres: { type: array, items: { type: string } }
+        directors: { type: array, items: { type: string } }
         imdb_id: { type: string }
         adult: { type: boolean }
         poster_url: { type: string }
@@ -1472,6 +1535,39 @@ components:
         schedule: { $ref: "#/components/schemas/SyncScheduleDefinition" }
         next_runs: { type: array, items: { type: string, format: date-time } }
         updated_at: { type: string, format: date-time }
+        history: { $ref: "#/components/schemas/SyncScheduleHistory" }
+    SyncScheduleHistory:
+      type: object
+      required: [median_duration_seconds, max_duration_seconds, recent_runs]
+      description: |
+        Runs started by this schedule, whatever its revision. Manual runs are not counted.
+        Only in `GET /sync-schedules`; absent for the `tmdb_*` targets, whose runs are not stored.
+      properties:
+        median_duration_seconds: { type: [integer, "null"], description: "Successful attempts of the last 14 days; null without one." }
+        max_duration_seconds: { type: [integer, "null"], description: "Same period." }
+        recent_runs:
+          type: array
+          maxItems: 14
+          description: Last planned occurrences, newest first. The first one is the last run.
+          items:
+            type: object
+            required: [scheduled_for, wait_seconds, attempts]
+            properties:
+              scheduled_for: { type: string, format: date-time }
+              wait_seconds: { type: [integer, "null"], description: "Delay of the first attempt behind other syncs; null when that attempt is no longer stored." }
+              attempts:
+                type: array
+                description: First attempt then automatic retries. The last one gives the result.
+                items:
+                  type: object
+                  required: [attempt, state, started_at, finished_at]
+                  properties:
+                    attempt: { type: integer, minimum: 0, maximum: 2 }
+                    state: { type: string, enum: [pending, running, succeeded, failed, skipped] }
+                    started_at: { type: string, format: date-time }
+                    finished_at: { type: [string, "null"], format: date-time }
+                    error_code: { type: string }
+                    error_detail: { type: string, description: Technical cause from the sync journal. }
     Theater:
       type: object
       properties:
@@ -1544,7 +1640,7 @@ components:
           schema:
             type: object
             properties:
-              status: { type: string, enum: [members_added, unmerged, groups_merged] }
+              status: { type: string, enum: [members_added, unmerged, groups_merged, matched] }
               local_movie_id: { type: string }
     ManualLocationStatus:
       description: Location saved.

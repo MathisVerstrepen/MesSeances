@@ -15,70 +15,9 @@ import (
 )
 
 func TestPostgresRunStoreIntegration(t *testing.T) {
-	databaseURL := os.Getenv("TEST_DATABASE_URL")
-	if strings.TrimSpace(databaseURL) == "" {
-		t.Skip("TEST_DATABASE_URL is not set")
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	nonce := make([]byte, 8)
-	if _, err := rand.Read(nonce); err != nil {
-		t.Fatal("generate test schema nonce failed")
-	}
-	schema := "movieflow_sync_run_test_" + hex.EncodeToString(nonce)
-	identifier := pgx.Identifier{schema}.Sanitize()
-	bootstrap, err := pgx.Connect(ctx, databaseURL)
-	if err != nil {
-		t.Fatal("connect integration bootstrap failed")
-	}
-	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
-	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal("create integration schema failed")
-	}
-	t.Cleanup(func() {
-		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cleanupCancel()
-		if !strings.HasPrefix(schema, "movieflow_sync_run_test_") {
-			t.Error("unsafe integration schema cleanup rejected")
-			return
-		}
-		if _, err := bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-			t.Error("drop integration schema failed")
-		}
-	})
-	config, err := pgxpool.ParseConfig(databaseURL)
-	if err != nil {
-		t.Fatal("parse integration pool configuration failed")
-	}
-	config.ConnConfig.RuntimeParams["search_path"] = identifier
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal("create integration pool failed")
-	}
-	t.Cleanup(pool.Close)
-	if _, err := pool.Exec(ctx, `CREATE TABLE sync_runs (
-		id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-		target text NOT NULL CHECK (target IN ('all','ugc','kinepolis')),
-		state text NOT NULL,
-		started_at timestamptz NOT NULL,
-		finished_at timestamptz,
-		window_from date NOT NULL,
-		window_through date NOT NULL,
-		providers jsonb NOT NULL,
-		trigger_source text NOT NULL DEFAULT 'manual',
-		schedule_id bigint,
-		schedule_revision bigint,
-		scheduled_for timestamptz,
-		schedule_attempt smallint,
-		CHECK ((trigger_source='manual' AND schedule_id IS NULL AND schedule_revision IS NULL AND scheduled_for IS NULL AND schedule_attempt IS NULL)
-			OR (trigger_source='scheduled' AND target IN ('ugc','kinepolis') AND schedule_id > 0 AND schedule_revision > 0 AND scheduled_for IS NOT NULL AND schedule_attempt BETWEEN 0 AND 2))
-	);
-	CREATE UNIQUE INDEX sync_runs_scheduled_occurrence_attempt_idx
-		ON sync_runs (schedule_id,schedule_revision,scheduled_for,schedule_attempt)
-		WHERE trigger_source='scheduled'`); err != nil {
-		t.Fatal("create sync run fixture failed")
-	}
-
+	pool := newRunStorePool(t, ctx)
 	store := NewPostgresRunStore(pool)
 	empty, err := store.Snapshot(ctx)
 	if err != nil || empty.Job != nil || empty.Runs == nil || len(empty.Runs) != 0 {
@@ -322,3 +261,70 @@ func TestPostgresRunStoreIntegration(t *testing.T) {
 }
 
 func timePointer(value time.Time) *time.Time { return &value }
+
+// newRunStorePool opens a disposable schema holding the sync_runs table.
+func newRunStorePool(t *testing.T, ctx context.Context) *pgxpool.Pool {
+	t.Helper()
+	databaseURL := os.Getenv("TEST_DATABASE_URL")
+	if strings.TrimSpace(databaseURL) == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	nonce := make([]byte, 8)
+	if _, err := rand.Read(nonce); err != nil {
+		t.Fatal("generate test schema nonce failed")
+	}
+	schema := "movieflow_sync_run_test_" + hex.EncodeToString(nonce)
+	identifier := pgx.Identifier{schema}.Sanitize()
+	bootstrap, err := pgx.Connect(ctx, databaseURL)
+	if err != nil {
+		t.Fatal("connect integration bootstrap failed")
+	}
+	t.Cleanup(func() { _ = bootstrap.Close(context.Background()) })
+	if _, err := bootstrap.Exec(ctx, "CREATE SCHEMA "+identifier); err != nil {
+		t.Fatal("create integration schema failed")
+	}
+	t.Cleanup(func() {
+		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cleanupCancel()
+		if !strings.HasPrefix(schema, "movieflow_sync_run_test_") {
+			t.Error("unsafe integration schema cleanup rejected")
+			return
+		}
+		if _, err := bootstrap.Exec(cleanupCtx, "DROP SCHEMA "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
+			t.Error("drop integration schema failed")
+		}
+	})
+	config, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatal("parse integration pool configuration failed")
+	}
+	config.ConnConfig.RuntimeParams["search_path"] = identifier
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal("create integration pool failed")
+	}
+	t.Cleanup(pool.Close)
+	if _, err := pool.Exec(ctx, `CREATE TABLE sync_runs (
+		id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+		target text NOT NULL CHECK (target IN ('all','ugc','kinepolis')),
+		state text NOT NULL,
+		started_at timestamptz NOT NULL,
+		finished_at timestamptz,
+		window_from date NOT NULL,
+		window_through date NOT NULL,
+		providers jsonb NOT NULL,
+		trigger_source text NOT NULL DEFAULT 'manual',
+		schedule_id bigint,
+		schedule_revision bigint,
+		scheduled_for timestamptz,
+		schedule_attempt smallint,
+		CHECK ((trigger_source='manual' AND schedule_id IS NULL AND schedule_revision IS NULL AND scheduled_for IS NULL AND schedule_attempt IS NULL)
+			OR (trigger_source='scheduled' AND target IN ('ugc','kinepolis') AND schedule_id > 0 AND schedule_revision > 0 AND scheduled_for IS NOT NULL AND schedule_attempt BETWEEN 0 AND 2))
+	);
+	CREATE UNIQUE INDEX sync_runs_scheduled_occurrence_attempt_idx
+		ON sync_runs (schedule_id,schedule_revision,scheduled_for,schedule_attempt)
+		WHERE trigger_source='scheduled'`); err != nil {
+		t.Fatal("create sync run fixture failed")
+	}
+	return pool
+}

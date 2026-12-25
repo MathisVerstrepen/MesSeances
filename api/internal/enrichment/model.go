@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,6 +80,7 @@ type Metadata struct {
 	MetacriticID        string
 	MetacriticChecked   bool
 	OriginalLanguage    string
+	SpokenLanguages     []string
 	Locale              string
 	ProviderTitle       string
 	LocalizedTitle      string
@@ -153,6 +155,26 @@ type PendingMatch struct {
 	CurrentMatch    *Candidate `json:"current_match,omitempty"`
 	sourceShowingID string
 	sourceTheaterID string
+
+	// What the cinema publishes beyond the title, as evidence for the review.
+	SourceOverview    string   `json:"source_overview,omitempty"`
+	SourceReleaseDate string   `json:"source_release_date,omitempty"`
+	SourceGenres      []string `json:"source_genres,omitempty"`
+	// MovieID and MovieUpdatedAt identify the public page of the source movie, as
+	// the admin movie update expects them.
+	MovieID        string     `json:"movie_id,omitempty"`
+	MovieUpdatedAt *time.Time `json:"movie_updated_at,omitempty"`
+	// ShowtimeCount and NextShowtime only cover the upcoming screenings of this source.
+	ShowtimeCount int              `json:"showtime_count"`
+	NextShowtime  *PendingShowtime `json:"next_showtime"`
+}
+
+// PendingShowtime is the next screening of a source movie under review.
+type PendingShowtime struct {
+	StartTime   time.Time `json:"start_time"`
+	Language    string    `json:"language"`
+	TheaterName string    `json:"theater_name"`
+	City        string    `json:"city"`
 }
 
 var (
@@ -236,6 +258,9 @@ func validateMetadata(metadata Metadata) error {
 	}
 	if language := metadata.OriginalLanguage; language != "" && (len(language) != 2 || language[0] < 'a' || language[0] > 'z' || language[1] < 'a' || language[1] > 'z') {
 		return fmt.Errorf("invalid metadata original language")
+	}
+	if len(metadata.SpokenLanguages) > 32 || slices.ContainsFunc(metadata.SpokenLanguages, func(language string) bool { return !tmdb.ValidLanguageCode(language) }) {
+		return fmt.Errorf("invalid metadata spoken languages")
 	}
 	if metadata.ReleaseDate != "" {
 		parsed, err := time.Parse("2006-01-02", metadata.ReleaseDate)

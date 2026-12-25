@@ -31,27 +31,26 @@ const [
     'utf8',
   ),
   readFile(
-    new URL('../app/pages/admin/tmdb-matches.vue', import.meta.url),
+    new URL('../app/composables/useAdminTmdbRoute.ts', import.meta.url),
     'utf8',
   ),
   readFile(
-    new URL(
-      '../app/components/admin/AdminMoviesGrid.client.vue',
-      import.meta.url,
-    ),
+    new URL('../app/composables/useAdminMovieRoute.ts', import.meta.url),
     'utf8',
   ),
 ])
 
 function functionSource(source: string, name: string): string {
-  const match = new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`).exec(
-    source,
-  )
+  const match = new RegExp(
+    `^([ \\t]*)(?:async\\s+)?function\\s+${name}\\s*\\(`,
+    'm',
+  ).exec(source)
   assert.ok(match, `missing function ${name}`)
   const start = match.index
   const followingSource = source.slice(start + match[0].length)
+  // The next function at the same level, in a page or inside a composable.
   const nextFunction = followingSource.search(
-    /\n(?:async\s+)?function\s+\w+\s*\(/,
+    new RegExp(`\\n${match[1]}(?:async\\s+)?function\\s+\\w+\\s*\\(`),
   )
   return nextFunction === -1
     ? source.slice(start)
@@ -279,28 +278,17 @@ test('cinema keeps explicit lines across date, grouping and tabs; boxes removes 
 
 test('TMDB matched search replaces history while pagination and tabs push', () => {
   assertRouterMethod(adminMatches, 'updateMatchedSearch', 'replace')
-  for (const name of [
-    'changePage',
-    'changeRejectedPage',
-    'changeMatchedPage',
-    'changeGroupsPage',
-    'selectTab',
-  ]) {
+  assertRouterMethod(adminMatches, 'changeFilter', 'replace')
+  for (const name of ['changeMatchedPage', 'selectTab']) {
     assertRouterMethod(adminMatches, name, 'push')
   }
 })
 
-test('admin movie grid separates transient controls from pagination history', () => {
-  assert.match(
-    functionSource(adminMovies, 'onSortOrFilterChanged'),
-    /replaceRoute\(next\)/,
-  )
+test('admin movie editor separates transient controls from pagination history', () => {
   assert.match(functionSource(adminMovies, 'updateSearch'), /replaceRoute\(/)
-  assert.match(functionSource(adminMovies, 'updateOverrides'), /replaceRoute\(/)
-  assert.match(
-    functionSource(adminMovies, 'onPaginationChanged'),
-    /pushRoute\(/,
-  )
+  assert.match(functionSource(adminMovies, 'updateFilters'), /replaceRoute\(/)
+  assert.match(functionSource(adminMovies, 'selectView'), /pushRoute\(/)
+  assert.match(functionSource(adminMovies, 'changePage'), /pushRoute\(/)
   assertRouterMethod(adminMovies, 'replaceRoute', 'replace')
   assertRouterMethod(adminMovies, 'pushRoute', 'push')
 })

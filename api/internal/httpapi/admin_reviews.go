@@ -65,11 +65,17 @@ func (a *adminAPI) pendingMatches(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal_error", "Une erreur interne est survenue.")
 		return
 	}
+	total, err := a.reviews.PendingCount(r.Context(), filter, search)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "internal_error", "Une erreur interne est survenue.")
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Items  []enrichment.PendingMatch `json:"items"`
+		Total  int                       `json:"total"`
 		Limit  int                       `json:"limit"`
 		Offset int                       `json:"offset"`
-	}{Items: items, Limit: limit, Offset: offset})
+	}{Items: items, Total: total, Limit: limit, Offset: offset})
 }
 
 func (a *adminAPI) approveMatch(w http.ResponseWriter, r *http.Request) {

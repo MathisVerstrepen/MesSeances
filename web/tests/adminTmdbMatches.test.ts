@@ -1,21 +1,17 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
   getFrenchAdminApiError,
   useMesSeancesApi,
 } from '../app/composables/useMesSeancesApi.ts'
 import {
-  adminPendingMatchesForFilter,
   adminPendingMatchStatusLabel,
-  adminReplacementTMDBId,
   adminTMDBMatchedSearch,
   adminTMDBMetadataRefreshPresentation,
   adminTMDBRerunPresentation,
   shouldRefreshAdminTMDBRerunLists,
   adminTMDBMatchesTab,
   adminTMDBSearchQuery,
-  adminTMDBSearchURL,
   ADMIN_TMDB_MATCH_SEARCH_DEBOUNCE_MS,
   shouldRefreshAdminTMDBMatchLists,
 } from '../app/utils/adminTmdbMatches.ts'
@@ -24,13 +20,6 @@ import type {
   AdminTMDBMetadataRefreshJob,
 } from '../app/types/api.ts'
 
-const matches = [
-  { id: 'review', status: 'review_required' as const },
-  { id: 'unmatched', status: 'unmatched' as const },
-  { id: 'rejected', status: 'rejected' as const },
-  { id: 'matched', status: 'matched' as const },
-]
-
 interface AdminFetchOptions {
   method?: 'POST'
   credentials: 'include'
@@ -38,14 +27,11 @@ interface AdminFetchOptions {
   query?: AdminPendingMatchesQuery
 }
 
-test('keeps rejected matches out of the unresolved section', () => {
-  assert.deepEqual(
-    adminPendingMatchesForFilter(matches, 'unresolved').map(
-      (match) => match.id,
-    ),
-    ['review', 'unmatched'],
-  )
-})
+interface AdminTMDBFetchOptions {
+  credentials: 'include'
+  query?: { query: string }
+  signal?: AbortSignal
+}
 
 test('tells a film never evaluated from one to review', () => {
   const label = (
@@ -57,20 +43,6 @@ test('tells a film never evaluated from one to review', () => {
   assert.equal(label('unmatched'), 'Sans correspondance')
   assert.equal(label('rejected'), 'Non-TMDB')
   assert.equal(label('matched'), 'Associé TMDB')
-})
-
-test('keeps only rejected matches in the Non-TMDB section', () => {
-  assert.deepEqual(
-    adminPendingMatchesForFilter(matches, 'rejected').map((match) => match.id),
-    ['rejected'],
-  )
-})
-
-test('keeps only matched movies in the associated TMDB section', () => {
-  assert.deepEqual(
-    adminPendingMatchesForFilter(matches, 'matched').map((match) => match.id),
-    ['matched'],
-  )
 })
 
 test('normalizes match tabs and defaults invalid values to unresolved', () => {
@@ -107,64 +79,6 @@ test('normalizes manual TMDB search titles by removing balanced annotations only
 
   for (const [title, expected] of cases) {
     assert.equal(adminTMDBSearchQuery(title), expected, title)
-  }
-})
-
-test('encodes normalized TMDB queries on a fixed HTTPS movie-search URL', () => {
-  assert.equal(
-    adminTMDBSearchURL('America America 2 (Version Kannada)'),
-    'https://www.themoviedb.org/search/movie?query=America+America+2',
-  )
-  const title = 'Été & nuit + #1 ? / 100% "映画" (VOSTFR)'
-  const url = new URL(adminTMDBSearchURL(title)!)
-  assert.equal(url.origin, 'https://www.themoviedb.org')
-  assert.equal(url.pathname, '/search/movie')
-  assert.equal(url.hash, '')
-  assert.deepEqual(
-    [...url.searchParams],
-    [['query', 'Été & nuit + #1 ? / 100% "映画"']],
-  )
-  assert.equal(adminTMDBSearchURL('(Version Kannada)'), undefined)
-  assert.equal(adminTMDBSearchURL(''), undefined)
-  assert.doesNotThrow(() => adminTMDBSearchURL('Film \ud800'))
-})
-
-test('shows safe new-tab TMDB search alongside generic provider links in shared movie cards', async () => {
-  const page = await readFile(
-    new URL('../app/pages/admin/tmdb-matches.vue', import.meta.url),
-    'utf8',
-  )
-  const sourceSection = page.match(
-    /<section\s+class="min-w-0"\s+:aria-labelledby="`source-title-\$\{domKey\(match\)\}`"\s*>[\s\S]*?<\/section>/,
-  )?.[0]
-  assert.ok(sourceSection)
-  const searchLink = sourceSection.match(
-    /<a\s+v-if="adminTMDBSearchURL\(match.source_title\)"[^>]*>[\s\S]*?<\/a\s*>/,
-  )?.[0]
-  assert.ok(searchLink)
-  assert.match(searchLink, /:href="adminTMDBSearchURL\(match.source_title\)"/)
-  assert.match(searchLink, /target="_blank"\s+rel="noopener noreferrer"/)
-  assert.match(searchLink, /aria-label="TMDB, ouverture dans un nouvel onglet"/)
-  assert.match(
-    sourceSection,
-    /<a\s+v-if="match.source_detail_url"\s+:href="match.source_detail_url"\s+target="_blank"\s+rel="noopener noreferrer"/,
-  )
-  assert.match(
-    sourceSection,
-    /Voir sur \$\{providerLabel\(match.source_provider\)\}/,
-  )
-  assert.doesNotMatch(
-    sourceSection,
-    /activeTab|match\.status|source_provider ===/,
-  )
-  for (const [provider, label] of Object.entries({
-    ugc: 'UGC',
-    kinepolis: 'Kinepolis',
-    pathe: 'Pathé',
-    cgr: 'CGR',
-    megarama: 'Megarama',
-  })) {
-    assert.ok(page.includes(`${provider}: '${label}'`))
   }
 })
 
@@ -208,13 +122,33 @@ test('sends trimmed search only in non-empty matched-list query objects', async 
   ])
 })
 
-test('accepts only a positive safe replacement TMDB ID different from the current ID', () => {
-  assert.equal(adminReplacementTMDBId(' 456 ', 123), 456)
-  assert.equal(adminReplacementTMDBId('123', 123), null)
-  assert.equal(adminReplacementTMDBId('0', 123), null)
-  assert.equal(adminReplacementTMDBId('-1', 123), null)
-  assert.equal(adminReplacementTMDBId('1.5', 123), null)
-  assert.equal(adminReplacementTMDBId('9007199254740992', 123), null)
+test('searches TMDB and reads a film with credentials and a way to give up', async () => {
+  const calls: Array<{ url: string; options: AdminTMDBFetchOptions }> = []
+  Object.assign(globalThis, {
+    useRuntimeConfig: () => ({ public: { apiBase: 'http://localhost:8080/' } }),
+    $fetch: (url: string, options: AdminTMDBFetchOptions) => {
+      calls.push({ url, options })
+      return Promise.resolve({ items: [] })
+    },
+  })
+  const api = useMesSeancesApi()
+  const { signal } = new AbortController()
+  await api.adminTMDBSearch('Alien & fils', signal)
+  await api.adminTMDBMovie(348, signal)
+  assert.deepEqual(calls, [
+    {
+      url: 'http://localhost:8080/api/v1/admin/tmdb-search',
+      options: {
+        credentials: 'include',
+        query: { query: 'Alien & fils' },
+        signal,
+      },
+    },
+    {
+      url: 'http://localhost:8080/api/v1/admin/tmdb-search/348',
+      options: { credentials: 'include', signal },
+    },
+  ])
 })
 
 test('posts a matched correction with credentials, encoded identity, and optimistic token', async () => {
@@ -443,54 +377,6 @@ test('refreshes match lists once only after an observed running job succeeds', (
     ),
     false,
   )
-})
-
-test('keeps matched search route-owned, debounced, server-side, and cleaned up', async () => {
-  const page = await readFile(
-    new URL('../app/pages/admin/tmdb-matches.vue', import.meta.url),
-    'utf8',
-  )
-
-  assert.match(
-    page,
-    /const OWNED_QUERY_KEYS = \[\s*'tab',\s*'q',\s*'page',\s*'rejected_page',\s*'matched_page',\s*'groups_page',\s*'non_film',?\s*\] as const/,
-  )
-  assert.match(page, /q: nextSearch \|\| undefined/)
-  assert.match(
-    page,
-    /const requestedSearch = adminTMDBMatchedSearch\(\s*singularQueryValue\(route\.query\.q\),?\s*\)/,
-  )
-  assert.match(page, /matchedSearchInput\.value = requestedSearch/)
-  assert.match(
-    page,
-    /matchedPage\.value !== lastLoadMatchedPage \|\|\s*matchedSearch\.value !== lastLoadMatchedSearch/,
-  )
-  assert.match(
-    page,
-    /api\.adminPendingMatches\(\s*'matched',\s*PAGE_SIZE,\s*matchedOffset\.value,\s*matchedSearch\.value \|\| undefined,?\s*\)/,
-  )
-
-  assert.match(
-    page,
-    /function updateMatchedSearch\(\) \{\s*clearMatchedSearchTimer\(\)/,
-  )
-  assert.match(page, /}, ADMIN_TMDB_MATCH_SEARCH_DEBOUNCE_MS\)/)
-  assert.match(
-    page,
-    /adminQuery\(\s*page\.value,\s*rejectedPage\.value,\s*1,\s*groupsPage\.value,\s*activeTab\.value,\s*search,?\s*\)/,
-  )
-  assert.match(
-    page,
-    /onBeforeUnmount\(\(\) => \{[\s\S]*clearMatchedSearchTimer\(\)[\s\S]*clearMetadataRefreshPolling\(\)/,
-  )
-
-  assert.match(page, /v-if="activeTab === 'matched'"\s+for="matched-search"/)
-  assert.match(
-    page,
-    /id="matched-search"[\s\S]*maxlength="1024"[\s\S]*@input="updateMatchedSearch"/,
-  )
-  assert.match(page, /Aucun film associé ne correspond à cette recherche\./)
-  assert.doesNotMatch(page, /\.filter\([\s\S]{0,120}matchedSearch/)
 })
 
 test('starts and polls unresolved reruns with admin credentials', async () => {

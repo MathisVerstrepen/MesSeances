@@ -157,7 +157,8 @@ var historyCanonicalCTE = `WITH genre_aliases(alias,labels) AS (VALUES ` + histo
 ), retained_sources AS MATERIALIZED (
  SELECT DISTINCT provider,movie_provider_id FROM screening_statistics_memberships
 ), source_movies AS MATERIALIZED (
- SELECT s.source_provider provider,s.source_movie_id movie_provider_id,c.id movie_id,c.original_language
+ SELECT s.source_provider provider,s.source_movie_id movie_provider_id,c.id movie_id,c.original_language,
+  c.original_language='fr' AND EXISTS (SELECT 1 FROM movie_metadata_cache m WHERE m.provider='tmdb' AND m.locale='fr-FR' AND m.provider_movie_id=c.confirmed_tmdb_id AND m.spoken_languages=ARRAY['fr']) french_only
  FROM retained_sources h JOIN public_movie_sources s ON (s.source_provider,s.source_movie_id)=(h.provider,h.movie_provider_id)
  JOIN public_movies p ON p.id=s.public_movie_id JOIN public_movies c ON c.id=coalesce(p.redirect_to_id,p.id)` + schedule.NonFilmOverrideJoinSQL + `
  WHERE ` + schedule.FilmPageSQL + `
@@ -367,9 +368,10 @@ var historyPublicChainSQL = func() string {
 const historyCoverageSQL = `SELECT transaction_timestamp(),applied_revision,processed_at,coverage
  FROM screening_statistics_state WHERE singleton AND ready`
 
-// Mirror schedule.statisticsEffectiveLanguage using current canonical metadata,
+// Mirror schedule.correctFrenchVersions, then schedule.statisticsEffectiveLanguage, using current canonical metadata,
 // never the redirected movie or source cache, even when canonical language is NULL.
 const historyEffectiveLanguageSQL = `CASE WHEN h.language='VF' AND s.original_language='fr' THEN 'VOF'
+ WHEN h.language='VOSTFR' AND s.french_only THEN CASE WHEN s.provider='cgr' THEN 'VFSTF' ELSE 'VOF' END
  WHEN h.language IN ('VF','VOSTFR','VO','VF_SME','VFSTF') THEN h.language ELSE 'unknown' END`
 
 // historyLocatedSQL is true when a city, theater, chain or pass filter

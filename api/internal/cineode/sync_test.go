@@ -87,10 +87,10 @@ func TestCensusSourceFactsMetadataAndStableKeys(t *testing.T) {
 		if g.calls[th.ProviderID+"/seances"] != 1 {
 			t.Fatal("programme request duplicated")
 		}
-		if th.ProviderID == "991" && (th.City != "Montmirail" || th.Address != "" || th.PostalCode != "") {
+		if th.ProviderID == "991" && (th.City != "Montmirail" || th.Address != "" || th.PostalCode != "51210") {
 			t.Fatal("unknown address invented")
 		}
-		if th.ProviderID == "4386" && (th.City != "Plateau d'Hauteville" || th.Address != "D'HAUTEVILLE" || th.PostalCode != "") {
+		if th.ProviderID == "4386" && (th.City != "Plateau d'Hauteville" || th.Address != "D'HAUTEVILLE" || th.PostalCode != "01110") {
 			t.Fatal("partial address lost")
 		}
 		if th.ProviderID != "4640" && th.ProviderID != "597" && (th.AvailableDates == nil || len(th.AvailableDates) != 0) {

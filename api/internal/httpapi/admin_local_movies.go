@@ -39,6 +39,11 @@ type mergeLocalMovieGroupsResponse struct {
 	LocalMovieID string `json:"local_movie_id"`
 }
 
+type matchLocalMovieGroupResponse struct {
+	Status       string `json:"status"`
+	LocalMovieID string `json:"local_movie_id"`
+}
+
 type unmergeLocalMovieResponse struct {
 	Status       string `json:"status"`
 	LocalMovieID string `json:"local_movie_id"`
@@ -131,6 +136,28 @@ func (a *adminAPI) mergeLocalMovieGroups(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, mergeLocalMovieGroupsResponse{Status: "groups_merged", LocalMovieID: localMovieID})
+}
+
+// matchLocalMovieGroup matches every member of a group to one TMDB movie.
+func (a *adminAPI) matchLocalMovieGroup(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		TMDBID int64 `json:"tmdb_id"`
+	}
+	if err := decodeAdminJSON(w, r, &input); err != nil || input.TMDBID <= 0 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
+		return
+	}
+	localMovieID := chi.URLParam(r, "localMovieID")
+	err := a.reviews.MatchGroup(r.Context(), localMovieID, input.TMDBID)
+	if errors.Is(err, enrichment.ErrReviewUnavailable) {
+		a.writeReviewError(w, err)
+		return
+	}
+	if err != nil {
+		a.writeLocalMovieError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, matchLocalMovieGroupResponse{Status: enrichment.StatusMatched, LocalMovieID: localMovieID})
 }
 
 func parseLocalMoviePagination(r *http.Request) (int, int, bool) {

@@ -31,14 +31,6 @@ export function adminTMDBSearchQuery(title: string): string {
   return characters.join('').replace(/\s+/g, ' ').trim()
 }
 
-export function adminTMDBSearchURL(title: string): string | undefined {
-  const query = adminTMDBSearchQuery(title)
-  if (!query) return undefined
-  const url = new URL('https://www.themoviedb.org/search/movie')
-  url.searchParams.set('query', query)
-  return url.href
-}
-
 export function adminTMDBMatchedSearch(value: string | undefined): string {
   return value?.trim() ?? ''
 }
@@ -53,28 +45,6 @@ export function adminTMDBMatchesTab(
   if (value === 'rejected' || value === 'matched' || value === 'groups')
     return value
   return 'unresolved'
-}
-
-export function adminReplacementTMDBId(
-  value: string | number | undefined,
-  currentTMDBId: number,
-): number | null {
-  const normalized = String(value ?? '').trim()
-  if (!/^\d+$/.test(normalized)) return null
-  const tmdbId = Number(normalized)
-  return Number.isSafeInteger(tmdbId) && tmdbId > 0 && tmdbId !== currentTMDBId
-    ? tmdbId
-    : null
-}
-
-export function adminPendingMatchesForFilter<
-  T extends Pick<AdminPendingMatch, 'status'>,
->(items: readonly T[], filter: AdminPendingMatchesFilter): T[] {
-  return items.filter((match) => {
-    if (filter === 'rejected') return match.status === 'rejected'
-    if (filter === 'matched') return match.status === 'matched'
-    return match.status !== 'rejected' && match.status !== 'matched'
-  })
 }
 
 export function adminPendingMatchStatusLabel(

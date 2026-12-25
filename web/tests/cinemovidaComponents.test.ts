@@ -3,11 +3,11 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { computed, createSSRApp, h, type Component } from 'vue'
 import ts from 'typescript'
+import * as artEtEssai from '../app/utils/artEtEssai.ts'
 import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
 import {
@@ -30,6 +30,10 @@ import {
   statisticsChainLabels,
   statisticsCount,
 } from '../app/utils/statistics.ts'
+import {
+  ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+  ADMIN_SYNC_SCHEDULE_TARGETS,
+} from '../app/utils/adminSyncScheduleTargets.ts'
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
 import { cinemovidaTheaters } from '../e2e/data.mjs'
@@ -54,15 +58,17 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/cinemaBrands'
-        ? cinemaBrands
-        : id === '~/utils/cinemaChains'
-          ? cinemaChains
-          : id === '~/utils/bookingUrl'
-            ? { safeBookingUrl }
-            : id === '~/utils/statistics'
-              ? { statisticsChainLabels, statisticsCount }
-              : require(id)
+      : id === '~/utils/artEtEssai'
+        ? artEtEssai
+        : id === '~/utils/cinemaBrands'
+          ? cinemaBrands
+          : id === '~/utils/cinemaChains'
+            ? cinemaChains
+            : id === '~/utils/bookingUrl'
+              ? { safeBookingUrl }
+              : id === '~/utils/statistics'
+                ? { statisticsChainLabels, statisticsCount }
+                : require(id)
   new Function('require', 'exports', 'computed', compiled)(
     localRequire,
     exports,
@@ -275,20 +281,6 @@ test('Ciné-Movida empty venue participates in directory, maps, images, admin an
 })
 
 test('Ciné-Movida manual/scheduled targets and latest all-run exposure follow existing admin flow', async () => {
-  const { descriptor } = parse(await source('pages/admin/sync-schedules.vue'))
-  const script = descriptor.scriptSetup!.content
-  const declarations = [
-    'providers',
-    'targets',
-    'targetLabels',
-    'latestRuns',
-  ].map((name) => {
-    const declaration = script.match(
-      new RegExp(`const ${name} = [\\s\\S]*?(?=\\n\\n|\\nconst )`),
-    )?.[0]
-    assert.ok(declaration)
-    return declaration
-  })
   const job = {
     id: 'cinemovida-run',
     target: 'all',
@@ -301,17 +293,11 @@ test('Ciné-Movida manual/scheduled targets and latest all-run exposure follow e
       ]),
     ),
   }
-  const compiled = ts.transpileModule(declarations.join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  const result = runInNewContext(
-    `${compiled}; ({targets, targetLabels, latest: latestRuns.value.cinemovida})`,
-    {
-      computed,
-      selectLatestProviderRun,
-      syncStatus: { value: { job, runs: [] } },
-    },
-  )
+  const result = {
+    targets: ADMIN_SYNC_SCHEDULE_TARGETS,
+    targetLabels: ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+    latest: selectLatestProviderRun('cinemovida', job, []),
+  }
   assert.equal(
     result.targets.indexOf('cinemovida'),
     result.targets.indexOf('cineode') + 1,
@@ -322,11 +308,12 @@ test('Ciné-Movida manual/scheduled targets and latest all-run exposure follow e
   )
   assert.equal(result.targetLabels.cinemovida, 'Ciné-Movida')
   assert.equal(result.latest, job)
-  for (const page of ['sync', 'theater-locations', 'tmdb-matches'])
-    assert.match(
-      await source(`pages/admin/${page}.vue`),
-      /cinemovida: 'Ciné-Movida'/,
-    )
+  for (const page of [
+    'pages/admin/sync.vue',
+    'pages/admin/theater-locations.vue',
+    'utils/adminCinemaFilters.ts',
+  ])
+    assert.match(await source(page), /cinemovida: 'Ciné-Movida'/)
   assert.match(
     await source('pages/admin/sync.vue'),
     /'cineode',\s*'cinemovida',/,

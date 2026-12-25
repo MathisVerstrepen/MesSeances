@@ -37,7 +37,7 @@ type cinema struct {
 
 type show struct {
 	slug, title, poster string
-	runtime             int
+	runtime             int // 0 when unknown
 	genres              []string
 	directors           []string
 	isMovie             bool
@@ -87,6 +87,10 @@ func parseCinemas(body []byte) ([]cinema, error) {
 	return result, nil
 }
 
+// placeholderDuration is what Pathé publishes, in minutes, for a film whose
+// runtime it does not know yet.
+const placeholderDuration = 1
+
 func parseShows(body []byte) (map[string]show, error) {
 	var response showsResponse
 	if err := decodeJSON(body, &response); err != nil {
@@ -105,6 +109,9 @@ func parseShows(body []byte) (map[string]show, error) {
 		}
 		if title == "" || !validRuntime || item.IsMovie == nil {
 			return nil, fmt.Errorf("show metadata is incomplete")
+		}
+		if item.Duration == placeholderDuration {
+			item.Duration = 0
 		}
 		genres := make([]string, 0, len(item.Genres))
 		for _, rawGenre := range item.Genres {
@@ -183,13 +190,19 @@ func parseSession(item sessionResponse, movie show, theater cinema, advertisedDa
 	if err != nil {
 		return schedule.ShowtimeRecord{}, err
 	}
-	runtime, validRuntime := schedule.RuntimeDuration(movie.runtime)
-	if !validRuntime {
-		return schedule.ShowtimeRecord{}, fmt.Errorf("showtime has invalid movie runtime")
-	}
-	end, validEnd := parseProviderTime(item.EndTime, location)
-	if !validEnd || !end.After(start) {
-		end = start.Add(runtime)
+	// Pathé computes the end from the runtime: without one, both are unknown.
+	end := start
+	if movie.runtime != 0 {
+		runtime, validRuntime := schedule.RuntimeDuration(movie.runtime)
+		if !validRuntime {
+			return schedule.ShowtimeRecord{}, fmt.Errorf("showtime has invalid movie runtime")
+		}
+		providerEnd, validEnd := parseProviderTime(item.EndTime, location)
+		if validEnd && providerEnd.After(start) {
+			end = providerEnd
+		} else {
+			end = start.Add(runtime)
+		}
 	}
 	return schedule.ShowtimeRecord{
 		Provider:          schedule.ProviderPathe,

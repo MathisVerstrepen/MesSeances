@@ -40,7 +40,7 @@ func TestClientDetailsInternationalTitlePreservesFrenchMetadata(t *testing.T) {
 		Title: "Jailer 2", OriginalTitle: "ஜெயிலர் 2", OriginalLanguage: "ta",
 		Overview: "Un ancien gardien de prison revient.", ReleaseDate: "2027-01-01",
 		PosterURL: "https://image.tmdb.org/t/p/w500/poster.jpg", BackdropURL: "https://image.tmdb.org/t/p/w780/backdrop.jpg",
-		TrailerVFYouTubeKey: "FRoff123456", TrailerVOYouTubeKey: "TAoff123456", Runtime: 150, Genres: []string{"Action", "Comédie"}, Directors: []Person{},
+		TrailerVFYouTubeKey: "FRoff123456", TrailerVOYouTubeKey: "TAoff123456", Runtime: 150, Genres: []string{"Action", "Comédie"}, Directors: []Person{}, SpokenLanguages: []string{},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) || requests != 3 {
 		t.Fatalf("details=%+v want=%+v requests=%d err=%v", got, want, requests, err)

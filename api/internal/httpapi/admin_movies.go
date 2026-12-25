@@ -106,7 +106,8 @@ func parseAdminMovieQuery(rawQuery string) (enrichment.AdminMovieQuery, bool) {
 	allowed := map[string]bool{
 		"limit": true, "offset": true, "search": true, "runtime_min": true, "runtime_max": true,
 		"release_date_from": true, "release_date_to": true, "genre": true, "override_status": true,
-		"override_field": true, "non_film": true, "sort": true, "direction": true,
+		"override_field": true, "non_film": true, "showtimes": true, "missing": true, "totals": true,
+		"sort": true, "direction": true,
 	}
 	for key, entries := range values {
 		if !allowed[key] || len(entries) != 1 || strings.TrimSpace(entries[0]) == "" {
@@ -161,6 +162,14 @@ func parseAdminMovieQuery(rawQuery string) (enrichment.AdminMovieQuery, bool) {
 	if raw, exists := oneQueryValue(values, "non_film"); exists {
 		query.NonFilm = raw
 	}
+	query.Showtimes, _ = oneQueryValue(values, "showtimes")
+	query.Missing, _ = oneQueryValue(values, "missing")
+	if raw, exists := oneQueryValue(values, "totals"); exists {
+		if raw != "true" && raw != "false" {
+			return enrichment.AdminMovieQuery{}, false
+		}
+		query.Totals = raw == "true"
+	}
 	if raw, exists := oneQueryValue(values, "sort"); exists {
 		query.Sort = raw
 	}
@@ -202,7 +211,7 @@ func validParsedAdminMovieQuery(query enrichment.AdminMovieQuery) bool {
 	if query.OverrideField != "" && !enrichment.ValidAdminMovieField(query.OverrideField) || query.OverrideStatus == "automatic" && query.OverrideField != "" {
 		return false
 	}
-	if !enrichment.ValidAdminMovieNonFilmFilter(query.NonFilm) {
+	if !enrichment.ValidAdminMovieNonFilmFilter(query.NonFilm) || !enrichment.ValidAdminMovieShowtimesFilter(query.Showtimes) || !enrichment.ValidAdminMovieMissingFilter(query.Missing) {
 		return false
 	}
 	if query.Sort != "title" && query.Sort != "runtime_minutes" && query.Sort != "release_date" && query.Sort != "updated_at" && query.Sort != "id" && query.Sort != "showtime_count" {

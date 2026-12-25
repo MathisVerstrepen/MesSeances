@@ -6,6 +6,7 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import { computed, createSSRApp, type Component } from 'vue'
 import ts from 'typescript'
+import * as artEtEssai from '../app/utils/artEtEssai.ts'
 import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
 import * as cinemaChains from '../app/utils/cinemaChains.ts'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
@@ -40,13 +41,15 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/cinemaBrands'
-        ? cinemaBrands
-        : id === '~/utils/cinemaChains'
-          ? cinemaChains
-          : id === '~/utils/bookingUrl'
-            ? { safeBookingUrl }
-            : require(id)
+      : id === '~/utils/artEtEssai'
+        ? artEtEssai
+        : id === '~/utils/cinemaBrands'
+          ? cinemaBrands
+          : id === '~/utils/cinemaChains'
+            ? cinemaChains
+            : id === '~/utils/bookingUrl'
+              ? { safeBookingUrl }
+              : require(id)
   new Function('require', 'exports', 'computed', compiled)(
     localRequire,
     exports,
@@ -150,12 +153,7 @@ test('Noé BookingLink renders safe new-tab link or unavailable text, never unsa
 })
 
 test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', async () => {
-  for (const page of [
-    'sync',
-    'sync-schedules',
-    'theater-locations',
-    'tmdb-matches',
-  ]) {
+  for (const page of ['sync', 'theater-locations']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /noecinemas: 'Noé Cinémas'/)
     if (page.startsWith('sync'))
@@ -165,9 +163,12 @@ test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', as
       )
   }
   assert.match(
-    await source('pages/admin/sync-schedules.vue'),
-    /noecinemas: selectLatestProviderRun\(\s*'noecinemas'/,
+    await source('utils/adminCinemaFilters.ts'),
+    /noecinemas: 'Noé Cinémas'/,
   )
+  const schedules = await source('utils/adminSyncScheduleTargets.ts')
+  assert.match(schedules, /noecinemas: 'Noé Cinémas'/)
+  assert.match(schedules, /'grandecran',\s*'noecinemas',\s*'veo'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
     /'noecinemas',\s+THEATER_PROVIDER_COLORS\.noecinemas/,

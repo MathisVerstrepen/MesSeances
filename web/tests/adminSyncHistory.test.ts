@@ -316,14 +316,14 @@ test('idle launch buttons use all twenty-three decorative chain logos with visib
     'Cinéode',
     'Ciné-Movida',
     'Ociné',
-    'Indépendant',
-    'Indépendant',
-    'Indépendant',
-    'Indépendant',
-    'Indépendant',
-    'Indépendant',
-    'Indépendant',
-    'Indépendant',
+    'Cinéma',
+    'Cinéma',
+    'Cinéma',
+    'Cinéma',
+    'Cinéma',
+    'Cinéma',
+    'Cinéma',
+    'Cinéma',
   ]
   uiBindings.providers.forEach((provider: Provider, index: number) => {
     const button = buttons[index + 1]!

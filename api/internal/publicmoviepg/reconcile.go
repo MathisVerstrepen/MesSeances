@@ -70,6 +70,7 @@ type tmdbMetadata struct {
 	metacriticID        *string
 	originalLanguage    *string
 	title               string
+	originalTitle       string
 	runtime             int
 	imdbID              *string
 	poster              *string
@@ -397,7 +398,7 @@ func loadTMDBMetadata(ctx context.Context, tx pgx.Tx, components []*component) (
 	if len(ids) == 0 {
 		return map[int64]tmdbMetadata{}, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT provider_movie_id, localized_title, runtime_minutes, imdb_id, poster_url,
+	rows, err := tx.Query(ctx, `SELECT provider_movie_id, localized_title, provider_title, runtime_minutes, imdb_id, poster_url,
        backdrop_url, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, original_language, metacritic_id
 FROM movie_metadata_cache WHERE provider='tmdb' AND locale='fr-FR' AND provider_movie_id=ANY($1)`, ids)
 	if err != nil {
@@ -408,7 +409,7 @@ FROM movie_metadata_cache WHERE provider='tmdb' AND locale='fr-FR' AND provider_
 	for rows.Next() {
 		var id int64
 		var item tmdbMetadata
-		if err := rows.Scan(&id, &item.title, &item.runtime, &item.imdbID, &item.poster, &item.backdrop, &item.trailerVFYouTubeKey, &item.trailerVOYouTubeKey, &item.overview, &item.releaseDate, &item.genres, &item.originalLanguage, &item.metacriticID); err != nil {
+		if err := rows.Scan(&id, &item.title, &item.originalTitle, &item.runtime, &item.imdbID, &item.poster, &item.backdrop, &item.trailerVFYouTubeKey, &item.trailerVOYouTubeKey, &item.overview, &item.releaseDate, &item.genres, &item.originalLanguage, &item.metacriticID); err != nil {
 			return nil, fmt.Errorf("read canonical TMDB metadata failed")
 		}
 		result[id] = item
@@ -446,9 +447,15 @@ func chooseMetadata(component *component, tmdb tmdbMetadata) metadata {
 	}
 	if strings.TrimSpace(tmdb.title) != "" {
 		result.title = tmdb.title
+		if agreed := agreedSourceTitle(ordered, tmdb); agreed != "" {
+			result.title = agreed
+		}
 	}
 	if tmdb.runtime > 0 {
 		result.runtime = tmdb.runtime
+		if agreed := agreedSourceRuntime(ordered, tmdb.runtime); agreed > 0 {
+			result.runtime = agreed
+		}
 	} else {
 		result.runtime = commonSourceRuntime(ordered)
 	}

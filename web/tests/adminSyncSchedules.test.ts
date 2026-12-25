@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
   getFrenchAdminApiError,
@@ -13,6 +12,12 @@ import type {
   AdminSyncTarget,
   Provider,
 } from '../app/types/api.ts'
+import {
+  ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+  ADMIN_SYNC_SCHEDULE_TARGETS,
+  isAdminSyncScheduleProvider,
+} from '../app/utils/adminSyncScheduleTargets.ts'
+import { THEATER_PROVIDER_LABELS } from '../app/utils/theaterMap.ts'
 import {
   adminSyncRunDurationMilliseconds,
   adminSyncScheduleDraftFingerprint,
@@ -356,36 +361,22 @@ test('uses create, update, and delete schedule endpoints with credentials and de
   ])
 })
 
-test('page keeps provider and both TMDB target sections with per-entry CRUD state', async () => {
-  const page = await readFile(
-    new URL('../app/pages/admin/sync-schedules.vue', import.meta.url),
-    'utf8',
+test('every provider and both TMDB tasks can be scheduled', () => {
+  assert.deepEqual(
+    [...ADMIN_SYNC_SCHEDULE_TARGETS].sort(),
+    [
+      ...Object.keys(THEATER_PROVIDER_LABELS),
+      'tmdb_metadata_refresh',
+      'tmdb_upcoming_movies',
+    ].sort(),
   )
-
-  assert.match(
-    page,
-    /const targets = \[\s*\.\.\.providers,\s*'tmdb_metadata_refresh',\s*'tmdb_upcoming_movies',?\s*\] as const/,
+  assert.equal(
+    ADMIN_SYNC_SCHEDULE_TARGET_LABELS.tmdb_upcoming_movies,
+    'TMDB - Prochainement',
   )
-  assert.match(page, /tmdb_upcoming_movies: 'TMDB - Prochainement'/)
-  assert.match(
-    page,
-    /return providers\.some\((?:provider|\(provider\)) => provider === target\)/,
-  )
-  assert.match(page, /item\.target === section\.target/)
-  assert.match(page, /api\.adminCreateSyncSchedule\(entry\.target, request\)/)
-  assert.match(
-    page,
-    /api\.adminUpdateSyncSchedule\(\s*entry\.target,\s*entry\.persisted\.id,\s*request,?\s*\)/,
-  )
-  assert.match(
-    page,
-    /api\.adminDeleteSyncSchedule\(entry\.target, entry\.persisted\.id\)/,
-  )
-  assert.match(
-    page,
-    /entry\.draft\.enabled && !targetAvailable\(entry\.target\)/,
-  )
-  assert.match(page, /v-if="isProvider\(section\.target\)"/)
+  assert.equal(isAdminSyncScheduleProvider('ugc'), true)
+  assert.equal(isAdminSyncScheduleProvider('tmdb_metadata_refresh'), false)
+  assert.equal(isAdminSyncScheduleProvider('tmdb_upcoming_movies'), false)
 })
 
 test('selects newest terminal requested provider run across direct and all targets', () => {

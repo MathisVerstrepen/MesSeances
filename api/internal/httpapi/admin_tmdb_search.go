@@ -32,6 +32,7 @@ type adminTMDBMovie struct {
 	RuntimeMinutes   int      `json:"runtime_minutes,omitempty"`
 	Overview         string   `json:"overview,omitempty"`
 	Genres           []string `json:"genres"`
+	Directors        []string `json:"directors"`
 	IMDBID           string   `json:"imdb_id,omitempty"`
 	Adult            *bool    `json:"adult,omitempty"`
 	PosterURL        string   `json:"poster_url,omitempty"`
@@ -93,9 +94,13 @@ func (a *adminAPI) tmdbMovieDetails(w http.ResponseWriter, r *http.Request) {
 	if genres == nil {
 		genres = []string{}
 	}
+	directors := make([]string, 0, len(details.Directors))
+	for _, director := range details.Directors {
+		directors = append(directors, director.Name)
+	}
 	writeJSON(w, http.StatusOK, adminTMDBMovie{
 		ID: details.ID, Title: details.Title, OriginalTitle: details.OriginalTitle, OriginalLanguage: details.OriginalLanguage,
-		ReleaseDate: details.ReleaseDate, RuntimeMinutes: details.Runtime, Overview: details.Overview, Genres: genres,
+		ReleaseDate: details.ReleaseDate, RuntimeMinutes: details.Runtime, Overview: details.Overview, Genres: genres, Directors: directors,
 		IMDBID: details.IMDBID, Adult: details.Adult, PosterURL: details.PosterURL, DetailURL: adminTMDBDetailURL(details.ID),
 	})
 }

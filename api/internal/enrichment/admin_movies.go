@@ -77,11 +77,26 @@ type AdminMovieItem struct {
 }
 
 type AdminMovieList struct {
-	Items  []AdminMovieItem `json:"items"`
-	Total  int64            `json:"total"`
-	Limit  int              `json:"limit"`
-	Offset int              `json:"offset"`
+	Items  []AdminMovieItem  `json:"items"`
+	Total  int64             `json:"total"`
+	Limit  int               `json:"limit"`
+	Offset int               `json:"offset"`
+	Totals *AdminMovieTotals `json:"totals,omitempty"`
 }
+
+// AdminMovieTotals counts the whole catalog whatever the list filters are.
+// MissingPoster and Incomplete only count upcoming ordinary films: classified
+// pages have no TMDB metadata to complete.
+type AdminMovieTotals struct {
+	All           int64 `json:"all"`
+	Upcoming      int64 `json:"upcoming"`
+	MissingPoster int64 `json:"missing_poster"`
+	Incomplete    int64 `json:"incomplete"`
+}
+
+// AdminMovieMissingAny selects movies with at least one empty field among
+// adminMovieMissingConditions.
+const AdminMovieMissingAny = "any"
 
 type AdminMovieQuery struct {
 	Limit           int
@@ -95,7 +110,13 @@ type AdminMovieQuery struct {
 	OverrideStatus  string
 	OverrideField   AdminMovieField
 	// NonFilm filters on the effective class: film or a nonfilm category.
-	NonFilm   string
+	NonFilm string
+	// Showtimes is empty or "upcoming": movies with a published future screening.
+	Showtimes string
+	// Missing is empty, a field name or AdminMovieMissingAny.
+	Missing string
+	// Totals adds the catalog totals to the result.
+	Totals    bool
 	Sort      string
 	Direction string
 }
@@ -219,7 +240,7 @@ func validAdminMovieQuery(query AdminMovieQuery) bool {
 	if query.OverrideField != "" && !ValidAdminMovieField(query.OverrideField) || query.OverrideStatus == "automatic" && query.OverrideField != "" {
 		return false
 	}
-	if !ValidAdminMovieNonFilmFilter(query.NonFilm) {
+	if !ValidAdminMovieNonFilmFilter(query.NonFilm) || !ValidAdminMovieShowtimesFilter(query.Showtimes) || !ValidAdminMovieMissingFilter(query.Missing) {
 		return false
 	}
 	if query.Sort != "title" && query.Sort != "runtime_minutes" && query.Sort != "release_date" && query.Sort != "updated_at" && query.Sort != "id" && query.Sort != "showtime_count" {
@@ -285,6 +306,18 @@ func normalizeAdminMoviePatch(patch *AdminMoviePatch) bool {
 // ValidAdminMovieNonFilmFilter accepts no filter, film or a class category.
 func ValidAdminMovieNonFilmFilter(value string) bool {
 	return value == "" || value == "film" || slices.Contains(nonfilm.Categories(), nonfilm.Category(value))
+}
+
+// ValidAdminMovieShowtimesFilter accepts no filter or upcoming screenings.
+func ValidAdminMovieShowtimesFilter(value string) bool {
+	return value == "" || value == "upcoming"
+}
+
+// ValidAdminMovieMissingFilter accepts no filter, any or a field that can be
+// empty. Trailers are left out: most films have none.
+func ValidAdminMovieMissingFilter(value string) bool {
+	_, ok := adminMovieMissingConditions[AdminMovieField(value)]
+	return value == "" || value == AdminMovieMissingAny || ok
 }
 
 // validAdminMovieNonFilm accepts a non-film class token; null forces a film.

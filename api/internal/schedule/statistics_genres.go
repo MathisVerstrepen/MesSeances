@@ -6,11 +6,12 @@ import (
 )
 
 // statisticsGenreAliases maps a normalized source genre (see normalized) to its
-// canonical statistics labels. Compound genres expand to several parents, an
-// empty list marks a placeholder that carries no genre, and canonical labels map
-// to themselves so their display spelling is fixed. Statistics only: stored
-// metadata keeps provider spellings. schedulepg builds its SQL mapping from
-// StatisticsGenreAliases, so this table is the single source of truth.
+// canonical labels, shared by statistics, the catalog filters and movie pages.
+// Compound genres expand to several parents, an empty list marks a placeholder
+// that carries no genre, and canonical labels map to themselves so their display
+// spelling is fixed. Stored metadata keeps provider spellings. schedulepg builds
+// its SQL mapping from StatisticsGenreAliases, so this table is the single
+// source of truth.
 var statisticsGenreAliases = map[string][]string{
 	// Compound genres.
 	"comédie dramatique":            {"Comédie", "Drame"},
@@ -26,6 +27,7 @@ var statisticsGenreAliases = map[string][]string{
 	"romancen musical":              {"Romance", "Comédie musicale"},
 	"animation à partir de 3 ans":   {"Animation", "Famille"},
 	"animation à partir de 2/3 ans": {"Animation", "Famille"},
+	"documentaire/court-métrage":    {"Documentaire", "Court-métrage"},
 
 	// Spelling variants and synonyms.
 	"comédie":             {"Comédie"},
@@ -78,6 +80,7 @@ var statisticsGenreAliases = map[string][]string{
 	"évènement sportif":   {"Événement sportif"},
 	"evenement sportif":   {"Événement sportif"},
 	"sport event":         {"Événement sportif"},
+	"sport":               {"Événement sportif"},
 	"spectacle":           {"Spectacle"},
 	"show":                {"Spectacle"},
 	"théâtre":             {"Théâtre"},
@@ -132,6 +135,24 @@ func statisticsGenreParents(genre string) []string {
 		return labels
 	}
 	return []string{genre}
+}
+
+// publicGenres returns the canonical genres of a movie, each once, without
+// placeholders. Its result never aliases the stored slice.
+func publicGenres(genres []string) []string {
+	result := make([]string, 0, len(genres))
+	for _, genre := range genres {
+		for _, label := range statisticsGenreParents(strings.TrimSpace(genre)) {
+			if label != "" && !hasPublicGenre(result, label) {
+				result = append(result, label)
+			}
+		}
+	}
+	return result
+}
+
+func hasPublicGenre(genres []string, want string) bool {
+	return slices.ContainsFunc(genres, func(genre string) bool { return strings.EqualFold(genre, want) })
 }
 
 // statisticsGenre canonicalizes one genre or filter value, never stored metadata.

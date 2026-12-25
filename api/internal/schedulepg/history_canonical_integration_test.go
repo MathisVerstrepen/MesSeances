@@ -201,7 +201,7 @@ func TestHistoryStatisticsVOFIntegration(t *testing.T) {
 	// empty versions into constrained storage. Silent providers can store empties.
 	for _, language := range []string{"", "VOF"} {
 		var got string
-		if err := pool.QueryRow(t.Context(), `SELECT `+historyEffectiveLanguageSQL+` FROM (VALUES($1::text)) h(language) CROSS JOIN (VALUES('fr'::text)) s(original_language)`, language).Scan(&got); err != nil || got != "unknown" {
+		if err := pool.QueryRow(t.Context(), `SELECT `+historyEffectiveLanguageSQL+` FROM (VALUES($1::text)) h(language) CROSS JOIN (VALUES('fr'::text,'ugc'::text,true)) s(original_language,provider,french_only)`, language).Scan(&got); err != nil || got != "unknown" {
 			t.Fatalf("raw language=%q normalized=%q err=%v", language, got, err)
 		}
 	}

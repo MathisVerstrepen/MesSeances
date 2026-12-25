@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import test from 'node:test'
-import { runInNewContext } from 'node:vm'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import { renderToString } from '@vue/server-renderer'
 import {
@@ -17,6 +16,7 @@ import {
   type Component,
 } from 'vue'
 import ts from 'typescript'
+import * as artEtEssai from '../app/utils/artEtEssai.ts'
 import * as cinemaBrands from '../app/utils/cinemaBrands.ts'
 import { safeBookingUrl } from '../app/utils/bookingUrl.ts'
 import * as cinemaMovieTargets from '../app/utils/cinemaMovieTarget.ts'
@@ -44,6 +44,10 @@ import {
   statisticsChainLabels,
   statisticsCount,
 } from '../app/utils/statistics.ts'
+import {
+  ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+  ADMIN_SYNC_SCHEDULE_TARGETS,
+} from '../app/utils/adminSyncScheduleTargets.ts'
 import { selectLatestProviderRun } from '../app/utils/adminSyncSchedules.ts'
 import { publicCinemaImageUrl } from '../app/utils/cinemaImage.ts'
 import { formatRuntime } from '../app/utils/formats.ts'
@@ -77,25 +81,27 @@ async function component(name: string): Promise<Component> {
   const localRequire = (id: string) =>
     id.startsWith('~/assets/')
       ? { __esModule: true, default: id }
-      : id === '~/utils/cinemaBrands'
-        ? cinemaBrands
-        : id === '~/utils/cinemaChains'
-          ? cinemaChains
-          : id === '~/utils/bookingUrl'
-            ? { safeBookingUrl }
-            : id === '~/utils/safeImageUrl'
-              ? { safeBackdropUrl, safePosterUrl }
-              : id === '~/utils/statistics'
-                ? { statisticsChainLabels, statisticsCount }
-                : id === '~/utils/formats'
-                  ? { formatRuntime }
-                  : id === '~/utils/cinemaMovieTarget'
-                    ? cinemaMovieTargets
-                    : id === '~/utils/date'
-                      ? dates
-                      : id === '~/utils/nonFilm'
-                        ? nonFilm
-                        : require(id)
+      : id === '~/utils/artEtEssai'
+        ? artEtEssai
+        : id === '~/utils/cinemaBrands'
+          ? cinemaBrands
+          : id === '~/utils/cinemaChains'
+            ? cinemaChains
+            : id === '~/utils/bookingUrl'
+              ? { safeBookingUrl }
+              : id === '~/utils/safeImageUrl'
+                ? { safeBackdropUrl, safePosterUrl }
+                : id === '~/utils/statistics'
+                  ? { statisticsChainLabels, statisticsCount }
+                  : id === '~/utils/formats'
+                    ? { formatRuntime }
+                    : id === '~/utils/cinemaMovieTarget'
+                      ? cinemaMovieTargets
+                      : id === '~/utils/date'
+                        ? dates
+                        : id === '~/utils/nonFilm'
+                          ? nonFilm
+                          : require(id)
   new Function(
     'require',
     'exports',
@@ -345,21 +351,6 @@ test('Cinéode empty venues remain in chain directory, maps, admin filters, stat
 })
 
 test('Cinéode schedule target availability and latest all-run status use existing provider selection flow', async () => {
-  const page = await source('pages/admin/sync-schedules.vue')
-  const { descriptor } = parse(page)
-  const script = descriptor.scriptSetup!.content
-  const declarations = [
-    'providers',
-    'targets',
-    'targetLabels',
-    'latestRuns',
-  ].map((name) => {
-    const declaration = script.match(
-      new RegExp(`const ${name} = [\\s\\S]*?(?=\\n\\n|\\nconst )`),
-    )?.[0]
-    assert.ok(declaration, name)
-    return declaration
-  })
   const job = {
     id: 'cineode-run',
     target: 'all',
@@ -372,17 +363,11 @@ test('Cinéode schedule target availability and latest all-run status use existi
       ]),
     ),
   }
-  const compiled = ts.transpileModule(declarations.join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  const result = runInNewContext(
-    `${compiled}; ({targets, targetLabels, latest: latestRuns.value.cineode})`,
-    {
-      computed,
-      selectLatestProviderRun,
-      syncStatus: { value: { job, runs: [] } },
-    },
-  )
+  const result = {
+    targets: ADMIN_SYNC_SCHEDULE_TARGETS,
+    targetLabels: ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+    latest: selectLatestProviderRun('cineode', job, []),
+  }
   assert.equal(
     result.targets.indexOf('cineode'),
     result.targets.indexOf('majestic') + 1,
@@ -393,8 +378,11 @@ test('Cinéode schedule target availability and latest all-run status use existi
   )
   assert.equal(result.targetLabels.cineode, 'Cinéode')
   assert.equal(result.latest, job)
-  for (const name of ['theater-locations', 'tmdb-matches'])
-    assert.match(await source(`pages/admin/${name}.vue`), /cineode: 'Cinéode'/)
+  for (const name of [
+    'pages/admin/theater-locations.vue',
+    'utils/adminCinemaFilters.ts',
+  ])
+    assert.match(await source(name), /cineode: 'Cinéode'/)
 })
 
 test('Ociné supplied safe SVG preserves artwork, ratio, sizing and one accessible brand announcement', async () => {
@@ -646,20 +634,6 @@ test('Ociné all identities flow through provider maps, directory, URL filters, 
 })
 
 test('Ociné admin ordering, latest all-run status and public statistics use coherent provider admission', async () => {
-  const { descriptor } = parse(await source('pages/admin/sync-schedules.vue'))
-  const script = descriptor.scriptSetup!.content
-  const declarations = [
-    'providers',
-    'targets',
-    'targetLabels',
-    'latestRuns',
-  ].map((name) => {
-    const declaration = script.match(
-      new RegExp(`const ${name} = [\\s\\S]*?(?=\\n\\n|\\nconst )`),
-    )?.[0]
-    assert.ok(declaration, name)
-    return declaration
-  })
   const job = {
     id: 'ocine-run',
     target: 'all',
@@ -672,17 +646,11 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
       ]),
     ),
   }
-  const compiled = ts.transpileModule(declarations.join('\n'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  const result = runInNewContext(
-    `${compiled}; ({targets, targetLabels, latest: latestRuns.value.ocine})`,
-    {
-      computed,
-      selectLatestProviderRun,
-      syncStatus: { value: { job, runs: [] } },
-    },
-  )
+  const result = {
+    targets: ADMIN_SYNC_SCHEDULE_TARGETS,
+    targetLabels: ADMIN_SYNC_SCHEDULE_TARGET_LABELS,
+    latest: selectLatestProviderRun('ocine', job, []),
+  }
   assert.equal(
     result.targets.indexOf('ocine'),
     result.targets.indexOf('cinemovida') + 1,
@@ -697,8 +665,12 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
   )
   assert.equal(result.targetLabels.ocine, 'Ociné')
   assert.equal(result.latest, job)
-  for (const name of ['sync', 'theater-locations', 'tmdb-matches'])
-    assert.match(await source(`pages/admin/${name}.vue`), /ocine: 'Ociné'/)
+  for (const name of [
+    'pages/admin/sync.vue',
+    'pages/admin/theater-locations.vue',
+    'utils/adminCinemaFilters.ts',
+  ])
+    assert.match(await source(name), /ocine: 'Ociné'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
     /'ocine',\s*THEATER_PROVIDER_COLORS.ocine/,

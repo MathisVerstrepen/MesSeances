@@ -546,6 +546,16 @@ export interface AdminMoviesResponse {
   total: number
   limit: number
   offset: number
+  /** Only when the query asks for totals. */
+  totals?: AdminMovieTotals
+}
+
+/** Whole catalog, whatever the filters; the last two count upcoming films. */
+export interface AdminMovieTotals {
+  all: number
+  upcoming: number
+  missing_poster: number
+  incomplete: number
 }
 
 export interface AdminMoviePoster {
@@ -571,6 +581,9 @@ export interface AdminMoviesQuery {
   override_status: AdminMovieOverrideStatus
   override_field?: AdminMovieField
   non_film?: AdminMovieNonFilmFilter
+  showtimes?: 'upcoming'
+  missing?: 'any' | 'poster_url'
+  totals?: true
   sort: AdminMovieSort
   direction: AdminMovieSortDirection
 }
@@ -744,10 +757,28 @@ export interface AdminPendingMatch {
   evaluated_at: string | null
   updated_at?: string
   current_match?: AdminTMDBCandidate
+  /** What the cinema publishes beyond the title. */
+  source_overview?: string
+  source_release_date?: string
+  source_genres?: string[]
+  /** Public page of the source movie, and the version its update expects. */
+  movie_id?: string
+  movie_updated_at?: string
+  /** Upcoming screenings of this source only. */
+  showtime_count: number
+  next_showtime: AdminPendingShowtime | null
+}
+
+export interface AdminPendingShowtime {
+  start_time: string
+  language: string
+  theater_name: string
+  city: string
 }
 
 export interface AdminPendingMatchesResponse {
   items: AdminPendingMatch[]
+  total: number
   limit: number
   offset: number
 }
@@ -757,6 +788,27 @@ export interface AdminPendingMatchesQuery {
   limit: number
   offset: number
   search?: string
+}
+
+export interface AdminTMDBSearchItem {
+  id: number
+  title: string
+  original_title?: string
+  release_date?: string
+  poster_url?: string
+  detail_url: string
+}
+
+export interface AdminTMDBSearchResponse {
+  items: AdminTMDBSearchItem[]
+}
+
+export interface AdminTMDBMovie extends AdminTMDBSearchItem {
+  original_language?: string
+  runtime_minutes?: number
+  overview?: string
+  genres: string[]
+  directors: string[]
 }
 
 export interface AdminMatchDecisionResponse {
@@ -1037,6 +1089,30 @@ export interface AdminSyncScheduleItem {
   schedule: AdminSyncSchedule
   next_runs: string[]
   updated_at: string
+  /** Listed for providers only: absent for the TMDB tasks and after a save. */
+  history?: AdminSyncScheduleHistory
+}
+
+export interface AdminSyncScheduleHistory {
+  median_duration_seconds: number | null
+  max_duration_seconds: number | null
+  /** Newest first, at most 14. */
+  recent_runs: AdminSyncScheduleRun[]
+}
+
+export interface AdminSyncScheduleRun {
+  scheduled_for: string
+  wait_seconds: number | null
+  attempts: AdminSyncScheduleAttempt[]
+}
+
+export interface AdminSyncScheduleAttempt {
+  attempt: number
+  state: AdminSyncProviderState
+  started_at: string
+  finished_at: string | null
+  error_code?: AdminSyncFailureCode
+  error_detail?: string
 }
 
 export interface AdminSyncSchedulesResponse {

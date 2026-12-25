@@ -59,6 +59,42 @@ const adminMovieEffectiveCTE = `WITH effective AS (
 )
 `
 
+// Movies with a published future screening, read once as a set.
+const adminMovieUpcomingIDs = `SELECT source.public_movie_id
+    FROM showtimes showing
+    JOIN public_movie_sources source ON source.source_provider=showing.provider AND source.source_movie_id=showing.movie_provider_id
+    WHERE showing.generation_id=(SELECT version FROM schedule_snapshot WHERE singleton=true)
+      AND showing.start_time > CURRENT_TIMESTAMP`
+
+// Conditions on effective values, so a manual value fills an empty field.
+var adminMovieMissingConditions = map[AdminMovieField]string{
+	AdminMovieFieldRuntimeMinutes: "runtime_minutes=0",
+	AdminMovieFieldReleaseDate:    "release_date IS NULL",
+	AdminMovieFieldGenres:         "cardinality(genres)=0",
+	AdminMovieFieldOverview:       "COALESCE(overview, '')=''",
+	AdminMovieFieldPosterURL:      "COALESCE(poster_url, '')=''",
+}
+
+func adminMovieMissingCondition(missing string) string {
+	if missing != AdminMovieMissingAny {
+		return adminMovieMissingConditions[AdminMovieField(missing)]
+	}
+	conditions := make([]string, 0, len(adminMovieMissingConditions))
+	for _, field := range adminMovieFields {
+		if condition, ok := adminMovieMissingConditions[field]; ok {
+			conditions = append(conditions, condition)
+		}
+	}
+	return "(" + strings.Join(conditions, " OR ") + ")"
+}
+
+// adminMovieSearchFold ignores case, accents, ligatures and the apostrophe
+// style, so « leo » finds « Léo ». It only uses built-in functions.
+func adminMovieSearchFold(expression string) string {
+	return `replace(replace(replace(regexp_replace(normalize(lower(` + expression +
+		`), NFD), '[\u0300-\u036f]', '', 'g'), 'œ', 'oe'), 'æ', 'ae'), '’', '''')`
+}
+
 type adminMovieOverrideState struct {
 	title               *string
 	titleOverridden     bool
@@ -105,16 +141,42 @@ func (s *PostgresStore) AdminMovies(ctx context.Context, query AdminMovieQuery) 
 	if !validAdminMovieQuery(query) {
 		return AdminMovieList{}, ErrAdminMovieInvalid
 	}
+	list := AdminMovieList{Limit: query.Limit, Offset: query.Offset}
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return AdminMovieList{}, fmt.Errorf("begin admin movie read failed")
+	}
+	defer rollback(tx)
+	// The planner overestimates the per-movie showtime counts: compiling these
+	// queries took longer than running them. Parallel hashes share the container's
+	// /dev/shm (64 MB): a few lists read at once fill it and fail.
+	if _, err := tx.Exec(ctx, "SET LOCAL jit = off; SET LOCAL max_parallel_workers_per_gather = 0"); err != nil {
+		return AdminMovieList{}, fmt.Errorf("prepare admin movie read failed")
+	}
 	where, args := adminMovieWhere(query)
-	var total int64
-	if err := s.pool.QueryRow(ctx, adminMovieEffectiveCTE+"SELECT count(*) FROM effective WHERE "+where, args...).Scan(&total); err != nil {
+	if err := tx.QueryRow(ctx, adminMovieEffectiveCTE+"SELECT count(*) FROM effective WHERE "+where, args...).Scan(&list.Total); err != nil {
 		return AdminMovieList{}, fmt.Errorf("read admin movie count failed")
 	}
+	if list.Items, err = readAdminMoviePage(ctx, tx, query, where, args); err != nil {
+		return AdminMovieList{}, err
+	}
+	if query.Totals {
+		if list.Totals, err = readAdminMovieTotals(ctx, tx); err != nil {
+			return AdminMovieList{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return AdminMovieList{}, fmt.Errorf("commit admin movie read failed")
+	}
+	return list, nil
+}
+
+func readAdminMoviePage(ctx context.Context, tx pgx.Tx, query AdminMovieQuery, where string, args []any) ([]AdminMovieItem, error) {
 	order := adminMovieOrder(query)
 	limitPlaceholder := fmt.Sprintf("$%d", len(args)+1)
 	offsetPlaceholder := fmt.Sprintf("$%d", len(args)+2)
 	listArgs := append(append([]any(nil), args...), query.Limit, query.Offset)
-	rows, err := s.pool.Query(ctx, adminMovieEffectiveCTE+`SELECT id, updated_at, showtime_count,
+	rows, err := tx.Query(ctx, adminMovieEffectiveCTE+`SELECT id, updated_at, showtime_count,
     automatic_title, automatic_runtime_minutes, automatic_release_date, automatic_genres, automatic_overview,
     automatic_poster_url, automatic_backdrop_url, automatic_trailer_vf_youtube_key, automatic_trailer_vo_youtube_key, automatic_non_film,
     title, runtime_minutes, release_date, genres, overview, poster_url, backdrop_url,
@@ -124,21 +186,34 @@ func (s *PostgresStore) AdminMovies(ctx context.Context, query AdminMovieQuery) 
     non_film_overridden
 FROM effective WHERE `+where+" ORDER BY "+order+" LIMIT "+limitPlaceholder+" OFFSET "+offsetPlaceholder, listArgs...)
 	if err != nil {
-		return AdminMovieList{}, fmt.Errorf("read admin movies failed")
+		return nil, fmt.Errorf("read admin movies failed")
 	}
 	defer rows.Close()
 	items := make([]AdminMovieItem, 0)
 	for rows.Next() {
 		item, err := scanAdminMovie(rows)
 		if err != nil {
-			return AdminMovieList{}, fmt.Errorf("read admin movies failed")
+			return nil, fmt.Errorf("read admin movies failed")
 		}
 		items = append(items, item)
 	}
 	if rows.Err() != nil {
-		return AdminMovieList{}, fmt.Errorf("read admin movies failed")
+		return nil, fmt.Errorf("read admin movies failed")
 	}
-	return AdminMovieList{Items: items, Total: total, Limit: query.Limit, Offset: query.Offset}, nil
+	return items, nil
+}
+
+func readAdminMovieTotals(ctx context.Context, tx pgx.Tx) (*AdminMovieTotals, error) {
+	var totals AdminMovieTotals
+	err := tx.QueryRow(ctx, adminMovieEffectiveCTE+`SELECT count(*), count(upcoming.public_movie_id),
+    count(upcoming.public_movie_id) FILTER (WHERE non_film IS NULL AND `+adminMovieMissingCondition(string(AdminMovieFieldPosterURL))+`),
+    count(upcoming.public_movie_id) FILTER (WHERE non_film IS NULL AND `+adminMovieMissingCondition(AdminMovieMissingAny)+`)
+FROM effective LEFT JOIN (SELECT DISTINCT public_movie_id FROM (`+adminMovieUpcomingIDs+`) showing) upcoming ON upcoming.public_movie_id=effective.id`,
+	).Scan(&totals.All, &totals.Upcoming, &totals.MissingPoster, &totals.Incomplete)
+	if err != nil {
+		return nil, fmt.Errorf("read admin movie totals failed")
+	}
+	return &totals, nil
 }
 
 func adminMovieWhere(query AdminMovieQuery) (string, []any) {
@@ -150,7 +225,7 @@ func adminMovieWhere(query AdminMovieQuery) (string, []any) {
 	}
 	if query.Search != "" {
 		placeholder := add(query.Search)
-		conditions = append(conditions, "strpos(lower(title), lower("+placeholder+")) > 0")
+		conditions = append(conditions, "strpos("+adminMovieSearchFold("title")+", "+adminMovieSearchFold(placeholder+"::text")+") > 0")
 	}
 	if query.RuntimeMin != nil {
 		conditions = append(conditions, "runtime_minutes >= "+add(*query.RuntimeMin))
@@ -183,6 +258,12 @@ func adminMovieWhere(query AdminMovieQuery) (string, []any) {
 		conditions = append(conditions, "non_film IS NULL")
 	default:
 		conditions = append(conditions, "split_part(non_film, ':', 1)="+add(query.NonFilm))
+	}
+	if query.Showtimes == "upcoming" {
+		conditions = append(conditions, "id IN ("+adminMovieUpcomingIDs+")")
+	}
+	if query.Missing != "" {
+		conditions = append(conditions, adminMovieMissingCondition(query.Missing))
 	}
 	return strings.Join(conditions, " AND "), args
 }
