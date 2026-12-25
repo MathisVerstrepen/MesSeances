@@ -2,16 +2,19 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"messeances/api/internal/synccontrol"
 	"messeances/api/internal/syncschedule"
 )
 
@@ -29,7 +32,34 @@ type syncScheduleItem struct {
 	Schedule  syncschedule.Definition `json:"schedule"`
 	NextRuns  []time.Time             `json:"next_runs"`
 	UpdatedAt time.Time               `json:"updated_at"`
+	// History is listed for provider schedules only: the two TMDB tasks keep no
+	// run, and mutations return the saved schedule alone.
+	History *syncScheduleHistory `json:"history,omitempty"`
 }
+
+type syncScheduleHistory struct {
+	MedianDurationSeconds *int64            `json:"median_duration_seconds"`
+	MaxDurationSeconds    *int64            `json:"max_duration_seconds"`
+	RecentRuns            []syncScheduleRun `json:"recent_runs"`
+}
+
+type syncScheduleRun struct {
+	ScheduledFor time.Time             `json:"scheduled_for"`
+	WaitSeconds  *int64                `json:"wait_seconds"`
+	Attempts     []syncScheduleAttempt `json:"attempts"`
+}
+
+type syncScheduleAttempt struct {
+	Attempt     int                       `json:"attempt"`
+	State       synccontrol.ProviderState `json:"state"`
+	StartedAt   time.Time                 `json:"started_at"`
+	FinishedAt  *time.Time                `json:"finished_at"`
+	ErrorCode   synccontrol.FailureCode   `json:"error_code,omitempty"`
+	ErrorDetail string                    `json:"error_detail,omitempty"`
+}
+
+// syncScheduleDurationPeriod is the window of the median and longest durations.
+const syncScheduleDurationPeriod = 14 * 24 * time.Hour
 
 type saveSyncScheduleRequest struct {
 	Enabled  json.RawMessage `json:"enabled"`
@@ -58,9 +88,76 @@ func (a *adminAPI) syncSchedules(w http.ResponseWriter, r *http.Request) {
 		writeSyncScheduleFailure(w)
 		return
 	}
+	if err := a.addSyncScheduleHistories(r.Context(), schedules, items); err != nil {
+		writeSyncScheduleFailure(w)
+		return
+	}
 	writeJSON(w, http.StatusOK, syncSchedulesResponse{
 		Timezone: syncschedule.Timezone, AvailableTargets: a.schedules.AvailableTargets(), Schedules: items,
 	})
+}
+
+func (a *adminAPI) addSyncScheduleHistories(ctx context.Context, schedules []syncschedule.Schedule, items []syncScheduleItem) error {
+	if a.syncHistory == nil {
+		return nil
+	}
+	var ids []int64
+	for _, schedule := range schedules {
+		if recordsSyncRuns(schedule.Target) {
+			ids = append(ids, schedule.ID)
+		}
+	}
+	histories, err := a.syncHistory.ScheduleHistories(ctx, ids, a.now().Add(-syncScheduleDurationPeriod))
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if !recordsSyncRuns(items[i].Target) {
+			continue
+		}
+		id, err := strconv.ParseInt(items[i].ID, 10, 64)
+		if err != nil {
+			return err
+		}
+		items[i].History = newSyncScheduleHistory(histories[id])
+	}
+	return nil
+}
+
+// recordsSyncRuns reports the targets whose runs are stored: the TMDB tasks
+// only claim their occurrences.
+func recordsSyncRuns(target syncschedule.Target) bool {
+	return slices.Contains(syncschedule.ProviderTargets(), target)
+}
+
+func newSyncScheduleHistory(history synccontrol.ScheduleHistory) *syncScheduleHistory {
+	result := &syncScheduleHistory{
+		MedianDurationSeconds: roundedSeconds(history.MedianDuration),
+		MaxDurationSeconds:    roundedSeconds(history.MaxDuration),
+		RecentRuns:            make([]syncScheduleRun, 0, len(history.Runs)),
+	}
+	for _, run := range history.Runs {
+		item := syncScheduleRun{ScheduledFor: run.ScheduledFor, Attempts: make([]syncScheduleAttempt, 0, len(run.Attempts))}
+		for _, attempt := range run.Attempts {
+			item.Attempts = append(item.Attempts, syncScheduleAttempt(attempt))
+			// Retries start 15 minutes later by design: only the first attempt
+			// tells how long the occurrence waited for its turn.
+			if attempt.Attempt == 0 {
+				wait := max(0, attempt.StartedAt.Sub(run.ScheduledFor))
+				item.WaitSeconds = roundedSeconds(&wait)
+			}
+		}
+		result.RecentRuns = append(result.RecentRuns, item)
+	}
+	return result
+}
+
+func roundedSeconds(duration *time.Duration) *int64 {
+	if duration == nil {
+		return nil
+	}
+	seconds := int64(duration.Round(time.Second) / time.Second)
+	return &seconds
 }
 
 func (a *adminAPI) createSyncSchedule(w http.ResponseWriter, r *http.Request) {

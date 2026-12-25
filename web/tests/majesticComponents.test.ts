@@ -267,12 +267,7 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
       ),
       '',
     )
-  for (const page of [
-    'sync',
-    'sync-schedules',
-    'theater-locations',
-    'tmdb-matches',
-  ]) {
+  for (const page of ['sync', 'theater-locations', 'tmdb-matches']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /majestic: 'Majestic Cinémas'/)
     if (page.startsWith('sync'))
@@ -281,10 +276,9 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
         /'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',\s*\] as const/,
       )
   }
-  assert.match(
-    await source('pages/admin/sync-schedules.vue'),
-    /majestic: selectLatestProviderRun\(\s*'majestic'/,
-  )
+  const schedules = await source('utils/adminSyncScheduleTargets.ts')
+  assert.match(schedules, /majestic: 'Majestic Cinémas'/)
+  assert.match(schedules, /'veo',\s*'majestic',\s*'cineode'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
     /'majestic',\s*THEATER_PROVIDER_COLORS.majestic/,
