@@ -242,13 +242,19 @@ async function mockReview(page: Page) {
   }
 }
 
+function filmTitle(page: Page) {
+  return page
+    .getByRole('region', { name: 'Comparaison' })
+    .getByRole('heading', { level: 2 })
+}
+
 test('films are identified from the keyboard, one decision each, in the background', async ({
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'Keyboard of the wide layout')
   const mock = await mockReview(page)
   await openPage(page, '/admin/tmdb-matches')
-  const title = page.getByRole('heading', { level: 2 })
+  const title = filmTitle(page)
   await expect(title).toHaveText('Attentat')
   await expect(page.getByText('Ziad Doueiri').first()).toBeVisible()
   await expect(page.getByText('−8 min').first()).toBeVisible()
@@ -289,7 +295,7 @@ test('a refused decision stays on its film, holds the page back and can be sent 
   test.skip(testInfo.project.name !== 'desktop', 'Same queue on every layout')
   const mock = await mockReview(page)
   await openPage(page, '/admin/tmdb-matches')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Attentat')
+  await expect(filmTitle(page)).toHaveText('Attentat')
   mock.refuse(true)
   await page.getByRole('button', { name: 'Associer' }).first().click()
   const list = page.getByRole('region', { name: 'Liste' })
@@ -329,9 +335,7 @@ test('on a phone the film replaces the list, and Back returns to it', async ({
   await list.getByRole('button', { name: /Attentat/ }).click()
   await page.getByRole('radio').nth(1).check({ force: true })
   await page.getByRole('button', { name: /^Associer · Attentat 12/ }).click()
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(
-    'Atelier pâtisserie',
-  )
+  await expect(filmTitle(page)).toHaveText('Atelier pâtisserie')
   await expect
     .poll(() => mock.writes)
     .toEqual(['/tmdb-matches/ugc/1/approve {"tmdb_id":12}'])
