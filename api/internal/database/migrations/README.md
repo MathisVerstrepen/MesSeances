@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [125_veo_postal_codes.sql](125_veo_postal_codes.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [126_scare_null_genres.sql](126_scare_null_genres.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -519,6 +519,8 @@ Primary key: `(source_provider, source_movie_id)`. Each provider movie maps to o
 | `release_date` | `date` | Nullable |
 | `genres` | `text[]` | Default `'{}'`; validated by `public_movie_genres_valid` |
 | `first_seen_at`, `last_seen_at` | `timestamptz` | Each defaults to `CURRENT_TIMESTAMP` |
+
+A source that stops publishing its poster, overview, release date or genres keeps the stored value. Migration 126 removes the genre `null`, a missing genre that the first SCARE syncs stored as text, from `public_movie_sources` and `public_movies`; the next reconciliation gives those pages the genres of their other sources, if any.
 
 ### `movie_slug_aliases`
 
