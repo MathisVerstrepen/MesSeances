@@ -14,6 +14,7 @@ const { keepFocusWithin } = useModalDialog(dialog)
 <template>
   <dialog
     ref="dialog"
+    data-movie-dialog
     class="m-0 h-dvh max-h-none w-screen max-w-none bg-surface text-ink"
     :aria-label="item.values.title"
     @keydown="keepFocusWithin"

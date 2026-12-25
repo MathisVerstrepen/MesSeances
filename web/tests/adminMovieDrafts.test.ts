@@ -5,6 +5,7 @@ import {
   useAdminMovieDrafts,
   type AdminMovieDraftsApi,
 } from '../app/composables/useAdminMovieDrafts.ts'
+import { UNREADABLE_ADMIN_MOVIE_INPUT } from '../app/utils/adminMovies.ts'
 import type {
   AdminMovieItem,
   AdminMoviePatchRequest,
@@ -177,6 +178,19 @@ test('invalid values are explained and never sent', async () => {
     [drafts.dirtyIds.value, drafts.errors.size, drafts.validation.size],
     [[], 0, 0],
   )
+})
+
+test('a half-typed date is an error, never an empty date', async () => {
+  const { drafts, patches } = editor()
+  drafts.remember(movie('1', { release_date: '2026-12-16' }))
+  drafts.stage('1', 'release_date', UNREADABLE_ADMIN_MOVIE_INPUT)
+  drafts.stage('1', 'runtime_minutes', UNREADABLE_ADMIN_MOVIE_INPUT)
+  assert.deepEqual(Object.keys(drafts.validation.get('1') ?? {}), [
+    'runtime_minutes',
+    'release_date',
+  ])
+  assert.deepEqual(await drafts.saveAll(), { saved: 0, failed: ['1'] })
+  assert.deepEqual(patches, [])
 })
 
 test('going back to the saved value leaves nothing pending', () => {

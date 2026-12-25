@@ -78,6 +78,20 @@ watch(
 
 defineExpose({
   pickPoster: (digit: number) => posterPicker.value?.pickDigit(digit),
+  /** Name of the field being typed in, if any. */
+  focusedField(): string | null {
+    const { activeElement } = document
+    return activeElement && body.value?.contains(activeElement)
+      ? activeElement.getAttribute('data-movie-field')
+      : null
+  },
+  /** Focuses the first invalid field, else the one named. */
+  focusField(field: string) {
+    const target =
+      body.value?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      body.value?.querySelector<HTMLElement>(`[data-movie-field="${field}"]`)
+    target?.focus()
+  },
 })
 </script>
 

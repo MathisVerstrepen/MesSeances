@@ -5,6 +5,7 @@ import {
   adminMovieFocus,
   adminMovieShortcut,
   adminMovieShortcutAllowed,
+  isAdminMovieSaveShortcut,
   type AdminMovieShortcut,
 } from '~/utils/adminMovieShortcuts'
 import AdminMovieDialog from './AdminMovieDialog.vue'
@@ -32,6 +33,9 @@ const toolbar = ref<InstanceType<typeof AdminMoviesToolbar> | null>(null)
 const grid = ref<InstanceType<typeof AdminMoviesGrid> | null>(null)
 const panel = ref<InstanceType<typeof AdminMoviePanel> | null>(null)
 
+// Field typed in when a save started from the keyboard, to go on typing after.
+let typedField: string | null = null
+
 const current = computed(() =>
   currentId.value ? props.drafts.items.get(currentId.value) : undefined,
 )
@@ -42,6 +46,7 @@ const selectedItems = computed(() =>
 function openMovie(id: string, clicked: boolean) {
   currentId.value = id
   if (!clicked) return
+  typedField = null
   grid.value?.deselect()
   panelOpen.value = true
 }
@@ -77,7 +82,11 @@ async function save(next: boolean) {
   const id = currentId.value
   if (!id || !props.drafts.drafts.has(id)) return
   const saved = await props.drafts.save(id)
-  if (!saved) return
+  if (!saved) {
+    if (props.drafts.errors.has(id) || props.drafts.conflicts.has(id))
+      onSaved([id])
+    return
+  }
   onSaved([])
   if (next && currentId.value === id) grid.value?.step(1)
 }
@@ -87,10 +96,31 @@ function onSaved(failed: readonly string[]) {
   void refreshTotals()
   grid.value?.refresh()
   const [first] = failed
-  if (!first) return
-  grid.value?.deselect()
-  currentId.value = first
-  panelOpen.value = true
+  if (first) {
+    grid.value?.deselect()
+    currentId.value = first
+    panelOpen.value = true
+  }
+  void nextTick(restoreField)
+}
+
+/** Without a focused field, the next digits typed would pick posters. */
+function restoreField() {
+  if (typedField && document.activeElement === document.body)
+    panel.value?.focusField(typedField)
+}
+watch(currentId, restoreField, { flush: 'post' })
+
+/** Takes what is being typed into account, then saves. */
+function runSave(shortcut: AdminMovieShortcut) {
+  const edited = grid.value?.commitEdit() ?? null
+  if (edited) currentId.value = edited
+  const { activeElement } = document
+  if (activeElement instanceof HTMLElement && activeElement.matches('input'))
+    activeElement.dispatchEvent(new FocusEvent('blur'))
+  typedField = panel.value?.focusedField() ?? null
+  if (shortcut.kind === 'save-all') emit('saveAll')
+  else if (edited || !selected.value.length) void save(!narrow.value)
 }
 
 function run(shortcut: AdminMovieShortcut) {
@@ -98,16 +128,22 @@ function run(shortcut: AdminMovieShortcut) {
   else if (shortcut.kind === 'poster') panel.value?.pickPoster(shortcut.digit)
   else if (shortcut.kind === 'search') toolbar.value?.focusSearch()
   else if (shortcut.kind === 'toggle') grid.value?.toggleCurrent()
-  else if (shortcut.kind === 'save-all') emit('saveAll')
-  else if (panel.value) void save(true)
+  else runSave(shortcut)
 }
 
 function onKeydown(event: KeyboardEvent) {
   const shortcut = adminMovieShortcut(event)
+  if (!shortcut || event.defaultPrevented) return
+  // Ctrl+S never opens the browser's own dialog here, even when it saves nothing.
+  if (shortcut.kind === 'save-all') event.preventDefault()
+  const dialog = document.querySelector('dialog[open]')
+  // On a phone the film itself is a dialog, where only saving makes sense.
   if (
-    !shortcut ||
-    event.defaultPrevented ||
-    document.querySelector('dialog[open]')
+    dialog &&
+    !(
+      dialog.hasAttribute('data-movie-dialog') &&
+      isAdminMovieSaveShortcut(shortcut)
+    )
   )
     return
   // The column filters have their own keys.

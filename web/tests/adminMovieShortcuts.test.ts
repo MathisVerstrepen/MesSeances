@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   adminMovieShortcut,
   adminMovieShortcutAllowed,
+  isAdminMovieSaveShortcut,
   type AdminMovieKey,
 } from '../app/utils/adminMovieShortcuts.ts'
 
@@ -28,12 +29,14 @@ test('reads the shortcuts of the movie editor', () => {
     delta: -1,
   })
   assert.deepEqual(adminMovieShortcut(key(' ')), { kind: 'toggle' })
-  assert.deepEqual(adminMovieShortcut(key('Enter', { ctrlKey: true })), {
-    kind: 'save-next',
-  })
-  assert.deepEqual(adminMovieShortcut(key('s', { metaKey: true })), {
-    kind: 'save-all',
-  })
+  for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+    assert.deepEqual(adminMovieShortcut(key('Enter', modifier)), {
+      kind: 'save-next',
+    })
+    assert.deepEqual(adminMovieShortcut(key('s', modifier)), {
+      kind: 'save-all',
+    })
+  }
   for (const other of [
     key('Enter'),
     key('s'),
@@ -62,7 +65,7 @@ test('digits and « / » work on a French keyboard', () => {
   )
 })
 
-test('never takes a key from a field', () => {
+test('saves from anywhere and never takes another key from a field', () => {
   const step = { kind: 'step', delta: 1 } as const
   const digit = { kind: 'poster', digit: 3 } as const
   for (const shortcut of [
@@ -70,14 +73,18 @@ test('never takes a key from a field', () => {
     digit,
     { kind: 'search' },
     { kind: 'toggle' },
-    { kind: 'save-next' },
-    { kind: 'save-all' },
   ] as const) {
     assert.equal(adminMovieShortcutAllowed(shortcut, 'text'), false)
     assert.equal(adminMovieShortcutAllowed(shortcut, 'none'), true)
   }
+  for (const kind of ['save-next', 'save-all'] as const) {
+    assert.equal(isAdminMovieSaveShortcut({ kind }), true)
+    for (const focus of ['text', 'list', 'control', 'none'] as const)
+      assert.equal(adminMovieShortcutAllowed({ kind }, focus), true)
+  }
+  assert.equal(isAdminMovieSaveShortcut(step), false)
+  assert.equal(isAdminMovieSaveShortcut(null), false)
   assert.equal(adminMovieShortcutAllowed(step, 'list'), false)
-  assert.equal(adminMovieShortcutAllowed({ kind: 'save-all' }, 'list'), true)
   assert.equal(adminMovieShortcutAllowed({ kind: 'toggle' }, 'control'), false)
   assert.equal(adminMovieShortcutAllowed(digit, 'control'), true)
 })

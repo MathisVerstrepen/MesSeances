@@ -317,6 +317,12 @@ export function formatAdminMovieValue(
   return String(value)
 }
 
+/**
+ * Stands for a date or a number the browser cannot read yet, such as a date
+ * typed halfway. It reads as empty: without this, saving would erase the value.
+ */
+export const UNREADABLE_ADMIN_MOVIE_INPUT = ' '
+
 /** Text of a value in its form field. */
 export function adminMovieInputText(
   field: AdminMovieField,

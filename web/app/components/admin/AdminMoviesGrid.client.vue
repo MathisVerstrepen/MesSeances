@@ -34,14 +34,16 @@ import {
 import { AgGridVue } from 'ag-grid-vue3'
 import { AlertTriangle, LoaderCircle, RefreshCw } from '@lucide/vue'
 import AdminMoviesCell from './AdminMoviesCell.vue'
-import type {
-  AdminMovieField,
-  AdminMovieItem,
-  AdminMovieTotals,
+import {
+  adminMovieFields,
+  type AdminMovieField,
+  type AdminMovieItem,
+  type AdminMovieTotals,
 } from '~/types/api'
 import type { AdminMovieDrafts } from '~/composables/useAdminMovieDrafts'
 import {
   ADMIN_MOVIE_PAGE_SIZE,
+  UNREADABLE_ADMIN_MOVIE_INPUT,
   adminMovieFieldLabels,
   adminMovieFieldValue,
   adminMovieGridFilterModel,
@@ -50,7 +52,10 @@ import {
   type AdminMovieDraftValue,
   type AdminMovieRouteState,
 } from '~/utils/adminMovies'
-import { adminMovieShortcut } from '~/utils/adminMovieShortcuts'
+import {
+  adminMovieShortcut,
+  isAdminMovieSaveShortcut,
+} from '~/utils/adminMovieShortcuts'
 
 const props = defineProps<{
   routeState: AdminMovieRouteState
@@ -476,9 +481,10 @@ function stageInlineValue(
 function suppressKeyboardEvent(
   params: SuppressKeyboardEventParams<AdminMovieItem>,
 ): boolean {
-  if (params.editing) return false
+  const shortcut = adminMovieShortcut(params.event)
+  if (params.editing) return isAdminMovieSaveShortcut(shortcut)
   followFocus = ['PageUp', 'PageDown', 'Home', 'End'].includes(params.event.key)
-  return adminMovieShortcut(params.event) !== null
+  return shortcut !== null
 }
 
 function formatDateTime(value: string): string {
@@ -568,7 +574,7 @@ function onSelectionChanged() {
 }
 
 /** Opens the previous or next movie, across pages. */
-function step(delta: -1 | 1) {
+function step(delta: -1 | 1): void {
   const currentApi = gridApi.value
   if (!currentApi || !total.value) return
   const first = currentApi.paginationGetCurrentPage() * ADMIN_MOVIE_PAGE_SIZE
@@ -589,6 +595,26 @@ function step(delta: -1 | 1) {
   const item = currentApi.getDisplayedRowAtIndex(target)?.data
   awaitedIndex = item ? null : target
   if (item) emit('open', item.id, false)
+}
+
+/**
+ * Ends a cell edit as leaving the cell would, and returns the edited movie.
+ * An unreadable date or number is kept as an error instead of an empty value.
+ */
+function commitEdit(): string | null {
+  const currentApi = gridApi.value
+  const [cell] = currentApi?.getEditingCells() ?? []
+  if (!currentApi || !cell) return null
+  const id = currentApi.getDisplayedRowAtIndex(cell.rowIndex)?.data?.id
+  const field = adminMovieFields.find((name) => name === cell.colId)
+  const unreadable =
+    root.value?.querySelector<HTMLInputElement>('.ag-cell-inline-editing input')
+      ?.validity.badInput ?? false
+  currentApi.stopEditing(unreadable)
+  if (id && field && unreadable)
+    props.drafts.stage(id, field, UNREADABLE_ADMIN_MOVIE_INPUT)
+  currentApi.setFocusedCell(cell.rowIndex, cell.colId)
+  return id ?? null
 }
 
 function toggleCurrent() {
@@ -657,7 +683,7 @@ onBeforeUnmount(() => {
   activeRequest?.abort()
 })
 
-defineExpose({ step, toggleCurrent, deselect, refresh })
+defineExpose({ commitEdit, step, toggleCurrent, deselect, refresh })
 </script>
 
 <template>

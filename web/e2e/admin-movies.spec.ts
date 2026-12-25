@@ -136,6 +136,24 @@ async function expectNoSideScroll(page: Page) {
   ).toBe(true)
 }
 
+/** Whether the page kept the last Ctrl+S from opening the browser dialog. */
+async function watchSaveKey(page: Page) {
+  await page.evaluate(() => {
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 's')
+        document.body.dataset.saveKept = String(event.defaultPrevented)
+    })
+  })
+  return async () => {
+    const kept = await page.evaluate(() => {
+      const value = document.body.dataset.saveKept
+      delete document.body.dataset.saveKept
+      return value
+    })
+    expect(kept).toBe('true')
+  }
+}
+
 test.describe('desktop movie editor', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop layout')
 
@@ -177,13 +195,13 @@ test.describe('desktop movie editor', () => {
     await expect(page.getByText('1 film modifié')).toHaveCount(0)
   })
 
-  test('keys typed in a field or a cell stay there', async ({ page }) => {
+  test('other keys typed in a field or a cell stay there', async ({ page }) => {
     const mock = await mockMovies(page)
     await openEditor(page)
     const overview = page.getByRole('textbox', { name: 'Synopsis' })
     await overview.fill('')
     await overview.pressSequentially('1/2 3')
-    await overview.press('Control+Enter')
+    await overview.press('ArrowDown')
     await expect(overview).toHaveValue('1/2 3')
     await expect(film(page, 'Film 1')).toBeVisible()
     expect(mock.patches).toEqual([])
@@ -200,6 +218,125 @@ test.describe('desktop movie editor', () => {
     await expect(
       page.getByRole('textbox', { name: 'Durée (min)' }),
     ).toHaveValue('123')
+  })
+
+  test('saves while typing in the panel and goes on in the same field', async ({
+    page,
+  }) => {
+    const mock = await mockMovies(page)
+    await openEditor(page)
+    const expectSaveKept = await watchSaveKey(page)
+    const overview = page.getByRole('textbox', { name: 'Synopsis' })
+    await overview.fill('Un')
+    await overview.press('Control+s')
+    await expect(page.getByText('1 film enregistré')).toBeVisible()
+    await expectSaveKept()
+    // The focus stays: digits go on in the text instead of picking posters.
+    await expect(overview).toBeFocused()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' 2')
+    await page.keyboard.press('Meta+Enter')
+    await expect(film(page, 'Film 2')).toBeVisible()
+    await expect(overview).toBeFocused()
+    await expect(overview).toHaveValue('Synopsis 2')
+    expect(
+      mock.patches.map(({ id, patch }) => [id, patch.overrides?.overview]),
+    ).toEqual([
+      ['1', 'Un'],
+      ['1', 'Un 2'],
+    ])
+
+    // Nothing to save: still no browser dialog.
+    await page.keyboard.press('Meta+s')
+    await expectSaveKept()
+    await page.getByLabel('Rechercher un titre').press('Control+s')
+    await expectSaveKept()
+    expect(mock.patches).toHaveLength(2)
+
+    const type = page.getByLabel('Type de séance', { exact: true }).last()
+    await type.selectOption({ label: 'Spectacle sur place' })
+    await type.press('Control+s')
+    await expect(page.getByText('1 film enregistré')).toBeVisible()
+    await expect(type).toBeFocused()
+  })
+
+  test('explains an invalid value typed before a shortcut instead of sending it', async ({
+    page,
+  }) => {
+    const mock = await mockMovies(page)
+    await openEditor(page)
+    const expectSaveKept = await watchSaveKey(page)
+    const runtime = page.getByRole('textbox', { name: 'Durée (min)' })
+    await runtime.fill('1h30')
+    await runtime.press('Control+Enter')
+    await expect(page.getByRole('alert')).toContainText('durée entière')
+    await expect(runtime).toHaveAttribute('aria-invalid', 'true')
+    await expect(runtime).toBeFocused()
+    await expect(film(page, 'Film 1')).toBeVisible()
+    await runtime.press('Control+s')
+    await expectSaveKept()
+    await runtime.fill('91')
+
+    // A date typed halfway reads as empty: it must not erase the saved date.
+    const date = page.getByLabel('Date de sortie', { exact: true })
+    await date.focus()
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Control+s')
+    await expectSaveKept()
+    await expect(page.getByRole('alert')).toContainText('date valide')
+    await expect(date).toBeFocused()
+    expect(mock.patches).toEqual([])
+
+    // Cancelling leaves no fragment behind.
+    await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+    await expect(date).toHaveValue('2026-12-16')
+    await expect(page.getByRole('alert')).toHaveCount(0)
+
+    await date.fill('2026-12-20')
+    await date.press('Control+s')
+    await expect(page.getByText('1 film enregistré')).toBeVisible()
+    expect(mock.patches[0]?.patch.overrides?.release_date).toBe('2026-12-20')
+  })
+
+  test('saves a cell being edited, or explains why it cannot', async ({
+    page,
+  }) => {
+    const mock = await mockMovies(page)
+    await openEditor(page)
+    const expectSaveKept = await watchSaveKey(page)
+    const cell = (index: number, field: string) =>
+      row(page, index).locator(`[col-id="${field}"]`)
+    await cell(2, 'title').dblclick()
+    await page.keyboard.press('Control+A')
+    await page.keyboard.type('Titre 2')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByText('1 film enregistré')).toBeVisible()
+    await expectSaveKept()
+    await expect(cell(2, 'title')).toContainText('Titre 2')
+    await expect(page.locator('.ag-cell-inline-editing')).toHaveCount(0)
+
+    await cell(3, 'runtime_minutes').dblclick()
+    await page.keyboard.press('Control+A')
+    await page.keyboard.type('123')
+    await page.keyboard.press('Control+Enter')
+    await expect(film(page, 'Film 4')).toBeVisible()
+    expect(mock.patches.map(({ id, patch }) => [id, patch.overrides])).toEqual([
+      ['2', { title: 'Titre 2' }],
+      ['3', { runtime_minutes: 123 }],
+    ])
+
+    await cell(4, 'title').dblclick()
+    await page.keyboard.press('Control+A')
+    await page.keyboard.press('Delete')
+    await page.keyboard.press('Control+Enter')
+    await expect(page.getByRole('alert')).toHaveText('Indiquez un titre.')
+    await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+
+    await cell(4, 'release_date').dblclick()
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByRole('alert')).toContainText('date valide')
+    expect(mock.patches).toHaveLength(2)
   })
 
   test('sets the type of several films and opens the one that fails', async ({
@@ -317,6 +454,24 @@ test.describe('phone movie editor', () => {
     await dialog.getByRole('button', { name: 'Retour à la liste' }).tap()
     await expect(dialog).toHaveCount(0)
     await expect(row(page, 2).getByText('Manuel')).toBeVisible()
+  })
+
+  test('saves with the keyboard inside the film dialog', async ({ page }) => {
+    const mock = await mockMovies(page)
+    await openEditor(page)
+    const expectSaveKept = await watchSaveKey(page)
+    await row(page, 1).tap()
+    const dialog = page.getByRole('dialog', { name: 'Film 1' })
+    const overview = dialog.getByRole('textbox', { name: 'Synopsis' })
+    await overview.fill('Un')
+    await overview.press('Control+s')
+    await expect.poll(() => mock.patches.length).toBe(1)
+    await expectSaveKept()
+    await overview.fill('Deux')
+    await overview.press('Control+Enter')
+    await expect.poll(() => mock.patches.length).toBe(2)
+    await expect(overview).toBeFocused()
+    await expect(dialog).toBeVisible()
   })
 
   test('sorts and filters from the « Filtres » panel', async ({ page }) => {

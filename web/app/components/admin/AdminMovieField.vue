@@ -3,6 +3,7 @@ import { ExternalLink, Undo2 } from '@lucide/vue'
 import type { AdminMovieField, AdminMovieItem } from '~/types/api'
 import type { AdminMovieDrafts } from '~/composables/useAdminMovieDrafts'
 import {
+  UNREADABLE_ADMIN_MOVIE_INPUT,
   adminMovieFieldLabels,
   adminMovieFieldMark,
   adminMovieFieldValue,
@@ -85,8 +86,18 @@ const describedBy = computed(
 )
 
 // The text stays as typed, « Drame, » included, until the value itself moves.
-const text = ref(adminMovieInputText(props.field, value.value))
+const text = ref(
+  value.value === UNREADABLE_ADMIN_MOVIE_INPUT
+    ? ''
+    : adminMovieInputText(props.field, value.value),
+)
+const input = ref<HTMLInputElement | null>(null)
+let unreadable = false
 watch(value, (next) => {
+  if (next === UNREADABLE_ADMIN_MOVIE_INPUT) return
+  // Cancelled or restored: a date typed halfway would otherwise stay visible.
+  if (unreadable && input.value) input.value.value = ''
+  unreadable = false
   if (!adminMovieInputMatches(props.field, text.value, next))
     text.value = adminMovieInputText(props.field, next)
 })
@@ -99,6 +110,17 @@ function update(event: Event) {
     !(target instanceof HTMLSelectElement)
   )
     return
+  if (target.validity.badInput) {
+    unreadable = true
+    // What the browser reports: writing anything else would erase the typing.
+    text.value = target.value
+    props.drafts.stage(props.item.id, props.field, UNREADABLE_ADMIN_MOVIE_INPUT)
+    return
+  }
+  // Leaving a field that did not change must not make it manual.
+  if (event.type === 'blur' && target.value === text.value && !unreadable)
+    return
+  unreadable = false
   text.value = target.value
   props.drafts.stage(
     props.item.id,
@@ -143,6 +165,7 @@ function update(event: Event) {
     <select
       v-if="field === 'non_film'"
       :id="id"
+      :data-movie-field="field"
       class="editorial-field"
       :value="text"
       :disabled="disabled"
@@ -162,10 +185,11 @@ function update(event: Event) {
     <textarea
       v-else-if="field === 'overview'"
       :id="id"
-      class="editorial-field block h-20 resize-y text-[13px] leading-snug max-lg:h-32"
+      :data-movie-field="field"
+      class="editorial-field block h-20 resize-y text-[13px] leading-snug read-only:opacity-60 max-lg:h-32"
       maxlength="10000"
       :value="text"
-      :disabled="disabled"
+      :readonly="disabled"
       :aria-invalid="error ? 'true' : undefined"
       :aria-describedby="describedBy"
       @input="update"
@@ -183,18 +207,21 @@ function update(event: Event) {
       >
       <input
         :id="id"
-        class="editorial-field"
+        ref="input"
+        :data-movie-field="field"
+        class="editorial-field read-only:opacity-60"
         :type="field === 'release_date' ? 'date' : 'text'"
         :inputmode="field === 'runtime_minutes' ? 'numeric' : undefined"
         :maxlength="field.startsWith('trailer') ? 11 : 4096"
         :placeholder="field === 'genres' ? 'Drame, Histoire' : undefined"
         :value="text"
-        :disabled="disabled"
+        :readonly="disabled"
         :aria-invalid="error ? 'true' : undefined"
         :aria-describedby="describedBy"
         autocomplete="off"
         spellcheck="false"
         @input="update"
+        @blur="update"
       >
     </div>
     <p v-if="hint" :id="`${id}-hint`" class="mt-1 text-xs text-ink">

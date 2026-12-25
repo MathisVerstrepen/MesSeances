@@ -36,20 +36,25 @@ export function adminMovieShortcut(
   return null
 }
 
+export function isAdminMovieSaveShortcut(
+  shortcut: AdminMovieShortcut | null,
+): boolean {
+  return shortcut?.kind === 'save-next' || shortcut?.kind === 'save-all'
+}
+
 /** What the focused element does with the keyboard by itself. */
 export type AdminMovieFocus = 'text' | 'list' | 'control' | 'none'
 
 /**
- * Typing always wins. A list keeps its own keys but has no use for the saving
- * combinations; a button or checkbox only needs Space.
+ * Saving works from everywhere, fields included. Otherwise typing always wins,
+ * a list keeps its own keys, and a button or checkbox only needs Space.
  */
 export function adminMovieShortcutAllowed(
   shortcut: AdminMovieShortcut,
   focus: AdminMovieFocus,
 ): boolean {
-  if (focus === 'text') return false
-  if (focus === 'list')
-    return shortcut.kind === 'save-next' || shortcut.kind === 'save-all'
+  if (isAdminMovieSaveShortcut(shortcut)) return true
+  if (focus === 'text' || focus === 'list') return false
   if (focus === 'control') return shortcut.kind !== 'toggle'
   return true
 }
