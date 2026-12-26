@@ -610,11 +610,18 @@ export interface AdminMoviePatchRequest {
   restore?: AdminMovieField[]
 }
 
+/** Framing point of a photo, in percent of its width and height. */
+export interface ImageFocus {
+  x: number
+  y: number
+}
+
 export interface AdminTheaterImage {
   url: string
   width: number
   height: number
   size_bytes: number
+  focus?: ImageFocus
 }
 
 export interface AdminTheaterImageResult {
@@ -1380,6 +1387,8 @@ export interface PublicTheaterImage {
   url: string
   width: number
   height: number
+  /** Absent while the default framing applies. */
+  focus?: ImageFocus
 }
 
 export interface TheaterShowtimesResponse {
