@@ -69,6 +69,10 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 	if err != nil {
 		return MovieCatalog{}, err
 	}
+	tmdbIDs, err := validateMovieCatalogTMDBIDs(query.TMDBIDs)
+	if err != nil {
+		return MovieCatalog{}, err
+	}
 	if err := validateMovieCatalogDuration(query.Duration); err != nil {
 		return MovieCatalog{}, err
 	}
@@ -104,6 +108,15 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return MovieCatalog{}, invalid("Le paramètre include_ended est incompatible avec currently_screened=true.")
 	}
 	var selectedTheaters []int
+	if query.TheaterIDs != nil && query.Near != nil {
+		return MovieCatalog{}, invalid("Les paramètres theaters et near sont mutuellement exclusifs.")
+	}
+	if query.Near != nil {
+		selectedTheaters, _, err = view.nearbyTheaters(*query.Near)
+		if err != nil {
+			return MovieCatalog{}, err
+		}
+	}
 	if query.TheaterIDs != nil {
 		selectedTheaters, err = s.selectTheaters(view, query.TheaterIDs, "", false)
 		if err != nil {
@@ -118,8 +131,9 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return result, nil
 	}
 	search := moviesearch.Compile(query.Search)
-	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil, search, now, query.IncludeEnded && query.Special == "", dateWindow, query.Special, screeningEnd, week)
+	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil || query.Near != nil, search, now, query.IncludeEnded && query.Special == "", dateWindow, query.Special, screeningEnd, week)
 	grouped = excludeSpecialScreenings(grouped, query.ExcludedScreenings)
+	grouped = filterCatalogMoviesByTMDBID(grouped, tmdbIDs)
 	if !query.OmitGenreFacet {
 		result.AvailableGenres = availableMovieCatalogGenres(grouped)
 	}
@@ -530,6 +544,33 @@ func titleBefore(leftTitle, leftSlug, rightTitle, rightSlug string, descending b
 }
 
 const maxMovieCatalogDirectors = 10
+
+// One value per film of a page.
+const maxMovieCatalogTMDBIDs = maxMovieCatalogPageSize
+
+func validateMovieCatalogTMDBIDs(values []string) ([]int64, error) {
+	if len(values) > maxMovieCatalogTMDBIDs {
+		return nil, invalid("Le paramètre tmdb_id accepte au plus 100 identifiants.")
+	}
+	var result []int64
+	for _, value := range values {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 || strconv.FormatInt(id, 10) != value {
+			return nil, invalid("Le paramètre tmdb_id doit contenir des identifiants de films TMDB séparés par des virgules.")
+		}
+		result = append(result, id)
+	}
+	return result, nil
+}
+
+func filterCatalogMoviesByTMDBID(movies []catalogGroupedMovie, ids []int64) []catalogGroupedMovie {
+	if len(ids) == 0 {
+		return movies
+	}
+	return slices.DeleteFunc(movies, func(movie catalogGroupedMovie) bool {
+		return movie.item.TMDBID == nil || !slices.Contains(ids, *movie.item.TMDBID)
+	})
+}
 
 func validateMovieCatalogDirectors(values []string) ([]int64, error) {
 	if values == nil {
