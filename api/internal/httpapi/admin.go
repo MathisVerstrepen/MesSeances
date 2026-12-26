@@ -28,6 +28,7 @@ type adminAPI struct {
 	schedules       SyncScheduleController
 	syncQueue       SyncQueueController
 	syncHistory     SyncScheduleHistoryReader
+	syncConnectors  SyncConnectorHistoryReader
 	syncSourceStore SyncSourceController
 	locations       TheaterLocationController
 	geocoding       TheaterGeocodingController
@@ -71,6 +72,7 @@ func newAdminAPI(origin string, options AdminOptions) *adminAPI {
 		accounts:       options.Accounts,
 		theaterImages:  options.TheaterImages,
 		syncHistory:    options.SyncHistory,
+		syncConnectors: options.SyncConnectors,
 		reviews:        options.Reviews, tmdbReruns: options.TMDBReruns, tmdbRefreshes: options.TMDBRefreshes, locals: options.LocalMovies, syncs: options.Syncs, schedules: options.SyncSchedules, syncQueue: options.SyncQueue, syncSourceStore: options.SyncSources, locations: options.TheaterLocations, geocoding: options.TheaterGeocoding, movies: options.Movies, now: options.Now,
 	}
 }

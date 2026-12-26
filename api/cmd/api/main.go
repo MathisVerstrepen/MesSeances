@@ -318,6 +318,7 @@ func run(ctx context.Context) error {
 		admin.options.SyncQueue = syncs.scheduler
 	}
 	admin.options.SyncHistory = runStore
+	admin.options.SyncConnectors = runStore
 	admin.options.SyncSources = syncsource.NewPostgresStore(pool)
 	cinemaImages := newCinemaImageService(pool, cinemaMedia, proxies, logger)
 	admin.options.TheaterImages = cinemaImages

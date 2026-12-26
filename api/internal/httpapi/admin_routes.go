@@ -51,6 +51,7 @@ func (a *adminAPI) routes(router chi.Router) {
 		router.Get("/syncs", a.syncStatus)
 		router.With(a.requireOrigin).Post("/syncs/{target}", a.startSync)
 		router.Get("/sync-sources", a.syncSources)
+		router.Get("/sync-sources/showtimes", a.syncSourceShowtimes)
 		router.With(a.requireOrigin).Post("/sync-sources/enabled", a.setSyncSources)
 		router.With(a.requireOrigin).Patch("/sync-sources/{provider}/{key}", a.setSyncSource)
 		router.Get("/sync-schedules", a.syncSchedules)
