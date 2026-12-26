@@ -54,6 +54,7 @@ import type {
   CityDetailResponse,
   CityProgrammeQuery,
   CityProgrammeResponse,
+  ContactMessageRequest,
   MoviesQuery,
   MoviesResponse,
   MovieShowtimesBundleResponse,
@@ -364,6 +365,14 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       return apiFetch<ShortLinkResponse>(`${apiBase}/api/v1/shortlinks`, {
         method: 'POST',
         body: { target },
+      })
+    },
+    sendContactMessage(body: ContactMessageRequest) {
+      return apiFetch<void>(`${apiBase}/api/v1/contact`, {
+        method: 'POST',
+        body,
+        retry: false,
+        timeout: 20000,
       })
     },
     adminSession() {

@@ -235,6 +235,15 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         ligne.
       </p>
 
+      <h3 id="contact-form-heading">Formulaire de contact</h3>
+      <p>
+        La page <NuxtLink to="/contact">Contact</NuxtLink> transmet votre
+        adresse email et votre message par email à l’éditeur. MesSeances ne les
+        enregistre ni dans sa base de données, ni dans ses journaux, ni dans la
+        mesure d’audience. Pour limiter les abus, votre adresse IP sert à
+        compter les envois récents, uniquement en mémoire.
+      </p>
+
       <h3>Session d’administration</h3>
       <p>
         L’espace réservé à l’administration utilise le cookie
@@ -470,6 +479,12 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           b), du RGPD, et ne sont pas des messages publicitaires.
         </li>
         <li>
+          <strong>Répondre aux messages de contact :</strong>
+          recevoir votre message et vous répondre. Ce traitement repose sur
+          l’intérêt légitime de l’éditeur à répondre aux personnes qui lui
+          écrivent, conformément à l’article 6, paragraphe 1, point f), du RGPD.
+        </li>
+        <li>
           <strong>Afficher une photo privée facultative :</strong>
           traiter la photo téléversée ou importée lors de l’utilisation de
           Google pour personnaliser les paramètres du compte. Cette
@@ -596,7 +611,13 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           compris les liens de confirmation nécessaires. SNS et SQS transmettent
           et mettent en file les retours de livraison ou de plainte, qui peuvent
           contenir des adresses email, des identifiants de message, des
-          horodatages et le motif du retour ;
+          horodatages et le motif du retour. SES achemine aussi les messages du
+          formulaire de contact, avec l’adresse de leur auteur ;
+        </li>
+        <li>
+          <strong>OVHcloud et Google (Gmail)</strong>, pour les messages envoyés
+          à l’adresse de contact ou depuis le formulaire : OVHcloud les redirige
+          vers la boîte Gmail de l’éditeur, où ils sont conservés ;
         </li>
         <li>
           <strong>TMDB, UGC, Kinepolis, Pathé et ACSTA</strong>, uniquement
@@ -715,6 +736,13 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
             active. La durée de conservation des sauvegardes et leur effacement
             restent à valider par l’exploitant ; aucune suppression immédiate de
             ces copies n’est promise.
+          </dd>
+        </div>
+        <div>
+          <dt>Messages de contact</dt>
+          <dd>
+            Dans la boîte email de l’éditeur, le temps de traiter la demande et
+            ses suites. Vous pouvez demander leur suppression à tout moment.
           </dd>
         </div>
         <div>
@@ -891,7 +919,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 23 décembre 2026. Cette politique sera mise à
+        Dernière mise à jour : 26 décembre 2026. Cette politique sera mise à
         jour si les traitements, prestataires ou obligations applicables
         évoluent.
       </p>

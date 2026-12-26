@@ -6,9 +6,11 @@ import "context"
 // envelope, never this plaintext or a provider response. Templates escape HTML.
 type Message struct {
 	Recipient string
-	Subject   string
-	Text      string
-	HTML      string
+	// ReplyTo is an optional validated plain address.
+	ReplyTo string `json:",omitempty"`
+	Subject string
+	Text    string
+	HTML    string
 	// UnsubscribeURL enables RFC 8058 one-click List-Unsubscribe headers for
 	// optional messages. It is a token-bearing HTTPS URL; never log it.
 	UnsubscribeURL string `json:",omitempty"`
