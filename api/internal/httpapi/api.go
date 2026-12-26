@@ -217,7 +217,8 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	publicExpensiveReads := newTokenBucketLimiter(expensiveReadBurst, expensiveReadRefillRate, expensiveReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
 	internalVisitorReads := newTokenBucketLimiter(internalVisitorReadBurst, internalVisitorReadRefillRate, internalVisitorReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
 	internalExpensiveReads := newTokenBucketLimiter(internalExpensiveReadBurst, internalExpensiveReadRefillRate, internalExpensiveReadIdleHorizon, internalRateLimitClients, options.RateLimitClock)
-	expensiveReads := expensiveReadRateLimit(publicExpensiveReads, internalVisitorReads, internalExpensiveReads)
+	expensiveReads := expensiveReadRateLimit(publicExpensiveReads, internalVisitorReads, internalExpensiveReads, options.Admin.Metrics)
+	options.Admin.Metrics.SetInternalReadLimit(internalExpensiveReadRefillRate)
 	shortlinkCreations := rateLimit(newTokenBucketLimiter(shortlinkCreationBurst, shortlinkCreationRefillRate, shortlinkCreationIdleHorizon, maxRateLimitClients, options.RateLimitClock), func(r *http.Request) string {
 		return requestIdentityFromContext(r.Context()).publicKey
 	})
