@@ -26,6 +26,7 @@ type adminAPI struct {
 	locals          *enrichment.LocalMovieService
 	syncs           SyncController
 	schedules       SyncScheduleController
+	syncQueue       SyncQueueController
 	syncHistory     SyncScheduleHistoryReader
 	syncSourceStore SyncSourceController
 	locations       TheaterLocationController
@@ -70,7 +71,7 @@ func newAdminAPI(origin string, options AdminOptions) *adminAPI {
 		accounts:       options.Accounts,
 		theaterImages:  options.TheaterImages,
 		syncHistory:    options.SyncHistory,
-		reviews:        options.Reviews, tmdbReruns: options.TMDBReruns, tmdbRefreshes: options.TMDBRefreshes, locals: options.LocalMovies, syncs: options.Syncs, schedules: options.SyncSchedules, syncSourceStore: options.SyncSources, locations: options.TheaterLocations, geocoding: options.TheaterGeocoding, movies: options.Movies, now: options.Now,
+		reviews:        options.Reviews, tmdbReruns: options.TMDBReruns, tmdbRefreshes: options.TMDBRefreshes, locals: options.LocalMovies, syncs: options.Syncs, schedules: options.SyncSchedules, syncQueue: options.SyncQueue, syncSourceStore: options.SyncSources, locations: options.TheaterLocations, geocoding: options.TheaterGeocoding, movies: options.Movies, now: options.Now,
 	}
 }
 

@@ -68,6 +68,10 @@ func (s *fakeProviderScheduleStarter) StartScheduled(occurrence synccontrol.Occu
 	return synccontrol.Status{State: synccontrol.StateRunning}, completion, nil
 }
 
+func (s *fakeProviderScheduleStarter) StartManual(target synccontrol.Target) (synccontrol.Status, <-chan synccontrol.Completion, error) {
+	return s.StartScheduled(synccontrol.Occurrence{Provider: target})
+}
+
 type fakeMetadataScheduleStarter struct {
 	claims int
 	err    error
@@ -137,6 +141,22 @@ func TestSyncScheduleStarterMetadataClaimsOnlyAttemptZero(t *testing.T) {
 	completion, err = starter.StartScheduled(occurrence)
 	if err != nil || !(<-completion).Succeeded || claimer.calls != 1 {
 		t.Fatalf("retry err=%v claims=%d", err, claimer.calls)
+	}
+}
+
+func TestSyncScheduleStarterManualLaunch(t *testing.T) {
+	providers := &fakeProviderScheduleStarter{}
+	starter := syncScheduleStarter{providers: providers}
+	completion, err := starter.StartManual(syncschedule.TargetAll)
+	if err != nil || !(<-completion).Succeeded || providers.occurrence.Provider != synccontrol.TargetAll {
+		t.Fatalf("manual launch=%+v err=%v", providers.occurrence, err)
+	}
+	providers.err = synccontrol.ErrInProgress
+	if _, err := starter.StartManual(syncschedule.TargetUGC); !errors.Is(err, syncschedule.ErrInProgress) {
+		t.Fatalf("contention=%v", err)
+	}
+	if _, err := (syncScheduleStarter{}).StartManual(syncschedule.TargetUGC); !errors.Is(err, syncschedule.ErrTargetUnavailable) {
+		t.Fatalf("unavailable=%v", err)
 	}
 }
 
