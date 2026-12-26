@@ -23,7 +23,6 @@ import {
   toggleCinemaChain,
 } from '../app/utils/cinemaDirectoryChains.ts'
 import {
-  cinemaApiQuery,
   parseCinemaRoute,
   cinemaProviderLabels,
 } from '../app/utils/adminCinemaFilters.ts'
@@ -202,10 +201,7 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     theater,
   ])
   assert.deepEqual(filterCinemaDirectory([theater], '', ['ugc']), [])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'veo' })).provider,
-    'veo',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'veo' }).provider, 'veo')
   assert.equal(parseStatisticsQuery({ chain: 'veo' }).query.chain, 'veo')
   assert.deepEqual(
     buildTheaterFeatureCollection([theater], new Set([theater.id])).features[0]!

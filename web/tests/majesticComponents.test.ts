@@ -23,7 +23,6 @@ import {
   toggleCinemaChain,
 } from '../app/utils/cinemaDirectoryChains.ts'
 import {
-  cinemaApiQuery,
   parseCinemaRoute,
   cinemaProviderLabels,
 } from '../app/utils/adminCinemaFilters.ts'
@@ -230,10 +229,7 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
     theater,
   ])
   assert.deepEqual(filterCinemaDirectory([theater], '', ['ugc']), [])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'majestic' })).provider,
-    'majestic',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'majestic' }).provider, 'majestic')
   assert.equal(
     parseStatisticsQuery({ chain: 'majestic' }).query.chain,
     'majestic',

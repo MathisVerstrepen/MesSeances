@@ -21,7 +21,6 @@ import {
   filterCinemaDirectory,
 } from '../app/utils/cinemaDirectoryChains.ts'
 import {
-  cinemaApiQuery,
   parseCinemaRoute,
   cinemaProviderLabels,
 } from '../app/utils/adminCinemaFilters.ts'
@@ -228,7 +227,7 @@ test('Ciné-Movida empty venue participates in directory, maps, images, admin an
     [theater],
   )
   assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'cinemovida' })).provider,
+    parseCinemaRoute({ provider: 'cinemovida' }).provider,
     'cinemovida',
   )
   assert.equal(

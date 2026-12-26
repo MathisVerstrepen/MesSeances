@@ -42,6 +42,13 @@ func cinemaListQuery(r *http.Request) (cinemaimage.ListQuery, bool) {
 		return cinemaimage.ListQuery{}, false
 	}
 	query := cinemaimage.ListQuery{Limit: 20}
+	if q.Has("all") {
+		// The whole list has no page: limit and offset are refused with it.
+		if q.Has("limit") || q.Has("offset") {
+			return cinemaimage.ListQuery{}, false
+		}
+		query = cinemaimage.ListQuery{All: true}
+	}
 	for k, vs := range q {
 		if len(vs) != 1 {
 			return cinemaimage.ListQuery{}, false
@@ -59,6 +66,10 @@ func cinemaListQuery(r *http.Request) (cinemaimage.ListQuery, bool) {
 				query.Limit = n
 			} else {
 				query.Offset = n
+			}
+		case "all":
+			if vs[0] != "true" {
+				return cinemaimage.ListQuery{}, false
 			}
 		case "q", "provider":
 			if !utf8.ValidString(vs[0]) || strings.ContainsFunc(vs[0], unicode.IsControl) {
@@ -110,96 +121,115 @@ func (a *adminAPI) uploadTheaterImage(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	r = r.WithContext(ctx)
-	out, err := a.theaterImages.Upload(ctx, id, func() (int64, []byte, string, error) { return readCinemaMultipart(w, r) })
+	out, err := a.theaterImages.Upload(ctx, id, func() (cinemaimage.UploadInput, error) { return readCinemaMultipart(w, r) })
 	if err != nil {
 		a.writeCinemaImageError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
 }
-func readCinemaMultipart(w http.ResponseWriter, r *http.Request) (int64, []byte, string, error) {
+func readCinemaMultipart(w http.ResponseWriter, r *http.Request) (cinemaimage.UploadInput, error) {
 	controller := http.NewResponseController(w)
 	if err := controller.SetReadDeadline(time.Now().Add(10 * time.Second)); err != nil && !errors.Is(err, http.ErrNotSupported) {
-		return 0, nil, "", cinemaimage.ErrRequest
+		return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 	}
 	defer func() { _ = controller.SetReadDeadline(time.Time{}) }()
 	media, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	boundary := params["boundary"]
 	if err != nil || media != "multipart/form-data" || len(boundary) == 0 || len(boundary) > 70 {
-		return 0, nil, "", cinemaimage.ErrRequest
+		return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 	}
 	if r.ContentLength > cinemaimage.MaxBody {
-		return 0, nil, "", cinemaimage.ErrTooLarge
+		return cinemaimage.UploadInput{}, cinemaimage.ErrTooLarge
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, cinemaimage.MaxBody)
 	// Buffer the bounded envelope, not just each part: multipart.Reader otherwise
 	// ignores arbitrary epilogues, including bytes beyond the overall body cap.
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
-		return 0, nil, "", multipartCinemaError(err)
+		return cinemaimage.UploadInput{}, multipartCinemaError(err)
 	}
 	closing := []byte("\r\n--" + boundary + "--")
 	if !bytes.HasPrefix(body, []byte("--"+boundary+"\r\n")) || bytes.Count(body, closing) != 1 || !bytes.HasSuffix(body, closing) && !bytes.HasSuffix(body, append(append([]byte(nil), closing...), '\r', '\n')) {
-		return 0, nil, "", cinemaimage.ErrRequest
+		return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	reader, err := r.MultipartReader()
 	if err != nil {
-		return 0, nil, "", cinemaimage.ErrRequest
+		return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 	}
-	var expected int64
-	var b []byte
-	var contentType string
+	var input cinemaimage.UploadInput
 	seenRevision, seenImage := false, false
+	var focusX, focusY *int
 	for {
 		part, err := reader.NextRawPart()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return 0, nil, "", multipartCinemaError(err)
+			return cinemaimage.UploadInput{}, multipartCinemaError(err)
 		}
 		disposition, params, err := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
 		if err != nil || disposition != "form-data" || len(part.Header.Values("Content-Disposition")) != 1 || len(part.Header.Values("Content-Transfer-Encoding")) != 0 {
-			return 0, nil, "", cinemaimage.ErrRequest
+			return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 		}
 		_, hasFilename := params["filename"]
 		switch params["name"] {
 		case "expected_revision":
 			if seenRevision || hasFilename {
-				return 0, nil, "", cinemaimage.ErrRequest
+				return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 			}
 			seenRevision = true
 			v, e := io.ReadAll(io.LimitReader(part, 17))
 			if e != nil {
-				return 0, nil, "", multipartCinemaError(e)
+				return cinemaimage.UploadInput{}, multipartCinemaError(e)
 			}
 			var ok bool
-			expected, ok = cinemaRevision(string(v))
+			input.ExpectedRevision, ok = cinemaRevision(string(v))
 			if !ok {
-				return 0, nil, "", cinemaimage.ErrRequest
+				return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 			}
+		case "focus_x", "focus_y":
+			target := &focusX
+			if params["name"] == "focus_y" {
+				target = &focusY
+			}
+			v, e := io.ReadAll(io.LimitReader(part, 4))
+			if e != nil {
+				return cinemaimage.UploadInput{}, multipartCinemaError(e)
+			}
+			value, ok := cinemaRevision(string(v))
+			if !ok || *target != nil || hasFilename {
+				return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
+			}
+			percent := int(value)
+			*target = &percent
 		case "image":
 			if seenImage || !hasFilename || len(part.Header.Values("Content-Type")) != 1 {
-				return 0, nil, "", cinemaimage.ErrRequest
+				return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 			}
 			seenImage = true
-			contentType = part.Header.Get("Content-Type")
-			b, err = cinemaimage.ReadInput(part)
+			input.ContentType = part.Header.Get("Content-Type")
+			input.Bytes, err = cinemaimage.ReadInput(part)
 			if err != nil {
-				return 0, nil, "", multipartCinemaError(err)
+				return cinemaimage.UploadInput{}, multipartCinemaError(err)
 			}
 		default:
-			return 0, nil, "", cinemaimage.ErrRequest
+			return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 		}
 		if part.Close() != nil {
-			return 0, nil, "", cinemaimage.ErrRequest
+			return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 		}
 	}
-	if !seenRevision || !seenImage {
-		return 0, nil, "", cinemaimage.ErrRequest
+	if !seenRevision || !seenImage || (focusX == nil) != (focusY == nil) {
+		return cinemaimage.UploadInput{}, cinemaimage.ErrRequest
 	}
-	return expected, b, contentType, nil
+	if focusX != nil {
+		if input.Focus, err = cinemaimage.NewFocus(*focusX, *focusY); err != nil {
+			return cinemaimage.UploadInput{}, err
+		}
+	}
+	return input, nil
 }
 func multipartCinemaError(err error) error {
 	var large *http.MaxBytesError
@@ -295,10 +325,63 @@ func (a *adminAPI) removeTheaterImage(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// setTheaterImageFocus stores the framing point of the current photo; a null
+// focus returns to the default framing.
+func (a *adminAPI) setTheaterImageFocus(w http.ResponseWriter, r *http.Request) {
+	id, ok := cinemaPath(r)
+	if !ok {
+		a.writeCinemaImageError(w, cinemaimage.ErrRequest)
+		return
+	}
+	expected, focus, valid := readCinemaFocus(w, r)
+	if !valid {
+		a.writeCinemaImageError(w, cinemaimage.ErrRequest)
+		return
+	}
+	if a.theaterImages == nil {
+		a.writeCinemaImageError(w, cinemaimage.ErrStorage)
+		return
+	}
+	out, err := a.theaterImages.SetFocus(r.Context(), id, expected, focus)
+	if err != nil {
+		a.writeCinemaImageError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func readCinemaFocus(w http.ResponseWriter, r *http.Request) (int64, cinemaimage.Focus, bool) {
+	var body struct {
+		ExpectedRevision *int64          `json:"expected_revision"`
+		Focus            json.RawMessage `json:"focus"`
+	}
+	if decodeAdminJSON(w, r, &body) != nil || body.Focus == nil || body.ExpectedRevision == nil || *body.ExpectedRevision < 0 || *body.ExpectedRevision > cinemaimage.MaxRevision {
+		return 0, cinemaimage.Focus{}, false
+	}
+	if missingOrNull(body.Focus) {
+		return *body.ExpectedRevision, cinemaimage.Focus{}, true
+	}
+	var point struct {
+		X *int `json:"x"`
+		Y *int `json:"y"`
+	}
+	d := json.NewDecoder(bytes.NewReader(body.Focus))
+	d.DisallowUnknownFields()
+	if d.Decode(&point) != nil || point.X == nil || point.Y == nil {
+		return 0, cinemaimage.Focus{}, false
+	}
+	focus, err := cinemaimage.NewFocus(*point.X, *point.Y)
+	return *body.ExpectedRevision, focus, err == nil
+}
+
+// theaterImage serves the stored photo, or a reduced copy of it when the route
+// has a width. A revision number is never reused, so its bytes never change.
 func (a *adminAPI) theaterImage(w http.ResponseWriter, r *http.Request) {
 	id, ok := cinemaPath(r)
 	revision, valid := cinemaRevision(chi.URLParam(r, "revision"))
-	if !ok || !valid || revision == 0 {
+	width, reduced, validWidth := theaterImageWidth(r)
+	if !ok || !valid || !validWidth || revision == 0 {
 		a.writeCinemaImageError(w, cinemaimage.ErrImageNotFound)
 		return
 	}
@@ -306,10 +389,22 @@ func (a *adminAPI) theaterImage(w http.ResponseWriter, r *http.Request) {
 		a.writeCinemaImageError(w, cinemaimage.ErrStorage)
 		return
 	}
-	b, err := a.theaterImages.Read(r.Context(), id, revision)
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	var b []byte
+	var err error
+	exact := true
+	if reduced {
+		b, exact, err = a.theaterImages.ReadVariant(ctx, id, revision, width)
+	} else {
+		b, err = a.theaterImages.Read(ctx, id, revision)
+	}
 	if err != nil {
 		a.writeCinemaImageError(w, err)
 		return
+	}
+	if exact {
+		w.Header().Set("Cache-Control", "private, max-age=2592000, immutable")
 	}
 	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))

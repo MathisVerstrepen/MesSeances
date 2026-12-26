@@ -35,7 +35,6 @@ import {
   toggleCinemaChain,
 } from '../app/utils/cinemaDirectoryChains.ts'
 import {
-  cinemaApiQuery,
   parseCinemaRoute,
   cinemaProviderLabels,
 } from '../app/utils/adminCinemaFilters.ts'
@@ -301,10 +300,7 @@ test('Cinéode empty venues remain in chain directory, maps, admin filters, stat
     theater,
   ])
   assert.deepEqual(filterCinemaDirectory([theater], '', ['ugc']), [])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'cineode' })).provider,
-    'cineode',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'cineode' }).provider, 'cineode')
   assert.equal(
     parseStatisticsQuery({ chain: 'cineode' }).query.chain,
     'cineode',
@@ -580,10 +576,7 @@ test('Ociné all identities flow through provider maps, directory, URL filters, 
     'ocine',
   ])
   assert.deepEqual(toggleCinemaChain([], 'ocine'), ['ocine'])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'ocine' })).provider,
-    'ocine',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'ocine' }).provider, 'ocine')
   assert.equal(parseStatisticsQuery({ chain: 'ocine' }).query.chain, 'ocine')
   for (const [day, offset] of [
     ['2026-01-15', '+01:00'],

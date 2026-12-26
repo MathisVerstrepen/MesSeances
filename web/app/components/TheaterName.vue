@@ -13,6 +13,8 @@ const props = defineProps<{
   // The chain itself, where the name is a chain and not one cinema.
   chain?: CinemaChain
   variant?: 'inline' | 'hero'
+  // Size of the hero logo for a preview narrower or wider than the window.
+  heroSize?: 'narrow' | 'wide'
   decorative?: boolean
   logoClass?: string
   // Styles the name alone: an underline set around both would also run under
@@ -95,6 +97,18 @@ const heroFrameSize = computed(() => {
   }
 })
 
+// A preview applies one side of the « lg: » breakpoint. Tailwind only generates
+// the classes it reads: h-9 h-14 h-20 h-24 w-20 w-24 w-32 w-36 w-52.
+function heroClasses(classes: string): string {
+  if (!props.heroSize) return classes
+  const [wide, narrow] = [true, false].map((large) =>
+    classes.split(' ').filter((name) => name.startsWith('lg:') === large),
+  )
+  return props.heroSize === 'narrow'
+    ? narrow!.join(' ')
+    : wide!.map((name) => name.slice('lg:'.length)).join(' ')
+}
+
 // Independent cinemas are named by their data source, not a chain brand.
 const sourceName = computed(() => {
   switch (props.provider) {
@@ -144,7 +158,7 @@ const nameIncludesProvider = computed(() => {
   >
     <span
       class="mb-4 flex max-w-full items-center justify-center border-2 border-ink bg-white p-2"
-      :class="heroFrameSize ?? 'h-[52px] w-[130px] lg:h-14 lg:w-36'"
+      :class="heroClasses(heroFrameSize ?? 'h-[52px] w-[130px] lg:h-14 lg:w-36')"
     >
       <BrandLogo
         :brand="logoBrand"
@@ -152,7 +166,7 @@ const nameIncludesProvider = computed(() => {
         variant="display"
         :decorative="decorative || nameIncludesProvider"
         class="max-w-full object-contain"
-        :class="[heroFrameSize ? 'h-full w-full' : 'h-8 lg:h-9', logoClass]"
+        :class="[heroFrameSize ? 'h-full w-full' : heroClasses('h-8 lg:h-9'), logoClass]"
       />
     </span>
     <span class="block break-words [overflow-wrap:anywhere]">{{ name }}</span>

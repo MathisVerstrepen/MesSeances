@@ -13,8 +13,13 @@ import {
 import ts from 'typescript'
 import type { PublicTheaterImage } from '../app/types/api.ts'
 import {
+  cinemaLocation,
+  formatCinemaCity,
+} from '../app/utils/cinemaLocation.ts'
+import {
   cinemaCardImageSizes,
   cinemaHeroImageSizes,
+  cinemaImagePosition,
   publicCinemaImageSrcset,
   publicCinemaImageUrl,
   publicCinemaPreviewImageUrl,
@@ -431,17 +436,6 @@ test('header source guards full-width photo/illustrated fallback, responsive add
 })
 
 test('hero city recases only uppercase source labels without changing accents, separators or mixed casing', () => {
-  const cityScript = page.slice(
-    page.indexOf('function formatCinemaCity('),
-    page.indexOf('function normalizeLocationPart('),
-  )
-  const compiledCity = ts.transpileModule(
-    `${cityScript}\nreturn formatCinemaCity`,
-    {
-      compilerOptions: { target: ts.ScriptTarget.ES2022 },
-    },
-  ).outputText
-  const formatCity: (city: string) => string = new Function(compiledCity)()
   for (const [source, expected] of [
     ['LILLE', 'Lille'],
     ['ÉVRY-COURCOURONNES', 'Évry-Courcouronnes'],
@@ -452,6 +446,37 @@ test('hero city recases only uppercase source labels without changing accents, s
     ['Le Touquet-Paris-Plage', 'Le Touquet-Paris-Plage'],
     ['', ''],
   ] as const)
-    assert.equal(formatCity(source), expected)
+    assert.equal(formatCinemaCity(source), expected)
   assert.match(page, /formatCinemaCity\(response.theater.city\)/)
+})
+
+test('hero location leaves out a locality the address already ends with', () => {
+  const place = { postal_code: '37000', city: 'Tours' }
+  assert.deepEqual(
+    cinemaLocation({ address: '2, rue des Ursulines', ...place }),
+    {
+      address: '2, rue des Ursulines',
+      locality: '37000 Tours',
+    },
+  )
+  assert.deepEqual(
+    cinemaLocation({ address: '2, rue des Ursulines 37000 TOURS', ...place }),
+    { address: '2, rue des Ursulines 37000 TOURS', locality: '' },
+  )
+})
+
+test('photos keep the framing of the stylesheet until a point is saved', () => {
+  assert.equal(cinemaImagePosition(null), undefined)
+  assert.equal(cinemaImagePosition(photo()), undefined)
+  assert.equal(
+    cinemaImagePosition({ ...photo(), focus: { x: 0, y: 100 } }),
+    'object-position: 0% 100%',
+  )
+  for (const focus of [
+    { x: -1, y: 0 },
+    { x: 0, y: 101 },
+    { x: 1.5, y: 0 },
+  ])
+    assert.equal(cinemaImagePosition({ ...photo(), focus }), undefined)
+  assert.match(page, /object-\[center_40%\]/)
 })

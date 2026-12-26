@@ -35,7 +35,8 @@ import type {
   AdminTheaterPositionsResponse,
   AdminVerifyTheaterLocationRequest,
   AdminVerifyTheaterLocationResponse,
-  AdminTheatersQuery,
+  AdminTheaterImageFocusRequest,
+  ImageFocus,
   AdminTheatersResponse,
   AdminTheaterImageResult,
   AdminImportTheaterImageRequest,
@@ -703,11 +704,12 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
-    adminTheaters(query: AdminTheatersQuery, signal?: AbortSignal) {
+    /** Every cinema at once: the page filters and sorts them itself. */
+    adminTheaters(signal?: AbortSignal) {
       return withAdminRedirect(
         apiFetch<AdminTheatersResponse>(`${apiBase}/api/v1/admin/theaters`, {
           credentials: 'include',
-          query: queryValues(query),
+          query: { all: 'true' },
           signal,
           retry: false,
           cache: 'no-store',
@@ -722,6 +724,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       expectedRevision: number,
       signal: AbortSignal,
       onProgress: (percent: number | null) => void,
+      focus: ImageFocus | null = null,
     ) {
       return withAdminRedirect(
         uploadAdminCinemaImage(
@@ -732,6 +735,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
           expectedRevision,
           signal,
           onProgress,
+          focus,
         ),
       )
     },
@@ -746,6 +750,27 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
           `${apiBase}${adminCinemaImagePath(provider, providerTheaterId)}/import`,
           {
             method: 'POST',
+            credentials: 'include',
+            body: input,
+            signal,
+            retry: false,
+            cache: 'no-store',
+            timeout: 25000,
+          },
+        ),
+      )
+    },
+    adminSetTheaterImageFocus(
+      provider: Provider,
+      providerTheaterId: string,
+      input: AdminTheaterImageFocusRequest,
+      signal?: AbortSignal,
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminTheaterImageResult>(
+          `${apiBase}${adminCinemaImagePath(provider, providerTheaterId)}/focus`,
+          {
+            method: 'PUT',
             credentials: 'include',
             body: input,
             signal,
