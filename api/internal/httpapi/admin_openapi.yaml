@@ -873,17 +873,56 @@ paths:
       tags: [syncs]
       operationId: listSyncSources
       x-risk: read
-      summary: Cinemas configured for generic platform connectors and whether they are synchronized.
+      summary: Cinemas configured for generic platform connectors, whether they are synchronized, and what they publish.
       responses:
         "200":
-          description: All sources.
+          description: All sources, the cinemas of the chains, and the last runs of each connector.
           content:
             application/json:
               schema:
                 type: object
-                required: [sources]
+                required: [sources, today, chains, connectors]
                 properties:
                   sources: { type: array, items: { $ref: "#/components/schemas/SyncSource" } }
+                  today: { type: string, format: date, description: Current date in Europe/Paris. }
+                  chains:
+                    type: array
+                    description: Published cinemas that no source configures. They are always synchronized.
+                    items:
+                      type: object
+                      required: [provider, city, city_slug, address, theater]
+                      properties:
+                        provider: { type: string }
+                        city: { type: string }
+                        city_slug: { type: string }
+                        address: { type: string }
+                        theater: { $ref: "#/components/schemas/SyncSourceTheater" }
+                  connectors: { type: array, items: { $ref: "#/components/schemas/SyncConnector" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /sync-sources/showtimes:
+    get:
+      tags: [syncs]
+      operationId: listSyncSourceShowtimes
+      x-risk: read
+      summary: Showtimes per day of every published cinema, from 14 days ago to 13 days ahead.
+      responses:
+        "200":
+          description: Daily counts. A cinema without any showtime in the period is absent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, today, through, theaters]
+                properties:
+                  from: { type: string, format: date }
+                  today: { type: string, format: date, description: Date of the 15th count. }
+                  through: { type: string, format: date }
+                  theaters:
+                    type: object
+                    description: Counts by public cinema identifier, one per day from `from` to `through`.
+                    additionalProperties: { type: array, minItems: 28, maxItems: 28, items: { type: integer, minimum: 0 } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/JobFailed" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -892,7 +931,7 @@ paths:
       tags: [syncs]
       operationId: setAllSyncSources
       x-risk: operational
-      summary: Enable or disable every source of one provider, or of all providers when `provider` is empty.
+      summary: Enable or disable the listed `sources`, every source of one provider, or of all providers when neither is given.
       requestBody:
         required: true
         content:
@@ -902,7 +941,19 @@ paths:
               additionalProperties: false
               required: [enabled]
               properties:
-                provider: { type: string, description: Source provider; empty or omitted means all. }
+                provider: { type: string, description: Source provider; empty or omitted means all. Not allowed with `sources`. }
+                sources:
+                  type: array
+                  description: Sources to change together. Nothing changes when one of them is unknown.
+                  minItems: 1
+                  maxItems: 5000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [provider, key]
+                    properties:
+                      provider: { type: string }
+                      key: { type: string, pattern: "^[A-Za-z0-9_-]{1,128}$" }
                 enabled: { type: boolean }
       responses:
         "200":
@@ -915,6 +966,7 @@ paths:
                   updated: { type: integer }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "502": { $ref: "#/components/responses/JobFailed" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /sync-sources/{provider}/{key}:
@@ -1730,6 +1782,7 @@ components:
               state: { type: string, enum: [not_requested, pending, running, succeeded, failed, skipped] }
               outcome: { type: object, description: Sync and enrichment counters. }
               error_code: { type: string }
+              failed_source: { type: string, description: Key of the sync source that made the provider fail, when the failure is about one cinema. }
               log: { type: array, items: { type: string } }
               started_at: { type: string, format: date-time, description: Start of this provider. Absent from older runs. }
               finished_at: { type: string, format: date-time }
@@ -1811,7 +1864,46 @@ components:
         website: { type: string }
         cnc_id: { type: string }
         enabled: { type: boolean }
+        created_at: { type: string, format: date-time, description: Equal to `updated_at` until the source is enabled or disabled. }
         updated_at: { type: string, format: date-time }
+        city: { type: string, description: "Listed only, like the three fields below: absent after a change." }
+        city_slug: { type: string }
+        address: { type: string }
+        theater:
+          description: The published cinema; absent when it is not published.
+          $ref: "#/components/schemas/SyncSourceTheater"
+    SyncSourceTheater:
+      type: object
+      required: [id, name, upcoming_showtimes, first_upcoming_date, last_upcoming_date, last_past_date]
+      properties:
+        id: { type: string, description: Public cinema identifier. }
+        name: { type: string }
+        upcoming_showtimes: { type: integer, description: Showtimes that have not started. }
+        first_upcoming_date: { type: [string, "null"], format: date }
+        last_upcoming_date: { type: [string, "null"], format: date }
+        last_past_date: { type: [string, "null"], format: date, description: Date of the last started showtime. }
+    SyncConnector:
+      type: object
+      required: [provider, last_run_at, last_success_at, median_duration_seconds, failures]
+      properties:
+        provider: { type: string }
+        last_run_at: { type: [string, "null"], format: date-time, description: Start of the last finished run. }
+        last_success_at: { type: [string, "null"], format: date-time }
+        median_duration_seconds: { type: [integer, "null"], description: Successful runs of this connector alone over the last 14 days. }
+        failures:
+          type: array
+          description: Failed runs since the last success, newest first, 10 at most.
+          items:
+            type: object
+            required: [started_at, error_code]
+            properties:
+              started_at: { type: string, format: date-time }
+              error_code: { type: string }
+              source_key: { type: string, description: Source that made the connector fail, when known. }
+              operation: { type: string }
+              category: { type: string }
+              http_status: { type: integer }
+              detail: { type: string, description: Technical cause from the sync journal. }
     SyncScheduleDefinition:
       type: object
       additionalProperties: false

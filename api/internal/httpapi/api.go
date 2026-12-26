@@ -81,6 +81,7 @@ type AdminOptions struct {
 	SyncOverview     SyncOverviewReader
 	SyncHistory      SyncScheduleHistoryReader
 	SyncSources      SyncSourceController
+	SyncConnectors   SyncConnectorHistoryReader
 	TheaterLocations TheaterLocationController
 	TheaterGeocoding TheaterGeocodingController
 	TheaterImages    TheaterImageController

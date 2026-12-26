@@ -84,7 +84,10 @@ type ProviderStatus struct {
 	State     ProviderState    `json:"state"`
 	Outcome   *ProviderOutcome `json:"outcome,omitempty"`
 	ErrorCode FailureCode      `json:"error_code,omitempty"`
-	Log       []string         `json:"log,omitempty"`
+	// FailedSource is the sync source key of the cinema that made the
+	// connector fail, when the failure is about one cinema.
+	FailedSource string   `json:"failed_source,omitempty"`
+	Log          []string `json:"log,omitempty"`
 	// StartedAt and FinishedAt bound this provider's part of a run of every
 	// provider. Runs stored before they existed have neither.
 	StartedAt  *time.Time `json:"started_at,omitempty"`
@@ -457,7 +460,7 @@ func (m *Manager) providerFailure(provider Target, err error) ProviderStatus {
 		lines = []string{failureLog(finished, provider, stage, failure)}
 	}
 	lines = normalizeProviderLog(provider, lines, m.status.StartedAt, &finished)
-	return ProviderStatus{State: ProviderFailed, ErrorCode: code, Log: lines}
+	return ProviderStatus{State: ProviderFailed, ErrorCode: code, FailedSource: failedSource(provider, stage, err), Log: lines}
 }
 
 func (m *Manager) markRunning(provider Target) time.Time {

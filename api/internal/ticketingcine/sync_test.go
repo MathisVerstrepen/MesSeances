@@ -161,12 +161,22 @@ func TestSyncRequiresSourcesAndValidatesThem(t *testing.T) {
 	}
 }
 
+func assertFailedSource(t *testing.T, err error, key string) {
+	t.Helper()
+	var failed *schedule.SourceError
+	if !errors.As(err, &failed) || failed.Key != key {
+		t.Fatalf("the failing cinema is not named: %v", err)
+	}
+}
+
 func TestSyncFailsAtomically(t *testing.T) {
 	g := fixtures(t, "EMS1234", "EMS0042")
 	g.fail = "EMS0042"
-	if data, _, err := run(t, g, "EMS1234", "EMS0042"); err == nil || len(data.Showtimes) != 0 {
+	data, _, err := run(t, g, "EMS1234", "EMS0042")
+	if err == nil || len(data.Showtimes) != 0 {
 		t.Fatal("transport failure published a partial snapshot")
 	}
+	assertFailedSource(t, err, "EMS0042")
 
 	g = fixtures(t, "EMS1234", "EMS0042")
 	p := siteProgram("EMS0042")
@@ -180,9 +190,11 @@ func TestSyncFailsAtomically(t *testing.T) {
 	p = siteProgram("EMS1234")
 	p.Events[1].Sessions[0].ID = p.Events[0].Sessions[0].ID
 	setProgram(t, g, "EMS1234", p)
-	if _, _, err := run(t, g, "EMS1234"); !errors.Is(err, schedule.ErrDatasetValidation) {
+	_, _, err = run(t, g, "EMS1234")
+	if !errors.Is(err, schedule.ErrDatasetValidation) {
 		t.Fatalf("duplicate session err=%v", err)
 	}
+	assertFailedSource(t, err, "EMS1234")
 
 	g = fixtures(t, "EMS1234")
 	p = siteProgram("EMS1234")
