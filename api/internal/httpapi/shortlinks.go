@@ -13,14 +13,14 @@ import (
 
 const maxShortlinkBody = 4096
 
-func (api *API) noStoreShortlink(next http.Handler) http.Handler {
+func noStore(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		next.ServeHTTP(w, r)
 	})
 }
 
-func (api *API) requireShortlinkOrigin(next http.Handler) http.Handler {
+func (api *API) requireSiteOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Origin") != api.origin {
 			writeError(w, http.StatusForbidden, "origin_forbidden", "Origine non autorisée.")

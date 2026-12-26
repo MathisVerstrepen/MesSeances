@@ -243,7 +243,7 @@ func TestWatchedSharedIPQuotaAndSafeErrors(t *testing.T) {
 func TestWatchedPublicResponsesAccountNeutral(t *testing.T) {
 	h := testHandlerWithOptions(t, HandlerOptions{Accounts: lifecycleHTTPOptions(t)})
 	for _, path := range []string{
-		"/api/v1/movies?date=2026-08-15", "/api/v1/movies?date=2026-08-15&q=film",
+		"/api/v1/movies?date=2026-08-15", "/api/v1/movies?date=2026-08-15&search=film",
 		"/api/v1/timeline?date=2026-08-15", "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00&city=Lille",
 		"/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15",
 	} {

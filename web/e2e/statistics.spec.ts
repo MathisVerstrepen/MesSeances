@@ -295,6 +295,33 @@ test('four presets send explicit periods without dates, preserve filters and res
   ).toBe(true)
 })
 
+test('server HTML never computes filtered statistics, the browser does', async ({
+  page,
+  request,
+}) => {
+  const historyQueries = async () => {
+    const state = await (await request.get('/__playwright/state')).json()
+    return state.publicQueries
+      .filter(
+        (item: { path: string }) => item.path === '/api/v1/statistics/history',
+      )
+      .map((item: { query: unknown }) => item.query)
+  }
+  const crawled = await request.get(route())
+  expect(crawled.status()).toBe(200)
+  expect(await crawled.text()).toContain('noindex,follow')
+  expect(await historyQueries()).toEqual([])
+  const unfiltered = await request.get(route(''))
+  expect(await unfiltered.text()).toContain('statistics-daily')
+  expect(await historyQueries()).toEqual([{ period: 'all' }])
+  await openPage(page, route())
+  await expect(plotOf(page)).toBeVisible()
+  expect(await historyQueries()).toEqual([
+    { period: 'all' },
+    { period: 'all', film: movie.slug },
+  ])
+})
+
 test('removed, invalid and repeated periods never request statistics', async ({
   page,
   request,

@@ -221,8 +221,11 @@ func TestUpcomingDetailStatusesAndBundleClock(t *testing.T) {
 	if _, err := s.MovieShowtimes(MovieShowtimesQuery{Slug: "film-2", Date: "2026-09-13", TheaterIDs: []string{"ugc-unknown"}}); err == nil {
 		t.Fatal("accepted unknown theater")
 	}
-	if _, err := s.MovieShowtimes(MovieShowtimesQuery{Slug: "film-2"}); err == nil {
-		t.Fatal("accepted missing date")
+	if _, err := s.MovieShowtimes(MovieShowtimesQuery{Slug: "film-2", DateProvided: true}); err == nil {
+		t.Fatal("accepted empty date")
+	}
+	if _, _, err := s.MovieShowtimesBundle(MovieShowtimesQuery{Slug: "film-2"}); err == nil {
+		t.Fatal("bundle accepted missing date")
 	}
 	data.UpcomingCompletedAt = time.Time{}
 	unpublished, _ := NewService(newTestSource(data), ServiceOptions{})

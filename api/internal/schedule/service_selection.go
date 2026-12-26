@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,22 +25,28 @@ func (s *Service) selectedTheaters(view *SnapshotView, ids []string) ([]int, err
 	return s.selectTheaters(view, ids, "", true)
 }
 
+// selectTheaters skips the identifiers view.unknownTheaters reports: a cinema that
+// leaves the catalog must not fail every request that still lists it. A list
+// without a single known cinema stays an error.
 func (s *Service) selectTheaters(view *SnapshotView, ids []string, city string, useDefault bool) ([]int, error) {
 	if len(ids) > 0 {
 		selected := make([]int, 0, len(ids))
 		seen := make(map[int]bool, len(ids))
 		for _, id := range ids {
 			if id == "" {
-				return nil, invalid("Le paramètre theaters contient un identifiant de cinéma inconnu.")
+				return nil, invalid("Le paramètre theaters contient un identifiant de cinéma vide.")
 			}
 			position, ok := view.theaterByID[id]
 			if !ok {
-				return nil, invalid("Le paramètre theaters contient un identifiant de cinéma inconnu.")
+				continue
 			}
 			if !seen[position] {
 				seen[position] = true
 				selected = append(selected, position)
 			}
+		}
+		if len(selected) == 0 {
+			return nil, invalid("Le paramètre theaters ne contient aucun identifiant de cinéma connu.")
 		}
 		sort.Ints(selected)
 		return selected, nil
@@ -52,6 +59,23 @@ func (s *Service) selectTheaters(view *SnapshotView, ids []string, city string, 
 		return append([]int(nil), view.theaterPositions...), nil
 	}
 	return view.positionsForCities(s.cityLookupValues(requestedCity)), nil
+}
+
+// UnknownTheaters returns the requested identifiers missing from the current catalog.
+func (s *Service) UnknownTheaters(ids []string) []string {
+	return s.source.Snapshot().unknownTheaters(ids)
+}
+
+// unknownTheaters returns each identifier missing from the catalog once, in
+// request order, or nil when every cinema is known.
+func (view *SnapshotView) unknownTheaters(ids []string) []string {
+	var unknown []string
+	for _, id := range ids {
+		if _, ok := view.theaterByID[id]; !ok && !slices.Contains(unknown, id) {
+			unknown = append(unknown, id)
+		}
+	}
+	return unknown
 }
 
 func (s *Service) cityLookupValues(requested string) []string {

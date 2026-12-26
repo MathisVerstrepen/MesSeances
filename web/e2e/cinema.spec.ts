@@ -208,6 +208,7 @@ test('rendered legal pages retain privacy disclosures, credit links and canonica
 }) => {
   for (const [path, title, robots] of [
     ['/confidentialite', 'Confidentialité', 'index,follow'],
+    ['/contact', 'Contact', 'index,follow'],
     ['/credits', 'Crédits', 'noindex,follow'],
   ]) {
     await openPage(page, path)
@@ -243,7 +244,7 @@ test('rendered legal pages retain privacy disclosures, credit links and canonica
         /efface cette liste et ses tags/,
       ])
         await expect(content).toContainText(disclosure)
-    else {
+    else if (path === '/credits') {
       await expect(content).toContainText(
         /uses the TMDB API but is not endorsed or certified by TMDB/,
       )

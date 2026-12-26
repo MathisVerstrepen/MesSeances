@@ -119,6 +119,8 @@ type Timeline struct {
 	WindowStartTime time.Time         `json:"window_start_time"`
 	WindowEndTime   time.Time         `json:"window_end_time"`
 	Theaters        []TimelineTheater `json:"theaters"`
+	// UnknownTheaters lists requested cinemas missing from the catalog.
+	UnknownTheaters []string `json:"unknown_theaters,omitempty"`
 }
 
 type TheaterSummary struct {
@@ -254,6 +256,8 @@ type MovieCatalog struct {
 	PageSize           int                    `json:"page_size"`
 	Total              int                    `json:"total"`
 	ScreeningWindow    *MovieScreeningWindow  `json:"screening_window,omitempty"`
+	// UnknownTheaters lists requested cinemas missing from the catalog.
+	UnknownTheaters []string `json:"unknown_theaters,omitempty"`
 }
 
 type MovieScreeningWindow struct {
@@ -290,6 +294,18 @@ type MovieSchedule struct {
 	AvailableFormats   []Format                  `json:"available_formats"`
 	Pagination         *MovieShowtimesPagination `json:"pagination"`
 	Theaters           []MovieTheaterShowtimes   `json:"theaters"`
+	// UnknownTheaters lists requested cinemas missing from the catalog.
+	UnknownTheaters []string `json:"unknown_theaters,omitempty"`
+}
+
+// MovieDetail is a film without its screenings.
+type MovieDetail struct {
+	ReleaseStatus     string           `json:"release_status"`
+	Movie             MovieCatalogItem `json:"movie"`
+	BackdropURL       *string          `json:"backdrop_url"`
+	CurrentlyScreened bool             `json:"currently_screened"`
+	AvailableDates    []string         `json:"available_dates"`
+	CatalogRevision   string           `json:"catalog_revision"`
 }
 
 type MovieShowtimesPagination struct {
@@ -377,15 +393,18 @@ type MovieCatalogQuery struct {
 }
 
 type MovieShowtimesQuery struct {
-	Slug       string
-	Date       string
-	City       string
-	TheaterIDs []string
-	Page       int
-	Language   Language
-	Format     Format
-	Sort       MovieShowtimesSort
-	Fallback   MovieShowtimesFallback
+	Slug string
+	Date string
+	// DateProvided refuses an empty date. Without it, an empty Date means today,
+	// or the next day with a screening.
+	DateProvided bool
+	City         string
+	TheaterIDs   []string
+	Page         int
+	Language     Language
+	Format       Format
+	Sort         MovieShowtimesSort
+	Fallback     MovieShowtimesFallback
 }
 
 type TheaterShowtimesQuery struct {

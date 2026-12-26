@@ -66,6 +66,7 @@ test('public analytics routes fail closed and referrers discard sensitive fields
     ['/articles', 'Articles'],
     ['/articles/imax', 'Article IMAX'],
     ['/agents', 'Agents IA'],
+    ['/contact', 'Contact'],
   ])
     assert.deepEqual(publicAnalyticsPage(path), { path, title })
   for (const path of [

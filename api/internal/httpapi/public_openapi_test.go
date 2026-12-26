@@ -30,6 +30,7 @@ var undocumentedPublicRoutes = map[string]string{
 	"get /api/v1/sitemap-data":                                                     "internal service only: feeds the cached sitemaps; very large snapshot",
 	"post /api/v1/shortlinks":                                                      "restricted to the site origin",
 	"get /api/v1/shortlinks/{code}":                                                "resolves share links for the site",
+	"post /api/v1/contact":                                                         "restricted to the site origin",
 	"post /api/v1/notifications/unsubscribe":                                       "one-click unsubscribe from account notification emails",
 }
 
@@ -83,6 +84,7 @@ var publicOpenAPISchemaTypes = map[string]reflect.Type{
 	"MovieDiscovery":            reflect.TypeFor[schedule.MovieDiscovery](),
 	"MovieTheaterShowtimes":     reflect.TypeFor[schedule.MovieTheaterShowtimes](),
 	"MovieShowtimesPagination":  reflect.TypeFor[schedule.MovieShowtimesPagination](),
+	"MovieDetail":               reflect.TypeFor[schedule.MovieDetail](),
 	"MovieSchedule":             reflect.TypeFor[schedule.MovieSchedule](),
 	"SlotTheater":               reflect.TypeFor[schedule.SlotTheater](),
 	"SlotResult":                reflect.TypeFor[schedule.SlotResult](),
@@ -98,6 +100,7 @@ var publicOpenAPIResponseTypes = map[string]reflect.Type{
 	"getTimeline":         reflect.TypeFor[schedule.Timeline](),
 	"listMovies":          reflect.TypeFor[schedule.MovieCatalog](),
 	"listUpcomingMovies":  reflect.TypeFor[schedule.UpcomingMoviesResponse](),
+	"getMovie":            reflect.TypeFor[schedule.MovieDetail](),
 	"getMovieShowtimes":   reflect.TypeFor[schedule.MovieSchedule](),
 	"searchSlot":          reflect.TypeFor[[]schedule.SlotResult](),
 }

@@ -801,12 +801,23 @@ func TestMoviesCatalogTheaterScopeFiltersCountsAndPaginates(t *testing.T) {
 	if err != nil || secondPage.Total != 3 || len(secondPage.Items) != 1 || secondPage.Items[0].Slug != "ugc-film-200" || secondPage.Items[0].ShowtimeCount != 1 {
 		t.Fatalf("secondPage=%+v err=%v", secondPage, err)
 	}
-	for _, ids := range [][]string{{""}, {"unknown"}} {
+	for message, ids := range map[string][]string{
+		"Le paramètre theaters contient un identifiant de cinéma vide.":        {"ugc-26", ""},
+		"Le paramètre theaters ne contient aucun identifiant de cinéma connu.": {"unknown", "gone"},
+	} {
 		_, err := service.Movies(MovieCatalogQuery{TheaterIDs: ids})
 		var validation *ValidationError
-		if !errors.As(err, &validation) || validation.Message != "Le paramètre theaters contient un identifiant de cinéma inconnu." {
+		if !errors.As(err, &validation) || validation.Message != message {
 			t.Fatalf("ids=%v err=%v", ids, err)
 		}
+	}
+	partial, err := service.Movies(MovieCatalogQuery{TheaterIDs: []string{"gone", "ugc-26", "gone"}, PageSize: 1})
+	if err != nil || !slices.Equal(partial.UnknownTheaters, []string{"gone"}) {
+		t.Fatalf("partial=%+v err=%v", partial, err)
+	}
+	partial.UnknownTheaters = nil
+	if !reflect.DeepEqual(partial, selected) {
+		t.Fatalf("partial=%+v selected=%+v", partial, selected)
 	}
 }
 
@@ -973,7 +984,7 @@ func TestMoviesCatalogAdvancedFilterValidation(t *testing.T) {
 		{name: "date to with malformed start", query: MovieCatalogQuery{Date: date("15-08-2026"), DateTo: date("2026-08-16")}, message: "Le paramètre date_to nécessite une date personnalisée au format YYYY-MM-DD."},
 		{name: "invalid date with ended inventory", query: MovieCatalogQuery{IncludeEnded: true, Date: date("invalid")}, message: "Le paramètre date doit être today, tomorrow, weekend ou respecter le format YYYY-MM-DD."},
 		{name: "date to alone with ended inventory", query: MovieCatalogQuery{IncludeEnded: true, DateTo: date("2026-08-16")}, message: "Le paramètre date_to nécessite une date personnalisée au format YYYY-MM-DD."},
-		{name: "unknown theater with ended inventory", query: MovieCatalogQuery{IncludeEnded: true, TheaterIDs: []string{"unknown"}}, message: "Le paramètre theaters contient un identifiant de cinéma inconnu."},
+		{name: "unknown theater with ended inventory", query: MovieCatalogQuery{IncludeEnded: true, TheaterIDs: []string{"unknown"}}, message: "Le paramètre theaters ne contient aucun identifiant de cinéma connu."},
 		{name: "existing ended conflict", query: MovieCatalogQuery{IncludeEnded: true, CurrentlyScreened: &truth}, message: "Le paramètre include_ended est incompatible avec currently_screened=true."},
 	} {
 		t.Run(test.name, func(t *testing.T) {

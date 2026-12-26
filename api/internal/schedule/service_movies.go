@@ -109,6 +109,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		if err != nil {
 			return MovieCatalog{}, err
 		}
+		result.UnknownTheaters = view.unknownTheaters(query.TheaterIDs)
 	}
 	if query.CurrentlyScreened != nil && !*query.CurrentlyScreened && !query.IncludeEnded {
 		if !query.OmitDirectorFacet {
