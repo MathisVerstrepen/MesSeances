@@ -46,6 +46,7 @@ type HandlerOptions struct {
 	Admin               AdminOptions
 	Readiness           ReadinessOptions
 	Shortlinks          ShortlinkService
+	Contact             ContactService
 	History             HistoryReader
 	HistoryCache        *HistoryCache
 	Activity            ActivityReader
@@ -248,8 +249,9 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(knownParameters, expensiveReads, api.refreshMissingMovie, api.requireCatalog, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/{slug}/showtimes", api.movieShowtimes)
 	router.With(api.requireInternalService, expensiveReads, api.refreshMissingMovie, api.requireCatalog).Get("/api/v1/internal/movies/{slug}/showtimes-bundle", api.movieShowtimesBundle)
 	router.With(knownParameters, api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/search/slot", api.searchSlot)
-	router.With(api.noStoreShortlink, api.requireShortlinkOrigin, shortlinkCreations).Post("/api/v1/shortlinks", api.createShortlink)
+	router.With(noStore, api.requireSiteOrigin, shortlinkCreations).Post("/api/v1/shortlinks", api.createShortlink)
 	router.Get("/api/v1/shortlinks/{code}", api.resolveShortlink)
+	router.With(noStore, api.requireSiteOrigin).Post("/api/v1/contact", newContactHTTP(options.Contact, options.Admin.Logger, options.RateLimitClock).send)
 	router.Route("/api/v1/admin", api.admin.routes)
 	router.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "Ressource introuvable.")

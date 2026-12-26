@@ -130,6 +130,13 @@ function scrollToTop() {
             <ul class="mt-5 space-y-3">
               <li>
                 <NuxtLink
+                  to="/contact"
+                  class="inline-block border-b-2 border-transparent text-[0.95rem] font-extrabold leading-[1.35] [transition:border-color_150ms_ease,color_150ms_ease] hover:border-current hover:text-primary"
+                  >Contact</NuxtLink
+                >
+              </li>
+              <li>
+                <NuxtLink
                   to="/credits"
                   class="inline-block border-b-2 border-transparent text-[0.95rem] font-extrabold leading-[1.35] [transition:border-color_150ms_ease,color_150ms_ease] hover:border-current hover:text-primary"
                   >Crédits &amp; sources</NuxtLink

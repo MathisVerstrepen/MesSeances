@@ -261,6 +261,10 @@ Provider email verification and authoritative mailbox ownership are separate cla
 
 OAuth admission retains a hard limit of 10,000 stored flows. Before counting, it reclaims up to 100 expired anonymous flows under the shared admission lock, skipping locked rows. Abandoned expired flows therefore release capacity during new starts instead of waiting for hourly cleanup. Live flows and in-flight flows that have not expired are preserved. Account-bound expired flows remain subject to account-first hourly cleanup. A full table of live flows still rejects new starts; existing IP limits remain in effect.
 
+## Contact form
+
+`POST /api/v1/contact` (`{email, message, website}`) sends the message of the public `/contact` page to `contact@messeances.fr` through the same SES sender as account emails, with the visitor address as `Reply-To`. It needs no extra variable: with `ACCOUNTS_ENABLED=false` it answers `503 contact_unavailable` and the page still shows the address. The site origin is required. Messages are sent during the request, never queued, stored or logged; a failure only logs `contact_message_failed`. Valid messages are limited to 5 per client address, then one every 12 minutes, and to 30 for all visitors, then one every 2 minutes (in memory). `website` is a hidden trap: when set, the request answers `204` without sending. The runtime IAM policy must allow `contact@messeances.fr` as a recipient.
+
 ## SES, SNS and SQS setup
 
 1. Choose region/sender and verify SES identity. Configure DKIM, aligned SPF/custom MAIL FROM and DMARC; obtain production access and adequate quota.

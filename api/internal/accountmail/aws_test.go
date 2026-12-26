@@ -40,6 +40,15 @@ func TestSESSingleAttemptAndSafeErrors(t *testing.T) {
 	if client.attempts != 1 || aws.ToString(client.input.ConfigurationSetName) != "accounts" || aws.ToString(client.input.FromEmailAddressIdentityArn) != "identity" || len(client.input.Destination.ToAddresses) != 1 || aws.ToString(client.input.Content.Simple.Body.Html.Data) != message.HTML {
 		t.Fatal("invalid SES request")
 	}
+	if client.input.ReplyToAddresses != nil {
+		t.Fatal("unexpected Reply-To")
+	}
+	if err := sender.Send(context.Background(), Message{Recipient: "contact@example.com", ReplyTo: "visitor@example.com", Text: "plain"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := client.input.ReplyToAddresses; len(got) != 1 || got[0] != "visitor@example.com" || client.input.Content.Simple.Body.Html != nil {
+		t.Fatalf("invalid text-only request: reply-to %v", got)
+	}
 	if got := aws.ToString(client.input.FromEmailAddress); got != `"MesSeances" <no-reply@messeances.fr>` {
 		t.Fatalf("FromEmailAddress=%q", got)
 	}
