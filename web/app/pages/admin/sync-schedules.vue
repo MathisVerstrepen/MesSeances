@@ -393,7 +393,7 @@ onBeforeRouteLeave(
 watch(rows, (current) => {
   const keys = new Set(current.map((row) => row.key))
   if ([...checked.value].some((key) => !keys.has(key)))
-    checked.value = checked.value.intersection(keys)
+    checked.value = new Set([...checked.value].filter((key) => keys.has(key)))
   if (openKey.value && !keys.has(openKey.value)) openKey.value = null
 })
 

@@ -227,6 +227,33 @@ test('sync schedules are managed from the keyboard and in bulk', async ({
   expect(state.writes.toSorted()).toEqual(['PUT pathe/2', 'PUT ugc/1'])
 })
 
+test('deleting selected sync schedules clears them from the selection', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'no selection')
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('TypeError'))
+      errors.push(message.text())
+  })
+  await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await row(page, 'UGC 01:00').getByRole('checkbox').click()
+  await row(page, 'Pathé 01:05').getByRole('checkbox').click()
+  await expect(page.getByText('2 sélectionnées')).toBeVisible()
+  await page.getByRole('button', { name: 'Supprimer', exact: true }).click()
+  await save(page).click()
+  await page
+    .getByRole('dialog', { name: 'Supprimer' })
+    .getByRole('button', { name: 'Supprimer et enregistrer' })
+    .click()
+  await expect(row(page, 'Pathé 01:05')).toHaveCount(0)
+  await expect(page.getByText(/sélectionnées?$/)).toHaveCount(0)
+  await expect(row(page, 'CGR 18:00')).toBeVisible()
+  expect(errors).toEqual([])
+})
+
 test('sync schedules are saved from a field with Ctrl+S', async ({
   page,
 }, info) => {
