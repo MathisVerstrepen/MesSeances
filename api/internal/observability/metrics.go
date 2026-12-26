@@ -26,6 +26,8 @@ type Metrics struct {
 	registry               *prometheus.Registry
 	httpRequests           *prometheus.CounterVec
 	consumerRequests       *prometheus.CounterVec
+	internalReads          *prometheus.CounterVec
+	internalReadLimit      prometheus.Gauge
 	httpDuration           *prometheus.HistogramVec
 	httpDBDuration         *prometheus.HistogramVec
 	httpDBStatements       *prometheus.HistogramVec
@@ -54,6 +56,8 @@ func NewMetrics() *Metrics {
 		registry:               registry,
 		httpRequests:           prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_http_requests_total", Help: "Completed HTTP requests."}, []string{"method", "route", "status"}),
 		consumerRequests:       prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_http_consumer_requests_total", Help: "Completed HTTP requests from known third-party API consumers, identified by their declared User-Agent."}, []string{"consumer", "route", "status"}),
+		internalReads:          prometheus.NewCounterVec(prometheus.CounterOpts{Name: "messeances_internal_reads_total", Help: "Rate-limited API reads made by server rendering, by admission result."}, []string{"result"}),
+		internalReadLimit:      prometheus.NewGauge(prometheus.GaugeOpts{Name: "messeances_internal_read_limit_per_second", Help: "Sustained reads per second that all server rendering shares."}),
 		httpDuration:           prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_duration_seconds", Help: "HTTP request duration.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
 		httpDBDuration:         prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_duration_seconds", Help: "PostgreSQL time summed over the statements of an HTTP request.", Buckets: httpDurationBuckets}, []string{"method", "route"}),
 		httpDBStatements:       prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "messeances_http_request_db_statements", Help: "PostgreSQL statements run by an HTTP request.", Buckets: databaseStatementBuckets}, []string{"method", "route"}),
@@ -77,15 +81,28 @@ func NewMetrics() *Metrics {
 	}
 	registry.MustRegister(
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		metrics.httpRequests, metrics.consumerRequests, metrics.httpDuration, metrics.httpDBDuration, metrics.httpDBStatements,
+		metrics.httpRequests, metrics.consumerRequests, metrics.internalReads, metrics.internalReadLimit, metrics.httpDuration, metrics.httpDBDuration, metrics.httpDBStatements,
 		metrics.backgroundDBDuration, metrics.backgroundDBStatements,
 		metrics.refreshes, metrics.refreshDuration, metrics.reloadStages, metrics.reloadLastStages, metrics.loadLimit,
 		metrics.revisions, metrics.syncRuns, metrics.syncDuration, metrics.syncEnrichment,
 		metrics.syncLastSuccess, metrics.syncLastRecords,
 		metrics.scheduleGenerated, metrics.scheduleWindowStart, metrics.scheduleWindowEnd, metrics.refreshLastSuccess,
 	)
+	// Counters that start with their first event hide it from rate().
+	for _, result := range []InternalReadResult{InternalReadAllowed, InternalReadVisitorLimited, InternalReadGlobalLimited} {
+		metrics.internalReads.WithLabelValues(string(result))
+	}
 	return metrics
 }
+
+// InternalReadResult tells which budget decided a server-rendering read.
+type InternalReadResult string
+
+const (
+	InternalReadAllowed        InternalReadResult = "allowed"
+	InternalReadVisitorLimited InternalReadResult = "visitor_limited"
+	InternalReadGlobalLimited  InternalReadResult = "global_limited"
+)
 
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
@@ -100,6 +117,16 @@ func (m *Metrics) ObserveHTTP(method, route string, status int, duration time.Du
 // Callers pass a name from knownConsumers, never a raw User-Agent.
 func (m *Metrics) ObserveHTTPConsumer(consumer, route string, status int) {
 	m.consumerRequests.WithLabelValues(consumer, route, strconv.Itoa(status)).Inc()
+}
+
+func (m *Metrics) ObserveInternalRead(result InternalReadResult) {
+	m.internalReads.WithLabelValues(string(result)).Inc()
+}
+
+// SetInternalReadLimit publishes the budget shared by server rendering, so that
+// alerts follow it when it changes.
+func (m *Metrics) SetInternalReadLimit(perSecond float64) {
+	m.internalReadLimit.Set(perSecond)
 }
 
 // ObserveHTTPDatabase records the PostgreSQL work of one HTTP request,

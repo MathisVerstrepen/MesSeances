@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"messeances/api/internal/observability"
 )
 
 const (
@@ -128,7 +130,7 @@ func rateLimit(limiter *tokenBucketLimiter, key func(*http.Request) string) func
 	}
 }
 
-func expensiveReadRateLimit(public, visitors, internal *tokenBucketLimiter) func(http.Handler) http.Handler {
+func expensiveReadRateLimit(public, visitors, internal *tokenBucketLimiter, metrics *observability.Metrics) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			identity := requestIdentityFromContext(r.Context())
@@ -141,10 +143,16 @@ func expensiveReadRateLimit(public, visitors, internal *tokenBucketLimiter) func
 				}
 				// The visitor budget is checked first so a throttled visitor
 				// never spends the global ceiling.
+				result := observability.InternalReadVisitorLimited
 				allowed, retryAfter = visitors.allow(visitor)
 				if allowed {
+					result = observability.InternalReadAllowed
 					allowed, retryAfter = internal.allow(internalRateLimitKey)
+					if !allowed {
+						result = observability.InternalReadGlobalLimited
+					}
 				}
+				metrics.ObserveInternalRead(result)
 			} else {
 				allowed, retryAfter = public.allow(identity.publicKey)
 			}
