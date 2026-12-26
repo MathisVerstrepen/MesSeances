@@ -51,26 +51,33 @@ test('city page is indexable only in its default view and links its Markdown ver
   assert.match(directory, /redirectCode: 301/)
 })
 
-test('the agents page documents every public API path from llms.txt', async () => {
-  const page = await read('pages/agents.vue')
-  const site = 'https://site.test'
-  const apiPaths = new Set(
-    [
-      ...renderLlmsTxt(site).matchAll(
-        /\]\((https:\/\/site\.test\/api\/v1\/[^)\s?]+)/g,
-      ),
-    ]
-      .map((match) => match[1]!.slice(site.length))
-      .filter((path) => path !== '/api/v1/openapi.json'),
+test('llms.txt documents every public API path of the OpenAPI description', async () => {
+  const description = await readFile(
+    new URL('../../api/internal/httpapi/public_openapi.yaml', import.meta.url),
+    'utf8',
   )
-  assert.ok(apiPaths.size >= 8)
-  for (const path of apiPaths)
-    assert.ok(page.includes(`path: '${path}'`), `${path} missing from /agents`)
+  const paths = [...description.matchAll(/^ {2}(\/api\/v1\/\S+):$/gm)].map(
+    (match) => match[1]!,
+  )
+  assert.ok(paths.length >= 12)
+  const guide = renderLlmsTxt('https://site.test')
+  const missing = paths.filter(
+    (path) =>
+      !new RegExp(
+        `\\]\\(https://site\\.test${path.replace(/[{}]/g, '\\$&')}[?)]`,
+      ).test(guide),
+  )
+  assert.deepEqual(missing, [])
+})
+
+test('the agents page leads to the guides and to the API page', async () => {
+  const page = await read('pages/agents.vue')
   for (const link of [
     '/llms.txt',
     '/llms-full.txt',
     '/api/v1/openapi.json',
     '/ville/lille.md',
+    'to="/developpeurs"',
   ])
     assert.ok(page.includes(link), link)
   assert.match(page, /robots: 'index,follow'/)
@@ -78,7 +85,8 @@ test('the agents page documents every public API path from llms.txt', async () =
 
 test('every page footer and the homepage lead agents and visitors to cities and the guide', async () => {
   const footer = await read('components/AppFooter.vue')
-  assert.match(footer, /to="\/agents"[^>]*>Agents IA et API</)
+  assert.match(footer, /to="\/agents"[^>]*>Agents IA</)
+  assert.match(footer, /to="\/developpeurs"[^>]*>API publique</)
   const home = await read('pages/index.vue')
   assert.match(home, /<HomeCityLinks \/>/)
   const cities = await read('components/HomeCityLinks.vue')

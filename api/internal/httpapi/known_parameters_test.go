@@ -29,7 +29,7 @@ func TestEveryDocumentedRouteRejectsUnknownParameters(t *testing.T) {
 			t.Errorf("%s: %s", target, response.Body)
 		}
 	}
-	if got := known["/api/v1/timeline"]; strings.Join(got, ",") != "date,theaters,language" {
+	if got := known["/api/v1/timeline"]; strings.Join(got, ",") != "date,theaters,near,radius_km,language" {
 		t.Fatalf("timeline parameters=%v", got)
 	}
 }

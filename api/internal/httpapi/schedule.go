@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -34,9 +35,15 @@ func (api *API) timeline(w http.ResponseWriter, r *http.Request) {
 		language = schedule.Language(query.Get("language"))
 	}
 
+	near, ok := parseNear(w, query)
+	if !ok {
+		return
+	}
+
 	result, err := api.schedule.Timeline(schedule.TimelineQuery{
 		Date:       query.Get("date"),
 		TheaterIDs: parseCSVQuery(query, "theaters"),
+		Near:       near,
 		Language:   language,
 	})
 	if err != nil {
@@ -48,13 +55,38 @@ func (api *API) timeline(w http.ResponseWriter, r *http.Request) {
 
 func (api *API) theaters(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
+	near, ok := parseNear(w, query)
+	if !ok {
+		return
+	}
 	catalogQuery := schedule.TheaterCatalogQuery{City: query.Get("city"), Chain: schedule.Provider(query.Get("chain"))}
+	if near != nil {
+		api.nearbyTheaters(w, r, *near, catalogQuery)
+		return
+	}
 	if strings.TrimSpace(catalogQuery.City) == "" && strings.TrimSpace(string(catalogQuery.Chain)) == "" {
 		api.fullTheaterCatalog(w, r)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	theaters := api.schedule.Theaters(catalogQuery)
+	api.writeTheaters(w, r, api.schedule.Theaters(catalogQuery))
+}
+
+func (api *API) nearbyTheaters(w http.ResponseWriter, r *http.Request, near schedule.NearQuery, query schedule.TheaterCatalogQuery) {
+	w.Header().Set("Cache-Control", "no-store")
+	if strings.TrimSpace(query.City) != "" {
+		writeError(w, http.StatusBadRequest, "invalid_query", "Les paramètres city et near sont mutuellement exclusifs.")
+		return
+	}
+	theaters, err := api.schedule.TheatersNear(near, query.Chain)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	api.writeTheaters(w, r, theaters)
+}
+
+func (api *API) writeTheaters(w http.ResponseWriter, r *http.Request, theaters []schedule.TheaterCatalogItem) {
 	var images map[string]cinemaimage.PublicImage
 	if len(theaters) > 0 {
 		images = api.currentTheaterImages(r)
@@ -262,6 +294,10 @@ func (api *API) writeMovies(w http.ResponseWriter, r *http.Request, movieRatings
 		value := query.Get("date_to")
 		dateTo = &value
 	}
+	near, ok := parseNear(w, query)
+	if !ok {
+		return
+	}
 	omitGenres, omitDirectors, ok := parseMovieCatalogFacets(query)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre facets doit valoir none ou une liste parmi genres et directors.")
@@ -275,6 +311,8 @@ func (api *API) writeMovies(w http.ResponseWriter, r *http.Request, movieRatings
 		Search:             query.Get("search"),
 		Sort:               schedule.MovieCatalogSort(query.Get("sort")),
 		TheaterIDs:         parseCSVQuery(query, "theaters"),
+		Near:               near,
+		TMDBIDs:            parseCSVQuery(query, "tmdb_id"),
 		Genres:             parseCSVQuery(query, "genres"),
 		Directors:          parseCSVQuery(query, "directors"),
 		ExcludedScreenings: parseCSVQuery(query, excludedScreeningsKey),
@@ -315,12 +353,17 @@ func (api *API) movieShowtimes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	near, ok := parseNear(w, query)
+	if !ok {
+		return
+	}
 	result, err := api.schedule.MovieShowtimes(schedule.MovieShowtimesQuery{
 		Slug:         chi.URLParam(r, "slug"),
 		Date:         query.Get("date"),
 		DateProvided: query.Has("date"),
 		City:         query.Get("city"),
 		TheaterIDs:   parseCSVQuery(query, "theaters"),
+		Near:         near,
 		Page:         page,
 		Language:     schedule.Language(query.Get("language")),
 		Format:       schedule.Format(query.Get("format")),
@@ -369,10 +412,15 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		includeAds = strings.EqualFold(rawValue, "true")
 	}
 
+	near, ok := parseNear(w, query)
+	if !ok {
+		return
+	}
 	theaterIDs := parseCSVQuery(query, "theaters")
 	result, err := api.schedule.SearchSlot(schedule.SlotQuery{
 		City:         query.Get("city"),
 		TheaterIDs:   theaterIDs,
+		Near:         near,
 		Date:         query.Get("date"),
 		StartAfter:   query.Get("start_after"),
 		FinishBefore: query.Get("finish_before"),
@@ -450,6 +498,34 @@ func parseCSVQuery(query mapQuery, key string) []string {
 		values[i] = strings.TrimSpace(part)
 	}
 	return values
+}
+
+// parseNear reads near=latitude,longitude and its optional radius_km. It returns
+// nil without near; the service checks the ranges.
+func parseNear(w http.ResponseWriter, query mapQuery) (*schedule.NearQuery, bool) {
+	if !query.Has("near") {
+		if query.Has("radius_km") {
+			writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre radius_km nécessite le paramètre near.")
+			return nil, false
+		}
+		return nil, true
+	}
+	// An unreadable number stays NaN, which the service refuses with its range.
+	number := func(value string) float64 {
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+		if err != nil {
+			return math.NaN()
+		}
+		return parsed
+	}
+	near := schedule.NearQuery{Latitude: math.NaN(), Longitude: math.NaN(), RadiusKM: schedule.DefaultNearRadiusKM}
+	if parts := strings.Split(query.Get("near"), ","); len(parts) == 2 {
+		near.Latitude, near.Longitude = number(parts[0]), number(parts[1])
+	}
+	if query.Has("radius_km") {
+		near.RadiusKM = number(query.Get("radius_km"))
+	}
+	return &near, true
 }
 
 type mapQuery interface {

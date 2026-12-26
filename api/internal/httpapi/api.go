@@ -220,11 +220,12 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	publicExpensiveReads := newTokenBucketLimiter(expensiveReadBurst, expensiveReadRefillRate, expensiveReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
 	internalVisitorReads := newTokenBucketLimiter(internalVisitorReadBurst, internalVisitorReadRefillRate, internalVisitorReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
 	internalExpensiveReads := newTokenBucketLimiter(internalExpensiveReadBurst, internalExpensiveReadRefillRate, internalExpensiveReadIdleHorizon, internalRateLimitClients, options.RateLimitClock)
-	expensiveReads := expensiveReadRateLimit(publicExpensiveReads, internalVisitorReads, internalExpensiveReads)
+	expensiveReads := expensiveReadRateLimit(publicExpensiveReads, internalVisitorReads, internalExpensiveReads, options.Admin.Metrics)
+	options.Admin.Metrics.SetInternalReadLimit(internalExpensiveReadRefillRate)
 	// Read by the browser beside each film page: their own budget keeps them
 	// from using up the one of the screenings.
 	publicRatingReads := newTokenBucketLimiter(expensiveReadBurst, expensiveReadRefillRate, expensiveReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
-	ratingReads := expensiveReadRateLimit(publicRatingReads, internalVisitorReads, internalExpensiveReads)
+	ratingReads := expensiveReadRateLimit(publicRatingReads, internalVisitorReads, internalExpensiveReads, options.Admin.Metrics)
 	shortlinkCreations := rateLimit(newTokenBucketLimiter(shortlinkCreationBurst, shortlinkCreationRefillRate, shortlinkCreationIdleHorizon, maxRateLimitClients, options.RateLimitClock), func(r *http.Request) string {
 		return requestIdentityFromContext(r.Context()).publicKey
 	})

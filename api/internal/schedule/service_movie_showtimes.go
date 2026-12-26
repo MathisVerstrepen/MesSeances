@@ -35,7 +35,7 @@ func (s *Service) MovieShowtimesBundle(query MovieShowtimesQuery) (MovieSchedule
 	}
 	// Both scopes describe the same day, chosen by the scoped one.
 	query.Date, query.Fallback = scoped.Date, MovieShowtimesFallbackNone
-	query.City, query.TheaterIDs = "", nil
+	query.City, query.TheaterIDs, query.Near = "", nil, nil
 	query.Language, query.Format, query.Sort = LanguageAll, FormatAll, MovieShowtimesSortCatalog
 	nationwide, err := s.movieShowtimes(view, now, query)
 	return scoped, nationwide, err
@@ -65,16 +65,22 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 	}
 	if query.Sort == "" {
 		query.Sort = MovieShowtimesSortCatalog
+		if query.Near != nil {
+			query.Sort = MovieShowtimesSortDistance
+		}
 	}
-	if query.Sort != MovieShowtimesSortCatalog && query.Sort != MovieShowtimesSortNext {
-		return MovieSchedule{}, invalid("Le paramètre sort doit être catalog ou next.")
+	if query.Sort != MovieShowtimesSortCatalog && query.Sort != MovieShowtimesSortNext && query.Sort != MovieShowtimesSortDistance {
+		return MovieSchedule{}, invalid("Le paramètre sort doit être catalog, next ou distance.")
+	}
+	if query.Sort == MovieShowtimesSortDistance && query.Near == nil {
+		return MovieSchedule{}, invalid("Le tri distance nécessite le paramètre near.")
 	}
 	if query.Fallback != MovieShowtimesFallbackNone && query.Fallback != MovieShowtimesFallbackNext {
 		return MovieSchedule{}, invalid("Le paramètre fallback doit être next.")
 	}
 	city := strings.TrimSpace(query.City)
-	if city != "" && len(query.TheaterIDs) > 0 {
-		return MovieSchedule{}, invalid("Les paramètres city et theaters sont mutuellement exclusifs.")
+	if exclusiveScopes(city, query.TheaterIDs, query.Near) {
+		return MovieSchedule{}, invalid(exclusiveScopesMessage)
 	}
 	canonicalSlug, found := view.resolveMovieSlug(query.Slug)
 	if !found {
@@ -95,7 +101,14 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 		movie = materializeCatalogMovie(view, representative)
 		_, backdrop = materializeMovieMedia(view, representative)
 	}
-	selected, err := s.selectTheaters(view, query.TheaterIDs, city, false)
+	var selected []int
+	var distances theaterDistances
+	var err error
+	if query.Near != nil {
+		selected, distances, err = view.nearbyTheaters(*query.Near)
+	} else {
+		selected, err = s.selectTheaters(view, query.TheaterIDs, city, false)
+	}
 	if err != nil {
 		return MovieSchedule{}, err
 	}
@@ -133,7 +146,11 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 		}
 	}
 	candidates := make([]int, 0, len(earliest))
-	for _, position := range view.theaterCatalog {
+	ordered := view.theaterCatalog
+	if query.Sort == MovieShowtimesSortDistance {
+		ordered = selected
+	}
+	for _, position := range ordered {
 		if _, ok := earliest[view.data.Theaters[position].ID]; ok {
 			candidates = append(candidates, position)
 		}
@@ -212,7 +229,7 @@ func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieS
 			}
 			return showtimes[i].ID < showtimes[j].ID
 		})
-		result.Theaters = append(result.Theaters, MovieTheaterShowtimes{MovieURL: movieURLs[theater.ID], Provider: recordProvider(theater.Provider, theater.ID), ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: view.cityBuckets[view.theaterCity[theaterPosition]].slug, Showtimes: showtimes})
+		result.Theaters = append(result.Theaters, MovieTheaterShowtimes{MovieURL: movieURLs[theater.ID], Provider: recordProvider(theater.Provider, theater.ID), ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: view.cityBuckets[view.theaterCity[theaterPosition]].slug, DistanceKM: distances.rounded(theaterPosition), Showtimes: showtimes})
 	}
 	return result, nil
 }

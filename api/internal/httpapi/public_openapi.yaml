@@ -17,7 +17,7 @@ info:
     - Les valeurs énumérées des réponses (chaînes, langues, formats) peuvent s'enrichir :
       traitez une valeur inconnue comme valide.
 
-    Guide pour agents : `/llms.txt`.
+    Exemples, référence et nouveautés : `/developpeurs`. Guide pour agents : `/llms.txt`.
 
     ## Conditions d'utilisation
 
@@ -50,6 +50,8 @@ info:
 
     L'API est fournie sans garantie de disponibilité ni d'exactitude : les horaires viennent
     des exploitants et peuvent changer ou être annulés, et l'API elle-même peut évoluer.
+    Un changement incompatible est annoncé sur https://messeances.fr/developpeurs au moins
+    30 jours avant.
     MesSeances peut limiter ou bloquer un usage abusif ou contraire à ces conditions. Pour
     toute question, utilisez le contact indiqué dans les mentions légales.
   contact:
@@ -217,7 +219,7 @@ paths:
       parameters:
         - name: city
           in: query
-          description: Slug de ville (voir `listCities`).
+          description: Slug de ville (voir `listCities`). Exclusif avec `near`.
           schema:
             type: string
           example: agen
@@ -227,12 +229,14 @@ paths:
           schema:
             type: string
           example: cgr
+        - $ref: "#/components/parameters/Near"
+        - $ref: "#/components/parameters/RadiusKM"
       responses:
         "200":
-          description: "Cinémas correspondant aux filtres. Sans filtre, la réponse porte un `ETag` et `Cache-Control: no-cache`, et elle est servie compressée en brotli ou gzip selon `Accept-Encoding`."
+          description: "Cinémas correspondant aux filtres, du plus proche au plus lointain avec `near`. Sans filtre, la réponse porte un `ETag` et `Cache-Control: no-cache`, et elle est servie compressée en brotli ou gzip selon `Accept-Encoding`."
           headers:
             ETag:
-              description: Version de l'annuaire complet, absente avec `city` ou `chain`.
+              description: Version de l'annuaire complet, absente avec `city`, `chain` ou `near`.
               schema:
                 type: string
           content:
@@ -284,16 +288,18 @@ paths:
     get:
       operationId: getTimeline
       summary: Frise horaire des séances de plusieurs cinémas
+      description: "`theaters` ou `near` est obligatoire, pour 100 cinémas au plus. Avec `near`, les cinémas vont du plus proche au plus lointain."
       tags: [Séances]
       parameters:
         - $ref: "#/components/parameters/DateRequired"
         - name: theaters
           in: query
-          required: true
-          description: "Identifiants de cinémas (`id`) séparés par des virgules, 100 au plus. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` ; la requête n'échoue que si aucun n'est connu."
+          description: "Identifiants de cinémas (`id`) séparés par des virgules, 100 au plus. Exclusif avec `near`. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` ; la requête n'échoue que si aucun n'est connu."
           schema:
             type: string
           example: cgr-P0867,ticketingcine-EMS0204
+        - $ref: "#/components/parameters/Near"
+        - $ref: "#/components/parameters/RadiusKM"
         - $ref: "#/components/parameters/Language"
       responses:
         "200":
@@ -320,6 +326,12 @@ paths:
           schema:
             type: string
             maxLength: 200
+        - name: tmdb_id
+          in: query
+          description: "Identifiants de films TMDB séparés par des virgules (100 au plus). Seuls les films à l'affiche sont renvoyés, sauf avec `include_ended`. Pour lire directement les séances d'un film, utilisez `tmdb-film-{identifiant}` comme slug."
+          schema:
+            type: string
+          example: "1003596"
         - name: currently_screened
           in: query
           description: Ne garder que les films à l'affiche (`true`) ou hors affiche (`false`).
@@ -369,6 +381,8 @@ paths:
             type: string
             format: date
         - $ref: "#/components/parameters/Theaters"
+        - $ref: "#/components/parameters/Near"
+        - $ref: "#/components/parameters/RadiusKM"
         - name: screening_summary
           in: query
           description: Ajoute les compteurs de séances restantes, des 7 prochains jours et de la semaine cinéma en cours (mercredi au mardi).
@@ -454,7 +468,7 @@ paths:
         - name: slug
           in: path
           required: true
-          description: Slug du film, par exemple `film-8806`.
+          description: "Slug du film, par exemple `film-8806`, ou son identifiant TMDB sous la forme `tmdb-film-1003596`. Le champ `movie.slug` de la réponse donne le slug à conserver."
           schema:
             type: string
       responses:
@@ -476,13 +490,13 @@ paths:
     get:
       operationId: getMovieShowtimes
       summary: Séances d'un film pour une date
-      description: Séances regroupées par cinéma, paginées par 10 cinémas. Sans `city` ni `theaters`, couvre toute la France.
+      description: Séances regroupées par cinéma, paginées par 10 cinémas. Sans `city`, `theaters` ni `near`, couvre toute la France.
       tags: [Séances]
       parameters:
         - name: slug
           in: path
           required: true
-          description: Slug du film, par exemple `film-8806`.
+          description: "Slug du film, par exemple `film-8806`, ou son identifiant TMDB sous la forme `tmdb-film-1003596`. Le champ `movie.slug` de la réponse donne le slug à conserver."
           schema:
             type: string
         - name: date
@@ -493,6 +507,8 @@ paths:
             format: date
         - $ref: "#/components/parameters/City"
         - $ref: "#/components/parameters/Theaters"
+        - $ref: "#/components/parameters/Near"
+        - $ref: "#/components/parameters/RadiusKM"
         - name: language
           in: query
           schema:
@@ -501,10 +517,10 @@ paths:
         - $ref: "#/components/parameters/Format"
         - name: sort
           in: query
-          description: "`catalog` (défaut) ou `next` pour les prochaines séances d'abord."
+          description: "`catalog` (défaut), `next` pour les prochaines séances d'abord, ou `distance` pour les cinémas les plus proches d'abord (défaut avec `near`, qu'il exige)."
           schema:
             type: string
-            enum: [catalog, next]
+            enum: [catalog, next, distance]
         - name: fallback
           in: query
           description: "Avec `next`, si le film n'a pas de séance à la date demandée dans les cinémas choisis (ou si elle est passée), la réponse porte sur aujourd'hui ou, à défaut, sur le prochain jour de séance. Le champ `date` de la réponse indique le jour retenu. Sans ce paramètre, la date demandée est conservée."
@@ -531,7 +547,7 @@ paths:
     get:
       operationId: searchSlot
       summary: Séances qui tiennent dans un créneau horaire
-      description: Séances qui commencent après `start_after` et finissent avant `finish_before`, publicité estimée comprise. `city` ou `theaters` est obligatoire ; `theaters` accepte 100 cinémas au plus.
+      description: Séances qui commencent après `start_after` et finissent avant `finish_before`, publicité estimée comprise. `city`, `theaters` ou `near` est obligatoire ; `theaters` et `near` acceptent 100 cinémas au plus.
       tags: [Séances]
       parameters:
         - $ref: "#/components/parameters/DateRequired"
@@ -553,6 +569,8 @@ paths:
           example: "23:00"
         - $ref: "#/components/parameters/City"
         - $ref: "#/components/parameters/Theaters"
+        - $ref: "#/components/parameters/Near"
+        - $ref: "#/components/parameters/RadiusKM"
         - $ref: "#/components/parameters/Language"
         - $ref: "#/components/parameters/Format"
         - name: buffer_ads
@@ -605,16 +623,32 @@ components:
     City:
       name: city
       in: query
-      description: Slug de ville. Exclusif avec `theaters`.
+      description: Slug de ville. Exclusif avec `theaters` et `near`.
       schema:
         type: string
     Theaters:
       name: theaters
       in: query
-      description: "Identifiants de cinémas (`id`) séparés par des virgules. Exclusif avec `city`. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` (en-tête `X-Unknown-Theaters` pour `/api/v1/search/slot`) ; la requête n'échoue que si aucun n'est connu."
+      description: "Identifiants de cinémas (`id`) séparés par des virgules. Exclusif avec `city` et `near`. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` (en-tête `X-Unknown-Theaters` pour `/api/v1/search/slot`) ; la requête n'échoue que si aucun n'est connu."
       schema:
         type: string
       example: cgr-P0867,ticketingcine-EMS0204
+    Near:
+      name: near
+      in: query
+      description: "Point au format `latitude,longitude`, en degrés décimaux : ne garde que les cinémas à moins de `radius_km` à vol d'oiseau. Exclusif avec `city` et `theaters`. Les rares cinémas sans position connue (`latitude` à `null`) n'y figurent jamais. Si le point vient d'un de vos utilisateurs, arrondissez-le à deux ou trois décimales."
+      schema:
+        type: string
+      example: "48.857,2.352"
+    RadiusKM:
+      name: radius_km
+      in: query
+      description: "Rayon en kilomètres autour de `near`. Les routes limitées à 100 cinémas renvoient `400` si la zone en contient davantage : Paris dépasse cette limite avant 10 km."
+      schema:
+        type: number
+        exclusiveMinimum: 0
+        maximum: 100
+        default: 5
     DateRequired:
       name: date
       in: query
@@ -1148,6 +1182,9 @@ components:
           type: [number, "null"]
         longitude:
           type: [number, "null"]
+        distance_km:
+          type: number
+          description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
         image:
           $ref: "#/components/schemas/PublicImage"
     Movie:
@@ -1621,6 +1658,9 @@ components:
           type: array
           items:
             type: string
+        distance_km:
+          type: number
+          description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
         showtimes:
           type: array
           items:
@@ -1693,6 +1733,9 @@ components:
           type: string
         city_slug:
           type: string
+        distance_km:
+          type: number
+          description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
         showtimes:
           type: array
           items:
@@ -1795,6 +1838,9 @@ components:
           type: string
         city_slug:
           type: string
+        distance_km:
+          type: number
+          description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
     SlotResult:
       type: object
       required: [showtime, theater, effective_start_time, effective_end_time, buffer_ads_minutes, slack_before_minutes, slack_after_minutes, poster_url, backdrop_url]

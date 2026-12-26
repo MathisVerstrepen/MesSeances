@@ -368,7 +368,7 @@ const shortFormats = new Map([
  * session apart wins the badge; the format then joins the version.
  */
 export function sessionBoxText(
-  showtime: CityProgrammeShowtime,
+  showtime: Omit<CityProgrammeShowtime, 'date'>,
   movie: Pick<Movie, 'original_language'>,
   advanceMovie = false,
 ): { version: string; badge: string } {
