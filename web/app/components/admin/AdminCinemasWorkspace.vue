@@ -437,10 +437,9 @@ function onPaste(event: ClipboardEvent) {
   else notice.value = 'Import par lien indisponible'
 }
 
-/** One file is for the open cinema, several are a batch. */
+/** One file is for the open cinema; several, or any beside a batch, join it. */
 function receive(files: File[]) {
-  if (files.length === 1 && !(queueOpen.value && !openId.value))
-    void setFile(files[0]!)
+  if (files.length === 1 && !queueOpen.value) void setFile(files[0]!)
   else void addFiles(files)
 }
 
