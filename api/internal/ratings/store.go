@@ -70,7 +70,8 @@ type filmCheck struct {
 }
 
 // save records checks and extends the lease. A film's ratings are replaced as a
-// whole, so a withdrawn one disappears; a failed check changes none.
+// whole, so a withdrawn one disappears; a failed check changes none. A detail
+// that could not be read keeps its previous value.
 func (s *Store) save(ctx context.Context, source string, checks []filmCheck, now time.Time) error {
 	failed := errors.New("save ratings failed")
 	batch := &pgx.Batch{}
@@ -85,7 +86,7 @@ ON CONFLICT (tmdb_id, source) DO UPDATE SET site_id=excluded.site_id, status=exc
 		for _, rating := range c.Ratings {
 			kinds = append(kinds, string(rating.Kind))
 			batch.Queue(`INSERT INTO movie_ratings (tmdb_id, source, kind, score, scale, rating_count, breakdown, observed_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-ON CONFLICT (tmdb_id, source, kind) DO UPDATE SET score=excluded.score, scale=excluded.scale, rating_count=excluded.rating_count, breakdown=excluded.breakdown, observed_at=excluded.observed_at`,
+ON CONFLICT (tmdb_id, source, kind) DO UPDATE SET score=excluded.score, scale=excluded.scale, rating_count=excluded.rating_count, breakdown=COALESCE(excluded.breakdown, movie_ratings.breakdown), observed_at=excluded.observed_at`,
 				c.TMDBID, source, rating.Kind, rating.Score, rating.Scale, rating.Count, rating.breakdown(), now)
 		}
 		batch.Queue(`DELETE FROM movie_ratings WHERE tmdb_id=$1 AND source=$2 AND kind<>ALL($3::text[])`, c.TMDBID, source, kinds)

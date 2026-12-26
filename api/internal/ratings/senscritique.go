@@ -21,7 +21,7 @@ const (
 var sensCritiqueURL = regexp.MustCompile(`^https://apollo\.senscritique\.com/$`)
 
 func sensCritique(deps Dependencies) (Source, error) {
-	fetch, err := newFetcher(deps.Proxies, deps.Timeout, pageGap, sensCritiqueURL, false)
+	fetch, err := newFetcher(deps.Proxies, deps.Timeout, pageGap, sensCritiqueURL)
 	if err != nil {
 		return Source{}, err
 	}

@@ -38,7 +38,10 @@ const ratings = [
     ],
   }),
   rating('imdb', 8, 10),
-  rating('letterboxd', 4.5, 5, { count: 12 }),
+  rating('letterboxd', 4.5, 5, {
+    count: 12,
+    votes: [0, 0, 0, 0, 0, 0, 0, 3, 6, 3],
+  }),
 ]
 
 async function mockRatings(page: Page) {
@@ -125,6 +128,10 @@ test('a film shows the average of its ratings, with the details of each site', a
   await press.click()
   await expect(press).toHaveAttribute('aria-expanded', 'true')
   await expect(panel.getByText('Télérama')).toBeVisible()
+  await panel.getByRole('button', { name: /^Letterboxd/ }).click()
+  await expect(
+    panel.getByText(/^\s*% des votes :\s*4,5\s*sur 5\s*$/).locator('..'),
+  ).toContainText('50')
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
   await expect(trigger).toBeFocused()

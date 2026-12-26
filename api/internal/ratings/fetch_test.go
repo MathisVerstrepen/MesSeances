@@ -26,20 +26,17 @@ func TestFetcherStopsOnRefusal(t *testing.T) {
 	for name, tc := range map[string]struct {
 		statuses []int // By proxy; 0 is a transport failure.
 		location string
-		redirect bool
 		requests int
 		want     error // Nil accepts success only when ok.
 		ok       bool
 	}{
-		"success":              {statuses: []int{200, 200}, requests: 1, ok: true},
-		"refusal is final":     {statuses: []int{403, 200}, requests: 1, want: ErrBlocked},
-		"rate limit is final":  {statuses: []int{429, 200}, requests: 1, want: ErrBlocked},
-		"missing page":         {statuses: []int{404, 200}, requests: 1, want: ErrNotFound},
-		"broken proxy":         {statuses: []int{0, 200}, requests: 2, ok: true},
-		"server error":         {statuses: []int{500, 200}, requests: 2, ok: true},
-		"renamed film":         {statuses: []int{301}, location: "https://site.test/film/two/", redirect: true, requests: 2, ok: true},
-		"unexpected redirect":  {statuses: []int{301}, location: "https://site.test/film/two/", requests: 1},
-		"redirect to the home": {statuses: []int{301}, location: "https://site.test/", redirect: true, requests: 1},
+		"success":             {statuses: []int{200, 200}, requests: 1, ok: true},
+		"refusal is final":    {statuses: []int{403, 200}, requests: 1, want: ErrBlocked},
+		"rate limit is final": {statuses: []int{429, 200}, requests: 1, want: ErrBlocked},
+		"missing page":        {statuses: []int{404, 200}, requests: 1, want: ErrNotFound},
+		"broken proxy":        {statuses: []int{0, 200}, requests: 2, ok: true},
+		"server error":        {statuses: []int{500, 200}, requests: 2, ok: true},
+		"unexpected redirect": {statuses: []int{301}, location: "https://site.test/film/two/", requests: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			requests, clients := 0, []*http.Client{}
@@ -52,14 +49,10 @@ func TestFetcherStopsOnRefusal(t *testing.T) {
 					if status == 0 {
 						return nil, errors.New("proxy secret-host refused")
 					}
-					code := status
-					if status == 301 && strings.HasSuffix(r.URL.Path, "/two/") {
-						code = 200
-					}
-					return &http.Response{StatusCode: code, Header: http.Header{"Content-Type": {"text/html"}, "Location": {tc.location}}, Body: io.NopCloser(strings.NewReader("<html>")), Request: r}, nil
+					return &http.Response{StatusCode: status, Header: http.Header{"Content-Type": {"text/html"}, "Location": {tc.location}}, Body: io.NopCloser(strings.NewReader("<html>")), Request: r}, nil
 				})})
 			}
-			fetch, err := newClientFetcher(clients, 0, valid, tc.redirect)
+			fetch, err := newClientFetcher(clients, 0, valid)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -87,7 +80,7 @@ func TestFetcherRestoresProxies(t *testing.T) {
 				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader("<html>")), Request: r}, nil
 			})})
 		}
-		fetch, err := newClientFetcher(clients, 0, func(*url.URL) bool { return true }, false)
+		fetch, err := newClientFetcher(clients, 0, func(*url.URL) bool { return true })
 		if err != nil {
 			t.Fatal(err)
 		}

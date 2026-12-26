@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { MovieRating } from '~/types/ratings'
+import { voteScores } from '~/utils/movieRatings'
 
 // What makes up one rating: the press titles under their score, or the share
 // of the votes each score got.
@@ -21,14 +22,19 @@ const pressGroups = computed(() => {
 })
 
 const BAR_HEIGHT = 44
+const total = computed(() =>
+  (props.rating.votes ?? []).reduce((sum, count) => sum + count, 0),
+)
+// AlloCiné only tells the stars of its written reviews.
+const writtenOnly = computed(() => props.rating.key === 'allocine_audience')
 const bars = computed(() => {
   const votes = props.rating.votes ?? []
-  const total = votes.reduce((sum, count) => sum + count, 0)
+  const scores = voteScores(votes, props.rating.scale)
   const highest = Math.max(...votes)
   return votes.map((count, index) => {
-    const share = (count / total) * 100
+    const share = (count / total.value) * 100
     return {
-      score: index + 1,
+      score: String(scores[index]).replace('.', ','),
       share: count && share < 0.5 ? '<1' : String(Math.round(share)),
       height: `${Math.max(1, (count / highest) * BAR_HEIGHT)}px`,
     }
@@ -55,7 +61,16 @@ const bars = computed(() => {
     </dl>
     <template v-else-if="bars.length">
       <p class="text-xs text-[#5f5f68]">
-        Part des votes pour chaque note sur {{ rating.scale }}, en %
+        <template v-if="writtenOnly"
+          >Seulement les {{ total.toLocaleString('fr-FR') }}
+          critiques écrites, sur {{ rating.count.toLocaleString('fr-FR') }}
+          votes, en %. Les demi-étoiles comptent avec l’étoile du
+          dessous.</template
+        >
+        <template v-else
+          >Part des votes pour chaque note sur
+          {{ rating.scale }}, en %</template
+        >
       </p>
       <ol class="mt-2 mb-1.5 flex max-w-[360px] items-end">
         <li
@@ -66,7 +81,9 @@ const bars = computed(() => {
           <span class="mr-[3px] block"
             >{{ bar.share
             }}<span class="sr-only">
-              % des votes : {{ bar.score }} sur {{ rating.scale }}</span
+              % des {{ writtenOnly ? 'critiques' : 'votes' }} :
+              {{ bar.score }}
+              sur {{ rating.scale }}</span
             ></span
           >
           <span

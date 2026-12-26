@@ -27,23 +27,22 @@ const (
 type fetcher struct {
 	executor *syncproxy.Executor
 	wait     func(context.Context) error
-	redirect bool
 
 	mu       sync.Mutex
 	restored time.Time // Last time all proxies were put back in rotation.
 }
 
-// newFetcher accepts only the URLs that match allowed, redirects included.
-func newFetcher(proxies []syncproxy.Proxy, timeout, gap time.Duration, allowed *regexp.Regexp, redirect bool) (*fetcher, error) {
+// newFetcher accepts only the URLs that match allowed. Redirects are failures.
+func newFetcher(proxies []syncproxy.Proxy, timeout, gap time.Duration, allowed *regexp.Regexp) (*fetcher, error) {
 	valid := func(u *url.URL) bool { return u != nil && allowed.MatchString(u.String()) }
 	clients, err := syncproxy.NewHTTPClients(proxies, timeout, syncproxy.NewRedirectChecker(valid))
 	if err != nil {
 		return nil, errors.New("rating transport unavailable")
 	}
-	return newClientFetcher(clients, gap, valid, redirect)
+	return newClientFetcher(clients, gap, valid)
 }
 
-func newClientFetcher(clients []*http.Client, gap time.Duration, valid func(*url.URL) bool, redirect bool) (*fetcher, error) {
+func newClientFetcher(clients []*http.Client, gap time.Duration, valid func(*url.URL) bool) (*fetcher, error) {
 	executor, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{
 		Clients: clients, ProxyBacked: true, MaxResponseBytes: maxResponseBytes, CancelReadOnContext: true, ValidURL: valid,
 		Headers: http.Header{"User-Agent": {userAgent}, "Accept-Language": {"fr-FR,fr;q=0.9,en;q=0.8"}},
@@ -52,7 +51,7 @@ func newClientFetcher(clients []*http.Client, gap time.Duration, valid func(*url
 	if err != nil {
 		return nil, errors.New("rating transport unavailable")
 	}
-	return &fetcher{executor: executor, wait: pacer(gap), redirect: redirect, restored: time.Now()}, nil
+	return &fetcher{executor: executor, wait: pacer(gap), restored: time.Now()}, nil
 }
 
 // pacer spaces requests by at least gap.
@@ -80,7 +79,7 @@ func pacer(gap time.Duration) func(context.Context) error {
 }
 
 func (f *fetcher) page(ctx context.Context, rawURL string) ([]byte, error) {
-	return f.do(ctx, syncproxy.Request{Method: http.MethodGet, URL: rawURL, MediaTypes: []string{"text/html"}, NoRedirect: !f.redirect, AllowRedirect: f.redirect})
+	return f.do(ctx, syncproxy.Request{Method: http.MethodGet, URL: rawURL, MediaTypes: []string{"text/html"}, NoRedirect: true})
 }
 
 func (f *fetcher) postJSON(ctx context.Context, rawURL string, body []byte) ([]byte, error) {

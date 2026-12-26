@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,6 +18,8 @@ const (
 	// maxFailures ends a run when this many films in a row have no usable
 	// answer: the site is down or its pages have changed.
 	maxFailures = 5
+	// minVotes is the number of votes under which their split says little.
+	minVotes = 20
 )
 
 var errRepeatedFailures = errors.New("too many consecutive failures")
@@ -24,15 +27,14 @@ var errRepeatedFailures = errors.New("too many consecutive failures")
 // filmPage is what a parser reads on the page of one film.
 type filmPage struct {
 	identity
-	TMDBID  int64 // Known on some sites only; it then settles the match.
+	Settled bool   // The page was asked for by TMDB ID: no match to check.
+	SiteID  string // The film's identifier on the site, when asked for by another.
 	Ratings []Rating
+	Split   int // Votes that a second page splits between the scores.
 }
 
 func (p filmPage) about(film Film) bool {
-	if p.TMDBID != 0 {
-		return p.TMDBID == film.TMDBID
-	}
-	return film.matches(p.identity)
+	return p.Settled || film.matches(p.identity)
 }
 
 func (p filmPage) votes() (total int) {
@@ -42,14 +44,33 @@ func (p filmPage) votes() (total int) {
 	return total
 }
 
-// extractPages reads sites that have one page per film.
-func extractPages(fetch func(ctx context.Context, siteID string) ([]byte, error), parse func([]byte) (filmPage, error)) func(context.Context, []Film, func(Result) error) error {
+// extractPages reads sites that have one page per film. On some, votes reads a
+// second page: how the votes of the public rating split. Trouble there ends its
+// use for the run and is reported last, once every score is read.
+func extractPages(fetch func(ctx context.Context, siteID string) ([]byte, error), parse func([]byte) (filmPage, error), votes func(ctx context.Context, siteID string) ([]int, error)) func(context.Context, []Film, func(Result) error) error {
 	return func(ctx context.Context, films []Film, emit func(Result) error) error {
-		failures := 0
+		failures, votesFailures := 0, 0
+		var votesErr error
 		for _, film := range films {
-			result, err := readPages(ctx, film, fetch, parse)
+			result, split, err := readPages(ctx, film, fetch, parse)
 			if err != nil {
 				return err
+			}
+			if votes != nil && votesErr == nil && split >= minVotes {
+				read, err := votes(ctx, result.SiteID)
+				switch {
+				case ctx.Err() != nil:
+					return ctx.Err()
+				case err == nil:
+					votesFailures = 0
+					setVotes(result.Ratings, read)
+				case errors.Is(err, ErrBlocked):
+					votesErr = fmt.Errorf("read votes: %w", err)
+				default:
+					if votesFailures++; votesFailures == maxFailures {
+						votesErr = fmt.Errorf("read votes: %w", errRepeatedFailures)
+					}
+				}
 			}
 			if err := emit(result); err != nil {
 				return err
@@ -60,17 +81,42 @@ func extractPages(fetch func(ctx context.Context, siteID string) ([]byte, error)
 				return errRepeatedFailures
 			}
 		}
-		return nil
+		return votesErr
 	}
+}
+
+func setVotes(ratings []Rating, votes []int) {
+	for i := range ratings {
+		if ratings[i].Kind == Audience {
+			ratings[i].Votes = votes
+		}
+	}
+}
+
+// splitVotes reads the votes of each whole score, listed from best to lowest.
+func splitVotes(rows []*html.Node, best, lowest int, scoreClass string, count func(row *html.Node) (int, bool)) ([]int, error) {
+	if len(rows) != best-lowest+1 {
+		return nil, errFormat
+	}
+	votes := make([]int, len(rows))
+	for i, row := range rows {
+		scores := withClass(row, scoreClass)
+		read, ok := count(row)
+		if len(scores) != 1 || textOf(scores[0]) != strconv.Itoa(best-i) || !ok {
+			return nil, errFormat
+		}
+		votes[len(rows)-1-i] = read
+	}
+	return votes, nil
 }
 
 // preference orders the outcomes of a film that has several pages.
 var preference = map[Status]int{NotFound: 1, Mismatch: 2, Unrated: 3, Failed: 4, Rated: 5}
 
 // readPages keeps the page with the most votes: re-releases often get a second,
-// nearly empty page.
-func readPages(ctx context.Context, film Film, fetch func(context.Context, string) ([]byte, error), parse func([]byte) (filmPage, error)) (Result, error) {
-	best, votes := Result{TMDBID: film.TMDBID}, 0
+// nearly empty page. It also returns the votes a second page would split.
+func readPages(ctx context.Context, film Film, fetch func(context.Context, string) ([]byte, error), parse func([]byte) (filmPage, error)) (Result, int, error) {
+	best, votes, split := Result{TMDBID: film.TMDBID}, 0, 0
 	for _, id := range film.SiteIDs[:min(len(film.SiteIDs), maxPagesPerFilm)] {
 		result := Result{TMDBID: film.TMDBID, SiteID: id}
 		var page filmPage
@@ -78,11 +124,14 @@ func readPages(ctx context.Context, film Film, fetch func(context.Context, strin
 		if err == nil {
 			page, err = parse(body)
 		}
+		if page.SiteID != "" {
+			result.SiteID = page.SiteID
+		}
 		switch {
 		case ctx.Err() != nil:
-			return Result{}, ctx.Err()
+			return Result{}, 0, ctx.Err()
 		case errors.Is(err, ErrBlocked):
-			return Result{}, err
+			return Result{}, 0, err
 		case errors.Is(err, ErrNotFound):
 			result.Status = NotFound
 		case err != nil:
@@ -95,10 +144,13 @@ func readPages(ctx context.Context, film Film, fetch func(context.Context, strin
 			result.Status, result.Ratings = Rated, page.Ratings
 		}
 		if preference[result.Status] > preference[best.Status] || result.Status == Rated && page.votes() > votes {
-			best, votes = result, page.votes()
+			best, votes, split = result, page.votes(), 0
+			if result.Status == Rated {
+				split = page.Split
+			}
 		}
 	}
-	return best, nil
+	return best, split, nil
 }
 
 // movieLD is the schema.org description of a film.

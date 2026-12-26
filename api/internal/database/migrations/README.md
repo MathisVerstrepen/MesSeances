@@ -444,7 +444,7 @@ Ratings published by other sites, one row per film, site and audience (migration
 | `score` | `numeric(5,2)` | As published, above 0 and at most `scale` |
 | `scale` | `smallint` | Best possible score, 5 or 10 today |
 | `rating_count` | `integer` | Positive; ratings, or press reviews |
-| `breakdown` | `jsonb` | Nullable array: `{outlet, score}` for each press title, or for a public rating the votes for each score from 1 to `scale` |
+| `breakdown` | `jsonb` | Nullable array: `{outlet, score}` for each press title, or for a public rating the votes for each score, lowest first, as counts or percentages. Its length tells the scores: `scale` values from 1, `scale` + 1 from 0, twice `scale` for half points. A read without this detail keeps the previous one |
 | `observed_at` | `timestamptz` | Last successful read |
 
 Primary key: `(tmdb_id, source, kind)`. Films that leave the schedule keep their last ratings.

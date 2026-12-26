@@ -218,7 +218,12 @@ const logos = Object.fromEntries(
     'ugc_logo',
   ].map((name) => [`~/assets/imgs/${name}.svg?no-inline`, logo]),
 )
-const breakdown = await compileComponent('components/MovieRatingBreakdown.vue')
+const breakdown = await compileComponent(
+  'components/MovieRatingBreakdown.vue',
+  {
+    '~/utils/movieRatings': movieRatings,
+  },
+)
 async function details(
   ratings: MovieRating[],
   chosen: Partial<RatingWeights> = {},
@@ -310,4 +315,24 @@ test('the breakdown groups the press by score and writes every share', async () 
   const votes = await render(flowers[3]!)
   assert.match(votes, /&lt;1/) // 2 votes out of 2,190
   assert.match(votes, /32\|\s*% des votes : 6 sur 10/)
+  // Half stars, whole stars given in percent, and reviews from 0 to 5.
+  const half = await render(
+    rating('letterboxd', 3.4, 200, {
+      votes: [10, 10, 10, 10, 10, 10, 10, 10, 20, 100],
+    }),
+  )
+  assert.match(half, /5\|\s*% des votes : 0,5 sur 5/)
+  assert.match(half, /50\|\s*% des votes : 5 sur 5/)
+  const certified = await render(
+    rating('ugc', 4.4, 2393, { votes: [0, 1, 9, 37, 53] }),
+  )
+  assert.match(certified, /53\|\s*% des votes : 5 sur 5/)
+  assert.match(certified, /0\|\s*% des votes : 1 sur 5/)
+  const reviews = await render(
+    rating('allocine_audience', 3, 4651, {
+      votes: [118, 145, 162, 161, 257, 291],
+    }),
+  )
+  assert.match(reviews, /Seulement les 1\s134\s+critiques écrites, sur 4\s651/)
+  assert.match(reviews, /10\|\s*% des critiques : 0 sur 5/)
 })

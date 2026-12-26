@@ -109,23 +109,23 @@ Ordinary metadata cache reuse remains 30 days. To enrich already published films
 
 ### Film ratings
 
-An API background worker reads the ratings of screened films on other sites and stores them in `movie_ratings`, press and audience apart, with their scale and count, plus the score of each press title (AlloCiné) and the votes for each score (SensCritique). `RATING_SOURCES` lists the sites to read, comma-separated; empty reads none. The worker needs `PROXY_FILE`.
+An API background worker reads the ratings of screened films on other sites and stores them in `movie_ratings`, press and audience apart, with their scale and count, plus the score of each press title (AlloCiné) and how the votes split between the scores (the four audience ratings below that give it). `RATING_SOURCES` lists the sites to read, comma-separated; empty reads none. The worker needs `PROXY_FILE`.
 
-| Site | Read from | Films found through | Read again |
-| --- | --- | --- | --- |
-| `ugc` | film page | UGC sync matches | by age |
-| `allocine` (press and audience) | film page | AlloCiné IDs of the CGR, Webedia, Noé, Véo, Grand Ecran and Ciné-Movida syncs, Wikidata | by age |
-| `letterboxd` | film page | Wikidata | by age |
-| `senscritique` | GraphQL endpoint of the site, 100 films per request | `senscritique_id` (see above) | daily |
-| `imdb` | official daily file, downloaded directly | `imdb_id` from TMDB | daily |
+| Site | Read from | Films found through | Split of the votes | Read again |
+| --- | --- | --- | --- | --- |
+| `ugc` | film page | UGC sync matches | 1 to 5, percentages, from the ratings window (second page) | by age |
+| `allocine` (press and audience) | film page | AlloCiné IDs of the CGR, Webedia, Noé, Véo, Grand Ecran and Ciné-Movida syncs, Wikidata | 0 to 5, written reviews only, from the reviews page (second page) | by age |
+| `letterboxd` | ratings chart the site offers for embedding | TMDB ID | ten half stars | by age |
+| `senscritique` | GraphQL endpoint of the site, 100 films per request | `senscritique_id` (see above) | 1 to 10 | daily |
+| `imdb` | official daily file, downloaded directly | `imdb_id` from TMDB | not in the file | daily |
 
-"By age" is about daily for films out for less than 60 days or not yet released, weekly for the past year, monthly for older ones. Requests carry the `MesSeancesBot/1.0` user agent, two seconds apart per site. Each page must match the film's title, director, year or runtime, or its TMDB ID on Letterboxd; otherwise its rating is ignored (`mismatch`).
+"By age" is about daily for films out for less than 60 days or not yet released, weekly for the past year, monthly for older ones. Requests carry the `MesSeancesBot/1.0` user agent, two seconds apart per site. Each page must match the film's title, director, year or runtime; otherwise its rating is ignored (`mismatch`). Letterboxd is asked by TMDB ID and needs no check.
 
-Requests go through the proxies in turn. A proxy that fails is passed over for up to an hour, unless the others fail too. A 403 or 429 ends the run of that site for a day without trying another proxy. Other failures retry after six hours. A run also stops, keeping stored ratings, when over a fifth of the films it read again would lose theirs. Logs are `ratings_sync_succeeded` and `ratings_sync_failed`, with counts per outcome. Set `next_run_at` to now in `rating_source_state` to run a site early. The conditions of use of these sites restrict automated reading or reuse: keep the ratings out of the documented public API and of the HTML and structured data sent to search engines.
+Requests go through the proxies in turn. A proxy that fails is passed over for up to an hour, unless the others fail too. A 403 or 429 ends the run of that site for a day without trying another proxy. Other failures retry after six hours. A run also stops, keeping stored ratings, when over a fifth of the films it read again would lose theirs. A second page is read only from 20 votes up. When it fails, the rating is saved with the split read before; a refusal or five failures in a row stop these pages for the run, not the ratings. AlloCiné publishes the split of the written reviews only, about 15 % of the votes: it can lean another way than the score, and MesSeances says so under the chart. Logs are `ratings_sync_succeeded` and `ratings_sync_failed`, with counts per outcome. Set `next_run_at` to now in `rating_source_state` to run a site early. The conditions of use of these sites restrict automated reading or reuse: keep the ratings out of the documented public API and of the HTML and structured data sent to search engines.
 
 Film pages show the average of these ratings, out of 10. The browser reads them after the page has loaded, from `GET /api/v1/movies/{slug}/ratings`, an undocumented route that gives each rating as published, and computes the average (`web/app/utils/movieRatings.ts`). Every rating counts once by default, a missing one is left out, and one with fewer than 20 votes (5 reviews for the press) is listed without counting. Accounts can change what each rating counts for: see [docs/accounts.md](docs/accounts.md#rating-weights).
 
-To add a site, write its `Source` in a new file of `api/internal/ratings` and list it in `registry.go`. For one page per film, only the page address and a parser are needed (`extractPages`). No migration is required. To display it, add its key to `published.go` and to the `RatingKey` lists of `web/app/types/ratings.ts` and `web/app/utils/movieRatings.ts`, with a logo.
+To add a site, write its `Source` in a new file of `api/internal/ratings` and list it in `registry.go`. For one page per film, only the page address and a parser are needed (`extractPages`), plus an optional function for votes on a second page. No migration is required. To display it, add its key to `published.go` and to the `RatingKey` lists of `web/app/types/ratings.ts` and `web/app/utils/movieRatings.ts`, with a logo.
 
 ### Upcoming French theatrical releases
 

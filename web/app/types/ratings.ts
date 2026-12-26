@@ -20,7 +20,10 @@ export interface MovieRating {
   observed_at: string
   /** Score of each press title. */
   reviews?: { outlet: string; score: number }[]
-  /** Votes for each score, from 1 to `scale`. */
+  /**
+   * Votes for each score, or their percentages, from the lowest to `scale`.
+   * `voteScores` gives the scores.
+   */
   votes?: number[]
 }
 

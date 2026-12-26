@@ -128,7 +128,17 @@ SELECT 'ugc',n::text,'tmdb','matched',n,1,'film',90,now(),now(),now() FROM gener
 	answer, source.Refresh, source.Every = rated, nil, day
 	check("whole catalogue", 40, 80, day)
 	now = now.Add(day)
+	// A detail that could not be read this time keeps its previous value.
+	answer = func(film Film) Result {
+		result := rated(film)
+		result.Ratings[1].Score, result.Ratings[1].Votes = 4.2, nil
+		return result
+	}
 	check("whole catalogue again", 40, 80, day)
+	var kept int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM movie_ratings WHERE source='site' AND score=4.2 AND breakdown='[100,0,100,200,500]'`).Scan(&kept); err != nil || kept != 40 {
+		t.Fatalf("breakdowns kept=%d err=%v", kept, err)
+	}
 
 	now = now.Add(day)
 	source.Links = source.Links[1:]

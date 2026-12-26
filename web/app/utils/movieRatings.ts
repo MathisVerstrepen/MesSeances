@@ -143,3 +143,12 @@ export function formatRatingCount({ kind, count }: MovieRating): string {
   const unit = kind === 'press' ? 'critique' : 'vote'
   return `${count.toLocaleString('fr-FR')} ${unit}${count > 1 ? 's' : ''}`
 }
+
+/**
+ * The scores the votes of a rating are split between, from the lowest to
+ * `scale`: whole ones from 1 or from 0, or every half point.
+ */
+export function voteScores(votes: readonly number[], scale: number) {
+  const step = votes.length > scale + 1 ? 0.5 : 1
+  return votes.map((_, index) => scale - (votes.length - 1 - index) * step)
+}

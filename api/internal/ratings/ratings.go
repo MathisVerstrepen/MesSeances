@@ -31,7 +31,10 @@ type Rating struct {
 	// What makes up the score, on the sites that tell. A site that stops
 	// telling loses the detail, not the score.
 	Reviews []Review // Press only.
-	Votes   []int    // Audience only: votes for each score, from 1 to Scale.
+	// Audience only: how the votes split between the scores, from the lowest to
+	// Scale, as counts or percentages. The scores follow from their number:
+	// whole ones from 1 or from 0, or every half point.
+	Votes []int
 }
 
 // Review is the score one press title gave, on the scale of its rating.
@@ -49,7 +52,7 @@ func (r Rating) breakdown() any {
 	switch {
 	case r.Kind == Press && len(r.Reviews) > 0:
 		return r.Reviews
-	case r.Kind == Audience && len(r.Votes) == r.Scale:
+	case r.Kind == Audience && (len(r.Votes) == r.Scale || len(r.Votes) == r.Scale+1 || len(r.Votes) == 2*r.Scale):
 		return r.Votes
 	}
 	return nil

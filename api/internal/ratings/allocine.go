@@ -11,19 +11,22 @@ import (
 )
 
 // AlloCiné film pages give the press and the public ratings with their counts,
-// and the score of each press title.
+// and the score of each press title. A second page splits the written reviews of
+// the public between the stars, not all its ratings: no open page does.
 // Everything is read from the visible page: its structured data never holds the
 // press rating and is missing on some films.
 
 const (
-	allocineOrigin = "https://www.allocine.fr/film/fichefilm_gen_cfilm="
-	allocineScale  = 5
+	allocineOrigin        = "https://www.allocine.fr/film/fichefilm_gen_cfilm="
+	allocineReviewsOrigin = "https://www.allocine.fr/film/fichefilm-"
+	allocineReviewsPath   = "/critiques/spectateurs/"
+	allocineScale         = 5
 )
 
-var allocineURL = regexp.MustCompile(`^https://www\.allocine\.fr/film/fichefilm_gen_cfilm=[1-9][0-9]{0,11}\.html$`)
+var allocineURL = regexp.MustCompile(`^https://www\.allocine\.fr/film/fichefilm(_gen_cfilm=[1-9][0-9]{0,11}\.html|-[1-9][0-9]{0,11}/critiques/spectateurs/)$`)
 
 func allocine(deps Dependencies) (Source, error) {
-	fetch, err := newFetcher(deps.Proxies, deps.Timeout, pageGap, allocineURL, false)
+	fetch, err := newFetcher(deps.Proxies, deps.Timeout, pageGap, allocineURL)
 	if err != nil {
 		return Source{}, err
 	}
@@ -37,7 +40,13 @@ func allocine(deps Dependencies) (Source, error) {
 		},
 		Extract: extractPages(func(ctx context.Context, id string) ([]byte, error) {
 			return fetch.page(ctx, allocineOrigin+id+".html")
-		}, parseAllocine),
+		}, parseAllocine, func(ctx context.Context, id string) ([]int, error) {
+			body, err := fetch.page(ctx, allocineReviewsOrigin+id+allocineReviewsPath)
+			if err != nil {
+				return nil, err
+			}
+			return parseAllocineVotes(body)
+		}),
 	}, nil
 }
 
@@ -45,6 +54,7 @@ var (
 	allocineRuntime = regexp.MustCompile(`(\d{1,2})h\s*(\d{1,2})min`)
 	allocineYear    = regexp.MustCompile(`\b(\d{4})\b`)
 	allocineCount   = regexp.MustCompile(`^(\d[\d\s.]*) (critiques?|notes?)`)
+	allocineWritten = regexp.MustCompile(`(\d[\d\s.]*) critiques?$`)
 	allocineStars   = regexp.MustCompile(`\bn(\d{2})\b`)
 	allocineKinds   = map[string]Kind{"presse": Press, "spectateurs": Audience}
 )
@@ -106,14 +116,45 @@ func parseAllocine(body []byte) (filmPage, error) {
 		if scoreErr != nil || count == nil {
 			return filmPage{}, errFormat
 		}
-		total, _ := strconv.Atoi(strings.NewReplacer(" ", "", ".", "").Replace(count[1]))
-		rating := Rating{Kind: kind, Score: score, Scale: allocineScale, Count: total}
+		rating := Rating{Kind: kind, Score: score, Scale: allocineScale, Count: allocineNumber(count[1])}
 		if kind == Press {
 			rating.Reviews = allocineReviews(root)
+		} else if written := allocineWritten.FindStringSubmatch(textOf(counts[0])); written != nil {
+			page.Split = allocineNumber(written[1])
 		}
 		page.Ratings = append(page.Ratings, rating)
 	}
 	return page, nil
+}
+
+func allocineNumber(value string) int {
+	number, _ := strconv.Atoi(strings.NewReplacer(" ", "", ".", "").Replace(value))
+	return number
+}
+
+// parseAllocineVotes reads the number of written reviews of each star. Half
+// stars count with the star below: 0 is half a star, 4 is 4 or 4.5.
+func parseAllocineVotes(body []byte) ([]int, error) {
+	root, err := parseHTML(body)
+	if err != nil {
+		return nil, err
+	}
+	// Each review further down has stars of its own.
+	blocks := withClass(root, "reviews-users-by-note")
+	if len(blocks) != 1 {
+		return nil, errFormat
+	}
+	return splitVotes(withClass(blocks[0], "item"), allocineScale, 0, "number-star-num", func(row *html.Node) (int, bool) {
+		counts := withClass(row, "nb")
+		if len(counts) != 1 {
+			return 0, false
+		}
+		match := allocineCount.FindStringSubmatch(textOf(counts[0]))
+		if match == nil {
+			return 0, false
+		}
+		return allocineNumber(match[1]), true
+	})
 }
 
 // allocineReviews reads the titles listed further down the page, each beside

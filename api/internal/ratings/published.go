@@ -53,7 +53,7 @@ type Published struct {
 	URL        string    `json:"url"`
 	ObservedAt time.Time `json:"observed_at"`
 	Reviews    []Review  `json:"reviews,omitempty"`
-	// Votes holds the votes for each score, from 1 to Scale.
+	// Votes splits the votes between the scores: see Rating.
 	Votes []int `json:"votes,omitempty"`
 }
 
