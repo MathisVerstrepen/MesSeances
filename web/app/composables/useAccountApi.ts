@@ -11,6 +11,10 @@ import type {
   AccountDisplayPreferences,
   SaveAccountDisplayPreferences,
 } from '~/types/account'
+import type {
+  AccountRatingWeights,
+  SaveAccountRatingWeights,
+} from '~/types/ratings'
 import { AccountApiError } from '~/utils/accountState'
 import type {
   AccountNotifications,
@@ -497,6 +501,23 @@ export function useAccountApi() {
     ) =>
       request<AccountDisplayPreferences>(
         '/account/display-preferences',
+        { ...input },
+        'POST',
+        signal,
+      ),
+    ratingWeights: (signal?: AbortSignal) =>
+      request<AccountRatingWeights>(
+        '/account/rating-weights',
+        undefined,
+        'GET',
+        signal,
+      ),
+    saveRatingWeights: (
+      input: SaveAccountRatingWeights,
+      signal?: AbortSignal,
+    ) =>
+      request<AccountRatingWeights>(
+        '/account/rating-weights',
         { ...input },
         'POST',
         signal,

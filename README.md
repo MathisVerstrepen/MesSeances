@@ -109,7 +109,7 @@ Ordinary metadata cache reuse remains 30 days. To enrich already published films
 
 ### Film ratings
 
-An API background worker reads the ratings of screened films on other sites and stores them in `movie_ratings`, press and audience apart, with their scale and count. Nothing displays or publishes them yet, and they are never combined. `RATING_SOURCES` lists the sites to read, comma-separated; empty reads none. The worker needs `PROXY_FILE`.
+An API background worker reads the ratings of screened films on other sites and stores them in `movie_ratings`, press and audience apart, with their scale and count, plus the score of each press title (AlloCiné) and the votes for each score (SensCritique). `RATING_SOURCES` lists the sites to read, comma-separated; empty reads none. The worker needs `PROXY_FILE`.
 
 | Site | Read from | Films found through | Read again |
 | --- | --- | --- | --- |
@@ -121,9 +121,11 @@ An API background worker reads the ratings of screened films on other sites and 
 
 "By age" is about daily for films out for less than 60 days or not yet released, weekly for the past year, monthly for older ones. Requests carry the `MesSeancesBot/1.0` user agent, two seconds apart per site. Each page must match the film's title, director, year or runtime, or its TMDB ID on Letterboxd; otherwise its rating is ignored (`mismatch`).
 
-Requests go through the proxies in turn. A proxy that fails is passed over for up to an hour, unless the others fail too. A 403 or 429 ends the run of that site for a day without trying another proxy. Other failures retry after six hours. A run also stops, keeping stored ratings, when over a fifth of the films it read again would lose theirs. Logs are `ratings_sync_succeeded` and `ratings_sync_failed`, with counts per outcome. Set `next_run_at` to now in `rating_source_state` to run a site early. The conditions of use of these sites restrict automated reading or reuse: review them before displaying the ratings, and keep them out of the public API.
+Requests go through the proxies in turn. A proxy that fails is passed over for up to an hour, unless the others fail too. A 403 or 429 ends the run of that site for a day without trying another proxy. Other failures retry after six hours. A run also stops, keeping stored ratings, when over a fifth of the films it read again would lose theirs. Logs are `ratings_sync_succeeded` and `ratings_sync_failed`, with counts per outcome. Set `next_run_at` to now in `rating_source_state` to run a site early. The conditions of use of these sites restrict automated reading or reuse: keep the ratings out of the documented public API and of the HTML and structured data sent to search engines.
 
-To add a site, write its `Source` in a new file of `api/internal/ratings` and list it in `registry.go`. For one page per film, only the page address and a parser are needed (`extractPages`). No migration is required.
+Film pages show the average of these ratings, out of 10. The browser reads them after the page has loaded, from `GET /api/v1/movies/{slug}/ratings`, an undocumented route that gives each rating as published, and computes the average (`web/app/utils/movieRatings.ts`). Every rating counts once by default, a missing one is left out, and one with fewer than 20 votes (5 reviews for the press) is listed without counting. Accounts can change what each rating counts for: see [docs/accounts.md](docs/accounts.md#rating-weights).
+
+To add a site, write its `Source` in a new file of `api/internal/ratings` and list it in `registry.go`. For one page per film, only the page address and a parser are needed (`extractPages`). No migration is required. To display it, add its key to `published.go` and to the `RatingKey` lists of `web/app/types/ratings.ts` and `web/app/utils/movieRatings.ts`, with a logo.
 
 ### Upcoming French theatrical releases
 

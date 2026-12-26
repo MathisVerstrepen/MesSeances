@@ -41,7 +41,10 @@ SELECT 'ugc',n::text,'tmdb','matched',n,1,'film',90,now(),now(),now() FROM gener
 	var answer func(Film) Result
 	var failure error
 	rated := func(film Film) Result {
-		return Result{TMDBID: film.TMDBID, SiteID: film.SiteIDs[0], Status: Rated, Ratings: []Rating{{Press, 3.5, 5, 12}, {Audience, 4.1, 5, 900}}}
+		return Result{TMDBID: film.TMDBID, SiteID: film.SiteIDs[0], Status: Rated, Ratings: []Rating{
+			{Kind: Press, Score: 3.5, Scale: 5, Count: 12, Reviews: []Review{{"Le Monde", 3.5}}},
+			{Kind: Audience, Score: 4.1, Scale: 5, Count: 900, Votes: []int{100, 0, 100, 200, 500}},
+		}}
 	}
 	source := Source{
 		Key: "site", Every: 6 * time.Hour, Refresh: func(Film, time.Time) time.Duration { return 20 * time.Hour },

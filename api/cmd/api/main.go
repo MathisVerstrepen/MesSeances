@@ -398,7 +398,7 @@ func run(ctx context.Context) error {
 			Schedule:  schedules.source,
 			Database:  pool,
 			Revisions: schedules.store,
-		}, accountService, publicTheaterImages, theaterCatalog, &schedulepg.SitemapObserver{Store: schedules.store, PublicImages: publicTheaterImages != nil, Source: schedules.source}, newContactService(ctx, cfg.Accounts, logger)),
+		}, accountService, publicTheaterImages, theaterCatalog, &schedulepg.SitemapObserver{Store: schedules.store, PublicImages: publicTheaterImages != nil, Source: schedules.source}, newContactService(ctx, cfg.Accounts, logger), &ratings.Store{Pool: pool}),
 		ReadHeaderTimeout: serverReadHeaderTimeout,
 		ReadTimeout:       serverReadTimeout,
 		WriteTimeout:      serverWriteTimeout,
@@ -728,7 +728,7 @@ func shutdownWorkers(stopWorkers context.CancelFunc, schedules, syncManager, geo
 	polling.Wait()
 }
 
-func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOptions httpapi.AdminOptions, shortlinks httpapi.ShortlinkService, history httpapi.HistoryReader, historyCache *httpapi.HistoryCache, activity httpapi.ActivityReader, readiness httpapi.ReadinessOptions, accountService *accounts.Service, publicTheaterImages httpapi.PublicTheaterImageController, theaterCatalog *httpapi.TheaterCatalogCache, sitemap httpapi.SitemapObserver, contact httpapi.ContactService) http.Handler {
+func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOptions httpapi.AdminOptions, shortlinks httpapi.ShortlinkService, history httpapi.HistoryReader, historyCache *httpapi.HistoryCache, activity httpapi.ActivityReader, readiness httpapi.ReadinessOptions, accountService *accounts.Service, publicTheaterImages httpapi.PublicTheaterImageController, theaterCatalog *httpapi.TheaterCatalogCache, sitemap httpapi.SitemapObserver, contact httpapi.ContactService, ratingReader httpapi.RatingReader) http.Handler {
 	return httpapi.NewHandlerWithOptions(service, cfg.Server.Origin, httpapi.HandlerOptions{
 		Accounts:             httpapi.AccountOptions{Enabled: cfg.Accounts.Enabled, Service: accountService, Origin: cfg.Server.Origin},
 		Admin:                adminOptions,
@@ -738,6 +738,7 @@ func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOpt
 		History:              history,
 		HistoryCache:         historyCache,
 		Activity:             activity,
+		Ratings:              ratingReader,
 		PublicTheaterImages:  publicTheaterImages,
 		TheaterCatalog:       theaterCatalog,
 		Sitemap:              sitemap,

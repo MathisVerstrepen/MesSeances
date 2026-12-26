@@ -100,6 +100,8 @@ func registerAccountLifecycle(router chi.Router, options AccountOptions, unavail
 	post("/account/planning/preferences", h.savePlanningPreferences, h.theaters)
 	get("/account/display-preferences", h.displayPreferences)
 	post("/account/display-preferences", h.saveDisplayPreferences, h.theaters)
+	get("/account/rating-weights", h.ratingWeights)
+	post("/account/rating-weights", h.saveRatingWeights, h.theaters)
 	router.Post(digestUnsubscribePath, h.unsubscribeDigest)
 	router.Get("/api/v1/account/watchlist", h.watchlist)
 	post("/account/watchlist/next-screenings", h.watchlistNextScreenings, h.activityReads)

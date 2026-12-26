@@ -28,10 +28,31 @@ type Rating struct {
 	Score float64
 	Scale int
 	Count int
+	// What makes up the score, on the sites that tell. A site that stops
+	// telling loses the detail, not the score.
+	Reviews []Review // Press only.
+	Votes   []int    // Audience only: votes for each score, from 1 to Scale.
+}
+
+// Review is the score one press title gave, on the scale of its rating.
+type Review struct {
+	Outlet string  `json:"outlet"`
+	Score  float64 `json:"score"`
 }
 
 func (r Rating) valid() bool {
 	return (r.Kind == Press || r.Kind == Audience) && r.Scale > 0 && r.Score > 0 && r.Score <= float64(r.Scale) && r.Count > 0
+}
+
+// breakdown is the detail to store, nil without any.
+func (r Rating) breakdown() any {
+	switch {
+	case r.Kind == Press && len(r.Reviews) > 0:
+		return r.Reviews
+	case r.Kind == Audience && len(r.Votes) == r.Scale:
+		return r.Votes
+	}
+	return nil
 }
 
 // Film is a screened film identified on TMDB. SiteIDs are its identifiers on

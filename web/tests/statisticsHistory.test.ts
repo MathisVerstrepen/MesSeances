@@ -902,7 +902,7 @@ test('all three actual entity links use loaded IDs, fresh all-history routes and
     } else if (loaded === 'schedule') {
       assert.match(
         header,
-        /<div\s+class="absolute right-4 top-4 z-20 flex flex-col-reverse items-center gap-3[^"]*sm:flex-row[^"]*"\s*>\s*<NuxtLink[\s\S]*?<\/NuxtLink>\s*<MovieExternalLinksMenu[^>]*\/>\s*<\/div>/,
+        /<div\s+class="absolute right-4 top-4 z-20 flex flex-col items-end[^"]*"\s*>[\s\S]*?<div\s+class="[^"]*flex-col-reverse items-center gap-3[^"]*sm:flex-row[^"]*"\s*>\s*<NuxtLink[\s\S]*?<\/NuxtLink>\s*<MovieExternalLinksMenu[^>]*\/>\s*<\/div>\s*<MovieRating[^>]*\/>\s*<\/div>/,
       )
       assert.doesNotMatch(header, /pt-24/)
       assert.match(header, /max-w-\[calc\(100%_-_7rem\)\]/)

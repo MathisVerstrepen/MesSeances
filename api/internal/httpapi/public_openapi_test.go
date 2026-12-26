@@ -27,6 +27,8 @@ var undocumentedPublicRoutes = map[string]string{
 	"post /api/v1/theaters/activity-preview":                                       "feeds the account activity preview",
 	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}":         "binary image addressed by URLs inside payloads",
 	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}/{width}": "reduced copy of the binary image above",
+	"get /api/v1/movies/{slug}/ratings":                                            "ratings of other sites, for the film page only: not ours to redistribute",
+	"get /api/v1/ratings/examples":                                                 "feeds the account weights preview, from the same ratings",
 	"get /api/v1/sitemap-data":                                                     "internal service only: feeds the cached sitemaps; very large snapshot",
 	"post /api/v1/shortlinks":                                                      "restricted to the site origin",
 	"get /api/v1/shortlinks/{code}":                                                "resolves share links for the site",

@@ -6,6 +6,9 @@ CREATE TABLE movie_ratings (
     score numeric(5,2) NOT NULL,
     scale smallint NOT NULL CHECK (scale > 0),
     rating_count integer NOT NULL CHECK (rating_count > 0),
+    -- Press: [{"outlet": "Le Monde", "score": 4}]. Audience: votes for each
+    -- score, from 1 to scale. Null when the site does not tell.
+    breakdown jsonb CHECK (jsonb_typeof(breakdown) = 'array'),
     observed_at timestamptz NOT NULL,
     PRIMARY KEY (tmdb_id, source, kind),
     CHECK (score > 0 AND score <= scale)
@@ -28,4 +31,14 @@ CREATE TABLE rating_source_state (
     source text PRIMARY KEY CHECK (source ~ '^[a-z][a-z0-9]{1,31}$'),
     next_run_at timestamptz NOT NULL,
     last_success_at timestamptz
+);
+
+-- Ratings an account counts differently in the average shown on film pages.
+-- No row: the rating counts like the others.
+CREATE TABLE account_rating_weights (
+    account_id bigint NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    rating text NOT NULL CHECK (rating ~ '^[a-z][a-z0-9_]{1,63}$'),
+    weight text NOT NULL CHECK (weight IN ('ignored', 'half', 'double')),
+    updated_at timestamptz NOT NULL,
+    PRIMARY KEY (account_id, rating)
 );

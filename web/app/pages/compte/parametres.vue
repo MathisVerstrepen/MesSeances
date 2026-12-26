@@ -8,7 +8,11 @@ import {
   passwordCriteria,
 } from '~/utils/accountState'
 
-definePageMeta({ middleware: 'account-auth' })
+definePageMeta({
+  middleware: 'account-auth',
+  // A section asked for by the address scrolls itself into view.
+  scrollToTop: (to) => !to.query.section,
+})
 const api = useAccountApi()
 const account = useAccountSession()
 const {
@@ -782,6 +786,7 @@ useHead({ title: 'Paramètres - MesSeances' })
         </div>
       </section>
       <AccountDisplayPreferences />
+      <AccountRatingWeights />
       <section aria-labelledby="account-sessions" class="space-y-4">
         <h2 id="account-sessions" class="account-heading">Sessions</h2>
         <div class="min-w-0 space-y-3">

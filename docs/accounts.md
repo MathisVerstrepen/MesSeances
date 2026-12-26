@@ -112,6 +112,17 @@ Only the last two types are ever listed in the catalog, search and home. A remov
 
 These routes require a complete session and the usual strict account JSON, Origin, CSRF and Fetch Metadata protections; writes share the selected-theater write limiter. After reading the preference, the client filters sessions itself and requests the film catalog, a cinema's activity (`GET /api/v1/theaters/{slug}/activity`) and the homepage activity preview (`POST /api/v1/theaters/activity-preview`) with the public `exclude_special_screenings` query parameter (`film_lecture`, `surprise`). The preference lives only in authenticated client memory, refreshes with account revalidation and cascades on account deletion.
 
+### Rating weights
+
+**Note** on `/compte/parametres` (reached directly with `?section=note`) sets how much each rating of other sites counts in the average shown on film pages: `allocine_press`, `allocine_audience`, `ugc`, `senscritique`, `imdb` and `letterboxd`. **Ignorer** leaves the rating out, **Moins** counts it half, **Normal** once (the default) and **Plus** twice. Each choice is saved at once, and the page shows its effect on up to three films on screen. At least one rating is kept.
+
+| Endpoint | Request | Successful response |
+| --- | --- | --- |
+| `GET /api/v1/account/rating-weights` | No query parameters | `{username, ignored, half, double}`, three lists of rating keys; a rating in no list counts once |
+| `POST /api/v1/account/rating-weights` | `{expected_username, ignored, half, double}`; all required, comma-separated keys among the six above, each at most once across the three lists and never all ignored | Same view |
+
+These routes have the same protections and limiter as the display preferences. The browser computes the average itself: the ratings a film page receives are the same for everyone. Visitors get the default weights. The weights live only in authenticated client memory and cascade on account deletion.
+
 ### Browser push
 
 Browser push is optional and enabled when `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` (base64url P-256 pair, generate with `cd api && go run ./cmd/push-keys`) and `WEB_PUSH_SUBJECT` (`mailto:` or `https:` contact) are all set; a partial or mismatched set blocks startup with the generic configuration error. The private key is a deployment secret. Without these values the inbox keeps working and push controls stay hidden.

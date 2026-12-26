@@ -531,6 +531,26 @@ const mock = createServer((request, response) => {
         reduced_non_film_categories: ['activity'],
       })
     }
+    // Complete accounts load how much each rating counts on every film page.
+    if (path === '/api/v1/account/rating-weights') {
+      if (scenario.state !== 'complete')
+        return json(
+          response,
+          { error: { code: 'authentication_required' } },
+          401,
+        )
+      return json(response, {
+        username: scenario.username,
+        ignored: [],
+        half: [],
+        double: [],
+      })
+    }
+    // No film has ratings unless a test gives some.
+    if (/^\/api\/v1\/movies\/[^/]+\/ratings$/.test(path))
+      return json(response, { ratings: [] })
+    if (path === '/api/v1/ratings/examples')
+      return json(response, { movies: [] })
     if (path === '/api/v1/account/theater-follows') {
       followGets++
       return json(response, follows)

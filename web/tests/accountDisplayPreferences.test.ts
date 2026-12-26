@@ -13,13 +13,16 @@ import type {
 import type { HideableSessionType } from '../app/types/api.ts'
 import * as accountState from '../app/utils/accountState.ts'
 import * as nonFilm from '../app/utils/nonFilm.ts'
+import {
+  accountSnapshotFixture,
+  clientModule,
+  deferred,
+} from './helpers/accountSnapshot.ts'
 import { executeModule } from './helpers/renderVue.ts'
 
 const read = (path: string) =>
   readFile(new URL(`../app/${path}`, import.meta.url), 'utf8')
-const composable = (
-  await read('composables/useDisplayPreferences.ts')
-).replaceAll('import.meta.client', 'true')
+const composable = await clientModule('useDisplayPreferences.ts')
 const section = parse(await read('components/AccountDisplayPreferences.vue'))
   .descriptor.scriptSetup!.content
 
@@ -35,8 +38,6 @@ function preferencesFixture(
   stored: Partial<AccountDisplayPreferences> = {},
   signedIn = true,
 ) {
-  const status = ref('ready')
-  const revision = ref(0)
   const writes: SaveAccountDisplayPreferences[] = []
   const answers: (() => Promise<void>)[] = []
   let current: AccountDisplayPreferences = {
@@ -47,58 +48,27 @@ function preferencesFixture(
   }
   const list = (value: string) =>
     value.split(',').filter(nonFilm.isHideableSessionType)
-  const app = {}
-  const scope = effectScope(true)
-  const exports = executeModule<{
-    useDisplayPreferences: typeof useDisplayPreferences
-  }>(
+  const { store: preferences, stop } = accountSnapshotFixture(
     composable,
+    (exports: { useDisplayPreferences: typeof useDisplayPreferences }) =>
+      exports.useDisplayPreferences(),
     {
-      ref,
-      computed,
-      watch,
-      effectScope,
-      readonly: <T>(value: T) => value,
-      useNuxtApp: () => app,
-      useAccountSession: () => ({
-        status,
-        revision,
-        revalidating: ref(false),
-        writesBlocked: ref(false),
-        errorMessage: ref(''),
-        session: ref({
-          enabled: true,
-          state: signedIn ? 'complete' : 'anonymous',
-          account: signedIn ? { username: 'alice' } : null,
-        }),
-        onRevalidate: () => {},
-        clear: () => {},
-      }),
-      useAccountApi: () => ({
-        displayPreferences: async () => current,
-        saveDisplayPreferences: async (
-          input: SaveAccountDisplayPreferences,
-        ) => {
-          writes.push(input)
-          await answers.shift()?.()
-          current = {
-            username: 'alice',
-            hidden_non_film_categories: list(input.hidden_non_film_categories),
-            reduced_non_film_categories: list(
-              input.reduced_non_film_categories,
-            ),
-          }
-          return current
-        },
-      }),
+      displayPreferences: async () => current,
+      saveDisplayPreferences: async (input: SaveAccountDisplayPreferences) => {
+        writes.push(input)
+        await answers.shift()?.()
+        current = {
+          username: 'alice',
+          hidden_non_film_categories: list(input.hidden_non_film_categories),
+          reduced_non_film_categories: list(input.reduced_non_film_categories),
+        }
+        return current
+      },
     },
-    {
-      '~/utils/accountState': accountState,
-      '~/utils/nonFilm': nonFilm,
-    },
+    { '~/utils/nonFilm': nonFilm },
+    { signedIn },
   )
-  const preferences = scope.run(() => exports.useDisplayPreferences())!
-  return { preferences, writes, answers, stop: () => scope.stop() }
+  return { preferences, writes, answers, stop }
 }
 
 interface Section {
@@ -141,16 +111,6 @@ async function sectionFixture(stored?: Partial<AccountDisplayPreferences>) {
     },
   }
 }
-function deferred() {
-  let resolve = () => {}
-  let reject = (_: Error) => {}
-  const promise = new Promise<void>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
-}
-
 test('a reduced type stays on cinema pages, a hidden one leaves every listing', async (t) => {
   const f = preferencesFixture({
     hidden_non_film_categories: ['stage'],

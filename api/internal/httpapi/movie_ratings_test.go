@@ -1,0 +1,62 @@
+package httpapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"messeances/api/internal/ratings"
+	"messeances/api/internal/schedule"
+)
+
+type fakeRatingReader struct {
+	film int64
+	err  error
+}
+
+func (f *fakeRatingReader) Movie(_ context.Context, tmdbID int64) ([]ratings.Published, error) {
+	f.film = tmdbID
+	return []ratings.Published{{Key: "allocine_press", Kind: ratings.Press, Score: 3.3, Scale: 5, Count: 35, URL: "https://www.allocine.fr/film/fichefilm_gen_cfilm=1.html",
+		ObservedAt: time.Date(2026, 12, 26, 3, 0, 0, 0, time.UTC), Reviews: []ratings.Review{{Outlet: "Le Monde", Score: 3}}}}, f.err
+}
+
+func (f *fakeRatingReader) Examples(context.Context, time.Time) ([]ratings.Example, error) {
+	return []ratings.Example{{TMDBID: 99}, {TMDBID: 42, Ratings: []ratings.Published{}}}, f.err
+}
+
+func TestMovieRatingsHTTP(t *testing.T) {
+	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
+	data := schedule.Dataset{SchemaVersion: schedule.SchemaVersion, Timezone: schedule.Timezone, GeneratedAt: now, CatalogPublishedAt: now, PublicMovies: []schedule.PublicMovieRecord{
+		{ID: 1, IdentityAnchorTMDBID: 42, TMDBID: 42, Title: "Dune", UpdatedAt: now},
+		{ID: 2, IdentityAnchorProvider: schedule.ProviderUGC, IdentityAnchorSourceID: "7", Title: "Sans fiche", UpdatedAt: now},
+	}}
+	service, err := schedule.NewService(fixtureSource{view: schedule.NewSnapshotView(data)}, schedule.ServiceOptions{Now: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &fakeRatingReader{}
+	h := NewHandlerWithOptions(service, "", HandlerOptions{Ratings: reader})
+	const rated = `{"ratings":[{"key":"allocine_press","kind":"press","score":3.3,"scale":5,"count":35,"url":"https://www.allocine.fr/film/fichefilm_gen_cfilm=1.html","observed_at":"2026-12-26T03:00:00Z","reviews":[{"outlet":"Le Monde","score":3}]}]}`
+	const example = `{"movies":[{"slug":"film-1","title":"Dune","poster_url":null,"ratings":[]}]}`
+	check := func(path string, status int, body string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		h.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		if response.Code != status || body != "" && response.Body.String() != body+"\n" {
+			t.Fatalf("%s: %d %s", path, response.Code, response.Body.String())
+		}
+	}
+	check("/api/v1/movies/film-1/ratings", 200, rated)
+	if reader.film != 42 {
+		t.Fatalf("film=%d", reader.film)
+	}
+	check("/api/v1/movies/film-2/ratings", 200, `{"ratings":[]}`)
+	check("/api/v1/movies/film-9/ratings", 404, "")
+	check("/api/v1/ratings/examples", 200, example)
+	reader.err = errors.New("unavailable")
+	check("/api/v1/movies/film-1/ratings", 503, "")
+	check("/api/v1/ratings/examples", 503, "")
+}

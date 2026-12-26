@@ -10,11 +10,15 @@ import (
 	"golang.org/x/net/html"
 )
 
-// AlloCiné film pages give the press and the public ratings with their counts.
+// AlloCiné film pages give the press and the public ratings with their counts,
+// and the score of each press title.
 // Everything is read from the visible page: its structured data never holds the
 // press rating and is missing on some films.
 
-const allocineOrigin = "https://www.allocine.fr/film/fichefilm_gen_cfilm="
+const (
+	allocineOrigin = "https://www.allocine.fr/film/fichefilm_gen_cfilm="
+	allocineScale  = 5
+)
 
 var allocineURL = regexp.MustCompile(`^https://www\.allocine\.fr/film/fichefilm_gen_cfilm=[1-9][0-9]{0,11}\.html$`)
 
@@ -41,6 +45,7 @@ var (
 	allocineRuntime = regexp.MustCompile(`(\d{1,2})h\s*(\d{1,2})min`)
 	allocineYear    = regexp.MustCompile(`\b(\d{4})\b`)
 	allocineCount   = regexp.MustCompile(`^(\d[\d\s.]*) (critiques?|notes?)`)
+	allocineStars   = regexp.MustCompile(`\bn(\d{2})\b`)
 	allocineKinds   = map[string]Kind{"presse": Press, "spectateurs": Audience}
 )
 
@@ -102,9 +107,38 @@ func parseAllocine(body []byte) (filmPage, error) {
 			return filmPage{}, errFormat
 		}
 		total, _ := strconv.Atoi(strings.NewReplacer(" ", "", ".", "").Replace(count[1]))
-		page.Ratings = append(page.Ratings, Rating{Kind: kind, Score: score, Scale: 5, Count: total})
+		rating := Rating{Kind: kind, Score: score, Scale: allocineScale, Count: total}
+		if kind == Press {
+			rating.Reviews = allocineReviews(root)
+		}
+		page.Ratings = append(page.Ratings, rating)
 	}
 	return page, nil
+}
+
+// allocineReviews reads the titles listed further down the page, each beside
+// stars whose class gives ten times the score: "n35" is 3.5.
+func allocineReviews(root *html.Node) []Review {
+	var reviews []Review
+	for _, list := range withClass(root, "reviews-press-list") {
+		for _, item := range withClass(list, "stareval") {
+			names, stars := withClass(item, "stareval-link-info"), withClass(item, "rating-mdl")
+			if len(names) == 0 || len(stars) == 0 {
+				return nil
+			}
+			match := allocineStars.FindStringSubmatch(attribute(stars[0], "class"))
+			outlet := textOf(names[0])
+			if match == nil || outlet == "" {
+				return nil
+			}
+			tenths, _ := strconv.Atoi(match[1])
+			if tenths > 10*allocineScale {
+				return nil
+			}
+			reviews = append(reviews, Review{Outlet: outlet, Score: float64(tenths) / 10})
+		}
+	}
+	return reviews
 }
 
 const (

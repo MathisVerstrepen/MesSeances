@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -23,13 +24,32 @@ func allocineItem(title, score, count string) string {
 
 const allocineFriends = `<div class="rating-item"><a class="rating-title" href="#">Mes amis </a><span class="stareval-note no-rating">--</span></div>`
 
+func allocineReview(stars, outlet string) string {
+	return `<div class="stareval stareval-medium"><span class="stareval-link"><div class="rating-mdl ` + stars + ` stareval-stars"><div class="star icon"></div></div></span><span class="x stareval-link stareval-link-info">` + outlet + `</span></div>`
+}
+
 func TestParseAllocine(t *testing.T) {
 	want := filmPage{identity: identity{Titles: []string{"Dune : Troisième partie", "Dune: Part Three"}, Directors: []string{"Denis Villeneuve", "Jane Doe"}, Years: []int{2026}, Runtime: 150}}
 	other := `<div class="rating-holder">` + allocineItem("Presse", "1,0", "3 critiques") + `</div>`
 	page, err := parseAllocine([]byte(allocineHead + `<div class="rating-holder rating-holder-3">` + allocineItem("Presse", "3,9", "34 critiques") + allocineItem("Spectateurs", "4,1", "14 092 notes, 616 critiques") + allocineFriends + `</div>` + other))
-	want.Ratings = []Rating{{Press, 3.9, 5, 34}, {Audience, 4.1, 5, 14092}}
+	want.Ratings = []Rating{{Kind: Press, Score: 3.9, Scale: 5, Count: 34}, {Kind: Audience, Score: 4.1, Scale: 5, Count: 14092}}
 	if err != nil || !reflect.DeepEqual(page, want) {
 		t.Fatalf("page=%+v err=%v", page, err)
+	}
+	// The titles of the press come with their scores, twice when AlloCiné counts
+	// two reviews. An unreadable title drops the list, not the rating.
+	press := allocineHead + `<div class="rating-holder">` + allocineItem("Presse", "3,3", "3 critiques") + `</div><div class="row reviews-press-list">`
+	reviews := allocineReview("n50", "Le Monde") + allocineReview("n35", "Ouest France") + allocineReview("n20", "Ouest France")
+	for body, wantReviews := range map[string][]Review{
+		press + reviews + `</div>` + allocineReview("n10", "Carte d’un autre film"): {{"Le Monde", 5}, {"Ouest France", 3.5}, {"Ouest France", 2}},
+		press + reviews + allocineReview("nouveau", "Elle") + `</div>`:              nil,
+		press + reviews + allocineReview("n60", "Elle") + `</div>`:                  nil,
+		press + reviews + allocineReview("n50", "") + `</div>`:                      nil,
+	} {
+		page, err := parseAllocine([]byte(body))
+		if err != nil || len(page.Ratings) != 1 || page.Ratings[0].Count != 3 || !slices.Equal(page.Ratings[0].Reviews, wantReviews) {
+			t.Errorf("reviews of %+v, want %+v: %v", page, wantReviews, err)
+		}
 	}
 	page, err = parseAllocine([]byte(allocineHead + `<div class="rating-holder">` + allocineFriends + `</div>` + other))
 	want.Ratings = nil
@@ -56,7 +76,7 @@ func TestParseUGC(t *testing.T) {
 	if page, err := parseUGC(document("")); err != nil || !reflect.DeepEqual(page, want) {
 		t.Fatalf("unrated page=%+v err=%v", page, err)
 	}
-	want.Ratings = []Rating{{Audience, 4.4, 5, 6222}}
+	want.Ratings = []Rating{{Kind: Audience, Score: 4.4, Scale: 5, Count: 6222}}
 	if page, err := parseUGC(document(`,"aggregateRating":{"ratingValue":"4.4","bestRating":"5","worstRating":"1","ratingCount":"6222"}`)); err != nil || !reflect.DeepEqual(page, want) {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}
@@ -72,7 +92,7 @@ func TestParseLetterboxd(t *testing.T) {
 /* ]]> */
 </script></body></html>`
 	page, err := parseLetterboxd([]byte(document))
-	if err != nil || page.TMDBID != 1421967 || !reflect.DeepEqual(page.Ratings, []Rating{{Audience, 3.28, 5, 23017}}) {
+	if err != nil || page.TMDBID != 1421967 || !reflect.DeepEqual(page.Ratings, []Rating{{Kind: Audience, Score: 3.28, Scale: 5, Count: 23017}}) {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}
 	// The TMDB ID settles the match, whatever the title says.
@@ -91,7 +111,7 @@ func collect(results *[]Result) func(Result) error {
 func TestExtractPages(t *testing.T) {
 	film := Film{TMDBID: 1, Title: "One", ReleaseDate: released(2026), Directors: []string{"Ada Bell"}}
 	good := func(count int) filmPage {
-		return filmPage{identity: identity{Titles: []string{"One"}, Directors: []string{"Ada Bell"}}, Ratings: []Rating{{Audience, 4, 5, count}}}
+		return filmPage{identity: identity{Titles: []string{"One"}, Directors: []string{"Ada Bell"}}, Ratings: []Rating{{Kind: Audience, Score: 4, Scale: 5, Count: count}}}
 	}
 	pages := map[string]filmPage{"few": good(3), "many": good(900), "unrated": {identity: good(1).identity}, "wrong": {identity: identity{Titles: []string{"Two"}}}}
 	for name, tc := range map[string]struct {
@@ -154,7 +174,7 @@ func TestExtractSensCritique(t *testing.T) {
 		{TMDBID: 5, Title: "Claude", ReleaseDate: released(2026), SiteIDs: []string{"15"}},
 	}
 	answer := `{"data":{
-"p11":{"id":11,"universe":1,"title":"Claude","originalTitle":null,"yearOfProduction":2026,"duration":5400,"rating":5.2,"stats":{"ratingCount":167},"directors":[{"name":"Clément Michel"}]},
+"p11":{"id":11,"universe":1,"title":"Claude","originalTitle":null,"yearOfProduction":2026,"duration":5400,"rating":5.2,"stats":{"ratingCount":167},"statsDetails":{"split":{"rating1":3,"rating2":0,"rating3":9,"rating4":20,"rating5":60,"rating6":50,"rating7":15,"rating8":6,"rating9":2,"rating10":1}},"directors":[{"name":"Clément Michel"}]},
 "p12":{"id":12,"universe":1,"title":"Karma","yearOfProduction":null,"dateReleaseOriginal":"2026-00-00","frenchReleaseDate":null,"rating":null,"stats":{"ratingCount":4},"directors":null},
 "p13":{"id":13,"universe":1,"title":"Serengeti","yearOfProduction":2011,"rating":6.5,"stats":{"ratingCount":90},"directors":[{"name":"Reinhard Radke"}]},
 "p14":null,
@@ -167,8 +187,8 @@ func TestExtractSensCritique(t *testing.T) {
 	if err := extractSensCritique(t.Context(), films, post(answer), collect(&results)); err != nil {
 		t.Fatal(err)
 	}
-	want := []Result{{1, "11", Rated, []Rating{{Audience, 5.2, 10, 167}}}, {2, "12", Unrated, nil}, {3, "13", Mismatch, nil}, {4, "14", NotFound, nil}, {5, "15", Mismatch, nil}}
-	if !reflect.DeepEqual(results, want) || !strings.Contains(query, "p11:product(id:11){") {
+	want := []Result{{1, "11", Rated, []Rating{{Kind: Audience, Score: 5.2, Scale: 10, Count: 167, Votes: []int{3, 0, 9, 20, 60, 50, 15, 6, 2, 1}}}}, {2, "12", Unrated, nil}, {3, "13", Mismatch, nil}, {4, "14", NotFound, nil}, {5, "15", Mismatch, nil}}
+	if !reflect.DeepEqual(results, want) || !strings.Contains(query, "p11:product(id:11){") || !strings.Contains(query, "statsDetails{split{rating1 rating2 rating3 rating4 rating5 rating6 rating7 rating8 rating9 rating10}}") {
 		t.Fatalf("results=%+v query=%s", results, query)
 	}
 	for name, reply := range map[string]string{
@@ -178,6 +198,12 @@ func TestExtractSensCritique(t *testing.T) {
 		if err := extractSensCritique(t.Context(), films[:1], post(reply), collect(&results)); !errors.Is(err, errFormat) {
 			t.Errorf("%s: err=%v", name, err)
 		}
+	}
+	// Without the votes for every score, the rating stays alone.
+	results = nil
+	partial := `{"data":{"p11":{"id":11,"universe":1,"title":"Claude","yearOfProduction":2026,"rating":5.2,"stats":{"ratingCount":167},"statsDetails":{"split":{"rating1":3}},"directors":[{"name":"Clément Michel"}]}}}`
+	if err := extractSensCritique(t.Context(), films[:1], post(partial), collect(&results)); err != nil || len(results) != 1 || len(results[0].Ratings) != 1 || results[0].Ratings[0].Votes != nil {
+		t.Fatalf("partial votes: %+v err=%v", results, err)
 	}
 	// 250 films take three requests.
 	many, requests := make([]Film, 250), 0
@@ -224,7 +250,7 @@ func TestExtractIMDb(t *testing.T) {
 		if (err == nil) != tc.ok || errors.Is(err, ErrBlocked) != (tc.status == 403) || !tc.ok && len(results) > 0 {
 			t.Errorf("%s: results=%+v err=%v", name, results, err)
 		}
-		if want := []Result{{1, "tt0000001", Rated, []Rating{{Audience, 5.7, 10, 2250}}}, {2, "tt9999999", Unrated, nil}}; tc.ok && !reflect.DeepEqual(results, want) {
+		if want := []Result{{1, "tt0000001", Rated, []Rating{{Kind: Audience, Score: 5.7, Scale: 10, Count: 2250}}}, {2, "tt9999999", Unrated, nil}}; tc.ok && !reflect.DeepEqual(results, want) {
 			t.Errorf("%s: results=%+v", name, results)
 		}
 	}

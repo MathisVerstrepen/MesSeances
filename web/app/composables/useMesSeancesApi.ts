@@ -90,6 +90,10 @@ import type {
   UpcomingMoviesQuery,
   UpcomingMoviesResponse,
 } from '~/types/api'
+import type {
+  MovieRatingsResponse,
+  RatingExamplesResponse,
+} from '~/types/ratings'
 import {
   adminCinemaImagePath,
   uploadAdminCinemaImage,
@@ -353,6 +357,18 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       return apiFetch<MovieShowtimesResponse>(
         `${apiBase}/api/v1/movies/${encodeURIComponent(slug)}/showtimes`,
         { query: queryValues(query) },
+      )
+    },
+    movieRatings(slug: string, signal?: AbortSignal) {
+      return apiFetch<MovieRatingsResponse>(
+        `${apiBase}/api/v1/movies/${encodeURIComponent(slug)}/ratings`,
+        { signal, retry: false },
+      )
+    },
+    ratingExamples(signal?: AbortSignal) {
+      return apiFetch<RatingExamplesResponse>(
+        `${apiBase}/api/v1/ratings/examples`,
+        { signal, retry: false },
       )
     },
     movieShowtimesBundle(

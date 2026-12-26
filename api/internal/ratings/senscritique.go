@@ -14,6 +14,7 @@ import (
 const (
 	sensCritiqueEndpoint = "https://apollo.senscritique.com/"
 	sensCritiqueBatch    = 100
+	sensCritiqueScale    = 10
 	sensCritiqueFilm     = 1 // The "universe" of films, among books, games...
 )
 
@@ -49,8 +50,35 @@ type sensCritiqueProduct struct {
 	Stats          struct {
 		Count int `json:"ratingCount"`
 	} `json:"stats"`
+	Details struct {
+		Split map[string]int `json:"split"`
+	} `json:"statsDetails"`
 	Directors []personLD `json:"directors"`
 }
+
+// votes lists the votes for each score, or nothing when some are missing.
+func (p *sensCritiqueProduct) votes() []int {
+	votes, total := []int{}, 0
+	for score := range sensCritiqueScale {
+		count, given := p.Details.Split["rating"+strconv.Itoa(score+1)]
+		if !given || count < 0 {
+			return nil
+		}
+		votes, total = append(votes, count), total+count
+	}
+	if total == 0 {
+		return nil
+	}
+	return votes
+}
+
+var sensCritiqueSplit = func() string {
+	var fields strings.Builder
+	for score := range sensCritiqueScale {
+		fields.WriteString("rating" + strconv.Itoa(score+1) + " ")
+	}
+	return "statsDetails{split{" + strings.TrimSpace(fields.String()) + "}}"
+}()
 
 func extractSensCritique(ctx context.Context, films []Film, post func(context.Context, []byte) ([]byte, error), emit func(Result) error) error {
 	for start := 0; start < len(films); start += sensCritiqueBatch {
@@ -84,7 +112,7 @@ func sensCritiqueQuery(films []Film) []byte {
 	query.WriteString("query FilmRatings{")
 	for _, film := range films {
 		id := film.SiteIDs[0] // Digits only: read from an integer column.
-		query.WriteString("p" + id + ":product(id:" + id + "){id universe title originalTitle yearOfProduction dateReleaseOriginal frenchReleaseDate duration rating stats{ratingCount} directors{name}} ")
+		query.WriteString("p" + id + ":product(id:" + id + "){id universe title originalTitle yearOfProduction dateReleaseOriginal frenchReleaseDate duration rating stats{ratingCount} " + sensCritiqueSplit + " directors{name}} ")
 	}
 	query.WriteString("}")
 	body, _ := json.Marshal(map[string]string{"operationName": "FilmRatings", "query": query.String()})
@@ -112,7 +140,7 @@ func (p *sensCritiqueProduct) result(film Film) Result {
 	case p.Rating == nil:
 		result.Status = Unrated
 	default:
-		result.Status, result.Ratings = Rated, []Rating{{Kind: Audience, Score: *p.Rating, Scale: 10, Count: p.Stats.Count}}
+		result.Status, result.Ratings = Rated, []Rating{{Kind: Audience, Score: *p.Rating, Scale: sensCritiqueScale, Count: p.Stats.Count, Votes: p.votes()}}
 	}
 	return result
 }

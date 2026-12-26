@@ -1,0 +1,62 @@
+/** Ratings averaged on film pages, by the keys of the API. */
+export type RatingKey =
+  | 'allocine_press'
+  | 'allocine_audience'
+  | 'ugc'
+  | 'senscritique'
+  | 'imdb'
+  | 'letterboxd'
+
+export interface MovieRating {
+  key: RatingKey
+  kind: 'press' | 'audience'
+  score: number
+  /** Best possible score. */
+  scale: number
+  /** Votes, or reviews for the press. */
+  count: number
+  /** The film's page on the site. */
+  url: string
+  observed_at: string
+  /** Score of each press title. */
+  reviews?: { outlet: string; score: number }[]
+  /** Votes for each score, from 1 to `scale`. */
+  votes?: number[]
+}
+
+export interface MovieRatingsResponse {
+  ratings: MovieRating[]
+}
+
+/** Films shown beside the account's weights. */
+export interface RatingExample {
+  slug: string
+  title: string
+  poster_url: string | null
+  ratings: MovieRating[]
+}
+
+export interface RatingExamplesResponse {
+  movies: RatingExample[]
+}
+
+/** How much a rating counts in the average: not at all, half, once or twice. */
+export type RatingWeight = 'ignored' | 'half' | 'normal' | 'double'
+
+export type RatingWeights = Record<RatingKey, RatingWeight>
+
+/** The ratings in no list count once. */
+export interface AccountRatingWeights {
+  username: string
+  ignored: RatingKey[]
+  half: RatingKey[]
+  double: RatingKey[]
+}
+
+export interface SaveAccountRatingWeights {
+  expected_username: string
+  /** Comma-separated keys, each in one list at most. */
+  ignored: string
+  half: string
+  double: string
+}
