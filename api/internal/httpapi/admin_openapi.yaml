@@ -1087,7 +1087,12 @@ paths:
       operationId: listTheaterLocations
       x-risk: read
       summary: Cinemas whose geocoding needs review (ambiguous, not found) with the best suggestion.
+      description: >-
+        With `scope=all`, every current cinema in one page (`limit` and `offset` are then refused), including those
+        never geocoded, with its position, `issue` (why it has no public position) and `check` (why its public
+        position deserves a second look).
       parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [all] } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -1104,6 +1109,80 @@ paths:
                   offset: { type: integer }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theater-locations/{provider}/{providerTheaterID}/candidates:
+    get:
+      tags: [theaters]
+      operationId: searchTheaterLocationCandidates
+      x-risk: read
+      summary: Search IGN for the cinema's address, or for the address in `q`. Nothing is saved.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+        - { name: q, in: query, schema: { type: string, minLength: 3, maxLength: 200 } }
+      responses:
+        "200":
+          description: At most five addresses, best score first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates]
+                properties:
+                  candidates:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      properties:
+                        label: { type: string }
+                        score: { type: number }
+                        latitude: { type: number }
+                        longitude: { type: number }
+                        postal_code: { type: string }
+                        city: { type: string }
+                        type: { type: string, description: "housenumber, street, locality or municipality." }
+                        same_city: { type: boolean, description: "False when IGN names another town than the cinema's." }
+        "400": { $ref: "#/components/responses/InvalidQuery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theater-locations/{provider}/{providerTheaterID}/verify:
+    post:
+      tags: [theaters]
+      operationId: verifyTheaterLocation
+      x-risk: review
+      summary: Confirm that the stored position is right for the cinema's current address.
+      description: Clears its `check`, and publishes again a position whose address changed.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_updated_at]
+              properties:
+                expected_updated_at: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Position confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified_at, updated_at]
+                properties:
+                  verified_at: { type: string, format: date-time }
+                  updated_at: { type: string, format: date-time, description: "Next `expected_updated_at`." }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /theater-locations/{provider}/{providerTheaterID}/accept-suggestion:
     post:
@@ -1137,7 +1216,7 @@ paths:
       tags: [theaters]
       operationId: setTheaterLocation
       x-risk: review
-      summary: Set the cinema's coordinates manually.
+      summary: Set the cinema's coordinates manually, whatever its current state.
       parameters:
         - $ref: "#/components/parameters/TheaterProvider"
         - $ref: "#/components/parameters/ProviderTheaterID"
@@ -1150,9 +1229,10 @@ paths:
               additionalProperties: false
               required: [expected_updated_at, latitude, longitude]
               properties:
-                expected_updated_at: { type: string, format: date-time }
+                expected_updated_at: { type: [string, "null"], format: date-time, description: "Null for a cinema without a stored location." }
                 latitude: { type: number, minimum: -90, maximum: 90 }
                 longitude: { type: number, minimum: -180, maximum: 180 }
+                origin: { type: string, enum: [ign, point], default: point, description: "`ign` for an address found by IGN." }
       responses:
         "200": { $ref: "#/components/responses/ManualLocationStatus" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1176,6 +1256,9 @@ paths:
       operationId: startGeocodingRun
       x-risk: operational
       summary: Geocode cinemas through the IGN service. Empty body; runs in background.
+      description: >-
+        Searches the cinemas never searched at their current address and the ambiguous ones. A run also starts by
+        itself after a synchronization that added a cinema or changed an address; it leaves ambiguous cinemas alone.
       responses:
         "202": { $ref: "#/components/responses/GeocodingJob" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1599,8 +1682,8 @@ components:
         address: { type: string }
         postal_code: { type: string }
         city: { type: string }
-        status: { type: string, enum: [matched, ambiguous, not_found, manual] }
-        updated_at: { type: string, format: date-time, description: "Pass as `expected_updated_at`." }
+        status: { type: string, enum: [matched, ambiguous, not_found, manual, none], description: "`none` (never geocoded) only with `scope=all`." }
+        updated_at: { type: [string, "null"], format: date-time, description: "Pass as `expected_updated_at`; null when `status` is `none`." }
         suggestion:
           oneOf:
             - type: "null"
@@ -1613,7 +1696,26 @@ components:
                 postal_code: { type: [string, "null"] }
                 city: { type: [string, "null"] }
                 type: { type: [string, "null"] }
+                same_city: { type: boolean, description: "Only with `scope=all`." }
         can_accept_suggestion: { type: boolean }
+        slug: { type: string, description: "Public page `/cinema/{slug}`. This field and the next ones only with `scope=all`." }
+        upcoming_showtimes: { type: integer }
+        published: { type: boolean, description: "The site uses this position." }
+        latitude: { type: number, description: "Stored position, even when not published." }
+        longitude: { type: number }
+        label: { type: string, description: "Address matched by IGN." }
+        score: { type: number }
+        origin: { type: string, enum: [ign, point], description: "Where a manual position came from, when recorded." }
+        verified_at: { type: string, format: date-time, description: "Last confirmation by a person." }
+        issue: { type: string, enum: [new, address_changed, ambiguous, not_found] }
+        check:
+          type: object
+          required: [reason]
+          properties:
+            reason: { type: string, enum: [address_changed, near_theater, other_street, low_score] }
+            distance_meters: { type: integer }
+            near_theater_id: { type: string }
+            near_name: { type: string }
 
   responses:
     Session:
@@ -1650,6 +1752,7 @@ components:
             type: object
             properties:
               status: { type: string, const: manual }
+              updated_at: { type: string, format: date-time, description: "Next `expected_updated_at`." }
     TheaterImage:
       description: New photo state.
       content:

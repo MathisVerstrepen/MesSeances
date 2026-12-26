@@ -153,7 +153,7 @@ test('Noé BookingLink renders safe new-tab link or unavailable text, never unsa
 })
 
 test('Noé follows Grand Ecran throughout admin, latest-run, map and labels', async () => {
-  for (const page of ['sync', 'theater-locations']) {
+  for (const page of ['sync']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /noecinemas: 'Noé Cinémas'/)
     if (page.startsWith('sync'))

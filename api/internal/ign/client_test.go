@@ -143,3 +143,30 @@ func TestClientRetriesTransportErrorsAndHonorsCancellation(t *testing.T) {
 		t.Fatal("canceled request succeeded")
 	}
 }
+
+func TestClientSearchesFreeTextWithoutPostalFilter(t *testing.T) {
+	client, err := NewClient(Config{Timeout: 5 * time.Second, Transport: roundTripper(func(request *http.Request) (*http.Response, error) {
+		query := request.URL.Query()
+		if query.Get("q") != "12 rue Neuve Lorient" || query.Has("postcode") || query.Get("limit") != "5" {
+			t.Fatalf("query=%v", query)
+		}
+		return response(200, "application/json", `{"type":"FeatureCollection","features":[]}`), nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Search(t.Context(), geocoding.Query{Text: "12 rue Neuve Lorient", Limit: 5}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestClientReportsRejectedQueries(t *testing.T) {
+	client, _ := NewClient(Config{Timeout: 5 * time.Second, Transport: roundTripper(func(*http.Request) (*http.Response, error) { return response(400, "application/json", `{}`), nil })})
+	if _, err := client.Search(t.Context(), geocoding.Query{Address: "(x"}); !errors.Is(err, geocoding.ErrQueryRejected) {
+		t.Fatalf("err=%v", err)
+	}
+	client, _ = NewClient(Config{Timeout: 5 * time.Second, Transport: roundTripper(func(*http.Request) (*http.Response, error) { return response(403, "application/json", `{}`), nil })})
+	if _, err := client.Search(t.Context(), geocoding.Query{Address: "x"}); err == nil || errors.Is(err, geocoding.ErrQueryRejected) {
+		t.Fatalf("forbidden err=%v", err)
+	}
+}

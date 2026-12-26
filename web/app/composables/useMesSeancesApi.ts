@@ -31,7 +31,10 @@ import type {
   AdminSetManualTheaterLocationRequest,
   AdminTheaterGeocodingResponse,
   AdminTheaterLocationResolutionResponse,
-  AdminTheaterLocationsResponse,
+  AdminTheaterLocationCandidatesResponse,
+  AdminTheaterPositionsResponse,
+  AdminVerifyTheaterLocationRequest,
+  AdminVerifyTheaterLocationResponse,
   AdminTheatersQuery,
   AdminTheatersResponse,
   AdminTheaterImageResult,
@@ -774,14 +777,42 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
-    adminTheaterLocations(limit: number, offset: number) {
+    /** Every current cinema, with or without a position. */
+    adminTheaterPositions() {
       return withAdminRedirect(
-        apiFetch<AdminTheaterLocationsResponse>(
+        apiFetch<AdminTheaterPositionsResponse>(
           `${apiBase}/api/v1/admin/theater-locations`,
+          { credentials: 'include', query: { scope: 'all' } },
+        ),
+      )
+    },
+    /** Searches the address of the cinema, or the given text. */
+    adminTheaterLocationCandidates(
+      provider: Provider,
+      providerTheaterId: string,
+      text = '',
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminTheaterLocationCandidatesResponse>(
+          `${apiBase}/api/v1/admin/theater-locations/${encodeURIComponent(provider)}/${encodeURIComponent(providerTheaterId)}/candidates`,
           {
             credentials: 'include',
-            query: { limit, offset },
+            query: text ? { q: text } : {},
+            retry: false,
+            timeout: 15000,
           },
+        ),
+      )
+    },
+    adminVerifyTheaterLocation(
+      provider: Provider,
+      providerTheaterId: string,
+      input: AdminVerifyTheaterLocationRequest,
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminVerifyTheaterLocationResponse>(
+          `${apiBase}/api/v1/admin/theater-locations/${encodeURIComponent(provider)}/${encodeURIComponent(providerTheaterId)}/verify`,
+          { method: 'POST', credentials: 'include', body: input },
         ),
       )
     },
@@ -1074,11 +1105,13 @@ export function getFrenchAdminApiError(cause: unknown): string {
   if (code === 'sync_schedule_failed')
     return 'La planification n’a pas pu être enregistrée. Vos modifications sont conservées, réessayez plus tard.'
   if (code === 'theater_location_not_found')
-    return 'Cette localisation n’est plus à traiter. Actualisez la liste.'
+    return 'Ce cinéma n’a plus de position à modifier. Actualisez la liste.'
   if (code === 'theater_location_conflict')
     return 'Cette localisation a changé ou la suggestion n’est plus disponible. Actualisez la liste, puis réessayez.'
   if (code === 'theater_location_unavailable')
     return 'Le service de localisation des cinémas est temporairement indisponible. Réessayez plus tard.'
+  if (code === 'theater_candidates_failed')
+    return 'La recherche IGN n’a pas répondu. Réessayez.'
   if (code === 'theater_geocoding_in_progress')
     return 'Un géocodage IGN est déjà en cours.'
   if (code === 'theater_geocoding_unavailable')

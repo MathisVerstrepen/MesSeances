@@ -2,8 +2,10 @@ package geocoding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -12,8 +14,9 @@ import (
 )
 
 type RunOptions struct {
-	RetryAmbiguous  bool
-	PreserveMatched bool
+	// RetryAmbiguous also searches again the ambiguous cinemas whose address
+	// did not change.
+	RetryAmbiguous bool
 }
 
 type Summary struct {
@@ -42,15 +45,26 @@ func NewRunner(store Store, provider Provider, now func() time.Time) (*Runner, e
 	return &Runner{store: store, provider: provider, now: now}, nil
 }
 
+// Needed reports whether a run would search at least one cinema.
+func (r *Runner) Needed(ctx context.Context, options RunOptions) (bool, error) {
+	theaters, err := r.theaters(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(theaters, func(theater Theater) bool {
+		return processable(theater.Location, AddressHash(theater.Address, theater.PostalCode, theater.City), options.RetryAmbiguous)
+	}), nil
+}
+
 func (r *Runner) Run(ctx context.Context, options RunOptions) (Summary, error) {
 	var summary Summary
-	theaters, err := r.store.Select(ctx)
+	theaters, err := r.theaters(ctx)
 	if err != nil {
 		return summary, err
 	}
 	for _, theater := range theaters {
 		hash := AddressHash(theater.Address, theater.PostalCode, theater.City)
-		if !processable(theater.Location, hash, options.RetryAmbiguous, options.PreserveMatched) {
+		if !processable(theater.Location, hash, options.RetryAmbiguous) {
 			summary.Skipped++
 			continue
 		}
@@ -60,6 +74,10 @@ func (r *Runner) Run(ctx context.Context, options RunOptions) (Summary, error) {
 			location.Status = StatusNotFound
 		} else {
 			candidates, searchErr := r.provider.Search(ctx, Query{Address: theater.Address, PostalCode: theater.PostalCode, City: theater.City})
+			if errors.Is(searchErr, ErrQueryRejected) {
+				// Saved as not found: the same address is not searched again.
+				candidates, searchErr = nil, nil
+			}
 			if searchErr != nil {
 				summary.Failed++
 				continue
@@ -88,14 +106,33 @@ func (r *Runner) Run(ctx context.Context, options RunOptions) (Summary, error) {
 	return summary, nil
 }
 
-func processable(location *Location, hash string, retryAmbiguous, preserveMatched bool) bool {
+// theaters reads the current cinemas. A manual position saved before its address
+// was kept takes the current one as reference: later changes become visible.
+func (r *Runner) theaters(ctx context.Context) ([]Theater, error) {
+	theaters, err := r.store.Select(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var unknown []Location
+	for _, theater := range theaters {
+		if location := theater.Location; location != nil && location.Status == StatusManual && location.AddressHash == "" {
+			unknown = append(unknown, Location{Provider: theater.Provider, ProviderTheaterID: theater.ProviderID, AddressHash: AddressHash(theater.Address, theater.PostalCode, theater.City)})
+		}
+	}
+	if len(unknown) == 0 {
+		return theaters, nil
+	}
+	return theaters, r.store.KeepManualAddresses(ctx, unknown)
+}
+
+// processable keeps manual positions and everything already searched at the
+// current address. A match found for another address is searched again: the site
+// ignores it.
+func processable(location *Location, hash string, retryAmbiguous bool) bool {
 	if location == nil {
 		return true
 	}
 	if location.Status == StatusManual {
-		return false
-	}
-	if preserveMatched && location.Status == StatusMatched {
 		return false
 	}
 	if location.AddressHash != hash {

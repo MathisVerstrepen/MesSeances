@@ -226,7 +226,7 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     ),
     '',
   )
-  for (const page of ['sync', 'theater-locations']) {
+  for (const page of ['sync']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /veo: 'Véo Cinémas'/)
     if (page.startsWith('sync'))

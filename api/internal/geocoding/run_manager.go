@@ -14,6 +14,7 @@ var (
 
 type RunExecutor interface {
 	Run(context.Context, RunOptions) (Summary, error)
+	Needed(context.Context, RunOptions) (bool, error)
 }
 
 type Manager struct {
@@ -27,6 +28,8 @@ type Manager struct {
 	executor RunExecutor
 	store    RunStore
 	locker   RunLocker
+	// wanted holds at most one pending automatic run.
+	wanted chan struct{}
 }
 
 func NewManager(ctx context.Context, now func() time.Time, executor RunExecutor, store RunStore, locker RunLocker) (*Manager, error) {
@@ -40,7 +43,10 @@ func NewManager(ctx context.Context, now func() time.Time, executor RunExecutor,
 		return nil, err
 	}
 	workerCtx, cancel := context.WithCancel(ctx)
-	return &Manager{ctx: workerCtx, cancel: cancel, now: now, executor: executor, store: store, locker: locker}, nil
+	manager := &Manager{ctx: workerCtx, cancel: cancel, now: now, executor: executor, store: store, locker: locker, wanted: make(chan struct{}, 1)}
+	manager.wg.Add(1)
+	go manager.runWanted()
+	return manager, nil
 }
 
 func reconcileManagerStartup(ctx context.Context, finishedAt time.Time, store RunStore, locker RunLocker) error {
@@ -65,15 +71,58 @@ func releaseRunLease(ctx context.Context, lease RunLease) error {
 	return lease.Release(releaseCtx)
 }
 
+// Start launches a run asked by a person: ambiguous cinemas are searched again.
 func (m *Manager) Start() (RunStatus, error) {
+	status, _, err := m.start(RunOptions{RetryAmbiguous: true})
+	return status, err
+}
+
+// Request asks for an automatic run after the cinemas may have changed. It never
+// blocks: requests made during a run are grouped into one, and nothing starts
+// when every cinema was already searched at its current address.
+func (m *Manager) Request() {
+	select {
+	case m.wanted <- struct{}{}:
+	default:
+	}
+}
+
+func (m *Manager) runWanted() {
+	defer m.wg.Done()
+	for {
+		select {
+		case <-m.ctx.Done():
+			return
+		case <-m.wanted:
+			m.runIfNeeded()
+		}
+	}
+}
+
+// runIfNeeded gives up when a run is already in progress or cannot start: the
+// next synchronization asks again.
+func (m *Manager) runIfNeeded() {
+	defer func() { _ = recover() }()
+	options := RunOptions{}
+	if needed, err := m.executor.Needed(m.ctx, options); err != nil || !needed {
+		return
+	}
+	_, done, err := m.start(options)
+	if err != nil {
+		return
+	}
+	<-done
+}
+
+func (m *Manager) start(options RunOptions) (RunStatus, <-chan struct{}, error) {
 	m.mu.Lock()
 	if m.closed || m.ctx.Err() != nil {
 		m.mu.Unlock()
-		return RunStatus{}, ErrRunClosed
+		return RunStatus{}, nil, ErrRunClosed
 	}
 	if m.busy {
 		m.mu.Unlock()
-		return RunStatus{}, ErrRunInProgress
+		return RunStatus{}, nil, ErrRunInProgress
 	}
 	m.busy = true
 	m.wg.Add(1)
@@ -89,9 +138,9 @@ func (m *Manager) Start() (RunStatus, error) {
 	if err != nil {
 		m.clearBusy()
 		if errors.Is(err, ErrRunInProgress) {
-			return RunStatus{}, ErrRunInProgress
+			return RunStatus{}, nil, ErrRunInProgress
 		}
-		return RunStatus{}, errors.New("theater geocoding run lease acquisition failed")
+		return RunStatus{}, nil, errors.New("theater geocoding run lease acquisition failed")
 	}
 	rejected := true
 	defer func() {
@@ -100,22 +149,26 @@ func (m *Manager) Start() (RunStatus, error) {
 		}
 	}()
 	if err := m.store.ReconcileRunning(m.ctx, m.now().UTC()); err != nil {
-		return RunStatus{}, errors.New("theater geocoding run reconciliation failed")
+		return RunStatus{}, nil, errors.New("theater geocoding run reconciliation failed")
 	}
 	if m.ctx.Err() != nil {
-		return RunStatus{}, ErrRunClosed
+		return RunStatus{}, nil, ErrRunClosed
 	}
 	created, err := m.store.Create(m.ctx, RunStatus{State: RunStateRunning, StartedAt: m.now().UTC()})
 	if err != nil {
 		if errors.Is(err, ErrRunInProgress) {
-			return RunStatus{}, ErrRunInProgress
+			return RunStatus{}, nil, ErrRunInProgress
 		}
-		return RunStatus{}, errors.New("theater geocoding run creation failed")
+		return RunStatus{}, nil, errors.New("theater geocoding run creation failed")
 	}
 	rejected = false
 	tracked = false
-	go m.run(created, lease)
-	return cloneRunStatus(created), nil
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		m.run(created, lease, options)
+	}()
+	return cloneRunStatus(created), done, nil
 }
 
 func (m *Manager) Snapshot(ctx context.Context) (*RunStatus, error) {
@@ -140,7 +193,7 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 
-func (m *Manager) run(status RunStatus, lease RunLease) {
+func (m *Manager) run(status RunStatus, lease RunLease, options RunOptions) {
 	defer m.wg.Done()
 	defer func() {
 		if recover() != nil {
@@ -154,7 +207,7 @@ func (m *Manager) run(status RunStatus, lease RunLease) {
 		m.finalize(status, lease)
 	}()
 
-	summary, err := m.executor.Run(m.ctx, RunOptions{RetryAmbiguous: true, PreserveMatched: true})
+	summary, err := m.executor.Run(m.ctx, options)
 	finished := m.now().UTC()
 	status.FinishedAt = &finished
 	status.Summary = &RunSummary{

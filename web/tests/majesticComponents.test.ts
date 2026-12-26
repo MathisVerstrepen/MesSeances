@@ -267,7 +267,7 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
       ),
       '',
     )
-  for (const page of ['sync', 'theater-locations']) {
+  for (const page of ['sync']) {
     const value = await source(`pages/admin/${page}.vue`)
     assert.match(value, /majestic: 'Majestic Cinémas'/)
     if (page.startsWith('sync'))

@@ -129,8 +129,11 @@ type SyncScheduleHistoryReader interface {
 
 type TheaterLocationController interface {
 	Pending(context.Context, int, int) ([]geocoding.PendingLocation, error)
-	AcceptSuggestion(context.Context, string, string, time.Time) error
-	SetManual(context.Context, string, string, time.Time, float64, float64) error
+	Inventory(context.Context) ([]geocoding.TheaterPosition, error)
+	Candidates(ctx context.Context, provider, providerTheaterID, text string) ([]geocoding.ReviewCandidate, error)
+	AcceptSuggestion(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) (time.Time, error)
+	SetManual(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt *time.Time, position geocoding.ManualPosition) (time.Time, error)
+	Verify(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) (time.Time, error)
 }
 
 type TheaterGeocodingController interface {
