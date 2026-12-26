@@ -11,16 +11,30 @@ func (s *Service) Theaters(query TheaterCatalogQuery) []TheaterCatalogItem {
 	return s.TheatersIn(s.source.Snapshot(), query)
 }
 
+// TheatersNear lists the cinemas around a point, nearest first.
+func (s *Service) TheatersNear(near NearQuery, chain Provider) ([]TheaterCatalogItem, error) {
+	view := s.source.Snapshot()
+	positions, distances, err := view.nearbyTheaters(near)
+	if err != nil {
+		return nil, err
+	}
+	return theaterCatalogItems(view, positions, distances, chain), nil
+}
+
 // TheatersIn lists the catalog of one snapshot returned by CatalogView.
 func (s *Service) TheatersIn(view *SnapshotView, query TheaterCatalogQuery) []TheaterCatalogItem {
-	chain := strings.TrimSpace(string(query.Chain))
-	if !validChain(strings.ToLower(chain)) && chain != "" {
-		return []TheaterCatalogItem{}
-	}
 	city := strings.TrimSpace(query.City)
 	positions := view.theaterCatalog
 	if city != "" {
 		positions = view.catalogPositionsForCities(s.cityLookupValues(city))
+	}
+	return theaterCatalogItems(view, positions, nil, query.Chain)
+}
+
+func theaterCatalogItems(view *SnapshotView, positions []int, distances theaterDistances, chainFilter Provider) []TheaterCatalogItem {
+	chain := strings.TrimSpace(string(chainFilter))
+	if !validChain(strings.ToLower(chain)) && chain != "" {
+		return []TheaterCatalogItem{}
 	}
 	result := make([]TheaterCatalogItem, 0, len(positions))
 	for _, position := range positions {
@@ -30,7 +44,7 @@ func (s *Service) TheatersIn(view *SnapshotView, query TheaterCatalogQuery) []Th
 			continue
 		}
 		base := materializeTheater(view, position)
-		result = append(result, TheaterCatalogItem{Technologies: append([]Format{}, view.theaterTechnologies[position]...), Provider: base.Provider, ID: base.ID, Slug: base.Slug, Name: base.Name, Address: base.Address, City: base.City, CitySlug: base.CitySlug, PostalCode: base.PostalCode, AvailableDates: base.AvailableDates, AvailableFormats: theaterAvailableFormats(view, position), AcceptedPasses: base.AcceptedPasses, Latitude: cloneFloat(theater.Latitude), Longitude: cloneFloat(theater.Longitude)})
+		result = append(result, TheaterCatalogItem{Technologies: append([]Format{}, view.theaterTechnologies[position]...), Provider: base.Provider, ID: base.ID, Slug: base.Slug, Name: base.Name, Address: base.Address, City: base.City, CitySlug: base.CitySlug, PostalCode: base.PostalCode, AvailableDates: base.AvailableDates, AvailableFormats: theaterAvailableFormats(view, position), AcceptedPasses: base.AcceptedPasses, Latitude: cloneFloat(theater.Latitude), Longitude: cloneFloat(theater.Longitude), DistanceKM: distances.rounded(position)})
 	}
 	return result
 }

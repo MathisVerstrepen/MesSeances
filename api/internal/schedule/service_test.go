@@ -1566,7 +1566,7 @@ func mustDateDayOffset(t *testing.T, value, base string) int {
 func TestSearchSlotRequiresBoundedScopeAndValidatesExactTheaters(t *testing.T) {
 	service := testService(t)
 	base := SlotQuery{Date: "2026-08-15", StartAfter: "12:00", FinishBefore: "14:00", Language: LanguageAll}
-	if _, err := service.SearchSlot(base); err == nil || err.Error() != "Le paramètre city ou theaters est requis." {
+	if _, err := service.SearchSlot(base); err == nil || err.Error() != "Le paramètre city, theaters ou near est requis." {
 		t.Fatalf("unscoped search err=%v", err)
 	}
 	base.TheaterIDs = []string{"ugc-25", "ugc-26", "ugc-99"}
@@ -1659,7 +1659,7 @@ func TestEmptyDefaultCityPreservesDefaultAndExplicitScopeSemantics(t *testing.T)
 		t.Fatal(err)
 	}
 	// Without a default city, a timeline needs an explicit, bounded theater list.
-	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters est requis." {
+	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters ou near est requis." {
 		t.Fatalf("unscoped timeline err=%v", err)
 	}
 	ids := []string{data.Theaters[0].ID, data.Theaters[1].ID, data.Theaters[2].ID}
@@ -1685,7 +1685,7 @@ func TestEmptyDefaultCityPreservesDefaultAndExplicitScopeSemantics(t *testing.T)
 		t.Fatal(err)
 	}
 	// An alias keyed by the empty city is not a default city.
-	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters est requis." {
+	if _, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll}); err == nil || err.Error() != "Le paramètre theaters ou near est requis." {
 		t.Fatalf("empty default alias timeline err=%v", err)
 	}
 }

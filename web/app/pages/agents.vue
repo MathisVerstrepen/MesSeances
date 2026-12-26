@@ -48,7 +48,8 @@ const endpoints = [
   },
   {
     path: '/api/v1/theaters',
-    description: 'Annuaire des cinémas ; filtres city et chain.',
+    description:
+      'Annuaire des cinémas ; filtres city ou near (latitude,longitude, avec radius_km : 5 par défaut, 100 au plus), et chain.',
   },
   {
     path: '/api/v1/theaters/{slug}/showtimes',
@@ -57,12 +58,12 @@ const endpoints = [
   {
     path: '/api/v1/timeline',
     description:
-      'Séances de plusieurs cinémas pour une date ; date et theaters obligatoires (100 cinémas au plus).',
+      'Séances de plusieurs cinémas pour une date ; date, et theaters ou near, obligatoires (100 cinémas au plus).',
   },
   {
     path: '/api/v1/movies',
     description:
-      'Catalogue et recherche de films ; paramètres search, sort, special (films avec une séance spéciale, mêmes valeurs que la recherche par créneau), page, page_size.',
+      'Catalogue et recherche de films ; paramètres search, tmdb_id, theaters ou near, sort, special (films avec une séance spéciale, mêmes valeurs que la recherche par créneau), page, page_size.',
   },
   {
     path: '/api/v1/movies/{slug}',
@@ -72,12 +73,12 @@ const endpoints = [
   {
     path: '/api/v1/movies/{slug}/showtimes',
     description:
-      'Séances d’un film ; paramètres date (sans elle, aujourd’hui ou le prochain jour de séance), city ou theaters.',
+      'Séances d’un film ; paramètres date (sans elle, aujourd’hui ou le prochain jour de séance), city, theaters ou near (les cinémas les plus proches d’abord). Le slug peut être un identifiant TMDB : tmdb-film-1003596.',
   },
   {
     path: '/api/v1/search/slot',
     description:
-      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus). special=any ne garde que les séances spéciales, ou un seul type : advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise, ou les programmes classics (classiques et cultes) et young_audience (jeune public).',
+      'Séances dans un créneau ; date, start_after, finish_before, et city, theaters ou near (100 cinémas au plus). special=any ne garde que les séances spéciales, ou un seul type : advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise, ou les programmes classics (classiques et cultes) et young_audience (jeune public).',
   },
   {
     path: '/api/v1/movies/upcoming',
