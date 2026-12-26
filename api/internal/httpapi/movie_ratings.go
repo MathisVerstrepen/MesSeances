@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -18,6 +19,30 @@ type RatingReader interface {
 	Movie(ctx context.Context, tmdbID int64) ([]ratings.Published, error)
 	Examples(ctx context.Context, now time.Time) ([]ratings.Example, error)
 	Index(ctx context.Context, now time.Time) (ratings.Index, error)
+}
+
+// requireSitePage refuses the reads that do not come from a page of the site. It
+// turns away scripts, other sites and typed addresses, but a client that copies
+// the headers of a browser still gets through.
+func (api *API) requireSitePage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !api.fromSitePage(r) {
+			writeError(w, http.StatusForbidden, "site_only", "Les notes sont réservées aux pages de MesSeances.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// fromSitePage trusts Sec-Fetch-Site, which pages cannot set themselves.
+// Browsers without it (Safari before 16.4) are known by their Referer, absent
+// from the account pages.
+func (api *API) fromSitePage(r *http.Request) bool {
+	if values := r.Header.Values("Sec-Fetch-Site"); len(values) > 0 {
+		return len(values) == 1 && values[0] == "same-origin"
+	}
+	referer, err := url.Parse(r.Referer())
+	return err == nil && referer.Host != "" && referer.Scheme+"://"+referer.Host == api.origin
 }
 
 type movieRatingsResponse struct {

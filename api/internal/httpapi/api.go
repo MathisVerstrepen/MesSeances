@@ -277,12 +277,13 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(knownParameters, api.requireCatalog, expensiveReads, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/upcoming", api.upcomingMovies)
 	router.With(knownParameters, expensiveReads, api.refreshMissingMovie, api.requireCatalog, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/{slug}", api.movie)
 	router.With(knownParameters, expensiveReads, api.refreshMissingMovie, api.requireCatalog, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/{slug}/showtimes", api.movieShowtimes)
-	router.With(ratingReads, api.requireCatalog, publicReadCache(briefPublicRead)).Get("/api/v1/movies/{slug}/ratings", api.movieRatings)
-	router.With(ratingReads, api.requireSchedule, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/examples", api.ratingExamples)
-	router.With(ratingReads, api.requireCatalog, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/averages", api.ratingAverages)
+	// Ratings of other sites: shown on our pages, not given to other clients.
+	router.With(api.requireSitePage, ratingReads, api.requireCatalog, publicReadCache(briefPublicRead)).Get("/api/v1/movies/{slug}/ratings", api.movieRatings)
+	router.With(api.requireSitePage, ratingReads, api.requireSchedule, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/examples", api.ratingExamples)
+	router.With(api.requireSitePage, ratingReads, api.requireCatalog, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/averages", api.ratingAverages)
 	// Same lists as the public routes, whose parameters they take.
-	router.With(api.requireCatalog, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/movies", api.withRatings(api.writeMovies))
-	router.With(api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/cities/{slug}/programme", api.withRatings(api.writeCityProgramme))
+	router.With(api.requireSitePage, api.requireCatalog, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/movies", api.withRatings(api.writeMovies))
+	router.With(api.requireSitePage, api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/cities/{slug}/programme", api.withRatings(api.writeCityProgramme))
 	router.With(api.requireInternalService, expensiveReads, api.refreshMissingMovie, api.requireCatalog).Get("/api/v1/internal/movies/{slug}/showtimes-bundle", api.movieShowtimesBundle)
 	router.With(knownParameters, api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/search/slot", api.searchSlot)
 	router.With(noStore, api.requireSiteOrigin, shortlinkCreations).Post("/api/v1/shortlinks", api.createShortlink)
