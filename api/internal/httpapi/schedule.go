@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -348,9 +349,10 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		includeAds = strings.EqualFold(rawValue, "true")
 	}
 
+	theaterIDs := parseCSVQuery(query, "theaters")
 	result, err := api.schedule.SearchSlot(schedule.SlotQuery{
 		City:         query.Get("city"),
-		TheaterIDs:   parseCSVQuery(query, "theaters"),
+		TheaterIDs:   theaterIDs,
 		Date:         query.Get("date"),
 		StartAfter:   query.Get("start_after"),
 		FinishBefore: query.Get("finish_before"),
@@ -364,7 +366,34 @@ func (api *API) searchSlot(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	// The body is a bare array: a header is the only place left for this list.
+	if value := unknownTheatersHeaderValue(api.schedule.UnknownTheaters(theaterIDs)); value != "" {
+		w.Header().Set(unknownTheatersHeader, value)
+	}
 	writeJSON(w, http.StatusOK, result)
+}
+
+const (
+	unknownTheatersHeader = "X-Unknown-Theaters"
+	// Stays well below the 4 KiB the reverse proxy accepts for all headers.
+	unknownTheatersHeaderBytes = 1024
+)
+
+// unknownTheatersHeaderValue joins the identifiers with commas, escaped because
+// the client chose them, and drops those that would exceed the byte limit.
+func unknownTheatersHeaderValue(ids []string) string {
+	value := ""
+	for _, id := range ids {
+		next := url.PathEscape(id)
+		if value != "" {
+			next = value + "," + next
+		}
+		if len(next) > unknownTheatersHeaderBytes {
+			break
+		}
+		value = next
+	}
+	return value
 }
 
 // parseMovieCatalogFacets reads which catalog facets to compute: absent means

@@ -282,7 +282,7 @@ paths:
         - name: theaters
           in: query
           required: true
-          description: Identifiants de cinémas (`id`) séparés par des virgules, 100 au plus.
+          description: "Identifiants de cinémas (`id`) séparés par des virgules, 100 au plus. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` ; la requête n'échoue que si aucun n'est connu."
           schema:
             type: string
           example: cgr-P0867,ticketingcine-EMS0204
@@ -535,6 +535,11 @@ paths:
       responses:
         "200":
           description: Séances compatibles avec le créneau.
+          headers:
+            X-Unknown-Theaters:
+              description: Identifiants de `theaters` absents du catalogue et ignorés, séparés par des virgules. Absent si tous sont connus ; limité à 1 Kio.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -565,7 +570,7 @@ components:
     Theaters:
       name: theaters
       in: query
-      description: Identifiants de cinémas (`id`) séparés par des virgules. Exclusif avec `city`.
+      description: "Identifiants de cinémas (`id`) séparés par des virgules. Exclusif avec `city`. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` (en-tête `X-Unknown-Theaters` pour `/api/v1/search/slot`) ; la requête n'échoue que si aucun n'est connu."
       schema:
         type: string
       example: cgr-P0867,ticketingcine-EMS0204
@@ -1315,6 +1320,11 @@ components:
           type: integer
         screening_window:
           $ref: "#/components/schemas/MovieScreeningWindow"
+        unknown_theaters:
+          type: array
+          description: Identifiants de `theaters` absents du catalogue et ignorés. Absent si tous sont connus.
+          items:
+            type: string
     UpcomingWindow:
       type: object
       required: [from, through]
@@ -1579,6 +1589,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TimelineTheater"
+        unknown_theaters:
+          type: array
+          description: Identifiants de `theaters` absents du catalogue et ignorés. Absent si tous sont connus.
+          items:
+            type: string
     DiscoveryCity:
       type: object
       required: [name, slug, theater_count, showtime_count]
@@ -1682,6 +1697,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MovieTheaterShowtimes"
+        unknown_theaters:
+          type: array
+          description: Identifiants de `theaters` absents du catalogue et ignorés. Absent si tous sont connus.
+          items:
+            type: string
     SlotTheater:
       type: object
       required: [provider, id, slug, name, city, city_slug]
