@@ -339,6 +339,14 @@ func (e *Executor) restore(ordinal int) {
 	e.mu.Unlock()
 }
 
+// RestoreAll puts every proxy back in rotation, for executors that live long
+// enough to outlast a past failure.
+func (e *Executor) RestoreAll() {
+	e.mu.Lock()
+	clear(e.unavailable)
+	e.mu.Unlock()
+}
+
 func (e *Executor) hasCandidate(attempted []bool) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()

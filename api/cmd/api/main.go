@@ -43,6 +43,7 @@ import (
 	"messeances/api/internal/observability"
 	"messeances/api/internal/ocine"
 	"messeances/api/internal/pathe"
+	"messeances/api/internal/ratings"
 	"messeances/api/internal/scare"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/schedulepg"
@@ -286,6 +287,15 @@ func run(ctx context.Context) error {
 		go func() {
 			defer polling.Done()
 			senscritique.Run(taskCtx("senscritique"), &senscritique.Store{Pool: pool}, source, logger)
+		}()
+		ratingSources, err := ratings.Sources(syncConfig.Sync.RatingSources, ratings.Dependencies{Pool: pool, Proxies: proxies, Timeout: syncConfig.Sync.RequestTimeout})
+		if err != nil {
+			return fmt.Errorf("sync configuration is invalid")
+		}
+		polling.Add(1)
+		go func() {
+			defer polling.Done()
+			ratings.Run(taskCtx("ratings"), &ratings.Store{Pool: pool}, ratingSources, logger)
 		}()
 	}
 	historyCache := &httpapi.HistoryCache{}

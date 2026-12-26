@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [128_grand_rex_programme_page.sql](128_grand_rex_programme_page.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [129_movie_ratings.sql](129_movie_ratings.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -428,6 +428,30 @@ SensCritique IDs are owned by the weekly worker of package `senscritique`, never
 ### `senscritique_sync_state`
 
 Singleton row scheduling the SensCritique worker: `singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton)`, `next_run_at timestamptz NOT NULL` and nullable `last_success_at timestamptz`. A replica claims a due run by moving `next_run_at` one hour ahead, so an interrupted run starts again later. Success and a refusal by SensCritique move it seven days ahead, other failures six hours. Migration 119 seeds it as due.
+
+### `movie_ratings`
+
+Ratings published by other sites, one row per film, site and audience (migration 129). Written only by package `ratings`; no public route reads them.
+
+| Column | Type | Definition |
+| --- | --- | --- |
+| `tmdb_id` | `bigint` | Positive TMDB movie ID; no foreign key |
+| `source` | `text` | Site key, `^[a-z][a-z0-9]{1,31}$` (`allocine`, `imdb`, `letterboxd`, `senscritique`, `ugc`); not a cinema provider |
+| `kind` | `text` | `press` or `audience` |
+| `score` | `numeric(5,2)` | As published, above 0 and at most `scale` |
+| `scale` | `smallint` | Best possible score, 5 or 10 today |
+| `rating_count` | `integer` | Positive; ratings, or press reviews |
+| `observed_at` | `timestamptz` | Last successful read |
+
+Primary key: `(tmdb_id, source, kind)`. Films that leave the schedule keep their last ratings.
+
+### `movie_rating_checks`
+
+Last check of each film on each site, which plans the next one. Primary key `(tmdb_id, source)`; `site_id text` is the page kept, `status` is `rated`, `unrated`, `not_found`, `mismatch` (the page is about another film) or `failed` (no usable answer: stored ratings are kept), with `checked_at` and `next_check_at timestamptz NOT NULL`. Films without an identifier on a site have no row.
+
+### `rating_source_state`
+
+One row per site, created by the worker: `source text PRIMARY KEY`, `next_run_at timestamptz NOT NULL` and nullable `last_success_at timestamptz`. A replica claims a due run by moving `next_run_at` 15 minutes ahead and extends that lease each time it saves, so an interrupted run resumes with the films still due.
 
 ### `movie_enrichment_state` and `theater_location_state`
 

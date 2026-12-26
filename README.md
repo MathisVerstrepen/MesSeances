@@ -107,6 +107,24 @@ Chains also publish sessions that are not ordinary films. `internal/nonfilm` rec
 
 Ordinary metadata cache reuse remains 30 days. To enrich already published films sooner, use the existing metadata-refresh control on `/admin/tmdb-matches` or an explicitly configured `tmdb_metadata_refresh` schedule. Refresh covers matched, retained upcoming and imported TMDB identities regardless of cache freshness. Migration 057 starts existing links as NULL and neither triggers a refresh nor creates or enables a schedule. Deployment and real refresh remain operator-controlled. After applying 057, rollback requires a compatible corrective binary, not dropping columns or editing migration history.
 
+### Film ratings
+
+An API background worker reads the ratings of screened films on other sites and stores them in `movie_ratings`, press and audience apart, with their scale and count. Nothing displays or publishes them yet, and they are never combined. `RATING_SOURCES` lists the sites to read, comma-separated; empty reads none. The worker needs `PROXY_FILE`.
+
+| Site | Read from | Films found through | Read again |
+| --- | --- | --- | --- |
+| `ugc` | film page | UGC sync matches | by age |
+| `allocine` (press and audience) | film page | AlloCiné IDs of the CGR, Webedia, Noé, Véo, Grand Ecran and Ciné-Movida syncs, Wikidata | by age |
+| `letterboxd` | film page | Wikidata | by age |
+| `senscritique` | GraphQL endpoint of the site, 100 films per request | `senscritique_id` (see above) | daily |
+| `imdb` | official daily file, downloaded directly | `imdb_id` from TMDB | daily |
+
+"By age" is about daily for films out for less than 60 days or not yet released, weekly for the past year, monthly for older ones. Requests carry the `MesSeancesBot/1.0` user agent, two seconds apart per site. Each page must match the film's title, director, year or runtime, or its TMDB ID on Letterboxd; otherwise its rating is ignored (`mismatch`).
+
+Requests go through the proxies in turn. A proxy that fails is passed over for up to an hour, unless the others fail too. A 403 or 429 ends the run of that site for a day without trying another proxy. Other failures retry after six hours. A run also stops, keeping stored ratings, when over a fifth of the films it read again would lose theirs. Logs are `ratings_sync_succeeded` and `ratings_sync_failed`, with counts per outcome. Set `next_run_at` to now in `rating_source_state` to run a site early. The conditions of use of these sites restrict automated reading or reuse: review them before displaying the ratings, and keep them out of the public API.
+
+To add a site, write its `Source` in a new file of `api/internal/ratings` and list it in `registry.go`. For one page per film, only the page address and a parser are needed (`extractPages`). No migration is required.
+
 ### Upcoming French theatrical releases
 
 The configurable scheduler target `tmdb_upcoming_movies` imports first French theatrical releases for `(today in Europe/Paris, the same calendar date next year]`, clamping February 29 to February 28. Eligibility uses the earliest FR type-2/3 release across TMDB's full release history, not nationality or the worldwide primary date. Historical French releases exclude re-releases. Preview screenings remain available without removing an upcoming film.

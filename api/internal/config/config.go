@@ -51,6 +51,8 @@ type Config struct {
 		EnrichmentTimeout        time.Duration
 		FailureWebhookURL        string
 		FailureWebhookSecret     string
+		// RatingSources is the comma-separated list of sites to read film ratings from.
+		RatingSources string
 	}
 }
 
@@ -134,6 +136,7 @@ func Load(profile Profile, getenv func(string) string) (Config, error) {
 		if err := loadFailureWebhook(&result, getenv); err != nil {
 			return Config{}, err
 		}
+		result.Sync.RatingSources = getenv("RATING_SOURCES")
 	default:
 		return Config{}, configurationError()
 	}
