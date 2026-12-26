@@ -543,6 +543,9 @@ export interface AdminMovieItem {
   id: string
   updated_at: string
   showtime_count: number
+  /** Confirmed identity, and the local group standing for one. */
+  tmdb_id?: number | null
+  local_movie_id?: string | null
   automatic: AdminMovieMetadata
   values: AdminMovieMetadata
   overridden_fields: AdminMovieField[]

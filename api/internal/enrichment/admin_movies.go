@@ -68,9 +68,13 @@ type AdminMovieMetadata struct {
 }
 
 type AdminMovieItem struct {
-	ID               string             `json:"id"`
-	UpdatedAt        string             `json:"updated_at"`
-	ShowtimeCount    int                `json:"showtime_count"`
+	ID            string `json:"id"`
+	UpdatedAt     string `json:"updated_at"`
+	ShowtimeCount int    `json:"showtime_count"`
+	// TMDBID is the confirmed identity, LocalMovieID the group standing for one.
+	// Both are null for a film still to identify.
+	TMDBID           *int64             `json:"tmdb_id"`
+	LocalMovieID     *string            `json:"local_movie_id"`
 	Automatic        AdminMovieMetadata `json:"automatic"`
 	Values           AdminMovieMetadata `json:"values"`
 	OverriddenFields []AdminMovieField  `json:"overridden_fields"`

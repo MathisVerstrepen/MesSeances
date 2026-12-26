@@ -1872,6 +1872,8 @@ components:
         id: { type: string }
         updated_at: { type: string, format: date-time, description: "Pass as `expected_updated_at`." }
         showtime_count: { type: integer }
+        tmdb_id: { type: [integer, "null"], description: "Confirmed TMDB identity." }
+        local_movie_id: { type: [string, "null"], description: "Local movie group holding a source of the film, such as `local-film-12`." }
         automatic: { $ref: "#/components/schemas/MovieMetadata" }
         values: { $ref: "#/components/schemas/MovieMetadata" }
         overridden_fields: { type: array, items: { $ref: "#/components/schemas/MovieField" } }
