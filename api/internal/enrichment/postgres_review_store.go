@@ -194,7 +194,16 @@ func (s *PostgresStore) NextPendingMatches(ctx context.Context, filter PendingMa
 	if !filter.valid() || limit < 1 || limit > 100 {
 		return PendingMatchQueue{}, fmt.Errorf("invalid review pagination")
 	}
-	rows, err := s.pool.Query(ctx, nextPendingMatchesSQL, append(pendingMatchArgs(filter, ""), limit)...)
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return PendingMatchQueue{}, fmt.Errorf("begin next pending movie matches failed")
+	}
+	defer rollback(tx)
+	// The planner overestimates the screenings: compiling took half of the read.
+	if _, err := tx.Exec(ctx, "SET LOCAL jit = off"); err != nil {
+		return PendingMatchQueue{}, fmt.Errorf("prepare next pending movie matches failed")
+	}
+	rows, err := tx.Query(ctx, nextPendingMatchesSQL, append(pendingMatchArgs(filter, ""), limit)...)
 	if err != nil {
 		return PendingMatchQueue{}, fmt.Errorf("read next pending movie matches failed")
 	}

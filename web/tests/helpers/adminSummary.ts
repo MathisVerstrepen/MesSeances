@@ -148,12 +148,14 @@ export function adminSummary(
     },
     upcoming_movies: {
       needs_review: 31,
+      last_sync_at: '2026-12-23T23:32:00Z',
       items: [
         {
           tmdb_id: 1,
           title: 'King',
           poster_url: null,
           french_release_date: '2026-12-25',
+          showtimes: 78,
         },
       ],
     },

@@ -77,6 +77,8 @@ test('the subtitles give the last run, the next one and the last geocoding', () 
   ]
   assert.equal(rowOf('sync', summary).subtitle, '12:15 MK2 · puis 16:00')
   assert.equal(rowOf('locations', adminSummary()).subtitle, 'Géocodage 23/12')
+  assert.equal(rowOf('releases', adminSummary()).subtitle, 'TMDB 00:32')
+  assert.deepEqual(texts('releases'), ['King | 25 déc. · 78 séances'])
 })
 
 test('a failure comes first with its cause and turns its count red', () => {
@@ -128,7 +130,7 @@ test('only a screening within a week is marked', () => {
     ]),
     [
       ['26 déc.', 'Paris'],
-      [undefined, '29 janv. · Villerupt'],
+      [undefined, '29 janv. 2027 · Villerupt'],
       [undefined, ''],
     ],
   )

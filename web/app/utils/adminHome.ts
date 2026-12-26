@@ -42,6 +42,7 @@ import {
   sortAdminSyncSourceRows,
 } from './adminSyncSources.ts'
 import { countLabel } from './adminTmdbReview.ts'
+import { shortDate } from './adminUpcomingView.ts'
 import {
   ADMIN_TOOLS,
   type AdminLink,
@@ -91,17 +92,6 @@ type Part = Omit<AdminHomeRow, 'tool'>
 /** Items the home page shows at most in one row. */
 const MAX_ITEMS = 5
 const SOON_MS = 7 * 86_400_000
-
-const dayFormatter = new Intl.DateTimeFormat('fr-FR', {
-  timeZone: 'Europe/Paris',
-  day: 'numeric',
-  month: 'short',
-})
-
-function shortDay(date: string): string {
-  const instant = Date.parse(date)
-  return Number.isNaN(instant) ? '' : dayFormatter.format(instant)
-}
 
 /** The city, unless the name already ends with it. */
 function cityBeside(cinema: Pick<AdminSummaryCinema, 'name' | 'city'>): string {
@@ -301,6 +291,7 @@ function identitiesPart(
 ) {
   if (!matches) return null
   const path = '/admin/tmdb-matches'
+  const today = parisDate(new Date(now).toISOString())
   return {
     subtitle: '',
     counts: [
@@ -319,7 +310,9 @@ function identitiesPart(
     ],
     items: matches.items.map((item) => {
       const key = `${item.source_provider}:${item.source_movie_id}`
-      const day = item.start_time ? shortDay(item.start_time) : ''
+      const day = item.start_time
+        ? shortDate(parisDate(item.start_time), today)
+        : ''
       const soon =
         item.start_time !== null && Date.parse(item.start_time) - now < SOON_MS
       return {
@@ -334,11 +327,17 @@ function identitiesPart(
   } satisfies Part
 }
 
-function releasesPart({ upcoming_movies: upcoming }: AdminSummaryResponse) {
+function releasesPart(
+  { upcoming_movies: upcoming }: AdminSummaryResponse,
+  now: number,
+) {
   if (!upcoming) return null
   const path = '/admin/upcoming-movies'
+  const today = parisDate(new Date(now).toISOString())
   return {
-    subtitle: '',
+    subtitle: upcoming.last_sync_at
+      ? `TMDB ${formatPastRun(Date.parse(upcoming.last_sync_at), now)}`
+      : '',
     counts: [
       {
         label: 'À examiner',
@@ -351,10 +350,14 @@ function releasesPart({ upcoming_movies: upcoming }: AdminSummaryResponse) {
       key: String(item.tmdb_id),
       title: item.title,
       poster: item.poster_url,
-      detail: item.french_release_date
-        ? shortDay(item.french_release_date)
-        : '',
-      to: { path, query: { q: item.title } },
+      detail: joined([
+        item.french_release_date
+          ? shortDate(item.french_release_date, today)
+          : '',
+        item.showtimes ? countLabel(item.showtimes, 'séance') : '',
+      ]),
+      // Its identifier, since a title can be part of many others.
+      to: { path, query: { q: String(item.tmdb_id) } },
     })),
   } satisfies Part
 }

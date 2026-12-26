@@ -121,7 +121,7 @@ func newSummaryFixture(t *testing.T) *summaryFixture {
 	}}
 	poster := "https://image.tmdb.org/t/p/w500/king.jpg"
 	date := "2026-12-30"
-	upcoming := &upcomingReviewHTTPStore{item: enrichment.AdminUpcomingMovie{TMDBID: 42, Title: "King", PosterURL: &poster, FrenchReleaseDate: &date}}
+	upcoming := &summaryUpcomingStore{upcomingReviewHTTPStore{item: enrichment.AdminUpcomingMovie{TMDBID: 42, Title: "King", PosterURL: &poster, FrenchReleaseDate: &date, Screenings: enrichment.UpcomingScreenings{Total: 78, Upcoming: 12}}}}
 	f.handler = testHandlerWithAdmin(t, AdminOptions{
 		Password: "password", SessionSecret: "test-session-secret", Now: func() time.Time { return f.now },
 		Reviews: enrichment.NewReviewService(f.reviews, adminProvider{}, time.Now),
@@ -132,6 +132,17 @@ func newSummaryFixture(t *testing.T) *summaryFixture {
 	})
 	f.cookie = loginAdmin(t, f.handler, "password")
 	return f
+}
+
+// summaryUpcomingStore counts its films in the tab the summary reads.
+type summaryUpcomingStore struct{ upcomingReviewHTTPStore }
+
+func (s *summaryUpcomingStore) UpcomingReviews(ctx context.Context, q enrichment.UpcomingReviewQuery, now time.Time) (enrichment.UpcomingReviewList, error) {
+	list, err := s.upcomingReviewHTTPStore.UpcomingReviews(ctx, q, now)
+	if list.Summary != nil {
+		list.Summary.Filters["needs_review"] = list.Total
+	}
+	return list, err
 }
 
 func (f *summaryFixture) get(t *testing.T, path string, target any) string {
@@ -284,8 +295,8 @@ func TestAdminSummaryCountsWhatEachPageLists(t *testing.T) {
 	}
 
 	var upcoming enrichment.UpcomingReviewList
-	f.get(t, "/api/v1/admin/tmdb-upcoming-movies?filter=needs_review", &upcoming)
-	if summary.UpcomingMovies.NeedsReview != upcoming.Total || summary.UpcomingMovies.Items[0].TMDBID != upcoming.Items[0].TMDBID {
+	f.get(t, "/api/v1/admin/tmdb-upcoming-movies?filter=needs_review&sort=group&summary=true", &upcoming)
+	if summary.UpcomingMovies.NeedsReview != upcoming.Total || summary.UpcomingMovies.NeedsReview != upcoming.Summary.Filters["needs_review"] || summary.UpcomingMovies.Items[0].Showtimes != 78 || summary.UpcomingMovies.Items[0].TMDBID != upcoming.Items[0].TMDBID {
 		t.Fatalf("upcoming=%+v", summary.UpcomingMovies)
 	}
 }

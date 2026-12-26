@@ -1661,6 +1661,7 @@ components:
           type: [object, "null"]
           properties:
             needs_review: { type: integer }
+            last_sync_at: { type: [string, "null"], format: date-time, description: Last successful synchronization. }
             items:
               type: array
               items:
@@ -1670,6 +1671,7 @@ components:
                   title: { type: string }
                   poster_url: { type: [string, "null"] }
                   french_release_date: { type: [string, "null"], format: date }
+                  showtimes: { type: integer, description: "Every retained screening, past ones included." }
         movies:
           type: [object, "null"]
           properties:

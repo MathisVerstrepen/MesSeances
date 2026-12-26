@@ -67,8 +67,10 @@ type adminSummaryMatches struct {
 }
 
 type adminSummaryUpcoming struct {
-	NeedsReview int64                       `json:"needs_review"`
-	Items       []adminSummaryUpcomingMovie `json:"items"`
+	NeedsReview int64 `json:"needs_review"`
+	// LastSyncAt is the last successful synchronization.
+	LastSyncAt *time.Time                  `json:"last_sync_at"`
+	Items      []adminSummaryUpcomingMovie `json:"items"`
 }
 
 type adminSummaryUpcomingMovie struct {
@@ -76,6 +78,8 @@ type adminSummaryUpcomingMovie struct {
 	Title             string  `json:"title"`
 	PosterURL         *string `json:"poster_url"`
 	FrenchReleaseDate *string `json:"french_release_date"`
+	// Showtimes counts every retained screening, as the row of the page.
+	Showtimes int `json:"showtimes"`
 }
 
 type adminSummaryMovies struct {
@@ -293,17 +297,21 @@ func (a *adminAPI) summarizeMatches(ctx context.Context) (adminSummaryMatches, e
 	return adminSummaryMatches{Unresolved: unresolved.Total, NonFilm: nonFilm.Total, Items: firstItems(items)}, nil
 }
 
+// summarizeUpcoming reads the first films of the page, in its order.
 func (a *adminAPI) summarizeUpcoming(ctx context.Context) (adminSummaryUpcoming, error) {
 	if a.upcomingReview == nil {
 		return adminSummaryUpcoming{}, errSummaryUnavailable
 	}
-	list, err := a.upcomingReview.List(ctx, enrichment.UpcomingReviewQuery{Filter: "needs_review", Limit: adminSummaryItems})
+	list, err := a.upcomingReview.List(ctx, enrichment.UpcomingReviewQuery{Filter: "needs_review", ByGroup: true, Summary: true, Limit: adminSummaryItems})
 	if err != nil {
 		return adminSummaryUpcoming{}, err
 	}
-	summary := adminSummaryUpcoming{NeedsReview: list.Total, Items: []adminSummaryUpcomingMovie{}}
+	if list.Summary == nil {
+		return adminSummaryUpcoming{}, errSummaryUnavailable
+	}
+	summary := adminSummaryUpcoming{NeedsReview: list.Summary.Filters["needs_review"], LastSyncAt: list.Summary.LastSyncAt, Items: []adminSummaryUpcomingMovie{}}
 	for _, item := range list.Items {
-		summary.Items = append(summary.Items, adminSummaryUpcomingMovie{TMDBID: item.TMDBID, Title: item.Title, PosterURL: item.PosterURL, FrenchReleaseDate: item.FrenchReleaseDate})
+		summary.Items = append(summary.Items, adminSummaryUpcomingMovie{TMDBID: item.TMDBID, Title: item.Title, PosterURL: item.PosterURL, FrenchReleaseDate: item.FrenchReleaseDate, Showtimes: item.Screenings.Total})
 	}
 	return summary, nil
 }

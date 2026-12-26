@@ -1903,11 +1903,14 @@ export interface AdminSummaryResponse {
   } | null
   upcoming_movies: {
     needs_review: number
+    /** Last successful synchronization with TMDB. */
+    last_sync_at: string | null
     items: {
       tmdb_id: number
       title: string
       poster_url: string | null
       french_release_date: string | null
+      showtimes: number
     }[]
   } | null
   movies: {
