@@ -123,6 +123,10 @@ func (s *testStarter) StartScheduled(occurrence Occurrence) (<-chan Completion, 
 	return completion, nil
 }
 
+func (s *testStarter) StartManual(target Target) (<-chan Completion, error) {
+	return s.StartScheduled(Occurrence{Target: target})
+}
+
 type testScheduler struct {
 	mu      sync.Mutex
 	next    cron.EntryID

@@ -211,6 +211,11 @@ func (m *Manager) Start(target Target) (Status, error) {
 	return status, err
 }
 
+// StartManual is Start for callers that wait for the end of the run.
+func (m *Manager) StartManual(target Target) (Status, <-chan Completion, error) {
+	return m.start(target, nil)
+}
+
 func (m *Manager) StartScheduled(occurrence Occurrence) (Status, <-chan Completion, error) {
 	if !ValidTarget(occurrence.Provider) || occurrence.Provider == TargetAll {
 		return Status{}, nil, ErrInvalidOccurrence
@@ -298,10 +303,7 @@ func (m *Manager) start(target Target, occurrence *Occurrence) (Status, <-chan C
 		return Status{}, nil, errors.New("sync run creation failed")
 	}
 
-	var completion chan Completion
-	if occurrence != nil {
-		completion = make(chan Completion, 1)
-	}
+	completion := make(chan Completion, 1)
 	m.mu.Lock()
 	m.status = created
 	accepted := cloneStatus(created)
@@ -505,14 +507,12 @@ func (m *Manager) finalize(status Status, lease RunLease, completion chan Comple
 	releaseCancel()
 
 	m.clearBusy()
-	if completion != nil {
-		result := Completion{Status: cloneStatus(status)}
-		if updateErr != nil {
-			result.FinalizationError = errors.New("sync run finalization failed")
-		}
-		completion <- result
-		close(completion)
+	result := Completion{Status: cloneStatus(status)}
+	if updateErr != nil {
+		result.FinalizationError = errors.New("sync run finalization failed")
 	}
+	completion <- result
+	close(completion)
 }
 
 func (m *Manager) releaseAfterRejectedStart(lease RunLease) {

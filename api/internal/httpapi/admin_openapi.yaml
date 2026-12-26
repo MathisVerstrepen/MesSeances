@@ -776,6 +776,12 @@ paths:
       summary: Start a provider schedule sync (scrapes cinema chains through proxies). Empty body.
       parameters:
         - $ref: "#/components/parameters/SyncTarget"
+        - name: queue
+          in: query
+          description: |
+            With `true`, a launch made while another sync runs is accepted and waits its turn instead of
+            answering 409. A target already waiting is not added twice. The queue is kept in memory.
+          schema: { type: boolean, default: false }
       responses:
         "202": { $ref: "#/components/responses/SyncJobs" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1503,6 +1509,14 @@ components:
               outcome: { type: object, description: Sync and enrichment counters. }
               error_code: { type: string }
               log: { type: array, items: { type: string } }
+    SyncQueueEntry:
+      type: object
+      required: [target, trigger, enqueued_at]
+      properties:
+        target: { type: string, description: "A source provider key, `all`, or a scheduled TMDB job." }
+        trigger: { type: string, enum: [manual, scheduled] }
+        scheduled_for: { type: string, format: date-time, description: Only for scheduled launches. }
+        enqueued_at: { type: string, format: date-time }
     SyncSource:
       type: object
       properties:
@@ -1748,10 +1762,14 @@ components:
         application/json:
           schema:
             type: object
-            required: [job, runs]
+            required: [job, runs, queue]
             properties:
               job: { oneOf: [{ $ref: "#/components/schemas/SyncStatus" }, { type: "null" }] }
               runs: { type: array, items: { $ref: "#/components/schemas/SyncStatus" } }
+              queue:
+                description: Launches waiting for the current job, in execution order. Automatic retries appear once due.
+                type: array
+                items: { $ref: "#/components/schemas/SyncQueueEntry" }
 
     Unauthorized:
       description: "`unauthorized`: missing, expired or invalid credential."
