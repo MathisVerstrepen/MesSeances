@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { leaveByMenu } from './adminMenu'
 import type { Page } from '@playwright/test'
 import type {
   AdminSaveSyncScheduleRequest,
@@ -178,11 +179,35 @@ test('leaving with unsaved sync schedules asks first', async ({ page }) => {
   await openPage(page, '/admin/sync-schedules')
   await row(page, 'UGC 01:00').getByRole('switch').click()
   page.once('dialog', (dialog) => dialog.dismiss())
-  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await leaveByMenu(page)
   await expect(page.getByText('1 modification', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Annuler' }).click()
-  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await leaveByMenu(page)
   await expect(page).toHaveURL(/\/admin$/)
+})
+
+test('a link opens one sync schedule, a source without any, or a filter', async ({
+  page,
+}) => {
+  await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules?schedule=schedule-2')
+  await expect(page.getByLabel('Heure', { exact: true })).toHaveValue('01:05')
+  // The address only names it once.
+  await expect(page).toHaveURL(/\/admin\/sync-schedules$/)
+
+  await openPage(
+    page,
+    '/admin/sync-schedules?schedule=source-tmdb_upcoming_movies',
+  )
+  const source = page.locator(
+    '[data-schedule-key="source-tmdb_upcoming_movies"]',
+  )
+  await expect(source).toBeInViewport()
+  await expect(page).toHaveURL(/\/admin\/sync-schedules$/)
+
+  await openPage(page, '/admin/sync-schedules?filter=failed')
+  await expect(row(page, 'CGR 18:00')).toBeVisible()
+  await expect(row(page, 'UGC 01:00')).toHaveCount(0)
 })
 
 test('sync schedules can be loaded again after a failure', async ({ page }) => {

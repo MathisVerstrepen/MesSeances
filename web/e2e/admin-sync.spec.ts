@@ -177,6 +177,16 @@ test('a link opens the right source', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Kinepolis' })).toBeVisible()
 })
 
+test('a link opens the list of a problem', async ({ page }) => {
+  await mockSync(page)
+  await openPage(page, '/admin/sync?filter=failed')
+  await expect(page.locator('[data-source-key]')).toHaveCount(1)
+  await expect(row(page, 'CGR')).toBeVisible()
+  await openPage(page, '/admin/sync?filter=attention')
+  await expect(page.locator('[data-source-key]')).toHaveCount(1)
+  await expect(row(page, 'Pathé')).toBeVisible()
+})
+
 test('a launch during a run waits in the queue', async ({ page }, info) => {
   test.skip(info.project.name === 'mobile', 'the panel covers the list')
   const state = await mockSync(page)

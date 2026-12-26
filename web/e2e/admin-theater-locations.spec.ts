@@ -377,6 +377,16 @@ test.describe('locations beside the map', () => {
   })
 })
 
+test('locations: a link opens the list it names', async ({ page }) => {
+  await mockLocations(page)
+  await openPage(page, '/admin/theater-locations?view=check')
+  await expect(row(page, 'Echo')).toBeVisible()
+  await expect(row(page, 'Alpha')).toHaveCount(0)
+  await openPage(page, '/admin/theater-locations?view=all')
+  await expect(row(page, 'Foxtrot')).toBeVisible()
+  await expect(row(page, 'Alpha')).toBeVisible()
+})
+
 test('locations: a phone opens the cinema in a sheet and Back closes it', async ({
   page,
   isMobile,

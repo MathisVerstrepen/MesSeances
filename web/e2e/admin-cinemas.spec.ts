@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { leaveByMenu } from './adminMenu'
 import type { Page, Request } from '@playwright/test'
 import type { AdminTheater, ImageFocus } from '../app/types/api'
 
@@ -304,7 +305,7 @@ test.describe('desktop cinema photos', () => {
       await dialog.dismiss()
       return dialog.message()
     })
-    await page.getByRole('link', { name: 'Administration' }).click()
+    await leaveByMenu(page)
     expect(await message).toContain('non envoyés')
     await expect(point(page)).toBeVisible()
   })

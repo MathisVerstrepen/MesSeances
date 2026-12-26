@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { leaveByMenu } from './adminMenu'
 import type { Page } from '@playwright/test'
 import type {
   AdminSetUpcomingDecisionRequest,
@@ -298,12 +299,12 @@ test('a refused decision is kept, protects the page, and can be sent again', asy
     'Impossible de confirmer la décision',
   )
   page.once('dialog', (dialog) => dialog.dismiss())
-  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await leaveByMenu(page)
   await expect(page).toHaveURL(/upcoming-movies/)
   state.refuse = false
   await page.getByRole('button', { name: 'Réessayer' }).click()
   await expect(page.getByRole('alert')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await leaveByMenu(page)
   await expect(page).toHaveURL(/\/admin$/)
 })
 
