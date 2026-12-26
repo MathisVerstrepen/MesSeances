@@ -378,10 +378,7 @@ test('Cinéode schedule target availability and latest all-run status use existi
   )
   assert.equal(result.targetLabels.cineode, 'Cinéode')
   assert.equal(result.latest, job)
-  for (const name of [
-    'pages/admin/theater-locations.vue',
-    'utils/adminCinemaFilters.ts',
-  ])
+  for (const name of ['utils/adminCinemaFilters.ts'])
     assert.match(await source(name), /cineode: 'Cinéode'/)
 })
 
@@ -665,11 +662,7 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
   )
   assert.equal(result.targetLabels.ocine, 'Ociné')
   assert.equal(result.latest, job)
-  for (const name of [
-    'pages/admin/sync.vue',
-    'pages/admin/theater-locations.vue',
-    'utils/adminCinemaFilters.ts',
-  ])
+  for (const name of ['pages/admin/sync.vue', 'utils/adminCinemaFilters.ts'])
     assert.match(await source(name), /ocine: 'Ociné'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),

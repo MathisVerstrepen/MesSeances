@@ -655,7 +655,12 @@ export interface AdminImportTheaterImageRequest
   url: string
 }
 
-export type AdminTheaterLocationStatus = 'ambiguous' | 'not_found'
+export type AdminTheaterLocationStatus =
+  | 'none'
+  | 'matched'
+  | 'ambiguous'
+  | 'not_found'
+  | 'manual'
 
 export interface AdminTheaterLocationSuggestion {
   label: string
@@ -665,26 +670,77 @@ export interface AdminTheaterLocationSuggestion {
   postal_code: string | null
   city: string | null
   type: string | null
+  same_city?: boolean
 }
 
-export interface AdminTheaterLocation {
+export type AdminTheaterPositionOrigin = 'ign' | 'point'
+
+/** Why a cinema has no public position. */
+export type AdminTheaterPositionIssue =
+  | 'new'
+  | 'address_changed'
+  | 'ambiguous'
+  | 'not_found'
+
+/** Why a public position deserves a second look. */
+export type AdminTheaterPositionCheckReason =
+  | 'address_changed'
+  | 'near_theater'
+  | 'other_street'
+  | 'low_score'
+
+export interface AdminTheaterPositionCheck {
+  reason: AdminTheaterPositionCheckReason
+  distance_meters?: number
+  near_theater_id?: string
+  near_name?: string
+}
+
+export interface AdminTheaterPosition {
   provider: Provider
   provider_theater_id: string
   theater_id: string
+  slug: string
   name: string
   address: string
   postal_code: string
   city: string
   status: AdminTheaterLocationStatus
-  updated_at: string
+  /** Null when nothing is stored yet. */
+  updated_at: string | null
   suggestion: AdminTheaterLocationSuggestion | null
   can_accept_suggestion: boolean
+  upcoming_showtimes: number
+  published: boolean
+  latitude?: number
+  longitude?: number
+  label?: string
+  score?: number
+  origin?: AdminTheaterPositionOrigin
+  verified_at?: string
+  issue?: AdminTheaterPositionIssue
+  check?: AdminTheaterPositionCheck
 }
 
-export interface AdminTheaterLocationsResponse {
-  items: AdminTheaterLocation[]
+export interface AdminTheaterPositionsResponse {
+  items: AdminTheaterPosition[]
   limit: number
   offset: number
+}
+
+export interface AdminTheaterLocationCandidate {
+  label: string
+  score: number
+  latitude: number
+  longitude: number
+  postal_code: string
+  city: string
+  type: string
+  same_city: boolean
+}
+
+export interface AdminTheaterLocationCandidatesResponse {
+  candidates: AdminTheaterLocationCandidate[]
 }
 
 export interface AdminAcceptTheaterLocationSuggestionRequest {
@@ -692,13 +748,24 @@ export interface AdminAcceptTheaterLocationSuggestionRequest {
 }
 
 export interface AdminSetManualTheaterLocationRequest {
-  expected_updated_at: string
+  expected_updated_at: string | null
   latitude: number
   longitude: number
+  origin?: AdminTheaterPositionOrigin
 }
 
 export interface AdminTheaterLocationResolutionResponse {
   status: 'manual'
+  updated_at: string
+}
+
+export interface AdminVerifyTheaterLocationRequest {
+  expected_updated_at: string
+}
+
+export interface AdminVerifyTheaterLocationResponse {
+  verified_at: string
+  updated_at: string
 }
 
 export type AdminTheaterGeocodingState = 'running' | 'succeeded' | 'failed'
