@@ -37,6 +37,13 @@ export function useAdminTmdbRoute() {
     router.replace({ query: queryWith({ filter }) })
   }
 
+  /** Another tab and filter at once, as a link to one film asks. */
+  async function showList(
+    list: Pick<AdminTMDBRouteState, 'tab' | 'filter'>,
+  ): Promise<void> {
+    await router.replace({ query: queryWith(list) })
+  }
+
   function updateMatchedSearch(value: string) {
     searchInput.value = value
     clearTimeout(searchTimer)
@@ -68,6 +75,7 @@ export function useAdminTmdbRoute() {
     selectTab,
     changeMatchedPage,
     changeFilter,
+    showList,
     updateMatchedSearch,
   }
 }

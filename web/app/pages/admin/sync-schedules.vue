@@ -45,6 +45,7 @@ import {
 import {
   selectLatestProviderRun,
   type AdminSyncScheduleDraft,
+import { mergeOwnedQuery, singularQueryValue } from '~/utils/routeQuery'
 } from '~/utils/adminSyncSchedules'
 
 definePageMeta({ middleware: 'admin-auth' })
@@ -75,7 +76,15 @@ const {
 } = useAdminSyncSchedules(useMesSeancesApi())
 
 const now = ref(0)
-const filter = ref<AdminSyncScheduleFilter>('all')
+const route = useRoute()
+const router = useRouter()
+const filter = useAdminQueryFilter<AdminSyncScheduleFilter>('filter', [
+  'all',
+  'failed',
+  'overlap',
+  'disabled',
+  'unscheduled',
+])
 const weekday = ref<number | null>(null)
 const search = ref('')
 const checked = ref(new Set<string>())
@@ -396,6 +405,28 @@ watch(rows, (current) => {
     checked.value = new Set([...checked.value].filter((key) => keys.has(key)))
   if (openKey.value && !keys.has(openKey.value)) openKey.value = null
 })
+/** Opens the schedule, or shows the source, that the address names once. */
+async function openRequested() {
+  const key = singularQueryValue(route.query.schedule)
+  if (!key || !loaded.value) return
+  const planned = rows.value.some((row) => row.key === key)
+  if (!planned) {
+    weekday.value = null
+    search.value = ''
+  }
+  await router.replace({
+    query: mergeOwnedQuery(
+      route.query,
+      planned ? ['schedule'] : ['schedule', 'filter'],
+      {},
+    ),
+  })
+  if (!visibleKeys.value.includes(key) && !planned) return
+  await focusRow(key)
+  if (planned) void openSchedule(key, true)
+}
+watch([loaded, () => route.query.schedule], () => void openRequested())
+
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 let wide: MediaQueryList | undefined

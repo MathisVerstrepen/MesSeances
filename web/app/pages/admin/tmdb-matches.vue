@@ -2,6 +2,8 @@
 import { ArrowLeft, RefreshCw } from '@lucide/vue'
 import type { AdminTMDBMatchesTab } from '~/utils/adminTmdbMatches'
 import { formatCount } from '~/utils/adminTmdbReview'
+import { findRequestedFilm } from '~/utils/adminTmdbRoute'
+import { singularQueryValue } from '~/utils/routeQuery'
 import { createOverlayHistory } from '~/utils/overlayHistory'
 
 definePageMeta({ middleware: 'admin-auth' })
@@ -29,8 +31,49 @@ const {
   selectTab,
   changeMatchedPage,
   changeFilter,
+  showList,
   updateMatchedSearch,
 } = useAdminTmdbRoute()
+
+// A link can name the film to open: its list is known once read.
+const route = useRoute()
+const requestedFilm = ref(singularQueryValue(route.query.film) ?? '')
+watch(
+  () => singularQueryValue(route.query.film),
+  (id) => {
+    if (id) requestedFilm.value = id
+  },
+)
+const requested = computed(() =>
+  requestedFilm.value
+    ? findRequestedFilm(requestedFilm.value, {
+        unresolved: unresolved.items.value,
+        nonFilm: nonFilm.items.value,
+        rejected: rejected.items.value,
+        groups: groups.items.value,
+      })
+    : null,
+)
+watch(requested, async (film) => {
+  if (!film) return
+  requestedFilm.value = ''
+  review.clearSelected()
+  current[film.tab] = film.key
+  await showList(film)
+  detailOpen.value = true
+})
+const requestedMissing = computed(
+  () =>
+    requestedFilm.value !== '' &&
+    !requested.value &&
+    [unresolved, nonFilm, rejected, groups].every((list) => list.loaded.value),
+)
+watch(requestedMissing, (missing) => {
+  if (!missing) return
+  requestedFilm.value = ''
+  review.notice.value = 'Ce film n’est plus à identifier.'
+})
+
 const jobs = useAdminTmdbJobs(() => void review.refreshAll())
 watch(jobs.running, (running) => {
   review.locked.value = running

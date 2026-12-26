@@ -62,7 +62,11 @@ const {
 } = useAdminSyncOverview(api)
 
 const now = ref(0)
-const filter = ref<SyncOverviewFilter>('all')
+const filter = useAdminQueryFilter<SyncOverviewFilter>('filter', [
+  'all',
+  'failed',
+  'attention',
+])
 const search = ref('')
 const view = ref<PanelView>(null)
 const focusedKey = ref<Provider | null>(null)

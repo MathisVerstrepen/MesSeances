@@ -24,6 +24,7 @@ import {
 } from '~/utils/adminTheaterLocationShortcuts'
 import { createOverlayHistory } from '~/utils/overlayHistory'
 import {
+  enumQueryValue,
   mergeOwnedQuery,
   queriesEqual,
   singularQueryValue,
@@ -333,12 +334,27 @@ function runShortcut(event: KeyboardEvent) {
   else requestSave(shortcut === 'save-next')
 }
 
-// The address names the open cinema and the source, so that other admin pages
+/** What is to be done, or every cinema when nothing is. */
+function firstView(): AdminLocationView {
+  return items.value.some((item) => item.issue) ? 'todo' : 'all'
+}
+
+function requestedView(): AdminLocationView | undefined {
+  return enumQueryValue(singularQueryValue(route.query.view), [
+    'todo',
+    'check',
+    'all',
+  ])
+}
+
+// The address names the open cinema, the source and the list, so that other admin pages
 // can link to them and a reload comes back here.
 const ownedQuery = computed(() =>
-  mergeOwnedQuery(route.query, ['cinema', 'source'], {
+  mergeOwnedQuery(route.query, ['cinema', 'source', 'view'], {
     cinema: openId.value ?? undefined,
     source: provider.value || undefined,
+    // An open cinema brings its own list.
+    view: openId.value || view.value === firstView() ? undefined : view.value,
   }),
 )
 watch(ownedQuery, (query) => {
@@ -368,13 +384,20 @@ const stopFirstLoad = watch(loaded, () => {
   stopFirstLoad()
   provider.value = parseCinemaProvider(singularQueryValue(route.query.source))
   if (openRequested()) return
-  if (!items.value.some((item) => item.issue)) view.value = 'all'
+  view.value = requestedView() ?? firstView()
 })
 
 watch(
   () => route.query.cinema,
   (id) => {
     if (loaded.value && id && id !== openId.value) openRequested()
+  },
+)
+watch(
+  () => route.query.view,
+  () => {
+    const requested = requestedView()
+    if (loaded.value && requested && !openId.value) view.value = requested
   },
 )
 watch(view, () => {
