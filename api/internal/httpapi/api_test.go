@@ -1387,8 +1387,8 @@ func TestTimelineAndSlotRequireBoundedScopeTransport(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler := NewHandler(service, "http://localhost:3000")
-	assertAPIError(t, performRequest(t, handler, "/api/v1/timeline?date=2026-08-15"), http.StatusBadRequest, "invalid_query", "Le paramètre theaters est requis.")
-	assertAPIError(t, performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00"), http.StatusBadRequest, "invalid_query", "Le paramètre city ou theaters est requis.")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/timeline?date=2026-08-15"), http.StatusBadRequest, "invalid_query", "Le paramètre theaters ou near est requis.")
+	assertAPIError(t, performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00"), http.StatusBadRequest, "invalid_query", "Le paramètre city, theaters ou near est requis.")
 	oversized := strings.TrimSuffix(strings.Repeat("ugc-25,", schedule.MaxSelectedTheaters+1), ",")
 	assertAPIError(t, performRequest(t, handler, "/api/v1/timeline?date=2026-08-15&theaters="+oversized), http.StatusBadRequest, "invalid_query", "Le paramètre theaters accepte au plus 100 cinémas.")
 	assertAPIError(t, performRequest(t, handler, "/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00&theaters="+oversized), http.StatusBadRequest, "invalid_query", "Le paramètre theaters accepte au plus 100 cinémas.")
@@ -1678,12 +1678,12 @@ func TestInvalidQueriesTransport(t *testing.T) {
 		{"movies ended invalid screened", "/api/v1/movies?include_ended=true&currently_screened=1", "Le paramètre currently_screened doit être true ou false."},
 		{"movies empty theater", "/api/v1/movies?theaters=", "Le paramètre theaters contient un identifiant de cinéma vide."},
 		{"movies unknown theater", "/api/v1/movies?theaters=inconnu", "Le paramètre theaters ne contient aucun identifiant de cinéma connu."},
-		{"showtimes fixed page size", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&page_size=999999", "Paramètre inconnu : page_size. Paramètres acceptés : date, city, theaters, language, format, sort, fallback, page."},
-		{"movies unknown search name", "/api/v1/movies?q=dune", "Paramètre inconnu : q. Paramètres acceptés : search, currently_screened, sort, genres, directors, duration, exclude_special_screenings, special, date, date_to, theaters, screening_summary, include_ended, facets, page, page_size."},
+		{"showtimes fixed page size", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&page_size=999999", "Paramètre inconnu : page_size. Paramètres acceptés : date, city, theaters, near, radius_km, language, format, sort, fallback, page."},
+		{"movies unknown search name", "/api/v1/movies?q=dune", "Paramètre inconnu : q. Paramètres acceptés : search, tmdb_id, currently_screened, sort, genres, directors, duration, exclude_special_screenings, special, date, date_to, theaters, near, radius_km, screening_summary, include_ended, facets, page, page_size."},
 		{"showtimes empty date", "/api/v1/movies/tmdb-film-42/showtimes?date=", "Le paramètre date est requis."},
-		{"showtimes scopes", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&city=Lille&theaters=ugc-25", "Les paramètres city et theaters sont mutuellement exclusifs."},
+		{"showtimes scopes", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&city=Lille&theaters=ugc-25", "Les paramètres city, theaters et near sont mutuellement exclusifs."},
 		{"showtimes unknown theater", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&theaters=inconnu", "Le paramètre theaters ne contient aucun identifiant de cinéma connu."},
-		{"slot duplicate scopes", "/api/v1/search/slot?city=Lille&theaters=ugc-25&date=2026-08-15&start_after=12:00&finish_before=15:00", "Les paramètres city et theaters sont mutuellement exclusifs."},
+		{"slot duplicate scopes", "/api/v1/search/slot?city=Lille&theaters=ugc-25&date=2026-08-15&start_after=12:00&finish_before=15:00", "Les paramètres city, theaters et near sont mutuellement exclusifs."},
 		{"slot empty theater", "/api/v1/search/slot?theaters=&date=2026-08-15&start_after=12:00&finish_before=15:00", "Le paramètre theaters contient un identifiant de cinéma vide."},
 		{"slot unknown theater", "/api/v1/search/slot?theaters=inconnu&date=2026-08-15&start_after=12:00&finish_before=15:00", "Le paramètre theaters ne contient aucun identifiant de cinéma connu."},
 		{"slot empty format", "/api/v1/search/slot?city=Lille&date=2026-08-15&start_after=12:00&finish_before=15:00&format=", "Le paramètre format doit être ALL, 2D, 3D, IMAX, DOLBY, SCREENX, LASER_ULTRA, 4DX, ICE ou INFINITY_VISION."},

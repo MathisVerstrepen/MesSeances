@@ -32,70 +32,17 @@ const pages = [
   },
 ]
 
-const endpoints = [
-  {
-    path: '/api/v1/cities',
-    description: 'Villes couvertes et leurs cinémas (slug, id, chaîne).',
-  },
-  {
-    path: '/api/v1/cities/{slug}',
-    description: 'Cinémas d’une ville et films qui y sont programmés.',
-  },
-  {
-    path: '/api/v1/cities/{slug}/programme',
-    description:
-      'Films d’une ville et leurs séances par cinéma : date, days (1 à 7), selection (nouveautés, classiques).',
-  },
-  {
-    path: '/api/v1/theaters',
-    description: 'Annuaire des cinémas ; filtres city et chain.',
-  },
-  {
-    path: '/api/v1/theaters/{slug}/showtimes',
-    description: 'Séances d’un cinéma ; paramètre date.',
-  },
-  {
-    path: '/api/v1/timeline',
-    description:
-      'Séances de plusieurs cinémas pour une date ; date et theaters obligatoires (100 cinémas au plus).',
-  },
-  {
-    path: '/api/v1/movies',
-    description:
-      'Catalogue et recherche de films ; paramètres search, sort, special (films avec une séance spéciale, mêmes valeurs que la recherche par créneau), page, page_size.',
-  },
-  {
-    path: '/api/v1/movies/{slug}',
-    description:
-      'Fiche d’un film : titre, affiche, synopsis, réalisateurs et dates de séance.',
-  },
-  {
-    path: '/api/v1/movies/{slug}/showtimes',
-    description:
-      'Séances d’un film ; paramètres date (sans elle, aujourd’hui ou le prochain jour de séance), city ou theaters.',
-  },
-  {
-    path: '/api/v1/search/slot',
-    description:
-      'Séances dans un créneau ; date, start_after, finish_before, et city ou theaters (100 cinémas au plus). special=any ne garde que les séances spéciales, ou un seul type : advance_screening, film_team, debate, cine_club, relaxed, cine_concert, film_lecture, surprise, ou les programmes classics (classiques et cultes) et young_audience (jeune public).',
-  },
-  {
-    path: '/api/v1/movies/upcoming',
-    description: 'Prochaines sorties en salle.',
-  },
-]
-
 useSeoMeta({
-  title: 'Agents IA et API - MesSeances',
+  title: 'Guide pour agents IA - MesSeances',
   description:
-    'Comment un agent IA ou un développeur peut lire les séances de MesSeances : pages par ville, versions Markdown, API JSON publique et spécification OpenAPI.',
+    'Comment un agent IA peut lire les séances de MesSeances : pages par ville, versions Markdown, llms.txt et API JSON publique.',
   robots: 'index,follow',
 })
 useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
 </script>
 
 <template>
-  <LegalPageLayout eyebrow="Agents IA et développeurs" title="Agents IA et API">
+  <LegalPageLayout eyebrow="Développeurs" title="Agents IA">
     <section class="legal-section" aria-labelledby="agents-start-heading">
       <h2 id="agents-start-heading">Par où commencer</h2>
       <p>
@@ -133,24 +80,13 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="agents-api-heading">
       <h2 id="agents-api-heading">API JSON publique</h2>
       <p>
-        Requêtes <code>GET</code> sans authentification, réponses en JSON. La
-        spécification OpenAPI 3.1 décrit chaque paramètre et chaque réponse :
-        <a :href="`${site}/api/v1/openapi.json`"
-          >{{ site }}/api/v1/openapi.json</a
-        >.
-      </p>
-      <dl class="legal-list">
-        <div v-for="endpoint in endpoints" :key="endpoint.path">
-          <dt><code>{{ endpoint.path }}</code></dt>
-          <dd>{{ endpoint.description }}</dd>
-        </div>
-      </dl>
-      <p>
-        Les lectures coûteuses sont limitées à environ une requête par seconde
-        par client, avec une rafale de 20. Au-delà, l’API répond
-        <code>429</code>
-        avec un en-tête <code>Retry-After</code>. Les erreurs ont la forme
-        <code>{ "error": { "code": "...", "message": "..." }}</code>.
+        Requêtes <code>GET</code> sans authentification, réponses en JSON. Les
+        routes sont décrites dans
+        <a :href="`${site}/llms.txt`">llms.txt</a>
+        et dans la
+        <a :href="`${site}/api/v1/openapi.json`">spécification OpenAPI</a>. Les
+        exemples, les conditions d’utilisation et la référence complète sont sur
+        la page <NuxtLink to="/developpeurs">API publique</NuxtLink>.
       </p>
     </section>
 
@@ -163,8 +99,8 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         </li>
         <li>
           Slugs : ville en minuscules sans accents (<code>lille</code>,
-          <code>paris</code>), film <code>film- { n}</code>, cinéma
-          <code>{ chaîne}- { identifiant}</code>.
+          <code>paris</code>), film <code v-text="'film-{n}'"></code>, cinéma
+          <code v-text="'{chaîne}-{identifiant}'"></code>.
         </li>
         <li>
           Versions : <LanguageText text="VF" /> version française,

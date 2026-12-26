@@ -21,12 +21,21 @@ type Record struct {
 	Revision            int64
 	Key                 string
 	Width, Height, Size int
+	Focus               Focus
 }
+
+// samePhoto ignores the framing point, which may change while bytes are read.
+func (r Record) samePhoto(other Record) bool {
+	r.Focus, other.Focus = Focus{}, Focus{}
+	return r == other
+}
+
 type Image struct {
 	URL       string `json:"url"`
 	Width     int    `json:"width"`
 	Height    int    `json:"height"`
 	SizeBytes int    `json:"size_bytes"`
+	Focus     Focus  `json:"focus,omitzero"`
 }
 type Result struct {
 	ImageRevision int64  `json:"image_revision"`
@@ -41,6 +50,7 @@ type Theater struct {
 	Address           string `json:"address"`
 	PostalCode        string `json:"postal_code"`
 	City              string `json:"city"`
+	UpcomingShowtimes int    `json:"upcoming_showtimes"`
 	Result
 }
 type Inventory struct {
@@ -51,13 +61,18 @@ type Inventory struct {
 	ImportsEnabled bool      `json:"imports_enabled"`
 }
 
+// ListQuery reads one page, or every match when All is set without a page.
 type ListQuery struct {
 	Limit, Offset    int
 	Search, Provider string
+	All              bool
 }
 
 func (q ListQuery) Valid() bool {
-	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || !utf8.ValidString(q.Search) || utf8.RuneCountInString(q.Search) > 1024 || strings.TrimSpace(q.Search) != q.Search || strings.ContainsFunc(q.Search, unicode.IsControl) {
+	if q.All && (q.Limit != 0 || q.Offset != 0) || !q.All && (q.Limit < 1 || q.Limit > 100 || q.Offset < 0) {
+		return false
+	}
+	if !utf8.ValidString(q.Search) || utf8.RuneCountInString(q.Search) > 1024 || strings.TrimSpace(q.Search) != q.Search || strings.ContainsFunc(q.Search, unicode.IsControl) {
 		return false
 	}
 	return q.Provider == "" || schedule.IsSourceProvider(schedule.Provider(q.Provider))
@@ -71,6 +86,7 @@ type Repository interface {
 	CurrentImages(context.Context) (map[string]PublicImage, error)
 	Save(context.Context, Identity, int64, Record) (Record, string, error)
 	Remove(context.Context, Identity, int64) (Record, string, error)
+	SetFocus(context.Context, Identity, int64, Focus) (Record, error)
 	References(context.Context, []string) (map[string]bool, error)
 }
 type Service struct {
@@ -93,7 +109,7 @@ func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }
 func result(id Identity, r Record) Result {
 	out := Result{ImageRevision: r.Revision}
 	if r.Key != "" {
-		out.Image = &Image{URL: "/api/v1/admin/theaters/" + url.PathEscape(id.Provider) + "/" + url.PathEscape(id.ProviderTheaterID) + "/image/" + strconv.FormatInt(r.Revision, 10), Width: r.Width, Height: r.Height, SizeBytes: r.Size}
+		out.Image = &Image{URL: "/api/v1/admin/theaters/" + url.PathEscape(id.Provider) + "/" + url.PathEscape(id.ProviderTheaterID) + "/image/" + strconv.FormatInt(r.Revision, 10), Width: r.Width, Height: r.Height, SizeBytes: r.Size, Focus: r.Focus}
 	}
 	return out
 }
@@ -115,7 +131,11 @@ func (s *Service) List(ctx context.Context, q ListQuery) (Inventory, error) {
 	if items == nil {
 		items = []Theater{}
 	}
-	return Inventory{Items: items, Limit: q.Limit, Offset: q.Offset, Total: total, ImportsEnabled: s.importer != nil}, nil
+	limit := q.Limit
+	if q.All {
+		limit = len(items)
+	}
+	return Inventory{Items: items, Limit: limit, Offset: q.Offset, Total: total, ImportsEnabled: s.importer != nil}, nil
 }
 func (s *Service) check(ctx context.Context, id Identity, expected int64) error {
 	if !validIdentity(id) || expected < 0 || expected > MaxRevision {
@@ -134,9 +154,17 @@ func (s *Service) check(ctx context.Context, id Identity, expected int64) error 
 	return nil
 }
 
+// UploadInput is one decoded upload request. Focus is optional.
+type UploadInput struct {
+	ExpectedRevision int64
+	Bytes            []byte
+	ContentType      string
+	Focus            Focus
+}
+
 // Upload admits before HTTP parsing. The callback returns strict framing plus
 // revision and bytes, allowing multipart fields in either order without spooling.
-func (s *Service) Upload(ctx context.Context, id Identity, read func() (int64, []byte, string, error)) (Result, error) {
+func (s *Service) Upload(ctx context.Context, id Identity, read func() (UploadInput, error)) (Result, error) {
 	if !s.available() {
 		return Result{}, ErrStorage
 	}
@@ -153,14 +181,14 @@ func (s *Service) Upload(ctx context.Context, id Identity, read func() (int64, [
 		return Result{}, err
 	}
 	defer release()
-	expected, b, media, err := read()
+	input, err := read()
 	if err != nil {
 		return Result{}, err
 	}
-	if err = s.check(ctx, id, expected); err != nil {
+	if err = s.check(ctx, id, input.ExpectedRevision); err != nil {
 		return Result{}, err
 	}
-	return s.normalizeAndSave(ctx, id, expected, b, media)
+	return s.normalizeAndSave(ctx, id, input)
 }
 func (s *Service) Import(ctx context.Context, id Identity, expected int64, raw string) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -183,13 +211,13 @@ func (s *Service) Import(ctx context.Context, id Identity, expected int64, raw s
 	if err != nil {
 		return Result{}, err
 	}
-	return s.normalizeAndSave(ctx, id, expected, b, media)
+	return s.normalizeAndSave(ctx, id, UploadInput{ExpectedRevision: expected, Bytes: b, ContentType: media})
 }
-func (s *Service) normalizeAndSave(ctx context.Context, id Identity, expected int64, b []byte, media string) (Result, error) {
-	if expected == MaxRevision {
+func (s *Service) normalizeAndSave(ctx context.Context, id Identity, input UploadInput) (Result, error) {
+	if input.ExpectedRevision == MaxRevision {
 		return Result{}, ErrStorage
 	}
-	photo, err := Normalize(ctx, b, media)
+	photo, err := Normalize(ctx, input.Bytes, input.ContentType)
 	if err != nil {
 		return Result{}, err
 	}
@@ -207,7 +235,7 @@ func (s *Service) normalizeAndSave(ctx context.Context, id Identity, expected in
 	if err != nil {
 		return Result{}, err
 	}
-	r, old, err := s.repo.Save(ctx, id, expected, Record{Key: key, Width: photo.Width, Height: photo.Height, Size: len(photo.Bytes)})
+	r, old, err := s.repo.Save(ctx, id, input.ExpectedRevision, Record{Key: key, Width: photo.Width, Height: photo.Height, Size: len(photo.Bytes), Focus: input.Focus})
 	// No destructive cleanup after a rejected or ambiguous commit.
 	if err != nil {
 		return Result{}, err
@@ -231,6 +259,21 @@ func (s *Service) Remove(ctx context.Context, id Identity, expected int64) (Resu
 		return Result{}, err
 	}
 	s.removeOld(old)
+	return result(id, r), nil
+}
+
+// SetFocus stores the framing point of the current photo, or clears it with the
+// zero value. The revision does not change.
+func (s *Service) SetFocus(ctx context.Context, id Identity, expected int64, focus Focus) (Result, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := s.check(ctx, id, expected); err != nil {
+		return Result{}, err
+	}
+	r, err := s.repo.SetFocus(ctx, id, expected, focus)
+	if err != nil {
+		return Result{}, err
+	}
 	return result(id, r), nil
 }
 func (s *Service) removeOld(key string) {
@@ -265,7 +308,7 @@ func (s *Service) Read(ctx context.Context, id Identity, revision int64) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	if current != r {
+	if !current.samePhoto(r) {
 		return nil, ErrImageNotFound
 	}
 	return b, nil

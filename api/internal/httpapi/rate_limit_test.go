@@ -387,6 +387,22 @@ func TestInternalVisitorsGetSeparateBudgetsUnderAGlobalCeiling(t *testing.T) {
 		}
 	}
 	assertRateLimited(t, requestFrom(t, handler, http.MethodGet, target, "172.18.0.2:1234", visitor("198.51.100.200")), "1")
+
+	// The alert on the shared budget reads these figures: direct calls stay out.
+	if response := requestFrom(t, handler, http.MethodGet, target, "198.51.100.9:1234", nil); response.Code != http.StatusOK {
+		t.Fatalf("direct status=%d", response.Code)
+	}
+	metrics := requestFrom(t, handler, http.MethodGet, "/metrics", "172.18.0.2:1234", nil).Body.String()
+	for _, expected := range []string{
+		`messeances_internal_reads_total{result="allowed"} 320`,
+		`messeances_internal_reads_total{result="visitor_limited"} 3`,
+		`messeances_internal_reads_total{result="global_limited"} 1`,
+		`messeances_internal_read_limit_per_second 40`,
+	} {
+		if !strings.Contains(metrics, expected+"\n") {
+			t.Fatalf("missing %q in metrics", expected)
+		}
+	}
 }
 
 func TestInternalVisitorAddressNeedsAValidTokenAndAPlainAddress(t *testing.T) {

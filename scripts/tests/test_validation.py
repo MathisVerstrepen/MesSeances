@@ -1181,7 +1181,7 @@ class CommandContractTests(unittest.TestCase):
         args, cwd = v.check_command(ROOT, ROOT / "tmp/synthetic", "go-integration")
         self.assertEqual(cwd, ROOT / "api")
         self.assertEqual(args[args.index("--") + 1:], ["-tags=nodynamic", *v.INTEGRATION_PACKAGES, "-run", "Integration$", "-count=1"])
-        self.assertEqual(len(v.INTEGRATION_PACKAGES), 12)
+        self.assertEqual(len(v.INTEGRATION_PACKAGES), 13)
 
     def test_cli_usage_errors_no_arbitrary_execution(self):
         for args in (["run", "--check", "shell"], ["run", "--browser-accounts"], ["run", "--go-run", "Rating"], ["run", "--check", "go-integration", "--go-run", "Rating"], ["run", "--check", "go-unit", "--go-package", "./../elsewhere"], ["run", "--check", "go-unit", "--go-package", "/tmp/foo"], ["run", "--command", CANARY], ["preflight", "--disposable-database"], ["run", "--disposable-database"], ["run", "--check", "go-unit", "--disposable-database"]):

@@ -38,7 +38,7 @@ func TestNewAPIHandlerWiresSitemapObserver(t *testing.T) {
 	secret := strings.Repeat("a", 64)
 	config := runtimeconfig.Config{}
 	config.Internal.SharedSecret = secret
-	handler := newAPIHandler(nil, config, httpapi.AdminOptions{}, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, testSitemapObserver{}, nil)
+	handler := newAPIHandler(nil, config, httpapi.AdminOptions{}, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, testSitemapObserver{}, nil, nil)
 	response := httptest.NewRecorder()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/sitemap-data", nil)
 	request.Header.Set("X-Messeances-Internal-Token", secret)
@@ -77,7 +77,7 @@ func (testActivityReader) ActivityPreview(context.Context, []string, []string) (
 }
 
 func TestAPIActivityRuntimeInjection(t *testing.T) {
-	handler := newAPIHandler(nil, runtimeconfig.Config{}, httpapi.AdminOptions{}, nil, nil, nil, testActivityReader{}, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil)
+	handler := newAPIHandler(nil, runtimeconfig.Config{}, httpapi.AdminOptions{}, nil, nil, nil, testActivityReader{}, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil, nil)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/theaters/ugc-25/activity", nil))
 	if response.Code != 200 || response.Header().Get("Cache-Control") != "no-store" {
@@ -102,7 +102,7 @@ func TestAPIHistoryRuntimeInjection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	handler := newAPIHandler(nil, runtimeconfig.Config{}, httpapi.AdminOptions{}, nil, testHistoryReader{}, cache, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil)
+	handler := newAPIHandler(nil, runtimeconfig.Config{}, httpapi.AdminOptions{}, nil, testHistoryReader{}, cache, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil, nil)
 	for _, path := range []string{"/api/v1/statistics/history", "/api/v1/statistics/history?period=next7", "/api/v1/statistics/history?period=next30", "/api/v1/statistics/history?period=week", "/api/v1/statistics/history?period=all", "/api/v1/statistics/history?date=2026-01-01", "/api/v1/statistics/history/options?kind=city"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
@@ -135,6 +135,10 @@ func (testSnapshotWriter) Replace(context.Context, []schedule.Dataset) (schedule
 
 func (testGeocodingStore) Select(context.Context) ([]geocoding.Theater, error) {
 	return nil, nil
+}
+
+func (testGeocodingStore) KeepManualAddresses(context.Context, []geocoding.Location) error {
+	return nil
 }
 
 func (testGeocodingStore) Save(context.Context, *geocoding.Location, geocoding.Location) (bool, error) {
@@ -317,7 +321,7 @@ func TestCanonicalStartupOriginReachesAdminAuthAndCORS(t *testing.T) {
 		t.Fatalf("admin options manager=%v err=%v", manager, err)
 	}
 	adminOptions.Now = time.Now
-	handler := newAPIHandler(nil, cfg, adminOptions, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil)
+	handler := newAPIHandler(nil, cfg, adminOptions, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil, nil)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/admin/login", strings.NewReader(`{"password":"password"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", cfg.Server.Origin)
@@ -333,7 +337,7 @@ func TestNewAPIHandlerWiresInternalSharedSecret(t *testing.T) {
 	var cfg runtimeconfig.Config
 	cfg.Server.Origin = "http://localhost:3000"
 	cfg.Internal.SharedSecret = secret
-	handler := newAPIHandler(nil, cfg, httpapi.AdminOptions{}, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil)
+	handler := newAPIHandler(nil, cfg, httpapi.AdminOptions{}, nil, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil, nil)
 	target := "/api/v1/internal/movies/tmdb-film-42/showtimes-bundle?date=2026-08-15&city=Paris"
 
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
@@ -456,9 +460,32 @@ func TestUpcomingRuntimeAvailabilityWithoutProxiesIntegration(t *testing.T) {
 }
 
 func TestAPIStartupBuildsTheaterLocationControllerWithoutProviderClient(t *testing.T) {
-	controller := newTheaterLocationController(nil, func() time.Time { return time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC) })
+	controller := newTheaterLocationController(nil, nil, func() time.Time { return time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC) })
 	if controller == nil {
 		t.Fatal("theater location controller was not wired")
+	}
+}
+
+type syncExecutorFunc func() error
+
+func (f syncExecutorFunc) Run(context.Context, synccontrol.Target, synccontrol.Window) (map[synccontrol.Target]synccontrol.ProviderOutcome, error) {
+	return map[synccontrol.Target]synccontrol.ProviderOutcome{synccontrol.TargetUGC: {}}, f()
+}
+
+func TestSynchronizationsAskForGeocodingWithoutChangingTheirResult(t *testing.T) {
+	failure := errors.New("enrichment failed after publication")
+	for _, want := range []error{nil, failure} {
+		requests := 0
+		executor := geocodingAfterSync{Executor: syncExecutorFunc(func() error {
+			if requests != 0 {
+				t.Fatal("geocoding asked before the synchronization ended")
+			}
+			return want
+		}), request: func() { requests++ }}
+		outcomes, err := executor.Run(t.Context(), synccontrol.TargetUGC, synccontrol.Window{})
+		if !errors.Is(err, want) || len(outcomes) != 1 || requests != 1 {
+			t.Fatalf("outcomes=%v err=%v requests=%d", outcomes, err, requests)
+		}
 	}
 }
 
@@ -490,7 +517,7 @@ func TestNewAPIHandlerWiresShortlinkServiceSeparatelyFromAdmin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := newAPIHandler(nil, cfg, httpapi.AdminOptions{}, testShortlinkService{}, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil)
+	handler := newAPIHandler(nil, cfg, httpapi.AdminOptions{}, testShortlinkService{}, nil, nil, nil, httpapi.ReadinessOptions{}, nil, nil, nil, nil, nil, nil)
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/shortlinks", strings.NewReader(`{"target":"/"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", cfg.Server.Origin)

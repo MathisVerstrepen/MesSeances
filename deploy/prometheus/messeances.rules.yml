@@ -32,6 +32,18 @@ groups:
         annotations:
           summary: Schedule reload is close to its time limit
           description: "Loading the schedule took {{ $value | humanizeDuration }}, over 70% of the limit. Past the limit, the schedule stops updating."
+      # Past the shared limit, pages that are not cached answer 503 to everyone.
+      # Reads refused to a single busy visitor are left out: they never reach it.
+      - alert: MesseancesPageReadsNearLimit
+        expr: >-
+          sum by (instance) (rate(messeances_internal_reads_total{result=~"allowed|global_limited"}[5m]))
+          > 0.5 * max by (instance) (messeances_internal_read_limit_per_second)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Site pages are close to their shared API read limit
+          description: "Pages need {{ $value | printf \"%.0f\" }} API reads per second, over 50% of the limit. Past the limit, uncached pages answer 503."
       # The standby hides a failed web from visitors: only this alert shows it.
       - alert: MesseancesWebInstanceDown
         expr: up{job="messeances-web"} == 0

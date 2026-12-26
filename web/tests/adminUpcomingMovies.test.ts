@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { useAdminUpcomingMovies } from '../app/composables/useAdminUpcomingMovies.ts'
 import {
@@ -11,20 +11,39 @@ import type {
   AdminUpcomingMovie,
   AdminUpcomingMoviesQuery,
   AdminUpcomingMoviesResponse,
-  UpcomingReviewDecision,
+  AdminUpcomingMoviesSummary,
 } from '../app/types/api.ts'
 import {
+  adjustedUpcomingSummary,
+  chosenDecision,
   frenchReleaseTypeLabels,
   normalizeUpcomingReviewSearch,
   parseUpcomingReviewRoute,
   upcomingReviewApiQuery,
   upcomingReviewFilters,
+  upcomingReviewGroups,
   upcomingReviewReasonLabels,
   upcomingReviewRouteQuery,
-  upcomingReviewVisibility,
+  upcomingReviewReasons,
+  type UpcomingReviewRouteState,
 } from '../app/utils/adminUpcomingMovies.ts'
 
-const state = { filter: 'needs_review', q: '', page: 1 } as const
+const state: UpcomingReviewRouteState = {
+  filter: 'needs_review',
+  q: '',
+  group: null,
+  short: false,
+  reason: null,
+  page: 1,
+}
+const noScreenings: AdminUpcomingMovie['screenings'] = {
+  total: 0,
+  theaters: 0,
+  upcoming: 0,
+  upcoming_advance: 0,
+  first_date: null,
+  last_date: null,
+}
 function movie(
   overrides: Partial<AdminUpcomingMovie> = {},
 ): AdminUpcomingMovie {
@@ -50,6 +69,13 @@ function movie(
     reason_codes: ['limited_only', 'single_screening_note'],
     decision: 'unreviewed',
     revision: 1,
+    group: 'unscreened',
+    runtime_minutes: 25,
+    genres: ['Documentaire'],
+    directors: ['Autrice'],
+    original_language: 'fr',
+    overview: null,
+    screenings: noScreenings,
     ...overrides,
   }
 }
@@ -57,7 +83,27 @@ function response(
   items = [movie()],
   total = items.length,
 ): AdminUpcomingMoviesResponse {
-  return { items, total, limit: 50, offset: 0 }
+  return { items, total, limit: 50, offset: 0, summary: summary() }
+}
+function summary(): AdminUpcomingMoviesSummary {
+  return {
+    last_sync_at: '2026-12-23T23:32:00Z',
+    filters: {
+      needs_review: 3,
+      pending_assessment: 0,
+      approved: 31,
+      excluded: 0,
+      all: 577,
+    },
+    groups: { upcoming: 1, screened: 0, unscreened: 2, undated: 0 },
+    short: 2,
+    reasons: {
+      limited_only: 3,
+      non_theatrical_before_or_same_day: 0,
+      broadcaster_theatrical_note: 0,
+      single_screening_note: 1,
+    },
+  }
 }
 function failure(status: number, code = 'unknown') {
   return { status, data: { error: { code, message: 'private diagnostic' } } }
@@ -87,6 +133,11 @@ test('route defaults, five filters, canonical search and bounded pagination matc
     assert.deepEqual(upcomingReviewApiQuery(parsed), {
       filter: value,
       search: '42',
+      group: undefined,
+      short: undefined,
+      reason: undefined,
+      sort: 'group',
+      summary: true,
       limit: 50,
       offset: 50,
     })
@@ -135,37 +186,82 @@ test('route defaults, five filters, canonical search and bounded pagination matc
   )
 })
 
-test('labels preserve evidence meaning and visibility never infers exclusion from reasons', () => {
+test('group, runtime and signal criteria have canonical URLs and reach the API', () => {
+  const query = { group: 'screened', short: '1', signal: 'limited_only' }
+  const parsed = parseUpcomingReviewRoute(query)
+  assert.deepEqual(parsed, {
+    ...state,
+    group: 'screened',
+    short: true,
+    reason: 'limited_only',
+  })
+  assert.deepEqual(upcomingReviewRouteQuery(parsed), query)
+  const api = upcomingReviewApiQuery(parsed)
+  assert.equal(api.group, 'screened')
+  assert.equal(api.short, true)
+  assert.equal(api.reason, 'limited_only')
+  assert.deepEqual(
+    parseUpcomingReviewRoute({ group: 'other', short: 'true', signal: 'x' }),
+    state,
+  )
+})
+
+test('labels cover every signal, date and group', () => {
   assert.equal(Object.keys(upcomingReviewReasonLabels).length, 4)
+  assert.deepEqual(
+    [...upcomingReviewReasons].sort(),
+    Object.keys(upcomingReviewReasonLabels).sort(),
+  )
   assert.equal(frenchReleaseTypeLabels[1], 'Première')
-  assert.equal(frenchReleaseTypeLabels[6], 'Télévision')
-  assert.equal(upcomingReviewVisibility(movie()), 'Visible')
-  assert.equal(
-    upcomingReviewVisibility(
-      movie({ assessment_status: 'pending', reason_codes: [] }),
-    ),
-    'Visible',
+  assert.equal(frenchReleaseTypeLabels[6], 'TV')
+  assert.deepEqual(
+    upcomingReviewGroups.map((group) => group.value),
+    ['upcoming', 'screened', 'unscreened', 'undated'],
   )
-  assert.equal(
-    upcomingReviewVisibility(
-      movie({
-        decision: 'excluded',
-        publicly_visible: false,
-        in_window: false,
-      }),
-    ),
-    'Exclu',
+})
+
+test('counts follow the decisions taken since the list was read', () => {
+  const film = movie()
+  const decided = adjustedUpcomingSummary(
+    summary(),
+    [{ movie: film, counted: 'unreviewed', decision: 'excluded' }],
+    'needs_review',
   )
-  assert.equal(
-    upcomingReviewVisibility(
-      movie({
-        decision: 'approved',
-        publicly_visible: false,
-        in_window: false,
-      }),
-    ),
-    'Hors de la liste',
+  assert.equal(decided.filters.needs_review, 2)
+  assert.equal(decided.filters.excluded, 1)
+  assert.equal(decided.filters.all, 577)
+  assert.equal(decided.groups.unscreened, 1)
+  assert.equal(decided.short, 1)
+  assert.equal(decided.reasons.single_screening_note, 0)
+  // On « Toutes » the film stays listed: only the tabs change.
+  const everywhere = adjustedUpcomingSummary(
+    summary(),
+    [{ movie: film, counted: 'unreviewed', decision: 'approved' }],
+    'all',
   )
+  assert.equal(everywhere.filters.approved, 32)
+  assert.deepEqual(everywhere.groups, summary().groups)
+  // A film without signal never joins the review.
+  const quiet = adjustedUpcomingSummary(
+    summary(),
+    [
+      {
+        movie: movie({ reason_codes: [] }),
+        counted: 'approved',
+        decision: 'unreviewed',
+      },
+    ],
+    'approved',
+  )
+  assert.equal(quiet.filters.needs_review, 3)
+  assert.equal(quiet.filters.approved, 30)
+})
+
+test('the active choice pressed again gives the film back to the review', () => {
+  assert.equal(chosenDecision('unreviewed', 'approved'), 'approved')
+  assert.equal(chosenDecision('excluded', 'approved'), 'approved')
+  assert.equal(chosenDecision('approved', 'approved'), 'unreviewed')
+  assert.equal(chosenDecision('excluded', 'excluded'), 'unreviewed')
 })
 
 test('GET and PATCH use exact routes, credentials, abortable reads and no retry or extra fields', async () => {
@@ -245,7 +341,7 @@ test('stale GET success or error cannot replace newer rows and disposal aborts r
     if (reject) old.reject(failure(500))
     else old.resolve(response([movie({ title: 'Old' })]))
     await first
-    assert.equal(review.items.value[0]?.title, 'Latest')
+    assert.equal(review.rows.value[0]?.movie.title, 'Latest')
     assert.equal(review.error.value, '')
     review.dispose()
   }
@@ -269,193 +365,351 @@ test('stale GET success or error cannot replace newer rows and disposal aborts r
   assert.equal(review.loaded.value, false)
 })
 
-test('canonical poster values survive list and decision refresh without extra movie reads', async () => {
-  for (const poster_url of [
-    null,
-    'https://image.tmdb.org/t/p/w500/poster.jpg',
-    'https://messeances.fr/uploads/manual-poster.webp',
-  ]) {
-    let reads = 0
-    const review = useAdminUpcomingMovies(
-      {
-        adminUpcomingMovies: async () => {
-          reads += 1
-          return response([
-            movie({
-              poster_url,
-              decision: reads > 1 ? 'approved' : 'unreviewed',
-            }),
-          ])
-        },
-        adminSetUpcomingDecision: async () =>
-          movie({ poster_url, decision: 'approved', revision: 2 }),
+// Films decided in the background, one request at a time.
+function harness(
+  films: AdminUpcomingMovie[],
+  options: {
+    decide?: (
+      id: number,
+      input: AdminSetUpcomingDecisionRequest,
+    ) => Promise<AdminUpcomingMovie>
+    list?: (
+      query: AdminUpcomingMoviesQuery,
+      read: number,
+    ) => Promise<AdminUpcomingMoviesResponse>
+    clamp?: (page: number) => Promise<void>
+  } = {},
+) {
+  const server = new Map(films.map((film) => [film.tmdb_id, film]))
+  const reads: AdminUpcomingMoviesQuery[] = []
+  const edits: Array<[number, string, number]> = []
+  const review = useAdminUpcomingMovies(
+    {
+      adminUpcomingMovies: (query) => {
+        reads.push(query)
+        return options.list
+          ? options.list(query, reads.length)
+          : Promise.resolve(response([...server.values()]))
       },
-      async () => {},
-    )
-    await review.load({ ...state, filter: 'all' })
-    assert.equal(review.items.value[0]?.poster_url, poster_url)
-    await review.decide(review.items.value[0]!, 'approved')
-    assert.equal(reads, 2)
-    assert.equal(review.items.value[0]?.poster_url, poster_url)
-    review.dispose()
-  }
+      adminSetUpcomingDecision: async (id, input) => {
+        edits.push([id, input.decision, input.expected_revision])
+        if (options.decide) return options.decide(id, input)
+        const film = {
+          ...server.get(id)!,
+          decision: input.decision,
+          revision: input.expected_revision + 1,
+        }
+        server.set(id, film)
+        return film
+      },
+    },
+    options.clamp ?? (async () => {}),
+  )
+  const shown = (id: number) =>
+    review.rows.value.find((row) => row.movie.tmdb_id === id)
+  return { review, reads, edits, server, shown }
+}
+const settled = async () => {
+  for (let turn = 0; turn < 20; turn += 1) await Promise.resolve()
+}
+const three = () => [
+  movie({ tmdb_id: 1, title: 'Un', revision: 4 }),
+  movie({ tmdb_id: 2, title: 'Deux' }),
+  movie({ tmdb_id: 3, title: 'Trois' }),
+]
+
+test('a decision shows at once, is sent with the displayed revision and does not reload the list', async () => {
+  const answer = deferred<AdminUpcomingMovie>()
+  const { review, reads, edits, shown } = harness(three(), {
+    decide: () => answer.promise,
+  })
+  await review.load()
+  assert.equal(review.decide([1], 'unreviewed'), false, 'already so')
+  assert.equal(review.decide([1], 'approved'), true)
+  assert.equal(shown(1)?.decision, 'approved')
+  assert.equal(shown(1)?.state, 'sending')
+  assert.equal(review.unsaved.value, 1)
+  assert.equal(review.summary.value?.filters.needs_review, 2)
+  assert.equal(review.summary.value?.filters.approved, 32)
+  assert.deepEqual(edits, [[1, 'approved', 4]])
+  answer.resolve(movie({ tmdb_id: 1, decision: 'approved', revision: 5 }))
+  await settled()
+  assert.equal(review.unsaved.value, 0)
+  assert.equal(shown(1)?.movie.revision, 5)
+  assert.equal(review.rows.value.length, 3, 'the row stays until the next read')
+  assert.equal(reads.length, 1)
+  review.dispose()
 })
 
-test('all three decisions send displayed revision, suppress duplicates/no-ops and reload totals', async () => {
-  for (const decision of ['approved', 'excluded', 'unreviewed'] as const) {
-    const edit = deferred<AdminUpcomingMovie>()
-    let reads = 0
-    let edits = 0
-    const initial = movie({
-      revision: 8,
-      decision: decision === 'unreviewed' ? 'excluded' : 'unreviewed',
-    })
-    const review = useAdminUpcomingMovies(
-      {
-        adminUpcomingMovies: async () => {
-          reads += 1
-          return response(reads === 1 ? [initial] : [])
-        },
-        adminSetUpcomingDecision: (id, input) => {
-          edits += 1
-          assert.equal(id, 42)
-          assert.deepEqual(input, { decision, expected_revision: 8 })
-          return edit.promise
-        },
-      },
-      async () => {},
-    )
-    await review.load()
-    await review.decide(initial, initial.decision)
-    assert.equal(edits, 0)
-    const saving = review.decide(initial, decision)
-    await review.decide(initial, decision)
-    assert.equal(review.canMutate.value, false)
-    assert.equal(edits, 1)
-    edit.resolve(movie({ decision, revision: 9 }))
-    await saving
-    assert.equal(reads, 2)
-    assert.equal(review.total.value, 0)
-    assert.equal(review.items.value.length, 0)
-    assert.notEqual(review.message.value, '')
-    review.dispose()
-  }
+test('decisions are sent one at a time and the latest wins for a film', async () => {
+  const answers = [
+    deferred<AdminUpcomingMovie>(),
+    deferred<AdminUpcomingMovie>(),
+    deferred<AdminUpcomingMovie>(),
+  ]
+  let sent = 0
+  const { review, edits, shown } = harness(three(), {
+    decide: () => answers[sent++]!.promise,
+  })
+  await review.load()
+  review.decide([1], 'approved')
+  review.decide([2], 'approved')
+  review.decide([1], 'excluded')
+  review.decide([3], 'excluded')
+  // Taken back before being sent: nothing to send.
+  review.undo()
+  assert.equal(edits.length, 1)
+  answers[0]!.resolve(movie({ tmdb_id: 1, decision: 'approved', revision: 5 }))
+  await settled()
+  assert.deepEqual(edits.at(-1), [1, 'excluded', 5])
+  answers[1]!.resolve(movie({ tmdb_id: 1, decision: 'excluded', revision: 6 }))
+  await settled()
+  assert.deepEqual(edits.at(-1), [2, 'approved', 1])
+  answers[2]!.resolve(movie({ tmdb_id: 2, decision: 'approved', revision: 2 }))
+  await settled()
+  assert.equal(edits.length, 3)
+  assert.equal(shown(1)?.decision, 'excluded')
+  assert.equal(shown(3)?.decision, 'unreviewed')
+  assert.equal(review.unsaved.value, 0)
+  review.dispose()
 })
 
-test('409 and 404 reload once, never replay mutation and retain exact safe feedback', async () => {
-  for (const status of [409, 404]) {
-    let reads = 0
-    let edits = 0
-    const review = useAdminUpcomingMovies(
-      {
-        adminUpcomingMovies: async () => {
-          reads += 1
-          return response([movie({ revision: reads })])
-        },
-        adminSetUpcomingDecision: async () => {
-          edits += 1
-          throw failure(status)
-        },
-      },
-      async () => {},
-    )
-    await review.load()
-    await review.decide(movie(), 'approved')
-    assert.equal(edits, 1)
-    assert.equal(reads, 2)
-    assert.equal(review.items.value[0]?.revision, 2)
-    assert.equal(
-      review.message.value,
-      status === 409
-        ? 'Cette évaluation a changé. La liste a été actualisée.'
-        : 'Cette sortie n’existe plus. La liste a été actualisée.',
-    )
-    review.dispose()
-  }
+test('undo takes back the last step, a whole batch at once', async () => {
+  const { review, edits, shown } = harness([
+    ...three(),
+    movie({ tmdb_id: 4, title: 'Quatre', decision: 'approved' }),
+  ])
+  await review.load()
+  review.decide([1], 'approved')
+  review.decide([1, 2, 4], 'excluded')
+  await settled()
+  assert.deepEqual(
+    review.lastStep.value?.films.map((film) => film.title),
+    ['Un', 'Deux', 'Quatre'],
+  )
+  assert.deepEqual(review.undo(), [1, 2, 4])
+  await settled()
+  assert.deepEqual(edits.slice(-3), [
+    [1, 'approved', 6],
+    [2, 'unreviewed', 2],
+    [4, 'approved', 2],
+  ])
+  assert.equal(shown(4)?.decision, 'approved')
+  assert.equal(review.lastStep.value?.films[0]?.title, 'Un')
+  review.undo()
+  await settled()
+  assert.equal(shown(1)?.decision, 'unreviewed')
+  assert.deepEqual(review.undo(), [])
+  review.dispose()
 })
 
-test('list and uncertain mutation errors preserve rows/search and require explicit read recovery', async () => {
+test('a film undone after it left the list is sent, then the list is read again', async () => {
+  const { review, reads, edits, server } = harness(three(), {
+    list: async () => {
+      const films = [...server.values()]
+      return response(films.filter((film) => film.decision === 'unreviewed'))
+    },
+  })
+  await review.load()
+  review.decide([1], 'excluded')
+  await review.load()
+  assert.equal(reads.length, 2)
+  assert.equal(review.rows.value.length, 2)
+  assert.deepEqual(review.undo(), [1])
+  await settled()
+  assert.deepEqual(edits.at(-1), [1, 'unreviewed', 5])
+  assert.equal(reads.length, 3)
+  assert.equal(review.rows.value.length, 3)
+  review.dispose()
+})
+
+test('the list is read after the decisions being sent, which it must count', async () => {
+  const answer = deferred<AdminUpcomingMovie>()
+  const { review, reads } = harness(three(), { decide: () => answer.promise })
+  await review.load()
+  review.decide([1], 'approved')
+  const reading = review.load({ ...state, filter: 'approved' })
+  await settled()
+  assert.equal(reads.length, 1)
+  assert.equal(review.decide([2], 'approved'), false, 'rows about to change')
+  answer.resolve(movie({ tmdb_id: 1, decision: 'approved', revision: 5 }))
+  await reading
+  assert.equal(reads.length, 2)
+  assert.equal(reads[1]?.filter, 'approved')
+  assert.equal(review.canDecide.value, true)
+  review.dispose()
+})
+
+test('a conflict shows the film as it is now, to decide again, and is never replayed', async () => {
+  let changed = movie({ tmdb_id: 1, title: 'Un', revision: 9 })
+  const { review, reads, edits, shown } = harness(three(), {
+    list: async (query) =>
+      query.search === '1'
+        ? response([movie({ tmdb_id: 11 }), changed])
+        : response(three()),
+    decide: async (id, input) => {
+      if (input.expected_revision !== changed.revision) throw failure(409)
+      return movie({ tmdb_id: id, decision: input.decision, revision: 10 })
+    },
+  })
+  await review.load()
+  review.decide([1], 'approved')
+  await settled()
+  assert.equal(edits.length, 1)
+  assert.deepEqual(reads[1], { filter: 'all', search: '1', limit: 50 })
+  assert.equal(shown(1)?.state, 'conflict')
+  assert.equal(shown(1)?.decision, 'unreviewed')
+  assert.equal(review.problems.value.length, 1)
+  assert.equal(review.lastStep.value, null, 'nothing to take back')
+  review.decide([1], 'approved')
+  await settled()
+  assert.deepEqual(edits.at(-1), [1, 'approved', 9])
+  assert.equal(shown(1)?.state, 'idle')
+
+  // The same decision by someone else, or an answer lost on its way.
+  changed = movie({ tmdb_id: 2, decision: 'excluded', revision: 7 })
+  review.dispose()
+  const lost = harness(three(), {
+    list: async (query) => response(query.search ? [changed] : three()),
+    decide: async () => {
+      throw failure(409)
+    },
+  })
+  await lost.review.load()
+  lost.review.decide([2], 'excluded')
+  await settled()
+  assert.equal(lost.shown(2)?.state, 'idle')
+  assert.equal(lost.shown(2)?.movie.revision, 7)
+  assert.equal(lost.review.lastStep.value?.films.length, 1)
+  lost.review.dispose()
+})
+
+test('a conflict already decided the same way is only acknowledged', async () => {
+  const { review, edits, shown } = harness(three(), {
+    list: async (query) =>
+      response(
+        query.search
+          ? [movie({ tmdb_id: 1, decision: 'excluded', revision: 9 })]
+          : three(),
+      ),
+    decide: async () => {
+      throw failure(409)
+    },
+  })
+  await review.load()
+  review.decide([1], 'approved')
+  await settled()
+  assert.equal(shown(1)?.state, 'conflict')
+  assert.equal(review.decide([1], 'excluded'), true)
+  assert.equal(shown(1)?.state, 'idle')
+  assert.equal(edits.length, 1)
+  review.dispose()
+})
+
+test('a film that no longer exists leaves the list with a notice', async () => {
+  const { review } = harness(three(), {
+    decide: async () => {
+      throw failure(404)
+    },
+  })
+  await review.load()
+  review.decide([2], 'excluded')
+  await settled()
+  assert.deepEqual(
+    review.rows.value.map((row) => row.movie.tmdb_id),
+    [1, 3],
+  )
+  assert.equal(review.notice.value, '« Deux » n’existe plus.')
+  assert.equal(review.lastStep.value, null)
+  review.dispose()
+})
+
+test('a refused decision stays on its film to send again or give up, without diagnostics', async () => {
   for (const cause of [
     new Error('private'),
     failure(500, 'upcoming_review_update_failed'),
+    failure(401, 'unauthorized'),
   ]) {
-    let reads = 0
-    let edits = 0
-    const review = useAdminUpcomingMovies(
-      {
-        adminUpcomingMovies: async (query) => {
-          reads += 1
-          assert.equal(query.search, 'Film')
-          if (reads === 2) throw failure(500, 'upcoming_review_list_failed')
-          return response()
-        },
-        adminSetUpcomingDecision: async () => {
-          edits += 1
-          throw cause
-        },
+    let refused = true
+    const { review, edits, shown } = harness(three(), {
+      decide: async (id, input) => {
+        if (refused) throw cause
+        return movie({ tmdb_id: id, decision: input.decision, revision: 5 })
       },
-      async () => {},
-    )
-    await review.load({ ...state, q: 'Film' })
+    })
     await review.load()
-    assert.equal(review.items.value.length, 1)
-    assert.match(review.error.value, /Impossible de charger/)
-    assert.equal(review.canMutate.value, false)
+    review.decide([1], 'excluded')
+    review.decide([2], 'approved')
+    await settled()
+    assert.equal(shown(1)?.state, 'failed')
+    assert.equal(shown(1)?.decision, 'excluded')
+    assert.notEqual(shown(1)?.error, '')
+    assert.doesNotMatch(shown(1)!.error, /private/)
+    assert.equal(review.unsaved.value, 2)
+    assert.equal(review.summary.value?.filters.excluded, 0, 'not counted')
+    assert.equal(edits.length, 2, 'the next film is still sent, none twice')
+    // Kept over a new read of the list.
     await review.load()
-    await review.decide(movie(), 'excluded')
-    await review.decide(movie(), 'excluded')
-    assert.equal(edits, 1)
-    assert.equal(reads, 3)
-    assert.equal(review.items.value.length, 1)
-    assert.doesNotMatch(review.error.value, /private/)
-    await review.load()
-    assert.equal(review.canMutate.value, true)
+    assert.equal(shown(1)?.state, 'failed')
+    refused = false
+    review.retry(1)
+    await settled()
+    assert.equal(shown(1)?.state, 'idle')
+    assert.equal(shown(1)?.movie.decision, 'excluded')
+    review.discard(2)
+    assert.equal(shown(2)?.decision, 'unreviewed')
+    assert.equal(review.unsaved.value, 0)
+    assert.equal(edits.length, 3)
     review.dispose()
   }
 })
 
-test('last page clamps after decision removes its only result', async () => {
-  let reads = 0
-  const pages: number[] = []
-  const review = useAdminUpcomingMovies(
-    {
-      adminUpcomingMovies: async () => {
-        reads += 1
-        return response(reads === 1 ? [movie()] : [], reads === 1 ? 51 : 50)
-      },
-      adminSetUpcomingDecision: async () => movie({ decision: 'approved' }),
+test('a failed read keeps the rows but blocks decisions until the next one', async () => {
+  const { review, reads } = harness(three(), {
+    list: async (query, read) => {
+      assert.equal(query.search, 'Film')
+      if (read === 2) throw failure(500, 'upcoming_review_list_failed')
+      return response(three())
     },
-    async (page) => {
-      pages.push(page)
-    },
-  )
-  await review.load({ ...state, page: 2 })
-  await review.decide(movie(), 'approved')
-  assert.deepEqual(pages, [1])
-  assert.equal(review.canMutate.value, false)
+  })
+  await review.load({ ...state, q: 'Film' })
+  await review.load()
+  assert.equal(review.rows.value.length, 3)
+  assert.match(review.error.value, /Impossible de charger/)
+  assert.equal(review.decide([1], 'approved'), false)
+  await review.load()
+  assert.equal(review.error.value, '')
+  assert.equal(review.canDecide.value, true)
+  assert.equal(reads.length, 3)
   review.dispose()
 })
 
-test('late mutation completion after unmount cannot reload or announce', async () => {
-  const edit = deferred<AdminUpcomingMovie>()
-  let reads = 0
-  const review = useAdminUpcomingMovies(
-    {
-      adminUpcomingMovies: async () => {
-        reads += 1
-        return response()
-      },
-      adminSetUpcomingDecision: () => edit.promise,
+test('a page past the last one is replaced by it', async () => {
+  const pages: number[] = []
+  const { review } = harness([], {
+    list: async () => response([], 50),
+    clamp: async (page) => {
+      pages.push(page)
     },
-    async () => {},
-  )
-  await review.load()
-  const saving = review.decide(movie(), 'approved')
+  })
+  await review.load({ ...state, page: 2 })
+  assert.deepEqual(pages, [1])
+  assert.equal(review.loaded.value, false)
   review.dispose()
-  edit.resolve(movie({ decision: 'approved' }))
-  await saving
-  assert.equal(reads, 1)
-  assert.equal(review.message.value, '')
+})
+
+test('leaving the page stops what was not sent and ignores late answers', async () => {
+  const answer = deferred<AdminUpcomingMovie>()
+  const { review, reads, edits } = harness(three(), {
+    decide: () => answer.promise,
+  })
+  await review.load()
+  review.decide([1, 2], 'approved')
+  review.dispose()
+  answer.resolve(movie({ tmdb_id: 1, decision: 'approved' }))
+  await settled()
+  assert.equal(edits.length, 1)
+  assert.equal(reads.length, 1)
 })
 
 test('French error mappings never display diagnostic details', () => {
@@ -472,60 +726,31 @@ test('French error mappings never display diagnostic details', () => {
   }
 })
 
-test('page is client-only authenticated, accessible, escaped and preserves review history alongside relocated sync', async () => {
-  const page = await readFile(
-    new URL('../app/pages/admin/upcoming-movies.vue', import.meta.url),
-    'utf8',
+test('page is client-only authenticated, escaped and keeps its history, with the synchronization in it only', async () => {
+  const names = (
+    await readdir(new URL('../app/components/admin/', import.meta.url))
+  ).filter((name) => name.startsWith('AdminUpcoming'))
+  const [page, dashboard, tools, ...components] = await Promise.all(
+    [
+      '../app/pages/admin/upcoming-movies.vue',
+      '../app/pages/admin/index.vue',
+      '../app/utils/adminTools.ts',
+      ...names.map((name) => `../app/components/admin/${name}`),
+    ].map((path) => readFile(new URL(path, import.meta.url), 'utf8')),
   )
-  const dashboard = await readFile(
-    new URL('../app/pages/admin/index.vue', import.meta.url),
-    'utf8',
-  )
+  assert.ok(page && dashboard && tools && components.length)
   assert.match(page, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
-  assert.match(page, /onMounted\(/)
-  assert.match(
-    page,
-    /onBeforeUnmount\(\(\) => \{[^}]*cancelSearch\(\);?\s+dispose\(\)/,
-  )
+  assert.match(page, /onMounted\(\(\) => \{[^]*?void syncRoute\(\)/)
+  assert.match(page, /onBeforeUnmount\([^]*?cancelSearch\(\)[^]*?dispose\(\)/)
   assert.match(page, /router\.push\(/)
   assert.match(page, /router\.replace\(/)
-  assert.match(page, /watch\(\s*\(\) => route\.query/)
+  assert.match(page, /queriesEqual\(next, previous\)\) void syncRoute\(\)/)
   assert.match(page, /UPCOMING_REVIEW_SEARCH_DELAY/)
-  assert.match(page, /<label\s+for="review-search"[^>]*>\s*Titre ou ID TMDB/)
-  assert.match(page, /<details\s+v-if="movie.assessment_status === 'assessed'"/)
-  assert.match(page, /<summary[^>]+min-h-11/)
-  assert.match(page, /wrap-anywhere text-muted"\s*>\s*\{\{ release.note \}\}/)
-  assert.match(page, /movie.assessment_status === 'pending'/)
-  assert.match(page, /Évaluation après la prochaine synchronisation\s+réussie/)
-  assert.match(
-    page,
-    /Les signalements restent visibles jusqu’à leur exclusion\./,
-  )
-  assert.match(page, /role="status"\s+aria-live="polite"/)
-  assert.match(page, /role="alert"/)
-  assert.match(page, /<PosterImage\s+:src="movie.poster_url"/)
-  assert.match(page, /sizes="\(min-width: 640px\) 96px, 64px"/)
-  assert.match(page, /aspect-2\/3 w-16/)
-  assert.match(page, /fallback-marker="upcoming-review"/)
-  assert.match(page, /sm:grid-cols-3/)
-  assert.match(page, /inline-flex min-h-7 items-center whitespace-nowrap/)
-  assert.match(page, /'editorial-button-outline'/)
-  assert.doesNotMatch(page, /button-secondary|image\.tmdb\.org/)
-  assert.doesNotMatch(
-    page,
-    /v-html|localStorage|sessionStorage|adminStartUpcomingSync|useAsyncData/,
-  )
-  for (const decision of [
-    'approved',
-    'excluded',
-    'unreviewed',
-  ] satisfies UpcomingReviewDecision[])
-    assert.ok(page.includes(`decide(movie, '${decision}')`))
-  assert.match(dashboard, /to="\/admin\/upcoming-movies"/)
-  assert.match(page, /@click="startUpcomingSync"/)
-  assert.match(page, /onBeforeUnmount\(disposeUpcomingSync\)/)
-  assert.doesNotMatch(
-    dashboard,
-    /useAdminUpcomingSync|@click="startUpcomingSync"/,
-  )
+  for (const source of [page, ...components])
+    assert.doesNotMatch(
+      source,
+      /v-html|localStorage|sessionStorage|useAsyncData|image\.tmdb\.org/,
+    )
+  assert.match(tools, /path: '\/admin\/upcoming-movies'/)
+  assert.doesNotMatch(dashboard, /useAdminUpcomingSync/)
 })

@@ -376,52 +376,31 @@ test('GET and empty-body POST use frozen path, credentials, cancellation, timeou
   ])
 })
 
-test('upcoming review page owns accessible direct action, status recovery, initial load and teardown without schedule mutation', async () => {
-  const page = await readFile(
-    new URL('../app/pages/admin/upcoming-movies.vue', import.meta.url),
-    'utf8',
+test('upcoming review page owns the synchronization menu: initial check, recovery and teardown without schedule mutation', async () => {
+  const [page, menu, api] = await Promise.all(
+    [
+      '../app/pages/admin/upcoming-movies.vue',
+      '../app/components/admin/AdminUpcomingSync.vue',
+      '../app/composables/useMesSeancesApi.ts',
+    ].map((path) => readFile(new URL(path, import.meta.url), 'utf8')),
   )
-  const api = await readFile(
-    new URL('../app/composables/useMesSeancesApi.ts', import.meta.url),
-    'utf8',
-  )
+  assert.ok(page && menu && api)
   assert.match(page, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
-  assert.match(
-    page,
-    /onMounted\(\(\) => \{\s*void checkUpcomingStatus\(\)\s*\}\)/,
-  )
-  assert.match(page, /onBeforeUnmount\(disposeUpcomingSync\)/)
+  assert.match(page, /onMounted\(\(\) => \{[^]*?void sync\.checkStatus\(\)/)
+  assert.match(page, /onBeforeUnmount\([^]*?sync\.dispose\(\)/)
   assert.equal([...page.matchAll(/useAdminUpcomingSync\(api\)/g)].length, 1)
-  assert.equal([...page.matchAll(/void checkUpcomingStatus\(\)/g)].length, 1)
-  assert.match(
-    page,
-    /<button\s+type="button"[^>]+:disabled="!canStartUpcoming"[^>]+aria-describedby="upcoming-sync-status"[^>]+@click="startUpcomingSync"/,
-  )
-  assert.match(page, /v-if="upcomingPending \|\| upcomingRunning"/)
-  assert.match(
-    page,
-    /v-if="upcomingNeedsCheck && !upcomingPending"[^>]+:disabled="!canCheckUpcoming"/,
-  )
-  assert.match(page, /Synchroniser TMDB - Prochainement/)
-  assert.match(page, /role="status"\s+aria-live="polite"/)
-  assert.match(page, /v-if="upcomingError"[^>]+role="alert"/)
-  assert.match(page, /@click="checkUpcomingStatus"\s*>\s*Vérifier le statut/)
-  assert.doesNotMatch(
-    page,
-    /adminCreateSyncSchedule|adminUpdateSyncSchedule|adminStartSync|v-html|loggingOut|void startUpcomingSync\(/,
-  )
-  assert.ok(
-    page.indexOf('Synchroniser TMDB - Prochainement') <
-      page.search(/<label\s+for="review-filter"/),
-  )
-  const buttonClass =
-    page
-      .match(
-        /<button\s+type="button"\s+class="([^"]+)"[^>]+@click="startUpcomingSync"/,
-      )?.[1]
-      ?.split(' ') ?? []
-  for (const token of ['editorial-button', 'w-full', 'sm:w-auto'])
-    assert.ok(buttonClass.includes(token), token)
+  // Started by the button only, never by opening the menu or the page.
+  assert.equal([...page.matchAll(/sync\.start\(/g)].length, 1)
+  assert.match(page, /@run="runSync"/)
+  assert.match(page, /!sync\.canStart\.value\s*: !sync\.canCheck\.value/)
+  assert.match(menu, /:disabled="disabled"\s+@click="emit\('run'\)"/)
+  assert.match(menu, /role="status" aria-live="polite"/)
+  assert.match(menu, /:aria-expanded="open"/)
+  for (const source of [page, menu])
+    assert.doesNotMatch(
+      source,
+      /adminCreateSyncSchedule|adminUpdateSyncSchedule|adminStartSync|v-html|loggingOut/,
+    )
   for (const method of ['adminUpcomingSyncStatus', 'adminStartUpcomingSync']) {
     assert.match(
       api,
@@ -433,14 +412,18 @@ test('upcoming review page owns accessible direct action, status recovery, initi
 })
 
 test('dashboard retains review navigation and logout without instantiating or querying upcoming sync', async () => {
-  const dashboard = await readFile(
-    new URL('../app/pages/admin/index.vue', import.meta.url),
-    'utf8',
+  const [dashboard, tools, logout] = await Promise.all(
+    [
+      '../app/pages/admin/index.vue',
+      '../app/utils/adminTools.ts',
+      '../app/composables/useAdminLogout.ts',
+    ].map((path) => readFile(new URL(path, import.meta.url), 'utf8')),
   )
-  assert.match(dashboard, /to="\/admin\/upcoming-movies"/)
-  assert.match(dashboard, /Revue des sorties à venir/)
+  assert.ok(dashboard && tools && logout)
+  assert.match(tools, /path: '\/admin\/upcoming-movies'/)
+  assert.match(tools, /name: 'Revue des sorties'/)
   assert.match(dashboard, /@click="logout"/)
-  assert.match(dashboard, /await api.adminLogout\(\)/)
+  assert.match(logout, /await api\.adminLogout\(\)/)
   assert.doesNotMatch(
     dashboard,
     /useAdminUpcomingSync|adminUpcomingSyncStatus|adminStartUpcomingSync|checkUpcomingStatus|startUpcomingSync|upcoming-sync-status|Synchroniser TMDB - Prochainement/,

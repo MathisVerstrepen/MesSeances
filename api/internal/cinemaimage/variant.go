@@ -80,7 +80,7 @@ func (s *Service) ReadVariant(ctx context.Context, id Identity, revision int64, 
 	if err != nil {
 		return nil, false, err
 	}
-	if current != r {
+	if !current.samePhoto(r) {
 		return nil, false, ErrImageNotFound
 	}
 	return b, true, nil

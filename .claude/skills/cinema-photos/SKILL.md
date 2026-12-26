@@ -26,12 +26,11 @@ One photo per cinema. It fills the wide cinema page header and the small cinema 
 - **Desktop header (about 3.6:1):** only a horizontal band is visible. On a 16:9 photo it runs from 20% to 70% of the height, on a 3:2 photo from 23% to 65%.
 - A dark veil covers the lower part of that band, behind the name and buttons. Put the sign about 25-35% down from the top of the photo.
 - **Phone header (about 1.5:1):** the sides are cropped instead. Keep the sign near the horizontal center.
-- If the sign falls outside the band, crop the photo first, provided it stays at least 1800 px wide.
+- If the sign falls outside the band, move the framing point on `/admin/cinemas`: the page shows both headers as they will appear. Crop the file only to remove something, and keep it at least 1800 px wide.
 
 ## Preparing the file
 
-- Hard limits: 5 MiB, 8192 px per side, 16.7 megapixels. HEIC, AVIF, GIF and animated images are rejected.
-- Too heavy or too large: resize to 2720 px wide and export as JPEG quality 90. Otherwise send the original untouched, since the API re-encodes it.
+- API limits: 5 MiB, 8192 px per side, 16.7 megapixels. `/admin/cinemas` reduces a photo above them to 2720 px by itself (files up to 60 MiB), so send the original. HEIC, AVIF, GIF and animated images are rejected.
 - Never upscale a small photo or sharpen it to compensate: look for a better source.
 - The API keeps at most 2720 px on the longest edge, makes the smaller sizes itself, and does not keep the original.
 
@@ -39,7 +38,7 @@ One photo per cinema. It fills the wide cinema page header and the small cinema 
 
 The scripts in `scripts/` find photos on Google Maps and file one per cinema into a local collection outside the repository (for example `~/Pictures/cinema`): `images/<chain>/1-20/`, plus `reference/sources.csv` and `sources.json`. A photo being on Maps does not license its reuse: the collection keeps its credit and source link, and the check above still applies.
 
-1. Take the cinemas and their numbering from `/admin/cinemas?provider=<chain>`, in page order (all its pages). It needs an admin session: ask the user to sign in on it in the browser pane.
+1. Take the cinemas and their numbering from `/admin/cinemas?view=all&provider=<chain>&sort=name`, in list order (the whole chain is on one page). It needs an admin session: ask the user to sign in on it in the browser pane.
 2. For the first cinema, open `https://www.google.com/maps/search/?api=1&query=<name+address>&hl=fr` in the browser pane, run [`gallery.js`](scripts/gallery.js) with `javascript_tool`, and take a screenshot of the numbered grid. Signed out, Maps shows about ten photos per place.
 3. For each following cinema, call `await cinemaPhotos.next([2], '<name and address>')` in the same tab: it returns the source fields of photo 2 of the current cinema, then shows the next grid. After the last one, call `await cinemaPhotos.details([2])`. Add each result to a selection file with the cinema's number, slug (such as `mk2-gambetta`), name and address. The format is at the top of [`photos.py`](scripts/photos.py).
 4. Download, then read `WORKDIR/review.jpg`: its ruler gives the `top` of each 16:9 crop.
@@ -69,4 +68,10 @@ What goes wrong:
 
 Upload only when the user asks: the photo is public immediately and replaces the previous one for good.
 
-Use `/admin/cinemas`, with a file or a direct HTTPS link to the image (no redirect). Then open the cinema page on a wide screen and on a phone, and check that the sign is visible and sharp.
+On `/admin/cinemas`, « Sans photo » lists the cinemas by number of upcoming showtimes, and `?cinema=<public cinema ID>` opens one directly.
+
+- **One photo:** choose or drop a file, or paste (Ctrl+V) an image or a direct HTTPS link (no redirect). Adjust the framing point, then `Ctrl+Enter` saves and opens the next cinema.
+- **A collection:** « Ajouter des photos » or drop several files. Each goes to the cinema its name matches (`12-mk2-gambetta.jpg`: the leading number is ignored; the name, name and city, or public cinema ID must point to a single cinema). Associate the files marked « À associer », check the others, then send everything with `Ctrl+S`. Failed files stay in the list with their reason.
+- « Trop petite » marks a photo under 1800 px wide: look for a larger one.
+
+Then open the cinema page on a wide screen and on a phone, and check that the sign is visible and sharp.

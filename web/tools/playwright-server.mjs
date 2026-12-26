@@ -49,6 +49,7 @@ import {
   watchedShowtimes,
   scrollInventory,
   locatedDirectoryTheaters,
+  publicApiDocument,
 } from '../e2e/data.mjs'
 
 // 0 selects an ephemeral port, reported on the PLAYWRIGHT_READY line.
@@ -531,6 +532,28 @@ const mock = createServer((request, response) => {
         reduced_non_film_categories: ['activity'],
       })
     }
+    // Complete accounts load how much each rating counts on every film page.
+    if (path === '/api/v1/account/rating-weights') {
+      if (scenario.state !== 'complete')
+        return json(
+          response,
+          { error: { code: 'authentication_required' } },
+          401,
+        )
+      return json(response, {
+        username: scenario.username,
+        ignored: [],
+        half: [],
+        double: [],
+      })
+    }
+    // No film has ratings unless a test gives some.
+    if (/^\/api\/v1\/movies\/[^/]+\/ratings$/.test(path))
+      return json(response, { ratings: [] })
+    if (path === '/api/v1/ratings/averages')
+      return json(response, { movies: {} })
+    if (path === '/api/v1/ratings/examples')
+      return json(response, { movies: [] })
     if (path === '/api/v1/account/theater-follows') {
       followGets++
       return json(response, follows)
@@ -666,6 +689,8 @@ const mock = createServer((request, response) => {
         items: publicCities,
       })
     if (path === '/api/v1/sitemap-data') return json(response, sitemapData())
+    if (path === '/api/v1/openapi.json')
+      return json(response, publicApiDocument)
     const programmeRoute = /^\/api\/v1\/cities\/([^/]+)\/programme$/.exec(path)
     if (programmeRoute) {
       if (scenario.discovery === 'error')

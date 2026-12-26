@@ -1270,21 +1270,32 @@ if (
           aria-hidden="true"
         />
         <div
-          class="absolute right-4 top-4 z-20 flex flex-col-reverse items-center gap-3 sm:right-6 sm:top-6 sm:flex-row lg:right-8 lg:top-8"
+          class="absolute right-4 top-4 z-20 flex flex-col items-end gap-3.5 sm:right-6 sm:top-6 sm:gap-[18px] lg:right-8 lg:top-8"
         >
-          <NuxtLink
-            :to="{ path: '/statistiques', query: { period: 'all', film: schedule.movie.slug } }"
-            rel="nofollow"
-            aria-label="Statistiques"
-            title="Statistiques"
-            class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface text-ink shadow-[3px_3px_0_#27272a] hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-3"
-            :class="backdropAvailable ? 'focus-visible:outline-white' : 'focus-visible:outline-ink'"
+          <!-- Above the rating, which the links menu covers when open. -->
+          <div
+            class="relative z-10 flex flex-col-reverse items-center gap-3 sm:flex-row"
           >
-            <ChartNoAxesCombined :size="20" aria-hidden="true" />
-          </NuxtLink>
-          <MovieExternalLinksMenu
-            :links="externalLinks"
-            :movie-title="schedule.movie.title"
+            <NuxtLink
+              :to="{ path: '/statistiques', query: { period: 'all', film: schedule.movie.slug } }"
+              rel="nofollow"
+              aria-label="Statistiques"
+              title="Statistiques"
+              class="inline-flex size-11 shrink-0 items-center justify-center border-2 border-ink bg-surface text-ink shadow-[3px_3px_0_#27272a] hover:bg-highlight focus-visible:outline-3 focus-visible:outline-offset-3"
+              :class="backdropAvailable ? 'focus-visible:outline-white' : 'focus-visible:outline-ink'"
+            >
+              <ChartNoAxesCombined :size="20" aria-hidden="true" />
+            </NuxtLink>
+            <MovieExternalLinksMenu
+              :links="externalLinks"
+              :movie-title="schedule.movie.title"
+            />
+          </div>
+          <MovieRating
+            v-if="schedule.movie.tmdb_id"
+            :key="schedule.movie.slug"
+            :slug="schedule.movie.slug"
+            :on-dark="backdropAvailable"
           />
         </div>
         <div

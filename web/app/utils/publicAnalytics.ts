@@ -25,6 +25,7 @@ const titles = {
   '/statistiques': 'Statistiques',
   '/articles': 'Articles',
   '/articles/imax': 'Article IMAX',
+  '/developpeurs': 'Développeurs',
   '/agents': 'Agents IA',
   '/contact': 'Contact',
   '/mentions-legales': 'Mentions légales',
@@ -188,6 +189,7 @@ const catalogSorts = {
   runtime_asc: 'runtime_asc',
   runtime_desc: 'runtime_desc',
   showtimes_desc: 'showtimes_desc',
+  rating: 'rating',
 } as const satisfies { [S in MovieSort]: S }
 
 // One user change of the /films search, filters or sort: whether each filter
@@ -200,6 +202,7 @@ const catalogEventValues = {
   periode: ['aucune', 'aujourdhui', 'demain', 'weekend', 'date', 'plage'],
   cinemas: ['mes_cinemas', 'tous'],
   speciales: searchEventValues.speciales,
+  note: ['toutes', '7.5'],
   tri: Object.values(catalogSorts),
   resultats: ['0', '1-5', '6-20', '>20', 'erreur'],
 } as const
@@ -623,6 +626,7 @@ export function catalogEventData(change: CatalogChange): CatalogEventData {
           )?.[1] ?? 'date'),
     cinemas: filters.allTheaters ? 'tous' : 'mes_cinemas',
     speciales: filters.special ?? 'non',
+    note: filters.wellRated ? '7.5' : 'toutes',
     tri: change.sort,
     resultats:
       total === null
@@ -702,7 +706,10 @@ export function apiLoadResource(
   } catch {
     return null
   }
-  const route = /^\/api\/v1\/(.+?)\/?$/.exec(path)?.[1]
+  // The lists by rating load like the public ones.
+  const route = /^\/api\/v1\/(?:ratings\/(?=movies$|cities\/))?(.+?)\/?$/.exec(
+    path,
+  )?.[1]
   if (!route) return null
   return loadRoutes.find(([pattern]) => pattern.test(route))?.[1] ?? null
 }

@@ -27,6 +27,11 @@ var undocumentedPublicRoutes = map[string]string{
 	"post /api/v1/theaters/activity-preview":                                       "feeds the account activity preview",
 	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}":         "binary image addressed by URLs inside payloads",
 	"get /api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}/{width}": "reduced copy of the binary image above",
+	"get /api/v1/movies/{slug}/ratings":                                            "ratings of other sites, for the film page only: not ours to redistribute",
+	"get /api/v1/ratings/examples":                                                 "feeds the account weights preview, from the same ratings",
+	"get /api/v1/ratings/averages":                                                 "averages of the films a page shows, from the same ratings",
+	"get /api/v1/ratings/movies":                                                   "catalog sorted or filtered by the same ratings, for the website only",
+	"get /api/v1/ratings/cities/{slug}/programme":                                  "city programme sorted or filtered by the same ratings, for the website only",
 	"get /api/v1/sitemap-data":                                                     "internal service only: feeds the cached sitemaps; very large snapshot",
 	"post /api/v1/shortlinks":                                                      "restricted to the site origin",
 	"get /api/v1/shortlinks/{code}":                                                "resolves share links for the site",
@@ -59,6 +64,7 @@ var publicOpenAPISchemaTypes = map[string]reflect.Type{
 	"CityProgrammeShowtime":     reflect.TypeFor[schedule.CityProgrammeShowtime](),
 	"CityProgrammeOtherMovie":   reflect.TypeFor[schedule.CityProgrammeOtherMovie](),
 	"PublicImage":               reflect.TypeFor[cinemaimage.PublicImage](),
+	"ImageFocus":                reflect.TypeFor[cinemaimage.Focus](),
 	"Theater":                   reflect.TypeFor[schedule.Theater](),
 	"TheaterWithImage":          reflect.TypeFor[publicTheater](),
 	"TheaterCatalogItem":        reflect.TypeFor[publicTheaterCatalogItem](),
@@ -275,7 +281,7 @@ func goJSONFields(typ reflect.Type, depth int, fields map[string]goJSONField) {
 		if existing, ok := fields[name]; ok && existing.depth <= depth {
 			continue
 		}
-		fields[name] = goJSONField{name: name, typ: field.Type, omitempty: slices.Contains(strings.Split(options, ","), "omitempty"), depth: depth}
+		fields[name] = goJSONField{name: name, typ: field.Type, omitempty: slices.ContainsFunc(strings.Split(options, ","), func(option string) bool { return option == "omitempty" || option == "omitzero" }), depth: depth}
 	}
 }
 
@@ -426,7 +432,7 @@ func TestPublicOpenAPISchemasMatchGoEncoding(t *testing.T) {
 		slices.Sort(wantRequired)
 		slices.Sort(gotRequired)
 		if !slices.Equal(wantRequired, gotRequired) {
-			t.Errorf("%s: required %v, want %v (fields without omitempty)", name, gotRequired, wantRequired)
+			t.Errorf("%s: required %v, want %v (fields without omitempty or omitzero)", name, gotRequired, wantRequired)
 		}
 	}
 	_, operations := documentedAdminOperations(t, document)

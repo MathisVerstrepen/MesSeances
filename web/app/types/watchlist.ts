@@ -24,6 +24,7 @@ export type WatchlistSortOrder =
   | 'release_desc'
   | 'release_asc'
   | 'custom'
+  | 'rating_desc'
 
 export type WatchlistViewMode = 'list' | 'tags'
 

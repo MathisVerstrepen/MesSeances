@@ -22,6 +22,8 @@ const (
 	MovieCatalogSortRuntimeAsc      MovieCatalogSort = "runtime_asc"
 	MovieCatalogSortRuntimeDesc     MovieCatalogSort = "runtime_desc"
 	MovieCatalogSortShowtimesDesc   MovieCatalogSort = "showtimes_desc"
+	// MovieCatalogSortRating needs MovieCatalogQuery.Ratings.
+	MovieCatalogSortRating MovieCatalogSort = "rating"
 )
 
 const (
@@ -111,6 +113,8 @@ type TimelineTheater struct {
 	CitySlug       string             `json:"city_slug"`
 	AcceptedPasses []string           `json:"accepted_passes"`
 	Showtimes      []TimelineShowtime `json:"showtimes"`
+	// DistanceKM is set by a search around a point.
+	DistanceKM *float64 `json:"distance_km,omitempty"`
 }
 
 type Timeline struct {
@@ -158,6 +162,8 @@ type TheaterCatalogItem struct {
 	AcceptedPasses   []string `json:"accepted_passes"`
 	Latitude         *float64 `json:"latitude"`
 	Longitude        *float64 `json:"longitude"`
+	// DistanceKM is set by a search around a point.
+	DistanceKM *float64 `json:"distance_km,omitempty"`
 }
 
 type City struct {
@@ -279,6 +285,8 @@ type MovieTheaterShowtimes struct {
 	City      string     `json:"city"`
 	CitySlug  string     `json:"city_slug"`
 	Showtimes []Showtime `json:"showtimes"`
+	// DistanceKM is set by a search around a point.
+	DistanceKM *float64 `json:"distance_km,omitempty"`
 }
 
 type MovieSchedule struct {
@@ -332,6 +340,8 @@ type MovieShowtimesSort string
 const (
 	MovieShowtimesSortCatalog MovieShowtimesSort = "catalog"
 	MovieShowtimesSortNext    MovieShowtimesSort = "next"
+	// MovieShowtimesSortDistance needs a point, and is the default with one.
+	MovieShowtimesSortDistance MovieShowtimesSort = "distance"
 )
 
 // SlotTheater carries the slugs the search page links to.
@@ -342,6 +352,8 @@ type SlotTheater struct {
 	Name     string   `json:"name"`
 	City     string   `json:"city"`
 	CitySlug string   `json:"city_slug"`
+	// DistanceKM is set by a search around a point.
+	DistanceKM *float64 `json:"distance_km,omitempty"`
 }
 
 type SlotResult struct {
@@ -359,7 +371,9 @@ type SlotResult struct {
 type TimelineQuery struct {
 	Date       string
 	TheaterIDs []string
-	Language   Language
+	// Near replaces TheaterIDs with the cinemas around a point.
+	Near     *NearQuery
+	Language Language
 }
 
 type TheaterCatalogQuery struct {
@@ -374,9 +388,13 @@ type MovieCatalogQuery struct {
 	Search            string
 	Sort              MovieCatalogSort
 	TheaterIDs        []string
-	Genres            []string
-	Directors         []string
-	Duration          *MovieCatalogDuration
+	// Near replaces TheaterIDs with the cinemas around a point.
+	Near *NearQuery
+	// TMDBIDs keeps the films with one of these TMDB identities.
+	TMDBIDs   []string
+	Genres    []string
+	Directors []string
+	Duration  *MovieCatalogDuration
 	// ExcludedScreenings removes special screenings: film_lecture, surprise.
 	ExcludedScreenings []string
 	// Special keeps the films with a session it matches, counts included. They
@@ -390,6 +408,7 @@ type MovieCatalogQuery struct {
 	// the largest part of a catalog page.
 	OmitGenreFacet    bool
 	OmitDirectorFacet bool
+	Ratings           *MovieRatings
 }
 
 type MovieShowtimesQuery struct {
@@ -400,11 +419,13 @@ type MovieShowtimesQuery struct {
 	DateProvided bool
 	City         string
 	TheaterIDs   []string
-	Page         int
-	Language     Language
-	Format       Format
-	Sort         MovieShowtimesSort
-	Fallback     MovieShowtimesFallback
+	// Near replaces City and TheaterIDs with the cinemas around a point.
+	Near     *NearQuery
+	Page     int
+	Language Language
+	Format   Format
+	Sort     MovieShowtimesSort
+	Fallback MovieShowtimesFallback
 }
 
 type TheaterShowtimesQuery struct {
@@ -414,8 +435,10 @@ type TheaterShowtimesQuery struct {
 }
 
 type SlotQuery struct {
-	City         string
-	TheaterIDs   []string
+	City       string
+	TheaterIDs []string
+	// Near replaces City and TheaterIDs with the cinemas around a point.
+	Near         *NearQuery
 	Date         string
 	StartAfter   string
 	FinishBefore string

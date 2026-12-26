@@ -478,7 +478,7 @@ func TestWatchlistRegisteredRoutesIntegration(t *testing.T) {
 	if view.Revision != "2" || view.Items == nil || len(view.Items) != 0 {
 		t.Fatal("remove wire mismatch")
 	}
-	for i, order := range []string{"title_asc", "title_desc", "release_asc", "release_desc", "added_asc", "added_desc"} {
+	for i, order := range []string{"title_asc", "title_desc", "release_asc", "release_desc", "rating_desc", "added_asc", "added_desc"} {
 		sortInput["expected_revision"] = strconv.Itoa(i + 2)
 		sortInput["sort_order"] = order
 		p.request("POST", watchlistRoute+"/sort", sortInput, 200, &view)

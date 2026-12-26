@@ -21,6 +21,13 @@ func boundedTheaterIDs(ids []string) error {
 	return nil
 }
 
+const exclusiveScopesMessage = "Les paramètres city, theaters et near sont mutuellement exclusifs."
+
+// exclusiveScopes reports a request that names its cinemas in several ways.
+func exclusiveScopes(city string, ids []string, near *NearQuery) bool {
+	return city != "" && (len(ids) > 0 || near != nil) || len(ids) > 0 && near != nil
+}
+
 func (s *Service) selectedTheaters(view *SnapshotView, ids []string) ([]int, error) {
 	return s.selectTheaters(view, ids, "", true)
 }

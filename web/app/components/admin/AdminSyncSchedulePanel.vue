@@ -55,6 +55,12 @@ const KINDS: { value: AdminSyncScheduleKind; label: string }[] = [
 const entry = computed(() => props.row.entry)
 const draft = computed(() => entry.value.draft)
 const locked = computed(() => props.saving || entry.value.removed)
+/** The runs of a source; the TMDB tasks have none there. */
+const journalLink = computed(() =>
+  isAdminSyncScheduleProvider(props.row.target)
+    ? `/admin/sync?source=${props.row.target}`
+    : '/admin/sync',
+)
 const siblings = computed(() =>
   props.rows.filter((row) => row.target === props.row.target),
 )
@@ -435,7 +441,7 @@ const small =
         </p>
       </div>
       <NuxtLink
-        to="/admin/sync"
+        :to="journalLink"
         class="mt-1 inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold underline underline-offset-4 hover:text-primary xl:mt-2 xl:min-h-0"
       >
         Journal

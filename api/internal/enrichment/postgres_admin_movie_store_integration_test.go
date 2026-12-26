@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -95,6 +96,14 @@ FROM (VALUES
 			}
 		}
 	})
+	// One statement: the group and its primary member refer to each other.
+	if _, err := pool.Exec(ctx, `WITH source AS (SELECT source_provider, source_movie_id FROM public_movie_sources WHERE public_movie_id=5),
+    movie_group AS (INSERT INTO local_movie_groups (id, primary_source_provider, primary_source_movie_id) OVERRIDING SYSTEM VALUE
+        SELECT 9001, source_provider, source_movie_id FROM source)
+INSERT INTO local_movie_group_members (local_movie_id, source_provider, source_movie_id)
+SELECT 9001, source_provider, source_movie_id FROM source`); err != nil {
+		t.Fatalf("seed local movie group failed: %v", err)
+	}
 	query := AdminMovieQuery{Limit: 100, OverrideStatus: "all", Sort: "showtime_count", Direction: "asc"}
 	list, err := store.AdminMovies(ctx, query)
 	if err != nil || list.Total != 6 || len(list.Items) != 6 {
@@ -107,6 +116,16 @@ FROM (VALUES
 	if want := map[string]int{"1": 0, "2": 3, "3": 1, "4": 0, "5": 1, "6": 0}; !reflect.DeepEqual(counts, want) {
 		t.Fatalf("counts=%v want=%v", counts, want)
 	}
+
+	t.Run("each film names its identity or its local group", func(t *testing.T) {
+		for _, item := range list.Items {
+			wantTMDB, wantLocal := item.ID == "2", item.ID == "5"
+			if (item.TMDBID != nil && *item.TMDBID == 42) != wantTMDB || (item.LocalMovieID != nil && *item.LocalMovieID == "local-film-9001") != wantLocal ||
+				!wantTMDB && item.TMDBID != nil || !wantLocal && item.LocalMovieID != nil {
+				t.Fatalf("item=%+v", item)
+			}
+		}
+	})
 
 	t.Run("global sort before pagination with stable ties", func(t *testing.T) {
 		for direction, want := range map[string][]string{
@@ -170,7 +189,7 @@ WHERE generation_id=2 AND id='ugc-showing-601'`, test.microseconds); err != nil 
 		}}
 		for range 2 {
 			item, err := store.UpdateAdminMovie(ctx, 2, patch)
-			if err != nil || item.ShowtimeCount != 3 || item.Values.Title != "Combined manual" {
+			if err != nil || item.ShowtimeCount != 3 || item.TMDBID == nil || *item.TMDBID != 42 || item.Values.Title != "Combined manual" {
 				t.Fatalf("updated item=%+v err=%v", item, err)
 			}
 			patch.ExpectedUpdatedAt, err = time.Parse(time.RFC3339Nano, item.UpdatedAt)
@@ -222,6 +241,23 @@ VALUES (3,'https://image.tmdb.org/t/p/w500/b.jpg',true);
 		} {
 			if got := ids(test.change); !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("%s ids=%v want=%v", name, got, test.want)
+			}
+		}
+
+		// The Go list of empty fields says what the SQL conditions select.
+		for field := range adminMovieMissingConditions {
+			all, err := store.AdminMovies(ctx, AdminMovieQuery{Limit: 100, OverrideStatus: "all", Sort: "id", Direction: "asc"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			missing := []string{}
+			for _, item := range all.Items {
+				if slices.Contains(MissingAdminMovieFields(item.Values), field) {
+					missing = append(missing, item.ID)
+				}
+			}
+			if got := ids(func(q *AdminMovieQuery) { q.Missing = string(field) }); !slices.Equal(got, missing) {
+				t.Fatalf("missing %s: SQL=%v Go=%v", field, got, missing)
 			}
 		}
 

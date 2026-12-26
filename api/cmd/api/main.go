@@ -43,6 +43,7 @@ import (
 	"messeances/api/internal/observability"
 	"messeances/api/internal/ocine"
 	"messeances/api/internal/pathe"
+	"messeances/api/internal/ratings"
 	"messeances/api/internal/scare"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/schedulepg"
@@ -264,6 +265,8 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ratingMonitor := &ratings.Monitor{Store: &ratings.Store{Pool: pool}}
+	admin.options.Ratings = ratingMonitor
 	var trailerFetcher trailer.Fetcher
 	if len(proxies) > 0 {
 		f, err := trailer.NewUGCFetcher(proxies, syncConfig.Sync.RequestTimeout)
@@ -286,6 +289,18 @@ func run(ctx context.Context) error {
 		go func() {
 			defer polling.Done()
 			senscritique.Run(taskCtx("senscritique"), &senscritique.Store{Pool: pool}, source, logger)
+		}()
+		ratingSources, err := ratings.Sources(syncConfig.Sync.RatingSources, ratings.Dependencies{Pool: pool, Proxies: proxies, Timeout: syncConfig.Sync.RequestTimeout})
+		if err != nil {
+			return fmt.Errorf("sync configuration is invalid")
+		}
+		for _, source := range ratingSources {
+			ratingMonitor.Enabled = append(ratingMonitor.Enabled, source.Key)
+		}
+		polling.Add(1)
+		go func() {
+			defer polling.Done()
+			ratings.Run(taskCtx("ratings"), ratingMonitor.Store, ratingSources, logger)
 		}()
 	}
 	historyCache := &httpapi.HistoryCache{}
@@ -314,7 +329,12 @@ func run(ctx context.Context) error {
 	}()
 	admin.options.Syncs = syncs.controller
 	admin.options.SyncSchedules = syncs.scheduler
+	if syncs.scheduler != nil {
+		admin.options.SyncQueue = syncs.scheduler
+	}
+	admin.options.SyncOverview = runStore
 	admin.options.SyncHistory = runStore
+	admin.options.SyncConnectors = runStore
 	admin.options.SyncSources = syncsource.NewPostgresStore(pool)
 	cinemaImages := newCinemaImageService(pool, cinemaMedia, proxies, logger)
 	admin.options.TheaterImages = cinemaImages
@@ -383,7 +403,7 @@ func run(ctx context.Context) error {
 			Schedule:  schedules.source,
 			Database:  pool,
 			Revisions: schedules.store,
-		}, accountService, publicTheaterImages, theaterCatalog, &schedulepg.SitemapObserver{Store: schedules.store, PublicImages: publicTheaterImages != nil, Source: schedules.source}, newContactService(ctx, cfg.Accounts, logger)),
+		}, accountService, publicTheaterImages, theaterCatalog, &schedulepg.SitemapObserver{Store: schedules.store, PublicImages: publicTheaterImages != nil, Source: schedules.source}, newContactService(ctx, cfg.Accounts, logger), &ratings.Store{Pool: pool}),
 		ReadHeaderTimeout: serverReadHeaderTimeout,
 		ReadTimeout:       serverReadTimeout,
 		WriteTimeout:      serverWriteTimeout,
@@ -430,6 +450,11 @@ type adminRuntime struct {
 }
 
 func newAdminRuntime(ctx context.Context, pool *pgxpool.Pool, cfg runtimeconfig.Config, logger *slog.Logger, metrics *observability.Metrics) (adminRuntime, error) {
+	// Searches made by a person have their own client: a run never delays them.
+	addressSearch, err := ign.NewClient(ign.Config{Timeout: runtimeconfig.DefaultRequestTimeout})
+	if err != nil {
+		return adminRuntime{}, fmt.Errorf("geocoding configuration is invalid")
+	}
 	store := enrichment.NewPostgresStore(pool)
 	var provider adminTMDBProvider
 	var upcomingProvider enrichment.UpcomingProvider
@@ -458,7 +483,7 @@ func newAdminRuntime(ctx context.Context, pool *pgxpool.Pool, cfg runtimeconfig.
 		}
 		return adminRuntime{}, fmt.Errorf("geocoding configuration is invalid")
 	}
-	options.TheaterLocations = newTheaterLocationController(pool, time.Now)
+	options.TheaterLocations = newTheaterLocationController(pool, addressSearch, time.Now)
 	options.UpcomingReviews = enrichment.NewUpcomingReviewService(store, time.Now)
 	// Admin reads remain available even when account providers are disabled.
 	options.Accounts = accounts.NewAdminService(accounts.NewPostgresStore(pool), time.Now)
@@ -508,7 +533,7 @@ func newSyncRuntime(ctx context.Context, pool *pgxpool.Pool, store *schedulepg.S
 		if err != nil {
 			return syncRuntime{}, fmt.Errorf("sync configuration is invalid")
 		}
-		manager, err := synccontrol.NewManager(observability.WithBackgroundTask(ctx, "provider_sync"), time.Now, executor, runStore, synccontrol.NewPostgresRunLocker(pool))
+		manager, err := synccontrol.NewManager(observability.WithBackgroundTask(ctx, "provider_sync"), time.Now, geocodingAfterSync{Executor: executor, request: admin.geocodingManager.Request}, runStore, synccontrol.NewPostgresRunLocker(pool))
 		if err != nil {
 			return syncRuntime{}, fmt.Errorf("sync configuration is invalid")
 		}
@@ -708,7 +733,7 @@ func shutdownWorkers(stopWorkers context.CancelFunc, schedules, syncManager, geo
 	polling.Wait()
 }
 
-func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOptions httpapi.AdminOptions, shortlinks httpapi.ShortlinkService, history httpapi.HistoryReader, historyCache *httpapi.HistoryCache, activity httpapi.ActivityReader, readiness httpapi.ReadinessOptions, accountService *accounts.Service, publicTheaterImages httpapi.PublicTheaterImageController, theaterCatalog *httpapi.TheaterCatalogCache, sitemap httpapi.SitemapObserver, contact httpapi.ContactService) http.Handler {
+func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOptions httpapi.AdminOptions, shortlinks httpapi.ShortlinkService, history httpapi.HistoryReader, historyCache *httpapi.HistoryCache, activity httpapi.ActivityReader, readiness httpapi.ReadinessOptions, accountService *accounts.Service, publicTheaterImages httpapi.PublicTheaterImageController, theaterCatalog *httpapi.TheaterCatalogCache, sitemap httpapi.SitemapObserver, contact httpapi.ContactService, ratingReader httpapi.RatingReader) http.Handler {
 	return httpapi.NewHandlerWithOptions(service, cfg.Server.Origin, httpapi.HandlerOptions{
 		Accounts:             httpapi.AccountOptions{Enabled: cfg.Accounts.Enabled, Service: accountService, Origin: cfg.Server.Origin},
 		Admin:                adminOptions,
@@ -718,6 +743,7 @@ func newAPIHandler(service *schedule.Service, cfg runtimeconfig.Config, adminOpt
 		History:              history,
 		HistoryCache:         historyCache,
 		Activity:             activity,
+		Ratings:              ratingReader,
 		PublicTheaterImages:  publicTheaterImages,
 		TheaterCatalog:       theaterCatalog,
 		Sitemap:              sitemap,
@@ -842,8 +868,22 @@ func newAdminOptions(ctx context.Context, password, sessionSecret string, store 
 	return options, nil, nil, nil
 }
 
-func newTheaterLocationController(pool *pgxpool.Pool, now func() time.Time) httpapi.TheaterLocationController {
-	return geocoding.NewResolutionService(geocoding.NewPostgresResolutionStore(pool), now)
+func newTheaterLocationController(pool *pgxpool.Pool, search geocoding.Provider, now func() time.Time) httpapi.TheaterLocationController {
+	return geocoding.NewResolutionService(geocoding.NewPostgresResolutionStore(pool), search, now)
+}
+
+// geocodingAfterSync asks for the geocoding of the cinemas a synchronization
+// has just published. The request never blocks nor fails the synchronization.
+type geocodingAfterSync struct {
+	synccontrol.Executor
+	request func()
+}
+
+func (e geocodingAfterSync) Run(ctx context.Context, target synccontrol.Target, window synccontrol.Window) (map[synccontrol.Target]synccontrol.ProviderOutcome, error) {
+	outcomes, err := e.Executor.Run(ctx, target, window)
+	// Even after an error: the schedule may be published before a later stage fails.
+	e.request()
+	return outcomes, err
 }
 
 func newTheaterGeocodingManager(ctx context.Context, pool *pgxpool.Pool, now func() time.Time) (*geocoding.Manager, error) {

@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { leaveByMenu } from './adminMenu'
 import type { Page } from '@playwright/test'
 import type {
   AdminMovieItem,
@@ -398,11 +399,8 @@ test.describe('desktop movie editor', () => {
     await mockMovies(page)
     await openEditor(page)
     await page.getByRole('textbox', { name: 'Titre' }).fill('Autre titre')
-    const back = page
-      .getByRole('main')
-      .getByRole('link', { name: 'Administration' })
     page.once('dialog', (dialog) => dialog.dismiss())
-    await back.click()
+    await leaveByMenu(page)
     await expect(page).toHaveURL(/\/admin\/movies/)
     await expect(page.getByText('1 film modifié')).toBeVisible()
     page.once('dialog', (dialog) => dialog.accept())
@@ -485,4 +483,10 @@ test.describe('phone movie editor', () => {
     await expect.poll(() => mock.lists.at(-1)?.get('genre')).toBe('Drame')
     expect(mock.lists.at(-1)?.get('sort')).toBe('title')
   })
+})
+
+test('a link opens one film among those of its search', async ({ page }) => {
+  await mockMovies(page)
+  await openEditor(page, '?q=Film&film=3')
+  await expect(film(page, 'Film 3')).toBeVisible()
 })

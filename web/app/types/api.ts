@@ -1,3 +1,5 @@
+import type { RatingWeightParams } from './ratings'
+
 export type QueryLanguage = 'ALL' | 'ORIGINAL' | 'VOF' | 'VOSTFR' | 'VF'
 export type ShowtimeLanguage = '' | 'VOSTFR' | 'VF' | 'VO' | 'VF_SME' | 'VFSTF'
 export type ShowtimeFormat =
@@ -65,6 +67,7 @@ export type MovieSort =
   | 'runtime_asc'
   | 'runtime_desc'
   | 'showtimes_desc'
+  | 'rating'
 export type MovieDurationFilter = 'short' | 'medium' | 'long'
 
 export type Language = QueryLanguage
@@ -543,6 +546,9 @@ export interface AdminMovieItem {
   id: string
   updated_at: string
   showtime_count: number
+  /** Confirmed identity, and the local group standing for one. */
+  tmdb_id?: number | null
+  local_movie_id?: string | null
   automatic: AdminMovieMetadata
   values: AdminMovieMetadata
   overridden_fields: AdminMovieField[]
@@ -610,11 +616,18 @@ export interface AdminMoviePatchRequest {
   restore?: AdminMovieField[]
 }
 
+/** Framing point of a photo, in percent of its width and height. */
+export interface ImageFocus {
+  x: number
+  y: number
+}
+
 export interface AdminTheaterImage {
   url: string
   width: number
   height: number
   size_bytes: number
+  focus?: ImageFocus
 }
 
 export interface AdminTheaterImageResult {
@@ -631,17 +644,13 @@ export interface AdminTheater extends AdminTheaterImageResult {
   address: string
   postal_code: string
   city: string
+  upcoming_showtimes: number
 }
 
-export interface AdminTheatersQuery {
+export interface AdminTheatersResponse {
+  items: AdminTheater[]
   limit: number
   offset: number
-  q?: string
-  provider?: Provider
-}
-
-export interface AdminTheatersResponse extends AdminTheatersQuery {
-  items: AdminTheater[]
   total: number
   imports_enabled: boolean
 }
@@ -655,7 +664,17 @@ export interface AdminImportTheaterImageRequest
   url: string
 }
 
-export type AdminTheaterLocationStatus = 'ambiguous' | 'not_found'
+export interface AdminTheaterImageFocusRequest
+  extends AdminRemoveTheaterImageRequest {
+  focus: ImageFocus | null
+}
+
+export type AdminTheaterLocationStatus =
+  | 'none'
+  | 'matched'
+  | 'ambiguous'
+  | 'not_found'
+  | 'manual'
 
 export interface AdminTheaterLocationSuggestion {
   label: string
@@ -665,26 +684,77 @@ export interface AdminTheaterLocationSuggestion {
   postal_code: string | null
   city: string | null
   type: string | null
+  same_city?: boolean
 }
 
-export interface AdminTheaterLocation {
+export type AdminTheaterPositionOrigin = 'ign' | 'point'
+
+/** Why a cinema has no public position. */
+export type AdminTheaterPositionIssue =
+  | 'new'
+  | 'address_changed'
+  | 'ambiguous'
+  | 'not_found'
+
+/** Why a public position deserves a second look. */
+export type AdminTheaterPositionCheckReason =
+  | 'address_changed'
+  | 'near_theater'
+  | 'other_street'
+  | 'low_score'
+
+export interface AdminTheaterPositionCheck {
+  reason: AdminTheaterPositionCheckReason
+  distance_meters?: number
+  near_theater_id?: string
+  near_name?: string
+}
+
+export interface AdminTheaterPosition {
   provider: Provider
   provider_theater_id: string
   theater_id: string
+  slug: string
   name: string
   address: string
   postal_code: string
   city: string
   status: AdminTheaterLocationStatus
-  updated_at: string
+  /** Null when nothing is stored yet. */
+  updated_at: string | null
   suggestion: AdminTheaterLocationSuggestion | null
   can_accept_suggestion: boolean
+  upcoming_showtimes: number
+  published: boolean
+  latitude?: number
+  longitude?: number
+  label?: string
+  score?: number
+  origin?: AdminTheaterPositionOrigin
+  verified_at?: string
+  issue?: AdminTheaterPositionIssue
+  check?: AdminTheaterPositionCheck
 }
 
-export interface AdminTheaterLocationsResponse {
-  items: AdminTheaterLocation[]
+export interface AdminTheaterPositionsResponse {
+  items: AdminTheaterPosition[]
   limit: number
   offset: number
+}
+
+export interface AdminTheaterLocationCandidate {
+  label: string
+  score: number
+  latitude: number
+  longitude: number
+  postal_code: string
+  city: string
+  type: string
+  same_city: boolean
+}
+
+export interface AdminTheaterLocationCandidatesResponse {
+  candidates: AdminTheaterLocationCandidate[]
 }
 
 export interface AdminAcceptTheaterLocationSuggestionRequest {
@@ -692,13 +762,24 @@ export interface AdminAcceptTheaterLocationSuggestionRequest {
 }
 
 export interface AdminSetManualTheaterLocationRequest {
-  expected_updated_at: string
+  expected_updated_at: string | null
   latitude: number
   longitude: number
+  origin?: AdminTheaterPositionOrigin
 }
 
 export interface AdminTheaterLocationResolutionResponse {
   status: 'manual'
+  updated_at: string
+}
+
+export interface AdminVerifyTheaterLocationRequest {
+  expected_updated_at: string
+}
+
+export interface AdminVerifyTheaterLocationResponse {
+  verified_at: string
+  updated_at: string
 }
 
 export type AdminTheaterGeocodingState = 'running' | 'succeeded' | 'failed'
@@ -921,6 +1002,11 @@ export type UpcomingReviewFilter =
   | 'approved'
   | 'excluded'
   | 'all'
+export type UpcomingReviewGroup =
+  | 'upcoming'
+  | 'screened'
+  | 'unscreened'
+  | 'undated'
 
 export interface FrenchReleaseRow {
   type: 1 | 2 | 3 | 4 | 5 | 6
@@ -944,13 +1030,43 @@ export interface AdminUpcomingMovie {
   reason_codes: UpcomingReviewReason[]
   decision: UpcomingReviewDecision
   revision: number
+  group: UpcomingReviewGroup
+  /** Zero when unknown. */
+  runtime_minutes: number
+  genres: string[]
+  directors: string[]
+  original_language: string | null
+  overview: string | null
+  /** Every retained screening, past ones included. */
+  screenings: {
+    total: number
+    theaters: number
+    upcoming: number
+    upcoming_advance: number
+    first_date: string | null
+    last_date: string | null
+  }
 }
 
 export interface AdminUpcomingMoviesQuery {
   filter?: UpcomingReviewFilter
   search?: string
+  group?: UpcomingReviewGroup
+  short?: boolean
+  reason?: UpcomingReviewReason
+  sort?: 'signal' | 'group'
+  summary?: boolean
   limit?: number
   offset?: number
+}
+
+/** Films of each choice; every count honours the other criteria. */
+export interface AdminUpcomingMoviesSummary {
+  last_sync_at: string | null
+  filters: Record<UpcomingReviewFilter, number>
+  groups: Record<UpcomingReviewGroup, number>
+  short: number
+  reasons: Record<UpcomingReviewReason, number>
 }
 
 export interface AdminUpcomingMoviesResponse {
@@ -958,6 +1074,7 @@ export interface AdminUpcomingMoviesResponse {
   total: number
   limit: number
   offset: number
+  summary?: AdminUpcomingMoviesSummary
 }
 
 export interface AdminSetUpcomingDecisionRequest {
@@ -1169,6 +1286,9 @@ export interface AdminSyncProviderStatus {
   error_code?: AdminSyncFailureCode
   log?: string[]
   outcome?: AdminSyncProviderOutcome
+  /** Absent from the runs stored before they existed. */
+  started_at?: string
+  finished_at?: string
 }
 
 export interface AdminSyncJob {
@@ -1184,9 +1304,82 @@ export interface AdminSyncJob {
   providers: Record<Provider, AdminSyncProviderStatus>
 }
 
+/** A launch waiting for the running sync to end, in execution order. */
+export interface AdminSyncQueueEntry {
+  target: AdminSyncTarget | AdminSyncScheduleTarget
+  trigger: AdminSyncTrigger
+  scheduled_for?: string
+  enqueued_at: string
+}
+
 export interface AdminSyncResponse {
   job: AdminSyncJob | null
   runs: AdminSyncJob[]
+  queue: AdminSyncQueueEntry[]
+}
+
+export interface AdminSyncRetry {
+  target: AdminSyncScheduleTarget
+  attempt: number
+  at: string
+}
+
+export interface AdminSyncCurrentResponse {
+  job: AdminSyncJob | null
+  queue: AdminSyncQueueEntry[]
+  retries: AdminSyncRetry[]
+  latest_run_id: string | null
+}
+
+/** The part of one run that concerns one source. */
+export interface AdminSyncSourceRun {
+  id: string
+  /** The source, or `all` for its part of a run of every source. */
+  target: AdminSyncTarget
+  trigger: AdminSyncTrigger
+  occurrence?: AdminSyncOccurrence
+  state: 'succeeded' | 'failed' | 'skipped'
+  started_at: string
+  finished_at: string | null
+  error_code?: AdminSyncFailureCode
+  error_detail?: string
+  outcome?: AdminSyncProviderOutcome
+  log?: string[]
+  reference_id?: string
+}
+
+export type AdminSyncAttention = 'cinemas' | 'showtimes' | 'enrichment'
+
+export interface AdminSyncPoint {
+  at: string
+  /** Null for a failed run. */
+  showtimes: number | null
+}
+
+export interface AdminSyncMissingCinema {
+  name: string
+  city: string
+  last_seen_at: string
+}
+
+export interface AdminSyncSourceOverview {
+  target: Provider
+  last_run: AdminSyncSourceRun | null
+  failures: number
+  last_success: AdminSyncSourceRun | null
+  reference: AdminSyncSourceRun | null
+  attention: AdminSyncAttention[]
+  missing_cinemas: AdminSyncMissingCinema[]
+  median_duration_seconds: number | null
+  points: AdminSyncPoint[]
+}
+
+export interface AdminSyncOverviewResponse {
+  sources: AdminSyncSourceOverview[]
+}
+
+export interface AdminSyncSourceRunsResponse {
+  runs: AdminSyncSourceRun[]
 }
 
 export interface TimelineQuery {
@@ -1248,9 +1441,14 @@ export interface CitiesResponse {
 }
 
 export type CityProgrammeSelection = 'all' | 'new' | 'classics'
-export type CityProgrammeSort = 'showtimes' | 'next' | 'title' | 'cycles'
+export type CityProgrammeSort =
+  | 'showtimes'
+  | 'next'
+  | 'title'
+  | 'cycles'
+  | 'rating'
 
-export interface CityProgrammeQuery {
+export interface CityProgrammeQuery extends RatedListQuery {
   date?: string
   days?: number
   selection?: CityProgrammeSelection
@@ -1380,6 +1578,8 @@ export interface PublicTheaterImage {
   url: string
   width: number
   height: number
+  /** Absent while the default framing applies. */
+  focus?: ImageFocus
 }
 
 export interface TheaterShowtimesResponse {
@@ -1469,11 +1669,18 @@ export type MovieCatalogFacets =
   | 'directors'
   | 'genres,directors'
 
-export interface MoviesQuery {
+/** Left out of the public API: the website reads these lists elsewhere. */
+export interface RatedListQuery extends RatingWeightParams {
+  minimum_rating?: number
+}
+
+export interface MoviesQuery extends RatedListQuery {
   currently_screened?: boolean
   screening_summary?: boolean
   include_ended?: boolean
   theaters?: string
+  /** `latitude,longitude`: only films shown around it. */
+  near?: string
   search?: string
   genres?: string
   directors?: string
@@ -1612,13 +1819,212 @@ export interface AdminSyncSource {
   website?: string
   cnc_id?: string
   enabled: boolean
+  created_at: string
   updated_at: string
+  city: string
+  city_slug: string
+  address?: string
+  /** Absent for a cinema that is not published. */
+  theater?: AdminSyncSourceTheater
+}
+
+export interface AdminSyncSourceTheater {
+  id: string
+  name: string
+  upcoming_showtimes: number
+  first_upcoming_date: string | null
+  last_upcoming_date: string | null
+  last_past_date: string | null
+}
+
+/** A published cinema of a chain, which is always synchronized. */
+export interface AdminSyncChainTheater {
+  provider: Provider
+  city: string
+  city_slug: string
+  address: string
+  theater: AdminSyncSourceTheater
+}
+
+export interface AdminSyncConnector {
+  provider: Provider
+  last_run_at: string | null
+  last_success_at: string | null
+  median_duration_seconds: number | null
+  /** Failures since the last success, newest first. */
+  failures: AdminSyncConnectorFailure[]
+}
+
+export interface AdminSyncConnectorFailure {
+  started_at: string
+  error_code: AdminSyncFailureCode
+  /** Key of the cinema that made the connector fail, when known. */
+  source_key?: string
+  operation?: string
+  category?: string
+  http_status?: number
+  detail?: string
 }
 
 export interface AdminSyncSourcesResponse {
   sources: AdminSyncSource[]
+  today: string
+  chains: AdminSyncChainTheater[]
+  connectors: AdminSyncConnector[]
+}
+
+/** Showtimes per day of every published cinema, from `from` to `through`. */
+export interface AdminSyncSourceShowtimesResponse {
+  from: string
+  today: string
+  through: string
+  theaters: Record<string, number[]>
+}
+
+export interface AdminSyncSourceRef {
+  provider: Provider
+  key: string
 }
 
 export interface AdminSetSyncSourcesResponse {
   updated: number
+}
+
+/**
+ * What waits behind each admin page. Every number equals the list it opens; a
+ * null part could not be read. `GET /admin/summary`.
+ */
+export interface AdminSummaryResponse {
+  generated_at: string
+  sync: {
+    last_run: { target: Provider; started_at: string } | null
+    /** Only those that failed or need attention. */
+    sources: AdminSyncSourceOverview[]
+  } | null
+  /** Enabled sources without an upcoming showtime, and every connector. */
+  sync_sources: AdminSyncSourcesResponse | null
+  sync_schedules: AdminSyncSchedulesResponse | null
+  tmdb_matches: {
+    unresolved: number
+    non_film: number
+    items: {
+      source_provider: Provider
+      source_movie_id: string
+      source_title: string
+      source_poster_url?: string
+      start_time: string | null
+      city?: string
+    }[]
+  } | null
+  upcoming_movies: {
+    needs_review: number
+    /** Last successful synchronization with TMDB. */
+    last_sync_at: string | null
+    items: {
+      tmdb_id: number
+      title: string
+      poster_url: string | null
+      french_release_date: string | null
+      showtimes: number
+    }[]
+  } | null
+  movies: {
+    missing_poster: number
+    incomplete: number
+    items: {
+      id: string
+      title: string
+      poster_url: string | null
+      showtime_count: number
+      missing: AdminMovieField[]
+    }[]
+  } | null
+  /** Only the last run of each site, and no problem. */
+  ratings: AdminRatingsResponse | null
+  theater_images: {
+    missing: number
+    /** Photos of each width: the page decides which are small. */
+    widths: { width: number; count: number }[]
+    items: AdminSummaryCinema[]
+  } | null
+  theater_locations: {
+    missing: number
+    to_check: number
+    last_geocoding_at: string | null
+    items: AdminSummaryCinema[]
+  } | null
+}
+
+export type AdminRatingSource =
+  | 'allocine'
+  | 'imdb'
+  | 'letterboxd'
+  | 'senscritique'
+  | 'ugc'
+
+/** Films by the status of their last check on a site. */
+export interface AdminRatingFilmCounts {
+  rated: number
+  unrated: number
+  not_found: number
+  mismatch: number
+  failed: number
+}
+
+export type AdminRatingOutcome =
+  | 'succeeded'
+  | 'blocked'
+  | 'mass_loss'
+  | 'repeated_failures'
+  | 'timeout'
+  | 'failed'
+
+export interface AdminRatingRun extends AdminRatingFilmCounts {
+  started_at: string
+  /** Null while running, or after an interruption. */
+  finished_at: string | null
+  outcome: AdminRatingOutcome | null
+  /** Films to read. */
+  total: number
+}
+
+export interface AdminRatingProblem {
+  tmdb_id: number
+  title: string
+  status: 'failed' | 'mismatch' | 'not_found'
+  url: string
+  checked_at: string
+  next_check_at: string
+}
+
+export interface AdminRatingSite {
+  source: AdminRatingSource
+  enabled: boolean
+  running: boolean
+  /** The end of the lease while running. */
+  next_run_at: string | null
+  last_success_at: string | null
+  /** Newest first. */
+  runs: AdminRatingRun[]
+  films: AdminRatingFilmCounts
+  /** Audience ratings, and those with their votes split between the scores. */
+  ratings: number
+  splits: number
+  /** The first ones only: `films` has the numbers. */
+  problems: AdminRatingProblem[]
+}
+
+/** `GET /admin/ratings`. */
+export interface AdminRatingsResponse {
+  generated_at: string
+  /** Screened films known on TMDB. */
+  films: number
+  sources: AdminRatingSite[]
+}
+
+export interface AdminSummaryCinema {
+  theater_id: string
+  name: string
+  city: string
+  upcoming_showtimes: number
 }

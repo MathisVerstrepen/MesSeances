@@ -18,10 +18,12 @@ import type {
 import type { ResultGrouping, ResultLayout } from '~/types/showtimeResults'
 import {
   cinemaHeroImageSizes,
+  cinemaImagePosition,
   publicCinemaImageSrcset,
   publicCinemaImageUrl,
   publicCinemaPreviewImageUrl,
 } from '~/utils/cinemaImage'
+import { cinemaLocation, formatCinemaCity } from '~/utils/cinemaLocation'
 import { cinemaMovieTarget } from '~/utils/cinemaMovieTarget'
 import {
   formatLongDate,
@@ -46,6 +48,7 @@ import {
   filterAndSortCatalogMovies,
   movieCatalogSortValues,
 } from '~/utils/movieCatalogPresentation'
+import { isWellRated, wellRatedQueryValue } from '~/utils/movieRatings'
 import {
   calendarDate,
   enumQueryValue,
@@ -107,7 +110,7 @@ let loadedMoviesTheaterId = ''
 const CATALOG_PAGE_SIZE = 100
 const DISPLAY_QUERY_KEYS = ['grouping', 'layout', 'view'] as const
 const FILMS_DEFAULT_SORT: MovieSort = 'showtimes_desc'
-const FILMS_QUERY_KEYS = ['view', 'q', 'sort'] as const
+const FILMS_QUERY_KEYS = ['view', 'q', 'sort', 'rating'] as const
 
 const slug = computed(() => {
   const value = route.params.slug
@@ -146,13 +149,39 @@ const filmSort = computed<MovieSort>(() =>
       ) ?? FILMS_DEFAULT_SORT)
     : FILMS_DEFAULT_SORT,
 )
-const displayedCinemaMovies = computed(() =>
-  filterAndSortCatalogMovies(
+const filmsWellRated = computed(
+  () =>
+    currentView.value === 'films' &&
+    singularQueryValue(route.query.rating) === wellRatedQueryValue,
+)
+const scores = useMovieScores()
+const needsScores = computed(
+  () => filmSort.value === 'rating' || filmsWellRated.value,
+)
+const cinemaMovieSlugs = computed(() =>
+  cinemaMovies.value.map((movie) => movie.slug),
+)
+const scoresState = computed(() =>
+  needsScores.value ? scores.state(cinemaMovieSlugs.value) : 'ready',
+)
+watch(
+  [needsScores, cinemaMovieSlugs],
+  () => {
+    if (needsScores.value) scores.request(cinemaMovieSlugs.value)
+  },
+  { immediate: true },
+)
+const displayedCinemaMovies = computed(() => {
+  const movies = filterAndSortCatalogMovies(
     visibleMovies(cinemaMovies.value),
     filmSearch.value,
     filmSort.value,
-  ),
-)
+    scores.known.value,
+  )
+  return filmsWellRated.value
+    ? movies.filter((movie) => isWellRated(scores.known.value.get(movie.slug)))
+    : movies
+})
 const resultGrouping = computed<ResultGrouping>(() =>
   singularQueryValue(route.query.grouping) === 'chronological'
     ? 'chronological'
@@ -179,44 +208,9 @@ const theaterTechnologies = computed(() =>
   ),
 )
 
-function formatCinemaCity(city: string): string {
-  // Recase only all-uppercase source labels; preserve mixed casing and accents.
-  if (city !== city.toLocaleUpperCase('fr-FR')) return city
-  return city
-    .toLocaleLowerCase('fr-FR')
-    .replace(/(^|[\s'’-])\p{L}/gu, (letter) =>
-      letter.toLocaleUpperCase('fr-FR'),
-    )
-}
-
-function normalizeLocationPart(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLocaleLowerCase('fr-FR')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-}
-
 const displayLocation = computed(() => {
   const theater = response.value?.theater
-  if (!theater) return { address: '', locality: '' }
-
-  const address = theater.address.trim()
-  const postalCode = theater.postal_code.trim()
-  const city = theater.city.trim()
-  const normalizedAddress = ` ${normalizeLocationPart(address)} `
-  const normalizedLocality = normalizeLocationPart(
-    [postalCode, city].filter(Boolean).join(' '),
-  )
-  const hasFullLocality = Boolean(
-    postalCode && city && normalizedAddress.includes(` ${normalizedLocality} `),
-  )
-  const locality = hasFullLocality
-    ? ''
-    : [postalCode, city].filter(Boolean).join(' ')
-
-  return { address, locality }
+  return theater ? cinemaLocation(theater) : { address: '', locality: '' }
 })
 
 async function fetchCinema(date: string) {
@@ -329,16 +323,22 @@ function viewQuery(view: 'showtimes' | 'films' | 'activity') {
     view: view === 'showtimes' ? undefined : view,
     q: undefined,
     sort: undefined,
+    rating: undefined,
   })
   // The browser alone carries the day from one view to another.
   return linksReady.value ? query : mergeOwnedQuery(query, ['date'], {})
 }
 
-function cinemaFilmsQuery(search: string, nextSort: MovieSort) {
+function cinemaFilmsQuery(
+  search: string,
+  nextSort: MovieSort,
+  wellRated = filmsWellRated.value,
+) {
   return mergeOwnedQuery(route.query, FILMS_QUERY_KEYS, {
     view: 'films',
     q: search || undefined,
     sort: nextSort === FILMS_DEFAULT_SORT ? undefined : nextSort,
+    rating: wellRated ? wellRatedQueryValue : undefined,
   })
 }
 
@@ -358,8 +358,14 @@ function changeFilmSort(sort: MovieSort) {
   if (!queriesEqual(route.query, query)) void router.replace({ query })
 }
 
-function clearFilmSearch() {
-  submitFilmSearch('')
+function changeFilmsWellRated(wellRated: boolean) {
+  const query = cinemaFilmsQuery(filmSearch.value, filmSort.value, wellRated)
+  if (!queriesEqual(route.query, query)) void router.replace({ query })
+}
+
+function clearFilmFilters() {
+  const query = cinemaFilmsQuery('', filmSort.value, false)
+  if (!queriesEqual(route.query, query)) void router.replace({ query })
 }
 
 // Today's programme lives at the canonical URL.
@@ -813,6 +819,7 @@ useHead(() => ({
             decoding="async"
             referrerpolicy="no-referrer"
             class="absolute inset-0 h-full w-full object-cover object-[center_40%]"
+            :style="cinemaImagePosition(response.theater.image)"
             @error="onCinemaImageError"
           >
           <div
@@ -1232,12 +1239,17 @@ useHead(() => ({
             compact
             :search="filmSearch"
             :sort="filmSort"
+            :well-rated="filmsWellRated"
             :pending="moviesPending"
             input-id="cinema-film-search"
             @search="submitFilmSearch"
             @sort="changeFilmSort"
+            @well-rated="changeFilmsWellRated"
           />
-          <SkeletonStatus v-if="moviesPending" label="Chargement des films…">
+          <SkeletonStatus
+            v-if="moviesPending || (!moviesErrorMessage && scoresState === 'loading')"
+            label="Chargement des films…"
+          >
             <div class="mt-5 flex justify-end border-y-2 border-ink py-4">
               <div class="skeleton h-3 w-16" />
             </div>
@@ -1273,6 +1285,34 @@ useHead(() => ({
             ></EditorialStatePanel
           >
           <EditorialStatePanel
+            v-else-if="scoresState === 'failed'"
+            semantic="alert"
+            size="standard"
+            shadow="large"
+            class="discovery-state mx-auto mt-8 max-w-3xl font-bold"
+            ><template #icon
+              ><AlertTriangle
+                :size="34"
+                class="text-primary"
+                aria-hidden="true"
+              /></template
+            ><template #heading
+              ><h3 class="text-2xl font-black">
+                Notes indisponibles
+              </h3></template
+            >
+            <template #actions
+              ><button
+                type="button"
+                class="inline-flex min-h-11 items-center justify-center gap-2 border-2 border-ink bg-ink px-[0.9rem] py-[0.65rem] font-mono text-[0.7rem] font-black text-surface uppercase"
+                @click="scores.retry"
+              >
+                <RefreshCw :size="17" aria-hidden="true" />
+                Réessayer
+              </button></template
+            ></EditorialStatePanel
+          >
+          <EditorialStatePanel
             v-else-if="cinemaMovies.length === 0"
             size="standard"
             shadow="large"
@@ -1296,14 +1336,19 @@ useHead(() => ({
             ><template #heading
               ><h3 class="text-2xl font-black">Aucun résultat</h3></template
             >
-            <p>Aucun film ne correspond à la recherche « {{ filmSearch }} ».</p>
+            <p v-if="filmsWellRated">Aucun film ne correspond à ces filtres.</p>
+            <p v-else>
+              Aucun film ne correspond à la recherche « {{ filmSearch }} ».
+            </p>
             <template #actions
               ><button
                 type="button"
                 class="inline-flex min-h-11 items-center justify-center border-2 border-ink bg-ink px-[0.9rem] py-[0.65rem] font-mono text-[0.7rem] font-black text-surface uppercase"
-                @click="clearFilmSearch"
+                @click="clearFilmFilters"
               >
-                Effacer la recherche
+                {{
+                  filmsWellRated ? 'Effacer les filtres' : 'Effacer la recherche'
+                }}
               </button></template
             ></EditorialStatePanel
           >

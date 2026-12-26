@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type {
+  AdminLocalMovieGroup,
+  AdminPendingMatch,
+} from '../app/types/api.ts'
 import {
   adminTMDBRouteQuery,
+  findRequestedFilm,
   parseAdminTMDBRoute,
 } from '../app/utils/adminTmdbRoute.ts'
 
@@ -67,4 +72,47 @@ test('writes only what differs from the default and keeps foreign parameters', (
       other: 'keep',
     },
   )
+})
+
+test('finds the list of a film named by a link', () => {
+  // SAFETY: the search only reads these identifiers.
+  const match = (source_movie_id: string, movie_id?: string) =>
+    ({
+      source_provider: 'pathe',
+      source_movie_id,
+      movie_id,
+    }) as AdminPendingMatch
+  const lists = {
+    unresolved: [match('dada', '12'), match('dada-vo', '12')],
+    nonFilm: [match('karaoke', '40')],
+    rejected: [match('opera')],
+    // SAFETY: as above.
+    groups: [{ local_movie_id: 'local-film-7' } as AdminLocalMovieGroup],
+  }
+  const found = (id: string) => {
+    const film = findRequestedFilm(id, lists)
+    return film && [film.tab, film.filter, film.key]
+  }
+  assert.deepEqual(found('pathe:dada-vo'), [
+    'unresolved',
+    'all',
+    'pathe:dada-vo',
+  ])
+  assert.deepEqual(found('12'), ['unresolved', 'all', 'pathe:dada'])
+  assert.deepEqual(found('40'), ['unresolved', 'non_film', 'pathe:karaoke'])
+  assert.deepEqual(found('pathe:opera'), ['rejected', 'all', 'pathe:opera'])
+  assert.deepEqual(found('local-film-7'), [
+    'groups',
+    'all',
+    'group:local-film-7',
+  ])
+  assert.equal(found('pathe:parti'), null)
+  assert.equal(found('undefined'), null)
+})
+
+test('the address drops the film once it is read', () => {
+  const query = { film: 'pathe:dada', filter: 'with' }
+  assert.deepEqual(adminTMDBRouteQuery(query, parseAdminTMDBRoute(query)), {
+    filter: 'with',
+  })
 })

@@ -49,6 +49,7 @@ const kind = computed(() =>
           :fallback-text="null"
         />
         <WatchedBadge :slug="film.movie.slug" />
+        <PosterScore :slug="film.movie.slug" small />
       </div>
       <div class="min-w-0">
         <h2

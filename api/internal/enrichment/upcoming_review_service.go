@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,11 +21,33 @@ var (
 	ErrUpcomingReviewConflict = errors.New("upcoming review conflict")
 )
 
+// Groups of the review, by French release date and published screenings.
+const (
+	UpcomingGroupUpcoming   = "upcoming"
+	UpcomingGroupScreened   = "screened"
+	UpcomingGroupUnscreened = "unscreened"
+	UpcomingGroupUndated    = "undated"
+)
+
+var (
+	upcomingReviewFilters = []string{"needs_review", "pending_assessment", "approved", "excluded", "all"}
+	upcomingReviewGroups  = []string{UpcomingGroupUpcoming, UpcomingGroupScreened, UpcomingGroupUnscreened, UpcomingGroupUndated}
+	upcomingReviewReasons = []string{ReasonLimitedOnly, ReasonNonTheatrical, ReasonBroadcaster, ReasonSingleScreening}
+)
+
 type UpcomingReviewQuery struct {
 	Filter string
 	Search string
-	Limit  int
-	Offset int
+	// Group, Short and Reason narrow the list further; empty or false keeps it whole.
+	Group  string
+	Short  bool
+	Reason string
+	// ByGroup orders by group, then by date, instead of by signal.
+	ByGroup bool
+	// Summary also counts what each filter would list.
+	Summary bool
+	Limit   int
+	Offset  int
 }
 
 type UpcomingDecisionUpdate struct {
@@ -48,13 +71,45 @@ type AdminUpcomingMovie struct {
 	ReasonCodes       []string                `json:"reason_codes"`
 	Decision          string                  `json:"decision"`
 	Revision          int64                   `json:"revision"`
+	Group             string                  `json:"group"`
+	// RuntimeMinutes is zero when unknown.
+	RuntimeMinutes   int                `json:"runtime_minutes"`
+	Genres           []string           `json:"genres"`
+	Directors        []string           `json:"directors"`
+	OriginalLanguage *string            `json:"original_language"`
+	Overview         *string            `json:"overview"`
+	Screenings       UpcomingScreenings `json:"screenings"`
+}
+
+// UpcomingScreenings counts every retained screening of a film, past ones
+// included, without those its cinema withdrew.
+type UpcomingScreenings struct {
+	Total    int `json:"total"`
+	Theaters int `json:"theaters"`
+	// Upcoming have not started yet. UpcomingAdvance are those among them that
+	// precede the French release: excluding the film removes their badge.
+	Upcoming        int     `json:"upcoming"`
+	UpcomingAdvance int     `json:"upcoming_advance"`
+	FirstDate       *string `json:"first_date"`
+	LastDate        *string `json:"last_date"`
 }
 
 type UpcomingReviewList struct {
-	Items  []AdminUpcomingMovie `json:"items"`
-	Total  int64                `json:"total"`
-	Limit  int                  `json:"limit"`
-	Offset int                  `json:"offset"`
+	Items   []AdminUpcomingMovie   `json:"items"`
+	Total   int64                  `json:"total"`
+	Limit   int                    `json:"limit"`
+	Offset  int                    `json:"offset"`
+	Summary *UpcomingReviewSummary `json:"summary,omitempty"`
+}
+
+// UpcomingReviewSummary counts the films of each filter. Filters ignore the
+// other criteria; groups, short and reasons honour all of them but themselves.
+type UpcomingReviewSummary struct {
+	LastSyncAt *time.Time       `json:"last_sync_at"`
+	Filters    map[string]int64 `json:"filters"`
+	Groups     map[string]int64 `json:"groups"`
+	Short      int64            `json:"short"`
+	Reasons    map[string]int64 `json:"reasons"`
 }
 
 type UpcomingReviewStore interface {
@@ -78,12 +133,10 @@ func ValidUpcomingReviewQuery(q UpcomingReviewQuery) bool {
 	if q.Limit < 1 || q.Limit > 100 || q.Offset < 0 || q.Offset > math.MaxInt32 || !utf8.ValidString(q.Search) || strings.ContainsRune(q.Search, 0) || utf8.RuneCountInString(q.Search) > 1024 || strings.TrimSpace(q.Search) != q.Search {
 		return false
 	}
-	switch q.Filter {
-	case "needs_review", "pending_assessment", "approved", "excluded", "all":
-		return true
-	default:
+	if q.Group != "" && !slices.Contains(upcomingReviewGroups, q.Group) || q.Reason != "" && !slices.Contains(upcomingReviewReasons, q.Reason) {
 		return false
 	}
+	return slices.Contains(upcomingReviewFilters, q.Filter)
 }
 
 func ValidUpcomingDecision(id int64, input UpcomingDecisionUpdate) bool {
@@ -117,6 +170,12 @@ func completeUpcomingReview(item *AdminUpcomingMovie, now time.Time) {
 	}
 	if item.ReasonCodes == nil {
 		item.ReasonCodes = []string{}
+	}
+	if item.Genres == nil {
+		item.Genres = []string{}
+	}
+	if item.Directors == nil {
+		item.Directors = []string{}
 	}
 	window := schedule.UpcomingDisplayWindow(now)
 	item.InWindow = item.FrenchReleaseDate != nil && *item.FrenchReleaseDate >= window.From && *item.FrenchReleaseDate <= window.Through

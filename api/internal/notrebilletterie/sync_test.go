@@ -181,7 +181,9 @@ func TestSyncRejectsUnrecognizedCatalogs(t *testing.T) {
 	} {
 		g := testGetter()
 		g["larose/CINE2627"] = body
-		if _, _, err := Sync(t.Context(), g, testSyncOptions()); !errors.Is(err, ErrShape) {
+		_, _, err := Sync(t.Context(), g, testSyncOptions())
+		var failed *schedule.SourceError
+		if !errors.Is(err, ErrShape) || !errors.As(err, &failed) || failed.Key != "larose" {
 			t.Fatalf("%s err=%v", name, err)
 		}
 	}

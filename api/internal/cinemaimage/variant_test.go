@@ -18,7 +18,9 @@ import (
 func uploadSized(t *testing.T, s *Service, id Identity, expected int64, w, h int) {
 	t.Helper()
 	b := pngPhoto(t, w, h)
-	if _, e := s.Upload(t.Context(), id, func() (int64, []byte, string, error) { return expected, b, "image/png", nil }); e != nil {
+	if _, e := s.Upload(t.Context(), id, func() (UploadInput, error) {
+		return UploadInput{ExpectedRevision: expected, Bytes: b, ContentType: "image/png"}, nil
+	}); e != nil {
 		t.Fatal(e)
 	}
 }

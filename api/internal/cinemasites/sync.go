@@ -120,14 +120,14 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	}
 	for i, s := range options.Sources {
 		if !validSource(s) || slices.ContainsFunc(options.Sources[:i], func(o Source) bool { return o.Cinema == s.Cinema }) {
-			return result, summary, fmt.Errorf("%w: source", ErrShape)
+			return result, summary, &schedule.SourceError{Key: s.Cinema, Err: fmt.Errorf("%w: source", ErrShape)}
 		}
 	}
 	summary.Jobs = len(options.Sources)
 	programmes, err := parallel.MapOrdered(ctx, options.Sources, parallel.Options{Workers: min(cinemaWorkers, len(options.Sources))}, func(ctx context.Context, s Source) (programme, error) {
 		p, err := readers[s.Cinema](ctx, getter, options.From, location)
 		if err != nil {
-			return programme{}, fmt.Errorf("cinema %s: %w", s.Cinema, err)
+			return programme{}, &schedule.SourceError{Key: s.Cinema, Err: fmt.Errorf("cinema %s: %w", s.Cinema, err)}
 		}
 		return p, nil
 	})
@@ -150,7 +150,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 			builder.MergeMovie(showing.Movie)
 			builder.ExtendWindow(showing.ServiceDate)
 			if err := builder.AddShowtime(showing); err != nil {
-				return result, summary, fmt.Errorf("cinema %s: %w", s.Cinema, err)
+				return result, summary, &schedule.SourceError{Key: s.Cinema, Err: fmt.Errorf("cinema %s: %w", s.Cinema, err)}
 			}
 		}
 	}

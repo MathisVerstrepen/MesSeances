@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { ArrowDownUp, GripVertical, List, ListFilter, Tags } from '@lucide/vue'
+import {
+  ArrowDownUp,
+  GripVertical,
+  List,
+  ListFilter,
+  Star,
+  Tags,
+} from '@lucide/vue'
 import type {
   WatchlistSortOrder,
   WatchlistTag,
   WatchlistViewMode,
 } from '~/types/watchlist'
+import { wellRatedLabel } from '~/utils/movieRatings'
 import { watchlistSortOptions } from '~/utils/watchlistSort'
 
 defineProps<{
@@ -12,18 +20,24 @@ defineProps<{
   mode: WatchlistViewMode | undefined
   filter: string
   sort: WatchlistSortOrder | undefined
+  wellRated: boolean
   tags: WatchlistTag[]
   ready: boolean
   blocked: boolean
   error: string
   orderDisabled?: boolean
 }>()
-defineEmits<{
+const emit = defineEmits<{
   display: [mode: WatchlistViewMode, event: Event]
   filter: [event: Event]
   sort: [event: Event]
+  wellRated: [value: boolean]
   order: [event: Event]
 }>()
+function changeWellRated(event: Event) {
+  if (event.currentTarget instanceof HTMLSelectElement)
+    emit('wellRated', event.currentTarget.value === 'best')
+}
 const tagFilter = useTemplateRef('tagFilter')
 defineExpose({
   focusFilter: () => tagFilter.value?.focus({ preventScroll: true }),
@@ -31,11 +45,9 @@ defineExpose({
 </script>
 
 <template>
-  <div
-    :class="mobile ? 'space-y-5' : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-end gap-3'"
-  >
+  <div :class="mobile ? 'space-y-5' : 'flex-wrap items-end gap-3'">
     <div
-      :class="mobile ? '' : 'col-span-4 flex items-center justify-between gap-3'"
+      :class="mobile ? '' : 'flex basis-full items-center justify-between gap-3'"
     >
       <slot name="heading" />
       <div
@@ -64,7 +76,7 @@ defineExpose({
         </button>
       </div>
     </div>
-    <div class="relative min-w-0">
+    <div class="relative min-w-0 flex-[1_1_12rem]">
       <label
         :for="mobile ? 'watchlist-mobile-tag-filter' : 'watchlist-tag-filter'"
         class="sr-only"
@@ -92,7 +104,29 @@ defineExpose({
         </option>
       </select>
     </div>
-    <div class="relative min-w-0">
+    <div class="relative min-w-0 flex-[1_1_12rem]">
+      <label
+        :for="mobile ? 'watchlist-mobile-rating' : 'watchlist-rating'"
+        class="sr-only"
+        >Filtrer par note</label
+      >
+      <Star
+        :size="20"
+        class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink"
+        aria-hidden="true"
+      />
+      <select
+        :id="mobile ? 'watchlist-mobile-rating' : 'watchlist-rating'"
+        :value="wellRated ? 'best' : ''"
+        class="account-input min-h-11 w-full min-w-0 pl-10!"
+        :disabled="!ready || blocked"
+        @change="changeWellRated"
+      >
+        <option value="">Toutes les notes</option>
+        <option value="best">{{ wellRatedLabel }}</option>
+      </select>
+    </div>
+    <div class="relative min-w-0 flex-[1_1_12rem]">
       <label
         :for="mobile ? 'watchlist-mobile-sort' : 'watchlist-sort'"
         class="sr-only"

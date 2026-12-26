@@ -8,13 +8,12 @@ import (
 
 func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 	city := strings.TrimSpace(query.City)
-	hasTheaters := len(query.TheaterIDs) > 0
-	if city != "" && hasTheaters {
-		return nil, invalid("Les paramètres city et theaters sont mutuellement exclusifs.")
+	if exclusiveScopes(city, query.TheaterIDs, query.Near) {
+		return nil, invalid(exclusiveScopesMessage)
 	}
 	// Without a scope, one search would return every matching session in the country.
-	if city == "" && !hasTheaters {
-		return nil, invalid("Le paramètre city ou theaters est requis.")
+	if city == "" && len(query.TheaterIDs) == 0 && query.Near == nil {
+		return nil, invalid("Le paramètre city, theaters ou near est requis.")
 	}
 	if err := boundedTheaterIDs(query.TheaterIDs); err != nil {
 		return nil, err
@@ -47,7 +46,13 @@ func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 		return nil, err
 	}
 	view := s.source.Snapshot()
-	selected, err := s.selectTheaters(view, query.TheaterIDs, city, false)
+	var selected []int
+	var distances theaterDistances
+	if query.Near != nil {
+		selected, distances, err = view.boundedNearbyTheaters(*query.Near)
+	} else {
+		selected, err = s.selectTheaters(view, query.TheaterIDs, city, false)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +81,7 @@ func (s *Service) SearchSlot(query SlotQuery) ([]SlotResult, error) {
 				continue
 			}
 			poster, backdrop := materializeMovieMedia(view, record.Movie)
-			results = append(results, SlotResult{Showtime: showtime, Theater: SlotTheater{Provider: recordProvider(theater.Provider, theater.ID), ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: view.cityBuckets[view.theaterCity[theaterPosition]].slug}, EffectiveStartTime: effectiveStart, EffectiveEndTime: effectiveEnd, BufferAdsMinutes: query.BufferAds, SlackBeforeMinutes: int(effectiveStart.Sub(start) / time.Minute), SlackAfterMinutes: int(finish.Sub(effectiveEnd) / time.Minute), PosterURL: poster, BackdropURL: backdrop})
+			results = append(results, SlotResult{Showtime: showtime, Theater: SlotTheater{Provider: recordProvider(theater.Provider, theater.ID), ID: theater.ID, Slug: theater.Slug, Name: theater.Name, City: theater.City, CitySlug: view.cityBuckets[view.theaterCity[theaterPosition]].slug, DistanceKM: distances.rounded(theaterPosition)}, EffectiveStartTime: effectiveStart, EffectiveEndTime: effectiveEnd, BufferAdsMinutes: query.BufferAds, SlackBeforeMinutes: int(effectiveStart.Sub(start) / time.Minute), SlackAfterMinutes: int(finish.Sub(effectiveEnd) / time.Minute), PosterURL: poster, BackdropURL: backdrop})
 		}
 	}
 	sort.Slice(results, func(i, j int) bool {

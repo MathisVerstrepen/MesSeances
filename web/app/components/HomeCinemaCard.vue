@@ -3,6 +3,7 @@ import { ArrowRight, Clapperboard, MapPin } from '@lucide/vue'
 import type { Theater } from '~/types/api'
 import {
   cinemaCardImageSizes,
+  cinemaImagePosition,
   publicCinemaImageSrcset,
   publicCinemaImageUrl,
 } from '~/utils/cinemaImage'
@@ -56,6 +57,7 @@ watch(photoUrl, () => {
         referrerpolicy="no-referrer"
         class="absolute inset-0 size-full object-cover object-[center_40%] grayscale-[15%] group-hover:grayscale-0 motion-safe:transition-[filter] motion-safe:duration-300"
         :class="{ 'opacity-0': !photoLoaded }"
+        :style="cinemaImagePosition(theater.image)"
         @load="photoLoaded = true"
         @error="photoLoaded = false"
       >

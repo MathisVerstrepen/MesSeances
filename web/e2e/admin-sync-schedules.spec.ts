@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { leaveByMenu } from './adminMenu'
 import type { Page } from '@playwright/test'
 import type {
   AdminSaveSyncScheduleRequest,
@@ -64,7 +65,7 @@ async function mockSchedules(page: Page) {
     if (path.endsWith('/session'))
       return route.fulfill({ json: { authenticated: true } })
     if (path.endsWith('/admin/syncs'))
-      return route.fulfill({ json: { job: null, runs: [] } })
+      return route.fulfill({ json: { job: null, runs: [], queue: [] } })
     if (path.endsWith('/sync-schedules')) {
       if (state.listFails)
         return route.fulfill({
@@ -178,11 +179,35 @@ test('leaving with unsaved sync schedules asks first', async ({ page }) => {
   await openPage(page, '/admin/sync-schedules')
   await row(page, 'UGC 01:00').getByRole('switch').click()
   page.once('dialog', (dialog) => dialog.dismiss())
-  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await leaveByMenu(page)
   await expect(page.getByText('1 modification', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Annuler' }).click()
-  await page.getByRole('link', { name: 'Administration', exact: true }).click()
+  await leaveByMenu(page)
   await expect(page).toHaveURL(/\/admin$/)
+})
+
+test('a link opens one sync schedule, a source without any, or a filter', async ({
+  page,
+}) => {
+  await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules?schedule=schedule-2')
+  await expect(page.getByLabel('Heure', { exact: true })).toHaveValue('01:05')
+  // The address only names it once.
+  await expect(page).toHaveURL(/\/admin\/sync-schedules$/)
+
+  await openPage(
+    page,
+    '/admin/sync-schedules?schedule=source-tmdb_upcoming_movies',
+  )
+  const source = page.locator(
+    '[data-schedule-key="source-tmdb_upcoming_movies"]',
+  )
+  await expect(source).toBeInViewport()
+  await expect(page).toHaveURL(/\/admin\/sync-schedules$/)
+
+  await openPage(page, '/admin/sync-schedules?filter=failed')
+  await expect(row(page, 'CGR 18:00')).toBeVisible()
+  await expect(row(page, 'UGC 01:00')).toHaveCount(0)
 })
 
 test('sync schedules can be loaded again after a failure', async ({ page }) => {
@@ -225,6 +250,33 @@ test('sync schedules are managed from the keyboard and in bulk', async ({
   await page.keyboard.press('Control+s')
   await expect(page.getByText('2 enregistrées')).toBeVisible()
   expect(state.writes.toSorted()).toEqual(['PUT pathe/2', 'PUT ugc/1'])
+})
+
+test('deleting selected sync schedules clears them from the selection', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'no selection')
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && message.text().includes('TypeError'))
+      errors.push(message.text())
+  })
+  await mockSchedules(page)
+  await openPage(page, '/admin/sync-schedules')
+  await row(page, 'UGC 01:00').getByRole('checkbox').click()
+  await row(page, 'Pathé 01:05').getByRole('checkbox').click()
+  await expect(page.getByText('2 sélectionnées')).toBeVisible()
+  await page.getByRole('button', { name: 'Supprimer', exact: true }).click()
+  await save(page).click()
+  await page
+    .getByRole('dialog', { name: 'Supprimer' })
+    .getByRole('button', { name: 'Supprimer et enregistrer' })
+    .click()
+  await expect(row(page, 'Pathé 01:05')).toHaveCount(0)
+  await expect(page.getByText(/sélectionnées?$/)).toHaveCount(0)
+  await expect(row(page, 'CGR 18:00')).toBeVisible()
+  expect(errors).toEqual([])
 })
 
 test('sync schedules are saved from a field with Ctrl+S', async ({

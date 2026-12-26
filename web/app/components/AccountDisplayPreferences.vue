@@ -58,8 +58,8 @@ async function choose(
 </script>
 
 <template>
-  <section aria-labelledby="account-display" class="space-y-4">
-    <h2 id="account-display" class="account-heading">Affichage</h2>
+  <section aria-labelledby="account-display">
+    <h2 id="account-display" class="sr-only">Affichage</h2>
     <div
       class="min-w-0 space-y-5"
       :aria-busy="preferences.loading.value || saving"

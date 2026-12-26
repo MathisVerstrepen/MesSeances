@@ -3,6 +3,7 @@ import type {
   WatchlistSortOrder,
   WatchlistViewMode,
 } from '../types/watchlist.ts'
+import type { MovieScore } from '../types/ratings.ts'
 import { isCalendarDate } from './date.ts'
 
 export const watchlistSortOptions = [
@@ -28,6 +29,7 @@ export const watchlistSortOptions = [
     label: 'Sorties françaises les plus anciennes',
     shortLabel: 'Sortie FR ancienne',
   },
+  { value: 'rating_desc', label: 'Mieux notés', shortLabel: 'Mieux notés' },
   {
     value: 'custom',
     label: 'Ordre personnalisé',
@@ -88,8 +90,19 @@ export function sortWatchlistItems(
   items: readonly WatchlistItem[],
   order: WatchlistSortOrder,
   view: WatchlistViewMode = 'list',
+  scores: ReadonlyMap<string, MovieScore | null> = new Map(),
 ): WatchlistItem[] {
   if (order === 'custom') return [...items].sort(customOrder(view))
+  // Films without a score come last, by title like equal films.
+  if (order === 'rating_desc') {
+    const rank = (item: WatchlistItem) => scores.get(item.slug)?.rank ?? 0
+    return [...items].sort(
+      (left, right) =>
+        rank(right) - rank(left) ||
+        titles.compare(left.title, right.title) ||
+        lexical(left.slug, right.slug),
+    )
+  }
   const direction = order.endsWith('_asc') ? 1 : -1
   return [...items].sort((left, right) => {
     let primary: number

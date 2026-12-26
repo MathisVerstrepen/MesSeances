@@ -67,6 +67,74 @@ func cityProgrammeSlugs(result CityProgramme) []string {
 	return slugs
 }
 
+func TestCityProgrammeSortsAndFiltersByRating(t *testing.T) {
+	service := cityProgrammeService(t, 1,
+		[]PublicMovieRecord{cityTestMovie(1, "Moyen", "2026-08-05"), cityTestMovie(2, "Sans note", "2026-08-05"), cityTestMovie(3, "Bon", "2026-08-05")},
+		[]cityTestSession{
+			{movie: 1, theater: "ugc-1", date: "2026-08-15", clock: "14:00"},
+			{movie: 2, theater: "ugc-1", date: "2026-08-15", clock: "15:00"},
+			{movie: 3, theater: "ugc-1", date: "2026-08-15", clock: "16:00"},
+		})
+	ratings := &MovieRatings{Of: testRatings(map[int64]float64{1: 6, 3: 7.5})}
+	query := CityProgrammeQuery{Slug: "lille", Days: 1, Sort: CityProgrammeSortRating, Ratings: ratings}
+	result, err := service.CityProgramme(query)
+	if got := cityProgrammeSlugs(result); err != nil || !slices.Equal(got, []string{"film-3", "film-1", "film-2"}) {
+		t.Fatalf("films=%v err=%v", got, err)
+	}
+	ratings.Minimum = 7.5
+	result, err = service.CityProgramme(query)
+	if got := cityProgrammeSlugs(result); err != nil || !slices.Equal(got, []string{"film-3"}) || result.Selections.All != 1 || result.Theaters[0].ShowtimeCount != 1 || len(result.OtherMovies) != 0 {
+		t.Fatalf("films=%v result=%+v err=%v", got, result, err)
+	}
+	query.Ratings = nil
+	if _, err := service.CityProgramme(query); err == nil {
+		t.Fatal("rating sort accepted without ratings")
+	}
+}
+
+func testRatings(averages map[int64]float64) func(int64) (float64, float64, bool) {
+	return func(tmdbID int64) (float64, float64, bool) {
+		average, rated := averages[tmdbID]
+		return average, average, rated
+	}
+}
+
+func TestMoviesSortAndFilterByRating(t *testing.T) {
+	service := cityProgrammeService(t, 1,
+		[]PublicMovieRecord{cityTestMovie(1, "Moyen", "2026-08-05"), cityTestMovie(2, "Sans note", "2026-08-05"), cityTestMovie(3, "Bon", "2026-08-05"), {ID: 4, Title: "Sans fiche"}},
+		[]cityTestSession{
+			{movie: 1, theater: "ugc-1", date: "2026-08-15", clock: "14:00"},
+			{movie: 2, theater: "ugc-1", date: "2026-08-15", clock: "15:00"},
+			{movie: 2, theater: "ugc-1", date: "2026-08-15", clock: "19:00"},
+			{movie: 3, theater: "ugc-1", date: "2026-08-15", clock: "16:00"},
+			{movie: 4, theater: "ugc-1", date: "2026-08-15", clock: "16:00"},
+		})
+	ratings := &MovieRatings{Of: testRatings(map[int64]float64{1: 6, 3: 7.5})}
+	list := func(query MovieCatalogQuery) []string {
+		t.Helper()
+		result, err := service.Movies(query)
+		if err != nil || result.Total != len(result.Items) {
+			t.Fatalf("total=%d err=%v", result.Total, err)
+		}
+		slugs := []string{}
+		for _, item := range result.Items {
+			slugs = append(slugs, item.Slug)
+		}
+		return slugs
+	}
+	if got := list(MovieCatalogQuery{Sort: MovieCatalogSortRating, Ratings: ratings}); !slices.Equal(got, []string{"film-3", "film-1", "film-4", "film-2"}) {
+		t.Fatalf("films=%v", got)
+	}
+	// The public catalog ignores a sort it does not know.
+	if got := list(MovieCatalogQuery{Sort: MovieCatalogSortRating}); got[0] != "film-2" {
+		t.Fatalf("films=%v", got)
+	}
+	ratings.Minimum = 7.5
+	if got := list(MovieCatalogQuery{Ratings: ratings}); !slices.Equal(got, []string{"film-3"}) {
+		t.Fatalf("films=%v", got)
+	}
+}
+
 func TestCityProgrammeListsASmallTownByFilm(t *testing.T) {
 	service := cityProgrammeService(t, 2,
 		[]PublicMovieRecord{cityTestMovie(1, "Récent", "2026-08-05"), cityTestMovie(2, "Ancien", "1990-01-01"), cityTestMovie(3, "Bientôt", "2026-08-20"), {ID: 4, Title: "Quiz", NonFilmCategory: "activity", NonFilmKind: "game"}},

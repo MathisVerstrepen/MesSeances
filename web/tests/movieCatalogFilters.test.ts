@@ -61,7 +61,30 @@ test('hydrates duration values and omits unknown defaults', () => {
     date: undefined,
     date_to: undefined,
     special: undefined,
+    rating: undefined,
   })
+})
+
+test('the rating filter has one value and counts as a filter', () => {
+  const wellRated = parseMovieCatalogFilters({ rating: '7.5' }, TODAY)
+  assert.deepEqual(wellRated, { genres: [], wellRated: true })
+  assert.equal(serializeMovieCatalogFilters(wellRated).rating, '7.5')
+  assert.equal(hasMovieCatalogFilters(wellRated), true)
+  assert.notEqual(
+    movieCatalogFiltersKey(wellRated),
+    movieCatalogFiltersKey({ genres: [] }),
+  )
+  assert.deepEqual(
+    movieCatalogFiltersFromDraft(
+      movieCatalogFilterDraft(wellRated, TODAY),
+      TODAY,
+    )?.wellRated,
+    true,
+  )
+  for (const rating of ['7', '7,5', 'true', ['7.5', '7.5']])
+    assert.deepEqual(parseMovieCatalogFilters({ rating }, TODAY), {
+      genres: [],
+    })
 })
 
 test('hydrates and serializes only the canonical national theater scope', () => {
@@ -95,6 +118,7 @@ test('hydrates and serializes only the canonical national theater scope', () => 
     date: 'today',
     date_to: undefined,
     special: undefined,
+    rating: undefined,
   })
   assert.deepEqual(parseMovieCatalogFilters(serialized, TODAY), {
     genres: ['Drame'],

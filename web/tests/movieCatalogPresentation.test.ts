@@ -97,6 +97,7 @@ test('shares canonical catalog sort ordering', () => {
       'runtime_asc',
       'runtime_desc',
       'showtimes_desc',
+      'rating',
     ],
   )
 })
@@ -376,6 +377,8 @@ test('all sort modes preserve ordering, tie-breakers and nonmutating catalog cop
     runtime_asc: ['m', 'a', 'b', 'z'],
     runtime_desc: ['z', 'a', 'b', 'm'],
     showtimes_desc: ['a', 'b', 'z', 'm'],
+    // By title without scores.
+    rating: ['a', 'b', 'm', 'z'],
   }
   for (const { value: sort } of movieCatalogSortOptions) {
     for (const search of ['', ' \t ', 'match']) {
@@ -389,6 +392,23 @@ test('all sort modes preserve ordering, tie-breakers and nonmutating catalog cop
       assert.deepEqual(movies, before)
     }
   }
+})
+
+test('the best rated films come first and those without a score last', () => {
+  const movies = ['b', 'a', 'low', 'high'].map((slug) =>
+    movie({ slug, title: slug }),
+  )
+  const scores = new Map([
+    ['low', { average: 8.1, rank: 6.9 }],
+    ['high', { average: 7.9, rank: 7.7 }],
+    ['a', null],
+  ])
+  assert.deepEqual(
+    filterAndSortCatalogMovies(movies, '', 'rating', scores).map(
+      ({ slug }) => slug,
+    ),
+    ['high', 'low', 'a', 'b'],
+  )
 })
 
 test('search normalization leaves displayed titles and subtitle comparisons unchanged', () => {
@@ -486,7 +506,7 @@ test('server-backed catalogs preserve raw trimmed route queries and server pagin
   assert.match(films, /Aucun film ne correspond à cette recherche/)
   assert.match(
     publicApi,
-    /movies\(query: MoviesQuery = \{\}, signal\?: AbortSignal\) \{\s*return apiFetch<MoviesResponse>\(`\$\{apiBase\}\/api\/v1\/movies`, \{\s*query: queryValues\(query\)/,
+    /movies\(query: MoviesQuery = \{\}, signal\?: AbortSignal\) \{\s*return apiFetch<MoviesResponse>\(\s*`\$\{apiBase\}\/api\/v1\$\{ratedPath\(query\)\}\/movies`,\s*\{ query: queryValues\(query\)/,
   )
 })
 
@@ -555,7 +575,7 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
   )
   assert.match(
     cinema,
-    /filterAndSortCatalogMovies\(\s*visibleMovies\(cinemaMovies\.value\),\s*filmSearch\.value,\s*filmSort\.value,?\s*\)/,
+    /filterAndSortCatalogMovies\(\s*visibleMovies\(cinemaMovies\.value\),\s*filmSearch\.value,\s*filmSort\.value,\s*scores\.known\.value,?\s*\)/,
   )
   assert.match(cinema, /<MovieCatalogControls[^>]+compact/)
   assert.match(cinema, /v-for="movie in displayedCinemaMovies"/)
@@ -565,5 +585,5 @@ test('cinema Films keeps aggregation and derives compact filtered shared cards',
   )
   assert.match(cinema, /Aucun film à l’affiche/)
   assert.match(cinema, /Aucun film ne correspond à la recherche/)
-  assert.match(cinema, /FILMS_QUERY_KEYS = \['view', 'q', 'sort'\]/)
+  assert.match(cinema, /FILMS_QUERY_KEYS = \['view', 'q', 'sort', 'rating'\]/)
 })

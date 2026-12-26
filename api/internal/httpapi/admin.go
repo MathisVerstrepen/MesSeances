@@ -26,13 +26,18 @@ type adminAPI struct {
 	locals          *enrichment.LocalMovieService
 	syncs           SyncController
 	schedules       SyncScheduleController
+	syncQueue       SyncQueueController
+	syncOverview    SyncOverviewReader
 	syncHistory     SyncScheduleHistoryReader
+	syncConnectors  SyncConnectorHistoryReader
 	syncSourceStore SyncSourceController
 	locations       TheaterLocationController
 	geocoding       TheaterGeocodingController
 	theaterImages   TheaterImageController
 	movies          *enrichment.AdminMovieService
 	accounts        AdminAccountsLister
+	ratings         AdminRatingReader
+	summary         adminSummaryCache
 	now             func() time.Time
 }
 
@@ -68,9 +73,11 @@ func newAdminAPI(origin string, options AdminOptions) *adminAPI {
 		tmdbUpcoming:   options.TMDBUpcoming,
 		upcomingReview: options.UpcomingReviews,
 		accounts:       options.Accounts,
+		ratings:        options.Ratings,
 		theaterImages:  options.TheaterImages,
 		syncHistory:    options.SyncHistory,
-		reviews:        options.Reviews, tmdbReruns: options.TMDBReruns, tmdbRefreshes: options.TMDBRefreshes, locals: options.LocalMovies, syncs: options.Syncs, schedules: options.SyncSchedules, syncSourceStore: options.SyncSources, locations: options.TheaterLocations, geocoding: options.TheaterGeocoding, movies: options.Movies, now: options.Now,
+		syncConnectors: options.SyncConnectors,
+		reviews:        options.Reviews, tmdbReruns: options.TMDBReruns, tmdbRefreshes: options.TMDBRefreshes, locals: options.LocalMovies, syncs: options.Syncs, schedules: options.SyncSchedules, syncQueue: options.SyncQueue, syncOverview: options.SyncOverview, syncSourceStore: options.SyncSources, locations: options.TheaterLocations, geocoding: options.TheaterGeocoding, movies: options.Movies, now: options.Now,
 	}
 }
 

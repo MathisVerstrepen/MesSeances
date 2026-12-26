@@ -26,6 +26,9 @@ func (adminReviewStore) PendingMatches(context.Context, enrichment.PendingMatchF
 func (adminReviewStore) PendingMatchCount(context.Context, enrichment.PendingMatchFilter, string) (int, error) {
 	return 1, nil
 }
+func (adminReviewStore) NextPendingMatches(context.Context, enrichment.PendingMatchFilter, int) (enrichment.PendingMatchQueue, error) {
+	return enrichment.PendingMatchQueue{Total: 1, Items: []enrichment.QueuedMatch{{SourceProvider: enrichment.SourceUGC, SourceMovieID: "200", SourceTitle: "Film A"}}}, nil
+}
 func (adminReviewStore) ReviewCandidate(context.Context, string, string, int64) (enrichment.Candidate, int, error) {
 	return enrichment.Candidate{ID: 42, Title: "Film A", Score: 1}, 100, nil
 }
