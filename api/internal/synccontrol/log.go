@@ -423,6 +423,7 @@ type parsedLogLine struct {
 	timestamp time.Time
 	event     logEvent
 	detail    string
+	record    logRecord
 	index     int
 }
 
@@ -506,7 +507,7 @@ func parseLogLine(line string, provider Target, startedAt time.Time, finishedAt 
 	if message != expectedMessage {
 		return parsedLogLine{}, false
 	}
-	return parsedLogLine{line: line, timestamp: timestamp, event: record.Event, detail: detail}, true
+	return parsedLogLine{line: line, timestamp: timestamp, event: record.Event, detail: detail, record: record}, true
 }
 
 func joinedLogBytes(lines []parsedLogLine) int {

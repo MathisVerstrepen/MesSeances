@@ -162,8 +162,11 @@ func TestSyncRejectsUnreadableSites(t *testing.T) {
 	} {
 		pages := site()
 		change(pages)
-		if data, _, err := Sync(t.Context(), pages, options(sources...)); err == nil || len(data.Showtimes) != 0 {
-			t.Errorf("%s accepted", name)
+		data, _, err := Sync(t.Context(), pages, options(sources...))
+		cinema, _, _ := strings.Cut(strings.Replace(name, "le palace", "lepalace", 1), " ")
+		var failed *schedule.SourceError
+		if !errors.As(err, &failed) || !strings.Contains(failed.Key, cinema) || len(data.Showtimes) != 0 {
+			t.Errorf("%s accepted or not attributed: %v", name, err)
 		}
 	}
 }

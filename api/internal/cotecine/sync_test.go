@@ -296,8 +296,13 @@ func TestSyncRefetchesEmptyProgrammeOnce(t *testing.T) {
 func TestSyncFailsAtomically(t *testing.T) {
 	g := fixtures()
 	g.failOn = siteB
-	if data, _, err := run(g, sources()...); err == nil || len(data.Showtimes) != 0 {
+	data, _, err := run(g, sources()...)
+	if err == nil || len(data.Showtimes) != 0 {
 		t.Fatal("transport failure published a partial snapshot")
+	}
+	var failed *schedule.SourceError
+	if !errors.As(err, &failed) || failed.Key != "4464" {
+		t.Fatalf("the failing cinema is not named: %v", err)
 	}
 	for name, body := range map[string]string{
 		"foreign theater": page("9999", siteB, national()),

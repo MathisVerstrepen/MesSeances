@@ -54,7 +54,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	seenSites := map[string]bool{}
 	for i, source := range options.Sources {
 		if !SiteID.MatchString(source.SiteID) || seenSites[source.SiteID] {
-			return result, summary, fmt.Errorf("%w: source site", ErrShape)
+			return result, summary, &schedule.SourceError{Key: source.SiteID, Err: fmt.Errorf("%w: source site", ErrShape)}
 		}
 		seenSites[source.SiteID] = true
 		sites[i] = source.SiteID
@@ -63,11 +63,11 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	programs, err := parallel.MapOrdered(ctx, sites, parallel.Options{Workers: 2}, func(ctx context.Context, site string) (Program, error) {
 		body, err := getter.Program(ctx, site)
 		if err != nil {
-			return Program{}, err
+			return Program{}, &schedule.SourceError{Key: site, Err: err}
 		}
 		p, err := parseSiteProgram(body, site)
 		if err != nil {
-			return Program{}, fmt.Errorf("site %s: %w", site, err)
+			return Program{}, &schedule.SourceError{Key: site, Err: fmt.Errorf("site %s: %w", site, err)}
 		}
 		return p, nil
 	})
@@ -102,12 +102,12 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 			for _, s := range e.Sessions {
 				// Duplicates are rejected before date filtering, past sessions included.
 				if seenSessions[s.ID] {
-					return result, summary, fmt.Errorf("%w: duplicate TicketingCiné session", schedule.ErrDatasetValidation)
+					return result, summary, &schedule.SourceError{Key: site, Err: fmt.Errorf("%w: duplicate TicketingCiné session", schedule.ErrDatasetValidation)}
 				}
 				seenSessions[s.ID] = true
 				start, ok := ParseStart(s.Date, location)
 				if !ok {
-					return result, summary, fmt.Errorf("%w: session start", ErrShape)
+					return result, summary, &schedule.SourceError{Key: site, Err: fmt.Errorf("%w: session start", ErrShape)}
 				}
 				service := start
 				if service.Hour() < 3 {
@@ -119,11 +119,11 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 				}
 				end, ok := schedule.MegaramaEnd(start, m.RuntimeMinutes, int(s.FirstPartDuration))
 				if !ok {
-					return result, summary, fmt.Errorf("%w: session end", ErrShape)
+					return result, summary, &schedule.SourceError{Key: site, Err: fmt.Errorf("%w: session end", ErrShape)}
 				}
 				language, format, version, err := Attributes(s)
 				if err != nil {
-					return result, summary, err
+					return result, summary, &schedule.SourceError{Key: site, Err: err}
 				}
 				builder.ExtendWindow(start.Format(time.DateOnly))
 				showing := schedule.ShowtimeRecord{
@@ -134,7 +134,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 					Labels: Labels(s.Headline, s.Comment),
 				}
 				if err := builder.AddShowtime(showing); err != nil {
-					return result, summary, fmt.Errorf("%w: duplicate TicketingCiné session", schedule.ErrDatasetValidation)
+					return result, summary, &schedule.SourceError{Key: site, Err: fmt.Errorf("%w: duplicate TicketingCiné session", schedule.ErrDatasetValidation)}
 				}
 			}
 		}
