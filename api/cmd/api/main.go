@@ -317,6 +317,7 @@ func run(ctx context.Context) error {
 	if syncs.scheduler != nil {
 		admin.options.SyncQueue = syncs.scheduler
 	}
+	admin.options.SyncOverview = runStore
 	admin.options.SyncHistory = runStore
 	admin.options.SyncSources = syncsource.NewPostgresStore(pool)
 	cinemaImages := newCinemaImageService(pool, cinemaMedia, proxies, logger)

@@ -72,6 +72,9 @@ func TestQueueLeavesOutRetriesUntilDue(t *testing.T) {
 	service := newQueueService(t, &testStarter{available: []Target{TargetUGC}}, &now)
 	service.retryOrFinish(queueItem{key: occurrenceKey{scheduleID: 1, target: TargetUGC, revision: 1, scheduledFor: now}, enqueuedAt: now})
 	assertQueue(t, service)
+	if retries := service.Retries(); len(retries) != 1 || retries[0] != (RetryEntry{Target: TargetUGC, Attempt: 1, At: now.Add(RetryDelay)}) {
+		t.Fatalf("retries=%+v", retries)
+	}
 	// The retry comes later: launching the source now is a different run.
 	if err := service.EnqueueManual(TargetUGC); err != nil {
 		t.Fatal(err)
@@ -79,6 +82,9 @@ func TestQueueLeavesOutRetriesUntilDue(t *testing.T) {
 	assertQueue(t, service, TargetUGC)
 	now = now.Add(RetryDelay)
 	assertQueue(t, service, TargetUGC, TargetUGC)
+	if retries := service.Retries(); len(retries) != 0 {
+		t.Fatalf("due retries=%+v", retries)
+	}
 }
 
 func TestContentionKeepsQueueOrder(t *testing.T) {

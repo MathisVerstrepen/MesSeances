@@ -171,6 +171,10 @@ func (q *fakeSyncQueue) Queue() []syncschedule.QueueEntry {
 	return append([]syncschedule.QueueEntry{}, q.entries...)
 }
 
+func (q *fakeSyncQueue) Retries() []syncschedule.RetryEntry {
+	return []syncschedule.RetryEntry{{Target: syncschedule.TargetCinemovida, Attempt: 1, At: time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC)}}
+}
+
 func TestAdminStartSyncQueuesLaunchDuringRun(t *testing.T) {
 	scheduledFor := time.Date(2026, 12, 22, 11, 0, 0, 0, time.UTC)
 	running := synccontrol.Status{ID: "8", Target: synccontrol.TargetPathe, State: synccontrol.StateRunning, Trigger: synccontrol.TriggerManual, StartedAt: scheduledFor}

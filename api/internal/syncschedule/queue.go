@@ -24,6 +24,14 @@ type QueueEntry struct {
 	EnqueuedAt   time.Time  `json:"enqueued_at"`
 }
 
+// RetryEntry is one failed launch that starts again once its delay has passed.
+type RetryEntry struct {
+	Target Target `json:"target"`
+	// Attempt counts from 0: the first retry is attempt 1.
+	Attempt int       `json:"attempt"`
+	At      time.Time `json:"at"`
+}
+
 // EnqueueManual adds a manual launch at the end of the queue. A target already
 // waiting, whatever its trigger, keeps its place and is not added twice.
 func (s *Service) EnqueueManual(target Target) error {
@@ -59,6 +67,22 @@ func (s *Service) Queue() []QueueEntry {
 			entries[i].Trigger, entries[i].ScheduledFor = QueueScheduled, &scheduledFor
 		}
 	}
+	return entries
+}
+
+// Retries lists the automatic retries still waiting for their delay, soonest
+// first.
+func (s *Service) Retries() []RetryEntry {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	due := s.deps.now().Add(contentionDelay)
+	entries := []RetryEntry{}
+	for _, item := range s.queue {
+		if item.readyAt.After(due) {
+			entries = append(entries, RetryEntry{Target: item.key.target, Attempt: item.attempt, At: item.readyAt.UTC()})
+		}
+	}
+	slices.SortStableFunc(entries, func(left, right RetryEntry) int { return left.At.Compare(right.At) })
 	return entries
 }
 
