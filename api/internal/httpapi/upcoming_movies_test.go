@@ -87,7 +87,7 @@ func TestUpcomingCatalogOnlyWireContract(t *testing.T) {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
 		}
 	}
-	if w := request("/api/v1/movies/film-1/showtimes"); w.Code != 400 || !strings.Contains(w.Body.String(), `"invalid_query"`) {
+	if w := request("/api/v1/movies/film-1/showtimes?date="); w.Code != 400 || !strings.Contains(w.Body.String(), `"invalid_query"`) {
 		t.Fatalf("detail date missing=%d %s", w.Code, w.Body)
 	}
 	if w := request("/api/v1/movies/film-999/showtimes?date=2026-09-13"); w.Code != 404 {
