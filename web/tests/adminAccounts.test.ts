@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { createRequire } from 'node:module'
 import test from 'node:test'
-import { compileScript, parse } from '@vue/compiler-sfc'
+import { createSSRApp, h } from 'vue'
 import { renderToString } from '@vue/server-renderer'
-import ts from 'typescript'
-import { createSSRApp, h, type Component } from 'vue'
+import * as lookup from '../app/composables/useAdminAccountLookup.ts'
 import * as accounts from '../app/composables/useAdminAccounts.ts'
 import {
   getFrenchAdminApiError,
@@ -16,6 +14,11 @@ import type {
   AdminAccountsQuery,
   AdminAccountsResponse,
 } from '../app/types/api.ts'
+import * as access from '../app/utils/adminAccountAccess.ts'
+import * as presentation from '../app/utils/adminAccounts.ts'
+import * as shortcuts from '../app/utils/adminAccountShortcuts.ts'
+import * as movieShortcuts from '../app/utils/adminMovieShortcuts.ts'
+import { compileComponent } from './helpers/renderVue.ts'
 
 function account(overrides: Partial<AdminAccountItem> = {}): AdminAccountItem {
   return {
@@ -35,8 +38,21 @@ function response(
   total = items.length,
   offset = 0,
 ): AdminAccountsResponse {
-  return { items, total, limit: 50, offset }
+  return { items, total, limit: 100, offset }
 }
+
+const people = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    account({ email: `person${index}@example.test`, username: `p${index}` }),
+  )
+
+/** The list as the API cuts it, newest first. */
+const cut = (list: readonly AdminAccountItem[], query: AdminAccountsQuery) =>
+  response(
+    list.slice(query.offset, query.offset + query.limit),
+    list.length,
+    query.offset,
+  )
 
 function failure(status: number, code = 'unknown') {
   return {
@@ -54,35 +70,6 @@ function deferred<T>() {
   })
   return { promise, resolve, reject }
 }
-
-test('French labels cover every state, stored method combination, nulls and Paris dates', () => {
-  assert.deepEqual(accounts.adminAccountStateLabels, {
-    complete: 'Complet',
-    pending_email: 'E-mail à vérifier',
-    pending_username: 'Pseudo à choisir',
-    expired: 'Inscription expirée',
-  })
-  for (const [has_password, google_linked, label] of [
-    [false, false, 'Aucune'],
-    [true, false, 'Mot de passe'],
-    [false, true, 'Google'],
-    [true, true, 'Mot de passe, Google'],
-  ] as const) {
-    assert.equal(
-      accounts.adminAccountMethodLabels({ has_password, google_linked }),
-      label,
-    )
-  }
-  assert.equal(
-    accounts.formatAdminAccountDate('2026-10-01T12:34:00Z'),
-    '1 oct. 2026, 14:34',
-  )
-  assert.equal(
-    accounts.formatAdminAccountDate('2026-01-01T23:30:00Z'),
-    '2 janv. 2026, 00:30',
-  )
-  assert.equal(accounts.formatAdminAccountDate('invalid'), 'Date indisponible')
-})
 
 interface AdminAccountsFetchOptions {
   credentials: 'include'
@@ -104,13 +91,13 @@ test('API uses fixed protected endpoint, credentials, no caching, bounded aborta
     },
   })
   const signal = new AbortController().signal
-  await useMesSeancesApi().adminAccounts({ limit: 50, offset: 100 }, signal)
+  await useMesSeancesApi().adminAccounts({ limit: 100, offset: 200 }, signal)
   assert.deepEqual(calls, [
     {
       url: 'http://localhost:8080/api/v1/admin/accounts',
       options: {
         credentials: 'include',
-        query: { limit: 50, offset: 100 },
+        query: { limit: 100, offset: 200 },
         signal,
         retry: false,
         cache: 'no-store',
@@ -125,7 +112,7 @@ test('API uses fixed protected endpoint, credentials, no caching, bounded aborta
     },
   })
   await assert.rejects(
-    useMesSeancesApi().adminAccounts({ limit: 50, offset: 0 }),
+    useMesSeancesApi().adminAccounts({ limit: 100, offset: 0 }),
     { status: 401 },
   )
   const source = await readFile(
@@ -139,47 +126,139 @@ test('API uses fixed protected endpoint, credentials, no caching, bounded aborta
   )
 })
 
-test('pagination requests exactly 50 rows, handles zero totals and bounds previous/next', async () => {
+test('pages of 100 follow one another and the list shows from the first one', async () => {
+  const list = people(250)
+  const pages: ReturnType<typeof deferred<AdminAccountsResponse>>[] = []
   const queries: AdminAccountsQuery[] = []
   const listing = accounts.useAdminAccounts({
-    adminAccounts: async (query) => {
+    adminAccounts: (query) => {
       queries.push(query)
-      return response([account()], 101, query.offset)
+      const page = deferred<AdminAccountsResponse>()
+      pages.push(page)
+      return page.promise
     },
   })
   assert.equal(listing.loading.value, true)
-  assert.equal(listing.loaded.value, false)
   assert.deepEqual(queries, [], 'constructing state must never fetch on SSR')
-  await listing.load()
-  assert.equal(listing.total.value, 101)
-  assert.equal(listing.pageCount.value, 3)
-  await listing.changePage(0)
-  await listing.changePage(1)
-  await listing.changePage(1.5)
-  await listing.changePage(4)
-  await listing.changePage(2)
-  await listing.changePage(3)
-  await listing.changePage(2)
+  const reading = listing.load()
+  assert.equal(pages.length, 1, 'one request at a time')
+  assert.equal(listing.loaded.value, false)
+  for (const [index, count] of [
+    [0, 100],
+    [1, 200],
+    [2, 250],
+  ] as const) {
+    pages[index]!.resolve(cut(list, queries[index]!))
+    await new Promise(setImmediate)
+    assert.equal(listing.items.value.length, count)
+    assert.equal(listing.total.value, 250)
+    assert.equal(listing.loaded.value, true)
+    assert.equal(listing.complete.value, index === 2)
+    assert.equal(listing.loading.value, index !== 2)
+  }
+  await reading
   assert.deepEqual(queries, [
-    { limit: 50, offset: 0 },
-    { limit: 50, offset: 50 },
-    { limit: 50, offset: 100 },
-    { limit: 50, offset: 50 },
+    { limit: 100, offset: 0 },
+    { limit: 100, offset: 100 },
+    { limit: 100, offset: 200 },
   ])
+  assert.ok(listing.readAt.value > 0)
   listing.dispose()
+
   const empty = accounts.useAdminAccounts({
     adminAccounts: async () => response([], 0),
   })
   await empty.load()
-  assert.equal(empty.loaded.value, true)
+  assert.equal(empty.complete.value, true)
   assert.equal(empty.loading.value, false)
-  assert.equal(empty.total.value, 0)
-  assert.equal(empty.pageCount.value, 1)
   assert.deepEqual(empty.items.value, [])
   empty.dispose()
 })
 
-test('rows and total clear before reload or failure; retry retains requested page, never raw diagnostics', async () => {
+test('an account created or deleted between two pages is neither doubled nor lost', async () => {
+  for (const change of [
+    (list: AdminAccountItem[]) => [
+      account({ email: 'new@example.test' }),
+      ...list,
+    ],
+    (list: AdminAccountItem[]) => list.slice(1),
+  ]) {
+    let list = people(150)
+    const offsets: number[] = []
+    const shown: number[] = []
+    const listing = accounts.useAdminAccounts({
+      adminAccounts: async (query) => {
+        offsets.push(query.offset)
+        shown.push(listing.items.value.length)
+        const page = cut(list, query)
+        if (offsets.length === 1) list = change(list)
+        return page
+      },
+    })
+    await listing.load()
+    assert.deepEqual(offsets, [0, 100, 0, 100], 'the list is read again once')
+    assert.ok(
+      shown.slice(2).every((count) => count >= 149),
+      'the rows stay in sight during the second reading',
+    )
+    assert.deepEqual(listing.items.value, list)
+    assert.equal(listing.total.value, list.length)
+    assert.equal(listing.complete.value, true)
+    listing.dispose()
+  }
+})
+
+test('a list that never stops moving is accepted after three readings', async () => {
+  let list = people(150)
+  let reads = 0
+  const listing = accounts.useAdminAccounts({
+    adminAccounts: async (query) => {
+      const page = cut(list, query)
+      list = [account({ email: `new${++reads}@example.test` }), ...list]
+      return page
+    },
+  })
+  await listing.load()
+  assert.equal(reads, 2 * accounts.ADMIN_ACCOUNTS_MAX_READINGS)
+  assert.equal(listing.complete.value, true)
+  const emails = listing.items.value.map((item) => item.email)
+  assert.equal(new Set(emails).size, emails.length)
+  listing.dispose()
+})
+
+test('a failure in the middle keeps the pages already read and resumes from there', async () => {
+  const list = people(250)
+  let broken = true
+  const offsets: number[] = []
+  const listing = accounts.useAdminAccounts({
+    adminAccounts: async (query) => {
+      offsets.push(query.offset)
+      if (query.offset === 100 && broken) throw failure(500)
+      return cut(list, query)
+    },
+  })
+  await listing.load()
+  assert.equal(listing.items.value.length, 100)
+  assert.equal(listing.total.value, 250)
+  assert.equal(listing.loaded.value, true)
+  assert.equal(listing.complete.value, false)
+  assert.equal(listing.loading.value, false)
+  assert.match(listing.error.value, /Impossible de charger les comptes/)
+  await listing.resume()
+  assert.notEqual(listing.error.value, '', 'still broken')
+  broken = false
+  const resumed = listing.resume()
+  assert.equal(listing.error.value, '')
+  assert.equal(listing.items.value.length, 100, 'rows stay during the retry')
+  await listing.resume()
+  await resumed
+  assert.deepEqual(offsets, [0, 100, 100, 100, 200])
+  assert.deepEqual(listing.items.value, list)
+  assert.equal(listing.complete.value, true)
+  listing.dispose()
+})
+
+test('errors never repeat raw diagnostics', async () => {
   for (const cause of [
     failure(503, 'admin_accounts_unavailable'),
     failure(503, 'admin_unavailable'),
@@ -187,38 +266,19 @@ test('rows and total clear before reload or failure; retry retains requested pag
     failure(401),
     new Error('owner@example.test'),
   ]) {
-    const pending = deferred<AdminAccountsResponse>()
-    let reads = 0
-    const queries: AdminAccountsQuery[] = []
     const listing = accounts.useAdminAccounts({
-      adminAccounts: (query) => {
-        queries.push(query)
-        return ++reads === 2
-          ? pending.promise
-          : Promise.resolve(response([account()], 51, query.offset))
+      adminAccounts: async () => {
+        throw cause
       },
     })
     await listing.load()
-    const reload = listing.changePage(2)
-    assert.equal(listing.loading.value, true)
+    assert.equal(listing.loading.value, false)
     assert.equal(listing.loaded.value, false)
     assert.deepEqual(listing.items.value, [])
-    assert.equal(listing.total.value, 0)
-    await listing.changePage(1)
-    assert.equal(reads, 2, 'duplicate pagination blocked during read')
-    pending.reject(cause)
-    await reload
-    assert.equal(listing.loading.value, false)
-    assert.deepEqual(listing.items.value, [])
-    assert.equal(listing.total.value, 0)
     assert.notEqual(listing.error.value, '')
     assert.doesNotMatch(listing.error.value, /private|owner@example.test/)
     if ('status' in cause && cause.status === 401)
       assert.match(listing.error.value, /Reconnectez-vous/)
-    await listing.load()
-    assert.equal(listing.error.value, '')
-    assert.equal(listing.page.value, 2)
-    assert.deepEqual(queries.at(-1), { limit: 50, offset: 50 })
     listing.dispose()
   }
   assert.doesNotMatch(
@@ -250,6 +310,7 @@ test('obsolete successes and failures cannot replace newer results even if trans
     else old.resolve(response())
     await first
     assert.equal(listing.items.value[0]?.email, 'latest@example.test')
+    assert.equal(listing.items.value.length, 1)
     assert.equal(listing.error.value, '')
     assert.equal(listing.loading.value, false)
     listing.dispose()
@@ -262,22 +323,25 @@ test('departing page aborts read, clears private state and ignores late completi
     let reads = 0
     let signal: AbortSignal | undefined
     const listing = accounts.useAdminAccounts({
-      adminAccounts: (_query, nextSignal) => {
+      adminAccounts: (query, nextSignal) => {
         signal = nextSignal
-        return ++reads === 1 ? Promise.resolve(response()) : pending.promise
+        return ++reads === 1
+          ? Promise.resolve(cut(people(150), query))
+          : pending.promise
       },
     })
-    await listing.load()
     const loading = listing.load()
+    await new Promise(setImmediate)
+    assert.equal(listing.items.value.length, 100)
     listing.dispose()
     assert.equal(signal?.aborted, true)
     assert.deepEqual(listing.items.value, [])
     assert.equal(listing.total.value, 0)
-    assert.equal(listing.page.value, 1)
     if (reject) pending.reject(failure(500))
     else pending.resolve(response())
     await loading
     await listing.load()
+    await listing.resume()
     assert.equal(reads, 2)
     assert.deepEqual(listing.items.value, [])
     assert.equal(listing.loaded.value, false)
@@ -285,64 +349,41 @@ test('departing page aborts read, clears private state and ignores late completi
   }
 })
 
-test('shrinking database clamps out-of-range page and performs one fresh read of last page', async () => {
-  const queries: AdminAccountsQuery[] = []
-  const listing = accounts.useAdminAccounts({
-    adminAccounts: async (query) => {
-      queries.push(query)
-      return response(query.offset ? [] : [account()], 1, query.offset)
+const pagePath = 'pages/admin/accounts.vue'
+const pageFiles = [
+  pagePath,
+  'components/admin/AdminAccountPanel.vue',
+  'components/admin/AdminAccountSegments.vue',
+  'components/admin/AdminAccountTable.vue',
+  'components/admin/AdminAccountToolbar.vue',
+  'composables/useAdminAccounts.ts',
+  'composables/useAdminAccountLookup.ts',
+  'utils/adminAccounts.ts',
+  'utils/adminAccountAccess.ts',
+  'utils/adminAccountShortcuts.ts',
+]
+const readApp = (path: string) =>
+  readFile(new URL(`../app/${path}`, import.meta.url), 'utf8')
+
+async function renderPage(
+  listing: ReturnType<typeof accounts.useAdminAccounts>,
+) {
+  const hooks: Partial<Record<'mounted' | 'leave' | 'unmount', () => void>> = {}
+  const imports = {
+    '~/utils/adminAccounts': presentation,
+    '~/utils/adminAccountAccess': access,
+    '~/utils/adminAccountShortcuts': shortcuts,
+    '~/utils/adminMovieShortcuts': movieShortcuts,
+    '~/composables/useAdminAccountLookup': lookup,
+    '~/composables/useAdminAccounts': {
+      ...accounts,
+      useAdminAccounts: () => listing,
     },
-  })
-  await listing.load(3)
-  assert.deepEqual(queries, [
-    { limit: 50, offset: 100 },
-    { limit: 50, offset: 0 },
-  ])
-  assert.equal(listing.page.value, 1)
-  assert.equal(listing.items.value.length, 1)
-  assert.equal(listing.loading.value, false)
-  assert.equal(listing.loaded.value, true)
-  listing.dispose()
-})
-
-const pageSource = await readFile(
-  new URL('../app/pages/admin/accounts.vue', import.meta.url),
-  'utf8',
-)
-const require = createRequire(import.meta.url)
-type Listing = ReturnType<typeof accounts.useAdminAccounts>
-
-interface PageModule {
-  default?: Component
-}
-
-interface PageHooks {
-  mounted?: () => void
-  leave?: () => void
-  unmount?: () => void
-}
-
-async function renderPage(listing: Listing) {
-  const { descriptor } = parse(pageSource)
-  const script = compileScript(descriptor, {
-    id: 'admin-accounts',
-    inlineTemplate: true,
-  })
-  const compiled = ts.transpileModule(script.content, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
+    '~/components/admin/AdminSyncScheduleDrawer.vue': {
+      default: { render: () => null },
     },
-  }).outputText
-  const exports: PageModule = {}
-  const hooks: PageHooks = {}
-  const localRequire = (id: string) =>
-    id === '~/composables/useAdminAccounts'
-      ? { ...accounts, useAdminAccounts: () => listing }
-      : require(id)
-  const context = {
-    require: localRequire,
-    exports,
+  }
+  const page = await compileComponent(pagePath, imports, {
     definePageMeta: () => {},
     useHead: () => {},
     useMesSeancesApi: () => ({}),
@@ -355,62 +396,61 @@ async function renderPage(listing: Listing) {
     onBeforeUnmount: (hook: () => void) => {
       hooks.unmount = hook
     },
-  }
-  new Function(...Object.keys(context), compiled)(...Object.values(context))
-  assert.ok(exports.default)
-  const app = createSSRApp(exports.default)
-  app.component('NuxtLink', {
-    setup:
-      (_props, { slots }) =>
-      () =>
-        h('a', slots.default?.()),
   })
-  app.component('EditorialStatePanel', {
-    setup:
-      (_props, { slots }) =>
-      () =>
-        h('div', slots.default?.()),
-  })
+  const app = createSSRApp(page)
+  for (const name of [
+    'AdminAccountPanel',
+    'AdminAccountSegments',
+    'AdminAccountTable',
+    'AdminAccountToolbar',
+    'AdminSkeletonRows',
+  ])
+    app.component(
+      name,
+      await compileComponent(`components/admin/${name}.vue`, imports),
+    )
+  for (const [name, tag] of [
+    ['NuxtLink', 'a'],
+    ['EditorialStatePanel', 'div'],
+  ] as const)
+    app.component(name, {
+      setup:
+        (_props, { slots }) =>
+        () =>
+          h(tag, slots.default?.()),
+    })
   return { html: await renderToString(app), hooks }
 }
 
-test('real SFC renders loading, empty, sanitized errors/retry and escaped semantic table with French count/pagination', async () => {
+test('the real page renders loading, the list with its record, empty and failed states', async () => {
   let reads = 0
+  let answer: () => Promise<AdminAccountsResponse> = async () =>
+    response([
+      account({
+        email: '<script>alert(1)</script>@example.test',
+        username: null,
+        email_verified_at: null,
+        state: 'expired',
+        google_linked: true,
+      }),
+      account(),
+    ])
   const listing = accounts.useAdminAccounts({
-    adminAccounts: async () => {
+    adminAccounts: () => {
       reads += 1
-      return response()
+      return answer()
     },
   })
   const initial = await renderPage(listing)
   assert.equal(reads, 0, 'SSR must not fetch or serialize private rows')
   assert.match(initial.html, /Chargement des comptes/)
-  assert.doesNotMatch(initial.html, /owner@example.test|<table/)
-  assert.ok(initial.hooks.mounted)
-  initial.hooks.mounted()
-  await Promise.resolve()
-  assert.equal(reads, 1)
-  listing.items.value = [
-    account({
-      email: '<script>alert(1)</script>@example.test',
-      username: null,
-      email_verified_at: null,
-      state: 'expired',
-      has_password: true,
-      google_linked: true,
-    }),
-  ]
-  listing.total.value = 1234
+  assert.doesNotMatch(initial.html, /example.test|role="grid"/)
+
+  await listing.load()
   const ready = await renderPage(listing)
-  assert.match(ready.html, /1\u202f234 comptes/)
-  assert.match(ready.html, /<table\b/)
-  assert.equal((ready.html.match(/scope="col"/g) ?? []).length, 6)
-  assert.match(ready.html, /scope="row"/)
-  assert.match(
-    ready.html,
-    /role="region" aria-label="Tableau des comptes, défilement horizontal"/,
-  )
-  assert.match(ready.html, /tabindex="0"/)
+  assert.match(ready.html, /role="grid" aria-label="Comptes"/)
+  assert.equal((ready.html.match(/role="columnheader"/g) ?? []).length, 6)
+  assert.match(ready.html, /aria-sort="descending"/)
   assert.match(
     ready.html,
     /&lt;script&gt;alert\(1\)&lt;\/script&gt;@example.test/,
@@ -419,47 +459,52 @@ test('real SFC renders loading, empty, sanitized errors/retry and escaped semant
   assert.match(ready.html, /Non choisi/)
   assert.match(ready.html, /Non vérifié/)
   assert.match(ready.html, /Inscription expirée/)
-  assert.match(ready.html, /Mot de passe, Google/)
   assert.match(ready.html, /datetime="2026-10-01T12:34:00Z"/)
-  assert.match(ready.html, /1 oct. 2026, 14:34/)
-  assert.match(ready.html, /Page 1 sur 25/)
-  assert.match(ready.html, /disabled[^>]*>\s*Précédente/)
-  listing.items.value = []
-  listing.total.value = 0
-  const empty = await renderPage(listing)
-  assert.match(empty.html, /0 comptes/)
-  assert.match(empty.html, /Aucun compte enregistré/)
-  assert.doesNotMatch(empty.html, /<table/)
-  listing.error.value = 'Impossible de charger les comptes. Réessayez.'
+  assert.match(ready.html, /01\/10\/2026 14:34/)
+  assert.match(ready.html, /aria-label="Fiche du compte"/)
+  assert.match(ready.html, /8 octobre 2026 à 14:34/)
+  assert.match(ready.html, /2 comptes/)
+
+  answer = async () => {
+    throw failure(500)
+  }
+  await listing.load()
   const failed = await renderPage(listing)
   assert.match(failed.html, /role="alert"/)
   assert.match(failed.html, /Réessayer/)
-  assert.doesNotMatch(failed.html, /<table/)
+  assert.doesNotMatch(failed.html, /role="grid"/)
+
+  answer = async () => response([], 0)
+  await listing.load()
+  const empty = await renderPage(listing)
+  assert.match(empty.html, /Aucun compte enregistré/)
+  assert.doesNotMatch(empty.html, /role="grid"/)
+
+  answer = async () => response()
+  await listing.load()
   assert.ok(ready.hooks.leave)
   ready.hooks.leave()
   assert.deepEqual(listing.items.value, [])
   assert.equal(listing.total.value, 0)
 })
 
-test('page authenticates, fetches on mount only, tears down on route leave/unmount and avoids public persistence/URL PII', async () => {
-  assert.match(pageSource, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
-  assert.match(pageSource, /onMounted\(/)
-  assert.match(pageSource, /onBeforeRouteLeave\(/)
-  assert.match(pageSource, /onBeforeUnmount\(dispose\)/)
-  assert.match(pageSource, /name: 'robots', content: 'noindex, nofollow'/)
-  assert.match(pageSource, /name: 'referrer', content: 'no-referrer'/)
-  assert.match(pageSource, /@click="load\(\)"/)
-  const composable = await readFile(
-    new URL('../app/composables/useAdminAccounts.ts', import.meta.url),
-    'utf8',
-  )
-  assert.doesNotMatch(
-    pageSource + composable,
-    /localStorage|sessionStorage|useState|useAsyncData|useFetch|v-html|console\.|router\.|route\.query|mailto:/,
-  )
-  const dashboard = await readFile(
-    new URL('../app/pages/admin/index.vue', import.meta.url),
-    'utf8',
-  )
-  assert.match(dashboard, /to="\/admin\/accounts"/)
+test('page authenticates, fetches on mount only and keeps the search out of URLs, storage and analytics', async () => {
+  const page = await readApp(pagePath)
+  assert.match(page, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
+  assert.match(page, /onMounted\(/)
+  assert.match(page, /onBeforeRouteLeave\(/)
+  assert.match(page, /onBeforeUnmount\(/)
+  assert.match(page, /name: 'robots', content: 'noindex, nofollow'/)
+  assert.match(page, /name: 'referrer', content: 'no-referrer'/)
+  for (const path of pageFiles)
+    assert.doesNotMatch(
+      await readApp(path),
+      /localStorage|sessionStorage|indexedDB|useCookie|useState\b|useAsyncData|useFetch|v-html|console\.|useRoute|navigateTo|history\.|location\.|mailto:[^/]|umami|_track|sendBeacon/,
+      path,
+    )
+  const toolbar = await readApp('components/admin/AdminAccountToolbar.vue')
+  assert.match(toolbar, /autocomplete="off"/)
+  assert.match(toolbar, /spellcheck="false"/)
+  assert.doesNotMatch(toolbar, /<form|\sname="/)
+  assert.match(await readApp('pages/admin/index.vue'), /to="\/admin\/accounts"/)
 })
