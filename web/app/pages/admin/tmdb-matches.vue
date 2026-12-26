@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, RefreshCw } from '@lucide/vue'
+import { RefreshCw } from '@lucide/vue'
 import type { AdminTMDBMatchesTab } from '~/utils/adminTmdbMatches'
 import { formatCount } from '~/utils/adminTmdbReview'
 import { findRequestedFilm } from '~/utils/adminTmdbRoute'
@@ -241,13 +241,7 @@ onBeforeUnmount(() => {
       class="flex flex-wrap items-center gap-x-3 border-b-2 border-ink px-3 pt-2 sm:px-6 lg:gap-x-4 lg:pt-1.5 xl:min-h-16 xl:flex-nowrap xl:pt-0"
       :class="detailOpen ? 'max-lg:hidden' : ''"
     >
-      <NuxtLink
-        to="/admin"
-        class="inline-flex min-h-11 shrink-0 items-center gap-1 font-mono text-xs font-bold underline underline-offset-4 hover:text-primary max-sm:w-8"
-      >
-        <ArrowLeft :size="16" class="shrink-0" aria-hidden="true" />
-        <span class="max-sm:sr-only">Administration</span>
-      </NuxtLink>
+      <AdminMenu compact />
       <h1
         class="editorial-heading shrink-0 tracking-[-0.05em] whitespace-nowrap lg:text-[22px] min-[100rem]:text-[26px]"
       >

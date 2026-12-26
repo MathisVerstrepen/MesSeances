@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ArrowLeft } from '@lucide/vue'
 import {
   getApiErrorStatus,
   getFrenchAdminApiError,
@@ -72,13 +71,7 @@ onBeforeUnmount(() =>
     <div
       class="flex min-h-[60px] flex-wrap items-center gap-x-5 gap-y-1 max-lg:py-3"
     >
-      <NuxtLink
-        to="/admin"
-        class="inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold text-ink underline underline-offset-4 hover:text-primary max-lg:w-full"
-      >
-        <ArrowLeft :size="16" aria-hidden="true" />
-        Administration
-      </NuxtLink>
+      <AdminMenu />
       <h1 class="editorial-title text-[28px]">Métadonnées des films</h1>
       <AdminMoviesPendingBar
         class="lg:ml-auto"

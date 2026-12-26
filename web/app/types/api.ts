@@ -1838,3 +1838,70 @@ export interface AdminSyncSourceRef {
 export interface AdminSetSyncSourcesResponse {
   updated: number
 }
+
+/**
+ * What waits behind each admin page. Every number equals the list it opens; a
+ * null part could not be read. `GET /admin/summary`.
+ */
+export interface AdminSummaryResponse {
+  generated_at: string
+  sync: {
+    last_run: { target: Provider; started_at: string } | null
+    /** Only those that failed or need attention. */
+    sources: AdminSyncSourceOverview[]
+  } | null
+  /** Enabled sources without an upcoming showtime, and every connector. */
+  sync_sources: AdminSyncSourcesResponse | null
+  sync_schedules: AdminSyncSchedulesResponse | null
+  tmdb_matches: {
+    unresolved: number
+    non_film: number
+    items: {
+      source_provider: Provider
+      source_movie_id: string
+      source_title: string
+      source_poster_url?: string
+      start_time: string | null
+      city?: string
+    }[]
+  } | null
+  upcoming_movies: {
+    needs_review: number
+    items: {
+      tmdb_id: number
+      title: string
+      poster_url: string | null
+      french_release_date: string | null
+    }[]
+  } | null
+  movies: {
+    missing_poster: number
+    incomplete: number
+    items: {
+      id: string
+      title: string
+      poster_url: string | null
+      showtime_count: number
+      missing: AdminMovieField[]
+    }[]
+  } | null
+  theater_images: {
+    missing: number
+    /** Photos of each width: the page decides which are small. */
+    widths: { width: number; count: number }[]
+    items: AdminSummaryCinema[]
+  } | null
+  theater_locations: {
+    missing: number
+    to_check: number
+    last_geocoding_at: string | null
+    items: AdminSummaryCinema[]
+  } | null
+}
+
+export interface AdminSummaryCinema {
+  theater_id: string
+  name: string
+  city: string
+  upcoming_showtimes: number
+}

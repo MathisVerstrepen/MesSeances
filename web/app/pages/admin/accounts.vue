@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, ArrowLeft, Users } from '@lucide/vue'
+import { AlertTriangle, Users } from '@lucide/vue'
 import AdminSyncScheduleDrawer from '~/components/admin/AdminSyncScheduleDrawer.vue'
 import { useAdminAccountLookup } from '~/composables/useAdminAccountLookup'
 import { useAdminAccounts } from '~/composables/useAdminAccounts'
@@ -148,13 +148,7 @@ onBeforeUnmount(() => {
     <header
       class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 lg:min-h-11"
     >
-      <NuxtLink
-        to="/admin"
-        class="inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold text-ink underline underline-offset-4 hover:text-primary"
-      >
-        <ArrowLeft :size="16" aria-hidden="true" />
-        Administration
-      </NuxtLink>
+      <AdminMenu />
       <h1
         class="editorial-heading text-2xl leading-[1.05] tracking-[-0.05em] max-sm:w-full lg:text-[28px]"
       >

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, ArrowLeft, LoaderCircle, RefreshCw } from '@lucide/vue'
+import { AlertTriangle, LoaderCircle, RefreshCw } from '@lucide/vue'
 import type { UpcomingReviewFilter } from '~/types/api'
 import {
   frenchReleaseTypeLabels,
@@ -148,13 +148,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
     <header class="border-b-2 border-ink pb-6">
-      <NuxtLink
-        to="/admin"
-        class="mb-1 inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold text-ink underline underline-offset-4 hover:text-primary"
-      >
-        <ArrowLeft :size="16" aria-hidden="true" />
-        Administration
-      </NuxtLink>
+      <AdminMenu />
       <h1 class="editorial-title">Revue des sorties à venir</h1>
       <p class="mt-3 text-sm text-muted">
         Les signalements restent visibles jusqu’à leur exclusion.

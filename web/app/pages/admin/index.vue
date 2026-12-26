@@ -1,204 +1,177 @@
 <script setup lang="ts">
+import { AlertTriangle, LoaderCircle, LogOut, RefreshCw } from '@lucide/vue'
+import AdminHomeRow from '~/components/admin/AdminHomeRow.vue'
+import AdminMenu from '~/components/admin/AdminMenu.vue'
+import { formatPastRun } from '~/utils/adminSyncScheduleTime'
 import {
-  AlertTriangle,
-  ArrowRight,
-  CalendarClock,
-  CalendarDays,
-  FilePenLine,
-  GitCompareArrows,
-  Image,
-  LoaderCircle,
-  LogOut,
-  MapPin,
-  Power,
-  RefreshCw,
-  Users,
-} from '@lucide/vue'
+  ADMIN_TOOL_GROUPS,
+  ADMIN_TOOLS,
+  adminToolOfDigit,
+} from '~/utils/adminTools'
 
 definePageMeta({ middleware: 'admin-auth' })
+useHead({ title: 'Administration - MesSeances' })
 
-const api = useMesSeancesApi()
-const loggingOut = ref(false)
-const errorMessage = ref('')
-async function logout() {
-  if (loggingOut.value) return
-  loggingOut.value = true
-  errorMessage.value = ''
-  try {
-    await api.adminLogout()
-    await navigateTo('/admin/login')
-  } catch (error) {
-    errorMessage.value = getFrenchAdminApiError(error)
-  } finally {
-    loggingOut.value = false
-  }
+const REFRESH_DELAY = 60_000
+
+const { summary, rows, readAt, loading, error, load } = useAdminSummary()
+const { loggingOut, logoutError, logout } = useAdminLogout()
+const menu = useTemplateRef<{ show: () => void }>('menu')
+
+const some = useMinWidth(1024)
+const most = useMinWidth(1280)
+const all = useMinWidth(1600)
+const columns = computed(() => {
+  if (all.value) return 5
+  if (most.value) return 4
+  return some.value ? 2 : 0
+})
+
+const groups = ADMIN_TOOL_GROUPS.map((name) => ({
+  name,
+  tools: ADMIN_TOOLS.filter((tool) => tool.group === name),
+}))
+const row = (index: number) => rows.value?.[index] ?? null
+const time = computed(() =>
+  summary.value
+    ? formatPastRun(Date.parse(summary.value.generated_at), readAt.value)
+    : '',
+)
+
+function onKeydown(event: KeyboardEvent) {
+  if (
+    event.defaultPrevented ||
+    event.repeat ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    document.querySelector('dialog[open]') ||
+    (event.target instanceof Element &&
+      event.target.closest('input, textarea, select, [contenteditable]'))
+  )
+    return
+  const tool = adminToolOfDigit(event.key)
+  if (tool) void navigateTo(tool.path)
+  else if (event.key === '/') menu.value?.show()
+  else return
+  event.preventDefault()
 }
 
-useHead({ title: 'Administration - MesSeances' })
+let timer: ReturnType<typeof setInterval> | undefined
+function refreshWhenVisible() {
+  if (document.visibilityState === 'visible' && !loggingOut.value) void load()
+}
+
+onMounted(() => {
+  refreshWhenVisible()
+  timer = setInterval(refreshWhenVisible, REFRESH_DELAY)
+  window.addEventListener('keydown', onKeydown)
+  document.addEventListener('visibilitychange', refreshWhenVisible)
+})
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  logoutError.value = ''
+  window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('visibilitychange', refreshWhenVisible)
+})
 </script>
 
 <template>
-  <main class="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-    <div
-      class="flex flex-wrap items-center justify-between gap-4 border-b-2 border-ink pb-6"
+  <main
+    class="flex flex-col px-4 pt-3 pb-6 lg:min-h-[calc(100dvh-74px)] lg:px-6 lg:pt-2 lg:pb-4"
+  >
+    <header
+      class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2.5 lg:h-[52px]"
     >
-      <h1 class="editorial-title">Administration</h1>
+      <h1 class="editorial-title text-[28px]">Administration</h1>
+      <AdminMenu
+        ref="menu"
+        variant="field"
+        class="max-lg:order-1 max-lg:w-full lg:w-80 min-[100rem]:w-[400px]"
+      />
+      <div class="ml-auto flex gap-3">
+        <button
+          type="button"
+          class="editorial-button-outline min-w-[86px] px-3 py-0 max-sm:hidden lg:min-h-10"
+          aria-label="Actualiser"
+          :disabled="loading"
+          @click="load(true)"
+        >
+          <RefreshCw
+            :size="16"
+            :class="loading ? 'motion-safe:animate-spin' : ''"
+            aria-hidden="true"
+          />
+          <span class="tabular-nums">{{ time }}</span>
+        </button>
+        <button
+          type="button"
+          class="editorial-button-outline px-3 py-0 max-sm:w-11 lg:min-h-10"
+          :disabled="loggingOut"
+          @click="logout"
+        >
+          <LoaderCircle
+            v-if="loggingOut"
+            :size="16"
+            class="shrink-0 motion-safe:animate-spin"
+            aria-hidden="true"
+          />
+          <LogOut v-else :size="16" class="shrink-0" aria-hidden="true" />
+          <span class="max-sm:sr-only">{{
+            loggingOut ? 'Déconnexion…' : 'Se déconnecter'
+          }}</span>
+        </button>
+      </div>
+    </header>
+
+    <div
+      v-if="logoutError || (error && summary)"
+      class="editorial-alert mt-2 flex shrink-0 flex-wrap items-center gap-x-3 px-3 py-1 lg:mt-0 lg:mb-2"
+      role="alert"
+    >
+      <AlertTriangle :size="18" class="shrink-0" aria-hidden="true" />
+      <p class="py-1.5">
+        {{ logoutError || `Nombres de ${time} : ${error}` }}
+      </p>
       <button
+        v-if="!logoutError"
         type="button"
-        class="editorial-button-outline"
-        :disabled="loggingOut"
-        @click="logout"
+        class="min-h-11 font-semibold underline underline-offset-2 disabled:opacity-50 lg:min-h-8"
+        :disabled="loading"
+        @click="load()"
       >
-        <LoaderCircle
-          v-if="loggingOut"
-          :size="17"
-          class="animate-spin"
-          aria-hidden="true"
-        />
-        <LogOut v-else :size="17" aria-hidden="true" />
-        {{ loggingOut ? 'Déconnexion…' : 'Se déconnecter' }}
+        Réessayer
       </button>
     </div>
 
     <div
-      v-if="errorMessage"
-      class="editorial-alert mt-6 flex items-start gap-3 p-4"
-      role="alert"
+      class="flex flex-1 flex-col border-2 border-ink bg-surface max-lg:mt-3"
+      :aria-busy="loading && !summary"
     >
-      <AlertTriangle :size="20" class="shrink-0" aria-hidden="true" />
-      <p>{{ errorMessage }}</p>
+      <section
+        v-for="group in groups"
+        :key="group.name"
+        class="contents"
+        :aria-label="group.name"
+      >
+        <h2
+          class="flex h-[30px] shrink-0 items-center border-b-2 border-ink bg-highlight px-3 font-mono text-xs font-bold lg:h-[25px] lg:px-3.5 min-[100rem]:h-[27px]"
+          :class="group.name === 'Séances' ? '' : 'border-t-2'"
+        >
+          {{ group.name }}
+        </h2>
+        <AdminHomeRow
+          v-for="tool in group.tools"
+          :key="tool.key"
+          :tool="tool"
+          :digit="ADMIN_TOOLS.indexOf(tool) + 1"
+          :row="row(ADMIN_TOOLS.indexOf(tool))"
+          :failed="error !== ''"
+          :retrying="loading"
+          :columns="columns"
+          @retry="load()"
+        />
+      </section>
     </div>
-
-    <section class="mt-6" aria-labelledby="admin-tools-title">
-      <h2 id="admin-tools-title" class="sr-only">Outils d’administration</h2>
-      <div class="grid gap-5 sm:grid-cols-2">
-        <NuxtLink
-          to="/admin/upcoming-movies"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <CalendarDays :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Revue des sorties à venir</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/tmdb-matches"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <GitCompareArrows :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Correspondances TMDB</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/movies"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <FilePenLine :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Métadonnées des films</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/sync"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <RefreshCw :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Synchronisation des séances</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/sync-sources"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <Power :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Cinémas sources</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/sync-schedules"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <CalendarClock :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Planification des synchronisations</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/theater-locations"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <MapPin :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Localisations des cinémas</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/cinemas"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <Image :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Images des cinémas</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-        <NuxtLink
-          to="/admin/accounts"
-          class="group flex items-center gap-4 border-2 border-ink bg-surface p-5 shadow-[5px_5px_0_#27272a] transition-colors hover:bg-highlight"
-        >
-          <span
-            class="grid size-11 shrink-0 place-items-center border-2 border-ink bg-canvas text-ink"
-          >
-            <Users :size="22" aria-hidden="true" />
-          </span>
-          <span class="min-w-0 flex-1 text-lg font-black leading-tight text-ink"
-            >Comptes</span
-          >
-          <ArrowRight :size="20" class="shrink-0 text-ink" aria-hidden="true" />
-        </NuxtLink>
-      </div>
-    </section>
   </main>
 </template>

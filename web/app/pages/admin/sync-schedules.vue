@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   AlertTriangle,
-  ArrowLeft,
   ArrowUpRight,
   Check,
   LoaderCircle,
@@ -45,8 +44,8 @@ import {
 import {
   selectLatestProviderRun,
   type AdminSyncScheduleDraft,
-import { mergeOwnedQuery, singularQueryValue } from '~/utils/routeQuery'
 } from '~/utils/adminSyncSchedules'
+import { mergeOwnedQuery, singularQueryValue } from '~/utils/routeQuery'
 
 definePageMeta({ middleware: 'admin-auth' })
 useHead({ title: 'Planification des synchronisations - MesSeances' })
@@ -405,6 +404,7 @@ watch(rows, (current) => {
     checked.value = new Set([...checked.value].filter((key) => keys.has(key)))
   if (openKey.value && !keys.has(openKey.value)) openKey.value = null
 })
+
 /** Opens the schedule, or shows the source, that the address names once. */
 async function openRequested() {
   const key = singularQueryValue(route.query.schedule)
@@ -426,7 +426,6 @@ async function openRequested() {
   if (planned) void openSchedule(key, true)
 }
 watch([loaded, () => route.query.schedule], () => void openRequested())
-
 
 let refreshTimer: ReturnType<typeof setInterval> | undefined
 let wide: MediaQueryList | undefined
@@ -467,13 +466,7 @@ onBeforeUnmount(() => {
     <header
       class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 lg:min-h-11"
     >
-      <NuxtLink
-        to="/admin"
-        class="inline-flex min-h-11 items-center gap-1 font-mono text-xs font-bold text-ink underline underline-offset-4 hover:text-primary"
-      >
-        <ArrowLeft :size="16" aria-hidden="true" />
-        Administration
-      </NuxtLink>
+      <AdminMenu />
       <h1
         class="w-full editorial-heading text-2xl leading-[1.05] tracking-[-0.05em] sm:w-auto lg:text-[28px]"
       >

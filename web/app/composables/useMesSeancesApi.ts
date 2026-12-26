@@ -28,6 +28,7 @@ import type {
   AdminSyncScheduleTarget,
   AdminSyncSchedulesResponse,
   AdminSyncCurrentResponse,
+  AdminSummaryResponse,
   AdminSyncOverviewResponse,
   AdminSyncResponse,
   AdminSyncSourceRunsResponse,
@@ -706,6 +707,27 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
             credentials: 'include',
           },
         ),
+      )
+    },
+    adminSummary(refresh = false) {
+      return withAdminRedirect(
+        apiFetch<AdminSummaryResponse>(`${apiBase}/api/v1/admin/summary`, {
+          credentials: 'include',
+          query: refresh ? { refresh: 'true' } : undefined,
+          retry: false,
+          cache: 'no-store',
+          timeout: 15000,
+        }),
+      )
+    },
+    adminSearchTheaters(q: string, limit: number, signal?: AbortSignal) {
+      return withAdminRedirect(
+        apiFetch<AdminTheatersResponse>(`${apiBase}/api/v1/admin/theaters`, {
+          credentials: 'include',
+          query: { q, limit },
+          signal,
+          retry: false,
+        }),
       )
     },
     /** Every cinema at once: the page filters and sorts them itself. */
