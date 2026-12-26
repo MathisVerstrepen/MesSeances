@@ -11,6 +11,7 @@ import (
 
 type providerScheduleStarter interface {
 	StartScheduled(synccontrol.Occurrence) (synccontrol.Status, <-chan synccontrol.Completion, error)
+	StartManual(synccontrol.Target) (synccontrol.Status, <-chan synccontrol.Completion, error)
 }
 
 type metadataScheduleStarter interface {
@@ -68,6 +69,18 @@ func (s syncScheduleStarter) StartScheduled(occurrence syncschedule.Occurrence) 
 		Provider:   provider, Revision: occurrence.Revision,
 		ScheduledFor: occurrence.ScheduledFor, Attempt: occurrence.Attempt,
 	})
+	return providerCompletion(completion, err)
+}
+
+func (s syncScheduleStarter) StartManual(target syncschedule.Target) (<-chan syncschedule.Completion, error) {
+	if s.providers == nil {
+		return nil, syncschedule.ErrTargetUnavailable
+	}
+	_, completion, err := s.providers.StartManual(synccontrol.Target(target))
+	return providerCompletion(completion, err)
+}
+
+func providerCompletion(completion <-chan synccontrol.Completion, err error) (<-chan syncschedule.Completion, error) {
 	if err != nil {
 		return nil, mapScheduleStartError(err)
 	}
@@ -76,11 +89,11 @@ func (s syncScheduleStarter) StartScheduled(occurrence syncschedule.Occurrence) 
 	}
 	result := make(chan syncschedule.Completion, 1)
 	go func() {
-		providerCompletion, ok := <-completion
+		finished, ok := <-completion
 		if ok {
 			result <- syncschedule.Completion{
-				Succeeded:         providerCompletion.Status.State == synccontrol.StateSucceeded,
-				FinalizationError: providerCompletion.FinalizationError,
+				Succeeded:         finished.Status.State == synccontrol.StateSucceeded,
+				FinalizationError: finished.FinalizationError,
 			}
 		}
 		close(result)

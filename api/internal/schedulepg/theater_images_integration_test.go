@@ -44,7 +44,9 @@ func TestTheaterImagesPublicationIntegration(t *testing.T) {
 		t.Fatal(e)
 	}
 	upload := func(revision int64) (cinemaimage.Result, error) {
-		return service.Upload(ctx, id, func() (int64, []byte, string, error) { return revision, source.Bytes(), "image/png", nil })
+		return service.Upload(ctx, id, func() (cinemaimage.UploadInput, error) {
+			return cinemaimage.UploadInput{ExpectedRevision: revision, Bytes: source.Bytes(), ContentType: "image/png"}, nil
+		})
 	}
 	if out, e := service.Remove(ctx, id, 0); e != nil || out.ImageRevision != 0 {
 		t.Fatal(e)
@@ -213,6 +215,8 @@ func TestTheaterImagesPublicationIntegration(t *testing.T) {
 		{"literal_backslash", cinemaimage.ListQuery{Limit: 100, Search: `\`}, 2, []string{"ugc-26", "ugc-99"}},
 		{"literal_combined", cinemaimage.ListQuery{Limit: 100, Search: `%_\`}, 2, []string{"ugc-26", "ugc-99"}},
 		{"literal_no_match", cinemaimage.ListQuery{Limit: 100, Search: "%%"}, 0, []string{}},
+		{"whole_list", cinemaimage.ListQuery{All: true}, 4, []string{"kinepolis-25", "ugc-25", "ugc-26", "ugc-99"}},
+		{"whole_filtered_list", cinemaimage.ListQuery{All: true, Provider: "ugc"}, 3, []string{"ugc-25", "ugc-26", "ugc-99"}},
 		{"bound_quote", cinemaimage.ListQuery{Limit: 100, Search: "' OR 1=1 --"}, 0, []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -221,13 +225,62 @@ func TestTheaterImagesPublicationIntegration(t *testing.T) {
 			for _, cinema := range got.Items {
 				ids = append(ids, cinema.TheaterID)
 			}
-			if err != nil || got.Total != tc.total || got.Limit != tc.query.Limit || got.Offset != tc.query.Offset || !reflect.DeepEqual(ids, tc.ids) {
+			if err != nil || got.Total != tc.total || !tc.query.All && got.Limit != tc.query.Limit || tc.query.All && got.Limit != tc.total || got.Offset != tc.query.Offset || !reflect.DeepEqual(ids, tc.ids) {
 				t.Fatalf("inventory ids=%v total=%d query=%+v err=%v", ids, got.Total, tc.query, err)
 			}
 		})
 	}
 	if got, e := repo.Current(ctx, cinemaimage.Identity{Provider: "kinepolis", ProviderTheaterID: "25"}); e != nil || got.Revision != 0 || got.Key != "" {
 		t.Fatal("provider identity collision", e)
+	}
+	// Only sessions of the current schedule that have not started are counted.
+	upcoming := func() map[string]int {
+		t.Helper()
+		list, e := service.List(ctx, cinemaimage.ListQuery{All: true})
+		if e != nil {
+			t.Fatal(e)
+		}
+		counts := make(map[string]int)
+		for _, cinema := range list.Items {
+			counts[cinema.TheaterID] = cinema.UpcomingShowtimes
+		}
+		return counts
+	}
+	current := "generation_id=(SELECT version FROM schedule_snapshot) AND theater_id='ugc-25'"
+	var sessions int
+	if e := pool.QueryRow(ctx, "SELECT count(*) FROM showtimes WHERE "+current).Scan(&sessions); e != nil || sessions == 0 {
+		t.Fatal("fixture without sessions", sessions, e)
+	}
+	historyExec(t, pool, "UPDATE showtimes SET start_time=now()+interval '1 day',end_time=now()+interval '2 days' WHERE "+current)
+	if counts := upcoming(); counts["ugc-25"] != sessions {
+		t.Fatal("upcoming sessions", counts, sessions)
+	}
+	historyExec(t, pool, "UPDATE showtimes SET start_time=now()-interval '1 minute' WHERE "+current)
+	if counts := upcoming(); counts["ugc-25"] != 0 || len(counts) != 4 {
+		t.Fatal("started sessions counted", counts)
+	}
+	// The framing point belongs to the photo and keeps its revision.
+	focus, e := cinemaimage.NewFocus(33, 5)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = service.SetFocus(ctx, id, 0, focus); !errors.Is(e, cinemaimage.ErrConflict) {
+		t.Fatal("stale focus", e)
+	}
+	if out, e := service.SetFocus(ctx, id, 1, focus); e != nil || out.ImageRevision != 1 || out.Image.Focus != focus {
+		t.Fatal("focus", out, e)
+	}
+	if images, e = service.PublicImages(ctx); e != nil || images["ugc-25"].Focus != focus {
+		t.Fatal("public focus", images, e)
+	}
+	if _, e = repo.SetFocus(ctx, cinemaimage.Identity{Provider: "kinepolis", ProviderTheaterID: "25"}, 0, focus); !errors.Is(e, cinemaimage.ErrImageNotFound) {
+		t.Fatal("focus without photo", e)
+	}
+	if _, e = pool.Exec(ctx, "UPDATE theater_images SET focus_y=NULL WHERE provider='ugc' AND provider_theater_id='25'"); e == nil {
+		t.Fatal("half a framing point accepted")
+	}
+	if _, e = pool.Exec(ctx, "UPDATE theater_images SET focus_y=101 WHERE provider='ugc' AND provider_theater_id='25'"); e == nil {
+		t.Fatal("framing point outside the photo accepted")
 	}
 	if _, e = upload(0); !errors.Is(e, cinemaimage.ErrConflict) {
 		t.Fatal(e)
@@ -236,7 +289,7 @@ func TestTheaterImagesPublicationIntegration(t *testing.T) {
 	if e != nil || removed.ImageRevision != 2 || removed.Image != nil {
 		t.Fatal(e)
 	}
-	if got, e := repo.Current(ctx, id); e != nil || got.Revision != 2 || got.Key != "" {
+	if got, e := repo.Current(ctx, id); e != nil || got.Revision != 2 || got.Key != "" || !got.Focus.IsZero() {
 		t.Fatal("tombstone reset", e)
 	}
 	if out, e := service.Remove(ctx, id, 2); e != nil || out.ImageRevision != 2 {

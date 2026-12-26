@@ -19,6 +19,8 @@ type theaterLocationSuggestionResponse struct {
 	PostalCode *string  `json:"postal_code"`
 	City       *string  `json:"city"`
 	Type       *string  `json:"type"`
+	// Only with scope=all.
+	SameCity *bool `json:"same_city,omitempty"`
 }
 
 type theaterLocationResponse struct {
@@ -46,9 +48,11 @@ type acceptTheaterLocationRequest struct {
 }
 
 type manualTheaterLocationRequest struct {
-	ExpectedUpdatedAt string   `json:"expected_updated_at"`
-	Latitude          *float64 `json:"latitude"`
-	Longitude         *float64 `json:"longitude"`
+	// Null for a cinema without a stored location.
+	ExpectedUpdatedAt *string          `json:"expected_updated_at"`
+	Latitude          *float64         `json:"latitude"`
+	Longitude         *float64         `json:"longitude"`
+	Origin            geocoding.Origin `json:"origin"`
 }
 
 func (a *adminAPI) pendingTheaterLocations(w http.ResponseWriter, r *http.Request) {
@@ -85,45 +89,48 @@ func (a *adminAPI) pendingTheaterLocations(w http.ResponseWriter, r *http.Reques
 }
 
 func (a *adminAPI) acceptTheaterLocationSuggestion(w http.ResponseWriter, r *http.Request) {
-	provider, providerTheaterID, ok := theaterLocationPath(r)
+	provider, providerTheaterID, expectedUpdatedAt, ok := a.expectedTheaterLocation(w, r)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
 		return
 	}
-	var input acceptTheaterLocationRequest
-	if err := decodeAdminJSON(w, r, &input); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
+	updatedAt, err := a.locations.AcceptSuggestion(r.Context(), provider, providerTheaterID, expectedUpdatedAt)
+	if err != nil {
+		a.writeTheaterLocationError(w, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, theaterLocationDecisionResponse{Status: geocoding.StatusManual, UpdatedAt: updatedAt})
+}
+
+// expectedTheaterLocation reads a decision whose body only holds the expected
+// version. It answers the request itself when it returns false.
+func (a *adminAPI) expectedTheaterLocation(w http.ResponseWriter, r *http.Request) (string, string, time.Time, bool) {
+	provider, providerTheaterID, ok := theaterLocationPath(r)
+	var input acceptTheaterLocationRequest
+	if !ok || decodeAdminJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
+		return "", "", time.Time{}, false
 	}
 	expectedUpdatedAt, err := time.Parse(time.RFC3339Nano, input.ExpectedUpdatedAt)
 	if err != nil || expectedUpdatedAt.IsZero() {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
-		return
+		return "", "", time.Time{}, false
 	}
 	if a.locations == nil {
 		a.writeTheaterLocationError(w, geocoding.ErrResolutionUnavailable)
-		return
+		return "", "", time.Time{}, false
 	}
-	if err := a.locations.AcceptSuggestion(r.Context(), provider, providerTheaterID, expectedUpdatedAt); err != nil {
-		a.writeTheaterLocationError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": string(geocoding.StatusManual)})
+	return provider, providerTheaterID, expectedUpdatedAt, true
 }
 
 func (a *adminAPI) setManualTheaterLocation(w http.ResponseWriter, r *http.Request) {
 	provider, providerTheaterID, ok := theaterLocationPath(r)
-	if !ok {
-		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
-		return
-	}
 	var input manualTheaterLocationRequest
-	if err := decodeAdminJSON(w, r, &input); err != nil || input.Latitude == nil || input.Longitude == nil {
+	if !ok || decodeAdminJSON(w, r, &input) != nil {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
 		return
 	}
-	expectedUpdatedAt, err := time.Parse(time.RFC3339Nano, input.ExpectedUpdatedAt)
-	if err != nil || expectedUpdatedAt.IsZero() || !validAdminCoordinates(*input.Latitude, *input.Longitude) {
+	expectedUpdatedAt, position, ok := input.decision()
+	if !ok {
 		writeError(w, http.StatusBadRequest, "invalid_request", "Requête invalide.")
 		return
 	}
@@ -131,11 +138,30 @@ func (a *adminAPI) setManualTheaterLocation(w http.ResponseWriter, r *http.Reque
 		a.writeTheaterLocationError(w, geocoding.ErrResolutionUnavailable)
 		return
 	}
-	if err := a.locations.SetManual(r.Context(), provider, providerTheaterID, expectedUpdatedAt, *input.Latitude, *input.Longitude); err != nil {
+	updatedAt, err := a.locations.SetManual(r.Context(), provider, providerTheaterID, expectedUpdatedAt, position)
+	if err != nil {
 		a.writeTheaterLocationError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"status": string(geocoding.StatusManual)})
+	writeJSON(w, http.StatusOK, theaterLocationDecisionResponse{Status: geocoding.StatusManual, UpdatedAt: updatedAt})
+}
+
+func (input manualTheaterLocationRequest) decision() (*time.Time, geocoding.ManualPosition, bool) {
+	if input.Latitude == nil || input.Longitude == nil || !validAdminCoordinates(*input.Latitude, *input.Longitude) {
+		return nil, geocoding.ManualPosition{}, false
+	}
+	position := geocoding.ManualPosition{Latitude: *input.Latitude, Longitude: *input.Longitude, Origin: input.Origin}
+	if position.Origin == "" {
+		position.Origin = geocoding.OriginPoint
+	}
+	if position.Origin != geocoding.OriginPoint && position.Origin != geocoding.OriginIGN {
+		return nil, geocoding.ManualPosition{}, false
+	}
+	if input.ExpectedUpdatedAt == nil {
+		return nil, position, true
+	}
+	expectedUpdatedAt, err := time.Parse(time.RFC3339Nano, *input.ExpectedUpdatedAt)
+	return &expectedUpdatedAt, position, err == nil && !expectedUpdatedAt.IsZero()
 }
 
 func parseTheaterLocationPagination(r *http.Request) (int, int, bool) {
@@ -175,6 +201,8 @@ func (a *adminAPI) writeTheaterLocationError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "theater_location_not_found", "Localisation de cinéma introuvable.")
 	case errors.Is(err, geocoding.ErrResolutionConflict):
 		writeError(w, http.StatusConflict, "theater_location_conflict", "Cette localisation a changé ou la suggestion n'est plus disponible.")
+	case errors.Is(err, geocoding.ErrCandidateSearch):
+		writeError(w, http.StatusBadGateway, "theater_candidates_failed", "La recherche d'adresse IGN a échoué.")
 	case errors.Is(err, geocoding.ErrResolutionUnavailable):
 		writeError(w, http.StatusServiceUnavailable, "theater_location_unavailable", "Service de localisation indisponible.")
 	default:

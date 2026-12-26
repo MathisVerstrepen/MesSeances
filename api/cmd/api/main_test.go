@@ -137,6 +137,10 @@ func (testGeocodingStore) Select(context.Context) ([]geocoding.Theater, error) {
 	return nil, nil
 }
 
+func (testGeocodingStore) KeepManualAddresses(context.Context, []geocoding.Location) error {
+	return nil
+}
+
 func (testGeocodingStore) Save(context.Context, *geocoding.Location, geocoding.Location) (bool, error) {
 	return false, nil
 }
@@ -456,9 +460,32 @@ func TestUpcomingRuntimeAvailabilityWithoutProxiesIntegration(t *testing.T) {
 }
 
 func TestAPIStartupBuildsTheaterLocationControllerWithoutProviderClient(t *testing.T) {
-	controller := newTheaterLocationController(nil, func() time.Time { return time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC) })
+	controller := newTheaterLocationController(nil, nil, func() time.Time { return time.Date(2026, 8, 26, 12, 0, 0, 0, time.UTC) })
 	if controller == nil {
 		t.Fatal("theater location controller was not wired")
+	}
+}
+
+type syncExecutorFunc func() error
+
+func (f syncExecutorFunc) Run(context.Context, synccontrol.Target, synccontrol.Window) (map[synccontrol.Target]synccontrol.ProviderOutcome, error) {
+	return map[synccontrol.Target]synccontrol.ProviderOutcome{synccontrol.TargetUGC: {}}, f()
+}
+
+func TestSynchronizationsAskForGeocodingWithoutChangingTheirResult(t *testing.T) {
+	failure := errors.New("enrichment failed after publication")
+	for _, want := range []error{nil, failure} {
+		requests := 0
+		executor := geocodingAfterSync{Executor: syncExecutorFunc(func() error {
+			if requests != 0 {
+				t.Fatal("geocoding asked before the synchronization ended")
+			}
+			return want
+		}), request: func() { requests++ }}
+		outcomes, err := executor.Run(t.Context(), synccontrol.TargetUGC, synccontrol.Window{})
+		if !errors.Is(err, want) || len(outcomes) != 1 || requests != 1 {
+			t.Fatalf("outcomes=%v err=%v requests=%d", outcomes, err, requests)
+		}
 	}
 }
 

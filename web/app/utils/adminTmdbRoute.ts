@@ -1,9 +1,11 @@
 import type { LocationQuery } from 'vue-router'
+import type { AdminLocalMovieGroup, AdminPendingMatch } from '../types/api.ts'
 import {
   adminTMDBMatchedSearch,
   adminTMDBMatchesTab,
   type AdminTMDBMatchesTab,
 } from './adminTmdbMatches.ts'
+import { reviewGroupKey, reviewSourceKey } from './adminTmdbReview.ts'
 import {
   enumQueryValue,
   mergeOwnedQuery,
@@ -38,6 +40,8 @@ const OWNED_QUERY_KEYS = [
   'page',
   'rejected_page',
   'groups_page',
+  // Names a film to open once: the page reads it, then the address drops it.
+  'film',
 ] as const
 
 const MAX_MATCHED_PAGE = 1_000_000
@@ -72,4 +76,40 @@ export function adminTMDBRouteQuery(
     q: state.search || undefined,
     matched_page: state.matchedPage > 1 ? String(state.matchedPage) : undefined,
   })
+}
+
+export interface AdminTMDBRequestedFilm {
+  tab: AdminTMDBMatchesTab
+  filter: UnresolvedFilter
+  key: string
+}
+
+/**
+ * The tab holding a film named by a link: a source (`provider:id`), a public
+ * film (its number) or a local group (`local-film-12`).
+ */
+export function findRequestedFilm(
+  id: string,
+  lists: {
+    unresolved: readonly AdminPendingMatch[]
+    nonFilm: readonly AdminPendingMatch[]
+    rejected: readonly AdminPendingMatch[]
+    groups: readonly AdminLocalMovieGroup[]
+  },
+): AdminTMDBRequestedFilm | null {
+  const find = (matches: readonly AdminPendingMatch[]) => {
+    const match =
+      matches.find((item) => reviewSourceKey(item) === id) ??
+      matches.find((item) => item.movie_id === id)
+    return match && reviewSourceKey(match)
+  }
+  const unresolved = find(lists.unresolved)
+  if (unresolved) return { tab: 'unresolved', filter: 'all', key: unresolved }
+  const nonFilm = find(lists.nonFilm)
+  if (nonFilm) return { tab: 'unresolved', filter: 'non_film', key: nonFilm }
+  const rejected = find(lists.rejected)
+  if (rejected) return { tab: 'rejected', filter: 'all', key: rejected }
+  return lists.groups.some((group) => group.local_movie_id === id)
+    ? { tab: 'groups', filter: 'all', key: reviewGroupKey(id) }
+    : null
 }

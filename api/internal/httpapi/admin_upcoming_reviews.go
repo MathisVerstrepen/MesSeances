@@ -47,6 +47,24 @@ func parseUpcomingReviewQuery(raw string) (enrichment.UpcomingReviewQuery, bool)
 			q.Filter = entries[0]
 		case "search":
 			q.Search = strings.TrimSpace(entries[0])
+		case "group":
+			q.Group = entries[0]
+		case "reason":
+			q.Reason = entries[0]
+		case "short", "summary":
+			if entries[0] != "true" && entries[0] != "false" {
+				return q, false
+			}
+			if key == "short" {
+				q.Short = entries[0] == "true"
+			} else {
+				q.Summary = entries[0] == "true"
+			}
+		case "sort":
+			if entries[0] != "signal" && entries[0] != "group" {
+				return q, false
+			}
+			q.ByGroup = entries[0] == "group"
 		case "limit", "offset":
 			if strings.IndexFunc(entries[0], func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
 				return q, false

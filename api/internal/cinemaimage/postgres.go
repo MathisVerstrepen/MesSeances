@@ -17,8 +17,22 @@ func NewPostgresRepository(pool *pgxpool.Pool) *PostgresRepository {
 }
 
 const currentJoin = ` FROM theaters t JOIN schedule_snapshot s ON s.version=t.generation_id LEFT JOIN theater_images i ON i.provider=t.provider AND i.provider_theater_id=t.provider_id `
-const recordColumns = `COALESCE(i.image_revision,0), COALESCE(i.file_key,''),COALESCE(i.width,0),COALESCE(i.height,0),COALESCE(i.size_bytes,0)`
+const recordColumns = `COALESCE(i.image_revision,0), COALESCE(i.file_key,''),COALESCE(i.width,0),COALESCE(i.height,0),COALESCE(i.size_bytes,0),i.focus_x,i.focus_y`
+
+// upcomingJoin counts the sessions of the current schedule that have not started.
+const upcomingJoin = `LEFT JOIN (SELECT theater_id,count(*) AS total FROM showtimes WHERE generation_id=(SELECT version FROM schedule_snapshot) AND start_time>=now() GROUP BY theater_id) u ON u.theater_id=t.id `
 const inventoryWhere = `WHERE ($1::text = '' OR t.provider = $1) AND ($2::text = '' OR t.name ILIKE $2 ESCAPE '\' OR t.city ILIKE $2 ESCAPE '\') `
+
+// scan reads recordColumns after the leading columns of a row.
+func (r *Record) scan(row pgx.Row, leading ...any) error {
+	var focusX, focusY *int
+	err := row.Scan(append(leading, &r.Revision, &r.Key, &r.Width, &r.Height, &r.Size, &focusX, &focusY)...)
+	if err != nil {
+		return err
+	}
+	r.Focus, err = focusFromColumns(focusX, focusY)
+	return err
+}
 
 func inventorySearchPattern(search string) string {
 	if search == "" {
@@ -35,7 +49,7 @@ func rollbackImageTx(tx pgx.Tx) {
 
 func (p *PostgresRepository) Current(ctx context.Context, id Identity) (Record, error) {
 	var r Record
-	err := p.pool.QueryRow(ctx, `SELECT `+recordColumns+currentJoin+`WHERE t.provider=$1 AND t.provider_id=$2`, id.Provider, id.ProviderTheaterID).Scan(&r.Revision, &r.Key, &r.Width, &r.Height, &r.Size)
+	err := r.scan(p.pool.QueryRow(ctx, `SELECT `+recordColumns+currentJoin+`WHERE t.provider=$1 AND t.provider_id=$2`, id.Provider, id.ProviderTheaterID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -57,7 +71,7 @@ func (p *PostgresRepository) CurrentImages(ctx context.Context) (map[string]Publ
 		var theaterID string
 		var id Identity
 		var record Record
-		if rows.Scan(&theaterID, &id.Provider, &id.ProviderTheaterID, &record.Revision, &record.Key, &record.Width, &record.Height, &record.Size) != nil {
+		if record.scan(rows, &theaterID, &id.Provider, &id.ProviderTheaterID) != nil {
 			return nil, ErrStorage
 		}
 		image, err := MaterializePublicImage(id, record)
@@ -86,7 +100,7 @@ func (p *PostgresRepository) List(ctx context.Context, q ListQuery) ([]Theater, 
 	if tx.QueryRow(ctx, `SELECT count(*)`+currentJoin+inventoryWhere, q.Provider, pattern).Scan(&total) != nil {
 		return nil, 0, ErrStorage
 	}
-	rows, err := tx.Query(ctx, `SELECT t.provider,t.provider_id,t.id,t.slug,t.name,t.address,t.postal_code,t.city,`+recordColumns+currentJoin+inventoryWhere+`ORDER BY lower(t.name),t.provider,t.provider_id LIMIT $3 OFFSET $4`, q.Provider, pattern, q.Limit, q.Offset)
+	rows, err := tx.Query(ctx, `SELECT t.provider,t.provider_id,t.id,t.slug,t.name,t.address,t.postal_code,t.city,COALESCE(u.total,0),`+recordColumns+currentJoin+upcomingJoin+inventoryWhere+`ORDER BY lower(t.name),t.provider,t.provider_id LIMIT NULLIF($3::int,0) OFFSET $4`, q.Provider, pattern, q.Limit, q.Offset)
 	if err != nil {
 		return nil, 0, ErrStorage
 	}
@@ -94,7 +108,7 @@ func (p *PostgresRepository) List(ctx context.Context, q ListQuery) ([]Theater, 
 	for rows.Next() {
 		var t Theater
 		var r Record
-		if rows.Scan(&t.Provider, &t.ProviderTheaterID, &t.TheaterID, &t.Slug, &t.Name, &t.Address, &t.PostalCode, &t.City, &r.Revision, &r.Key, &r.Width, &r.Height, &r.Size) != nil {
+		if r.scan(rows, &t.Provider, &t.ProviderTheaterID, &t.TheaterID, &t.Slug, &t.Name, &t.Address, &t.PostalCode, &t.City, &t.UpcomingShowtimes) != nil {
 			return nil, 0, ErrStorage
 		}
 		t.Result = result(Identity{t.Provider, t.ProviderTheaterID}, r)
@@ -129,7 +143,7 @@ func currentLocked(ctx context.Context, tx pgx.Tx, id Identity) (Record, error) 
 		return Record{}, ErrNotFound
 	}
 	var r Record
-	err = tx.QueryRow(ctx, `SELECT image_revision,COALESCE(file_key,''),COALESCE(width,0),COALESCE(height,0),COALESCE(size_bytes,0) FROM theater_images WHERE provider=$1 AND provider_theater_id=$2 FOR UPDATE`, id.Provider, id.ProviderTheaterID).Scan(&r.Revision, &r.Key, &r.Width, &r.Height, &r.Size)
+	err = r.scan(tx.QueryRow(ctx, `SELECT `+recordColumns+` FROM theater_images i WHERE provider=$1 AND provider_theater_id=$2 FOR UPDATE`, id.Provider, id.ProviderTheaterID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Record{}, nil
 	}
@@ -201,13 +215,43 @@ func (p *PostgresRepository) mutate(ctx context.Context, id Identity, expected i
 		h = &next.Height
 		size = &next.Size
 	}
-	if _, err = tx.Exec(ctx, `UPDATE theater_images SET image_revision=$3,file_key=$4,width=$5,height=$6,size_bytes=$7 WHERE provider=$1 AND provider_theater_id=$2`, id.Provider, id.ProviderTheaterID, next.Revision, key, w, h, size); err != nil {
+	focusX, focusY := next.Focus.columns()
+	if _, err = tx.Exec(ctx, `UPDATE theater_images SET image_revision=$3,file_key=$4,width=$5,height=$6,size_bytes=$7,focus_x=$8,focus_y=$9 WHERE provider=$1 AND provider_theater_id=$2`, id.Provider, id.ProviderTheaterID, next.Revision, key, w, h, size, focusX, focusY); err != nil {
 		return Record{}, "", ErrStorage
 	}
 	if tx.Commit(ctx) != nil {
 		return Record{}, "", ErrStorage
 	}
 	return next, old, nil
+}
+
+// SetFocus keeps the revision: the photo itself, its URL and its copies do not
+// change. The revision still tells whether the point was chosen on this photo.
+func (p *PostgresRepository) SetFocus(ctx context.Context, id Identity, expected int64, focus Focus) (Record, error) {
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return Record{}, ErrStorage
+	}
+	defer rollbackImageTx(tx)
+	r, err := currentLocked(ctx, tx, id)
+	if err != nil {
+		return Record{}, err
+	}
+	if r.Revision != expected {
+		return Record{}, ErrConflict
+	}
+	if r.Key == "" {
+		return Record{}, ErrImageNotFound
+	}
+	focusX, focusY := focus.columns()
+	if _, err = tx.Exec(ctx, `UPDATE theater_images SET focus_x=$3,focus_y=$4 WHERE provider=$1 AND provider_theater_id=$2`, id.Provider, id.ProviderTheaterID, focusX, focusY); err != nil {
+		return Record{}, ErrStorage
+	}
+	if tx.Commit(ctx) != nil {
+		return Record{}, ErrStorage
+	}
+	r.Focus = focus
+	return r, nil
 }
 func (p *PostgresRepository) References(ctx context.Context, names []string) (map[string]bool, error) {
 	refs := make(map[string]bool)

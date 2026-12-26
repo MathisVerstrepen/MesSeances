@@ -15,6 +15,8 @@ import { isNonFilmToken, nonFilmTokenLabel } from './nonFilm.ts'
 
 export const ADMIN_MOVIE_PAGE_SIZE = 50
 export const ADMIN_MOVIE_ROUTE_KEYS = [
+  // Names a film to open once: the editor reads it, then the address drops it.
+  'film',
   'q',
   'runtime_min',
   'runtime_max',

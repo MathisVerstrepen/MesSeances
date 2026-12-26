@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ArrowLeft, RefreshCw } from '@lucide/vue'
+import { RefreshCw } from '@lucide/vue'
 import type { AdminTMDBMatchesTab } from '~/utils/adminTmdbMatches'
 import { formatCount } from '~/utils/adminTmdbReview'
+import { findRequestedFilm } from '~/utils/adminTmdbRoute'
+import { singularQueryValue } from '~/utils/routeQuery'
 import { createOverlayHistory } from '~/utils/overlayHistory'
 
 definePageMeta({ middleware: 'admin-auth' })
@@ -29,8 +31,49 @@ const {
   selectTab,
   changeMatchedPage,
   changeFilter,
+  showList,
   updateMatchedSearch,
 } = useAdminTmdbRoute()
+
+// A link can name the film to open: its list is known once read.
+const route = useRoute()
+const requestedFilm = ref(singularQueryValue(route.query.film) ?? '')
+watch(
+  () => singularQueryValue(route.query.film),
+  (id) => {
+    if (id) requestedFilm.value = id
+  },
+)
+const requested = computed(() =>
+  requestedFilm.value
+    ? findRequestedFilm(requestedFilm.value, {
+        unresolved: unresolved.items.value,
+        nonFilm: nonFilm.items.value,
+        rejected: rejected.items.value,
+        groups: groups.items.value,
+      })
+    : null,
+)
+watch(requested, async (film) => {
+  if (!film) return
+  requestedFilm.value = ''
+  review.clearSelected()
+  current[film.tab] = film.key
+  await showList(film)
+  detailOpen.value = true
+})
+const requestedMissing = computed(
+  () =>
+    requestedFilm.value !== '' &&
+    !requested.value &&
+    [unresolved, nonFilm, rejected, groups].every((list) => list.loaded.value),
+)
+watch(requestedMissing, (missing) => {
+  if (!missing) return
+  requestedFilm.value = ''
+  review.notice.value = 'Ce film n’est plus à identifier.'
+})
+
 const jobs = useAdminTmdbJobs(() => void review.refreshAll())
 watch(jobs.running, (running) => {
   review.locked.value = running
@@ -198,13 +241,7 @@ onBeforeUnmount(() => {
       class="flex flex-wrap items-center gap-x-3 border-b-2 border-ink px-3 pt-2 sm:px-6 lg:gap-x-4 lg:pt-1.5 xl:min-h-16 xl:flex-nowrap xl:pt-0"
       :class="detailOpen ? 'max-lg:hidden' : ''"
     >
-      <NuxtLink
-        to="/admin"
-        class="inline-flex min-h-11 shrink-0 items-center gap-1 font-mono text-xs font-bold underline underline-offset-4 hover:text-primary max-sm:w-8"
-      >
-        <ArrowLeft :size="16" class="shrink-0" aria-hidden="true" />
-        <span class="max-sm:sr-only">Administration</span>
-      </NuxtLink>
+      <AdminMenu compact />
       <h1
         class="editorial-heading shrink-0 tracking-[-0.05em] whitespace-nowrap lg:text-[22px] min-[100rem]:text-[26px]"
       >

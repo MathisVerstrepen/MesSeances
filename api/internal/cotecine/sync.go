@@ -99,14 +99,14 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	}
 	for i, s := range options.Sources {
 		if !validSource(s) || slices.ContainsFunc(options.Sources[:i], func(o Source) bool { return o.TheaterID == s.TheaterID }) {
-			return result, summary, fmt.Errorf("%w: source", ErrShape)
+			return result, summary, &schedule.SourceError{Key: s.TheaterID, Err: fmt.Errorf("%w: source", ErrShape)}
 		}
 	}
 	summary.Jobs = len(options.Sources)
 	programmes, err := parallel.MapOrdered(ctx, options.Sources, parallel.Options{Workers: min(workers, len(options.Sources))}, func(ctx context.Context, s Source) (programme, error) {
 		p, err := fetchProgramme(ctx, getter, s, options.From, options.Now, location)
 		if err != nil {
-			return programme{}, fmt.Errorf("cinema %s: %w", s.TheaterID, err)
+			return programme{}, &schedule.SourceError{Key: s.TheaterID, Err: fmt.Errorf("cinema %s: %w", s.TheaterID, err)}
 		}
 		return p, nil
 	})

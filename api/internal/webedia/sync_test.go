@@ -233,8 +233,13 @@ func TestSyncFailsAtomicallyAndValidatesSources(t *testing.T) {
 		}
 	}
 	g := &fixtureGetter{bodies: siteFixtures(t, "www.cine-sud.fr", "P5385"), fail: "schedule"}
-	if data, _, err := run(g, good); err == nil || len(data.Showtimes) != 0 {
+	data, _, err := run(g, good)
+	if err == nil || len(data.Showtimes) != 0 {
 		t.Fatal("transport failure published a snapshot")
+	}
+	var failed *schedule.SourceError
+	if !errors.As(err, &failed) || failed.Key != "P5385" || !strings.HasPrefix(err.Error(), "site P5385: ") {
+		t.Fatalf("the failing cinema is not named: %v", err)
 	}
 	g = &fixtureGetter{bodies: siteFixtures(t, "www.cine-sud.fr", "P5385")}
 	if _, _, err := run(g, Source{TheaterID: "P0001", Origin: good.Origin}); !errors.Is(err, ErrShape) {

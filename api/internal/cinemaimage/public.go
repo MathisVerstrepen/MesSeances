@@ -7,11 +7,13 @@ import (
 	"strconv"
 )
 
-// PublicImage exposes only normalized dimensions and the current public route.
+// PublicImage exposes only normalized dimensions, the framing point if one was
+// chosen, and the current public route. The theater catalog cache compares it by value.
 type PublicImage struct {
 	URL    string `json:"url"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+	Focus  Focus  `json:"focus,omitzero"`
 }
 
 // PublicImage reads current metadata independently of schedule snapshots. It
@@ -55,6 +57,6 @@ func MaterializePublicImage(id Identity, r Record) (*PublicImage, error) {
 	}
 	return &PublicImage{
 		URL:   "/api/v1/theaters/" + url.PathEscape(id.Provider) + "/" + url.PathEscape(id.ProviderTheaterID) + "/image/" + strconv.FormatInt(r.Revision, 10),
-		Width: r.Width, Height: r.Height,
+		Width: r.Width, Height: r.Height, Focus: r.Focus,
 	}, nil
 }

@@ -177,6 +177,17 @@ func TestFullTheaterCatalogFollowsPhotoMetadata(t *testing.T) {
 	if revisedTag == withImageTag || imageOf(theaters, "ugc-25").URL != "/api/v1/theaters/ugc/25/image/2" {
 		t.Fatal("photo revision not served")
 	}
+	// The framing point changes without a new revision, and an equal one reuses the entry.
+	focus, err := cinemaimage.NewFocus(33, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	focused := cinemaimage.PublicImage{URL: "/api/v1/theaters/ugc/25/image/2", Width: 20, Height: 10, Focus: focus}
+	current = map[string]cinemaimage.PublicImage{"ugc-25": focused}
+	focusedTag, theaters := read()
+	if served := imageOf(theaters, "ugc-25"); focusedTag == revisedTag || served.Focus.X != 33 || served.Focus.Y != 5 {
+		t.Fatal("framing point not served", served)
+	}
 	lookupErr = cinemaimage.ErrStorage
 	failedTag, theaters := read()
 	if failedTag != plainTag || imageOf(theaters, "ugc-25") != nil {
@@ -184,7 +195,7 @@ func TestFullTheaterCatalogFollowsPhotoMetadata(t *testing.T) {
 	}
 	lookupErr, current = nil, nil
 	removedTag, _ := read()
-	if removedTag != plainTag || calls != 5 {
+	if removedTag != plainTag || calls != 6 {
 		t.Fatal("photo removal", removedTag, plainTag, calls)
 	}
 }

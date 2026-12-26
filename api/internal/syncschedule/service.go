@@ -11,6 +11,8 @@ import (
 
 type Starter interface {
 	StartScheduled(Occurrence) (<-chan Completion, error)
+	// StartManual launches a provider target, or TargetAll, without occurrence.
+	StartManual(Target) (<-chan Completion, error)
 	AvailableTargets() []Target
 }
 
@@ -64,10 +66,12 @@ type occurrenceKey struct {
 }
 
 type queueItem struct {
-	key      occurrenceKey
-	attempt  int
-	readyAt  time.Time
-	sequence uint64
+	key        occurrenceKey
+	manual     bool
+	attempt    int
+	enqueuedAt time.Time
+	readyAt    time.Time
+	sequence   uint64
 }
 
 type Service struct {
@@ -85,7 +89,8 @@ type Service struct {
 	cancelShutdown context.CancelFunc
 	closeDone      chan struct{}
 
-	// mu protects service lifecycle, registrations, queue, active, and nextSeq.
+	// mu protects service lifecycle, registrations, queue, starting, active,
+	// nextSeq, and providersBusyUntil.
 	started   bool
 	closed    bool
 	ticker    serviceTicker
@@ -94,9 +99,13 @@ type Service struct {
 	entries   map[int64]*registration
 	available map[Target]struct{}
 	queue     []queueItem
+	starting  *queueItem // left the queue, not accepted by the starter yet
 	active    map[occurrenceKey]struct{}
 	wake      chan struct{}
 	nextSeq   uint64
+	// providersBusyUntil holds back every provider item after a contention, so
+	// that the oldest one goes first when the running sync ends.
+	providersBusyUntil time.Time
 }
 
 func NewService(store Store, starter Starter) (*Service, error) {
@@ -206,6 +215,7 @@ func (s *Service) Close() {
 			}
 		}
 		s.queue = nil
+		s.starting = nil
 		clear(s.active)
 		s.signalDispatcherLocked()
 	}
@@ -537,7 +547,8 @@ func (s *Service) runRegistration(entry *registration) {
 		return
 	}
 	s.active[key] = struct{}{}
-	s.enqueueLocked(queueItem{key: key, readyAt: s.deps.now()})
+	now := s.deps.now()
+	s.enqueueLocked(queueItem{key: key, enqueuedAt: now, readyAt: now})
 }
 
 func (s *Service) dispatchLoop(ctx context.Context) {
@@ -585,9 +596,10 @@ func (s *Service) nextReady() (queueItem, time.Time, bool) {
 	var readySequence uint64
 	var earliest time.Time
 	for i, item := range s.queue {
-		if item.readyAt.After(now) {
-			if earliest.IsZero() || item.readyAt.Before(earliest) {
-				earliest = item.readyAt
+		readyAt := s.readyAtLocked(item)
+		if readyAt.After(now) {
+			if earliest.IsZero() || readyAt.Before(earliest) {
+				earliest = readyAt
 			}
 			continue
 		}
@@ -599,12 +611,20 @@ func (s *Service) nextReady() (queueItem, time.Time, bool) {
 	if readyIndex >= 0 {
 		item := s.queue[readyIndex]
 		s.queue = append(s.queue[:readyIndex], s.queue[readyIndex+1:]...)
+		s.starting = &item
 		return item, time.Time{}, true
 	}
 	if earliest.IsZero() {
 		return queueItem{}, time.Time{}, false
 	}
 	return queueItem{}, earliest, false
+}
+
+func (s *Service) readyAtLocked(item queueItem) time.Time {
+	if runsProviders(item.key.target) && s.providersBusyUntil.After(item.readyAt) {
+		return s.providersBusyUntil
+	}
+	return item.readyAt
 }
 
 func stopAndDrainTimer(timer serviceTimer) {
@@ -618,12 +638,9 @@ func stopAndDrainTimer(timer serviceTimer) {
 }
 
 func (s *Service) dispatchItem(ctx context.Context, item queueItem) bool {
-	completion, err := s.starter.StartScheduled(Occurrence{
-		ScheduleID: item.key.scheduleID, Target: item.key.target, Revision: item.key.revision,
-		ScheduledFor: item.key.scheduledFor, Attempt: item.attempt,
-	})
+	completion, err := s.startItem(item)
 	if errors.Is(err, ErrInProgress) {
-		s.requeue(item, item.attempt, s.deps.now().Add(time.Second))
+		s.postpone(item)
 		return true
 	}
 	if errors.Is(err, ErrOccurrenceClaimed) {
@@ -639,6 +656,8 @@ func (s *Service) dispatchItem(ctx context.Context, item queueItem) bool {
 		return true
 	}
 
+	s.accepted()
+
 	var result Completion
 	var received bool
 	select {
@@ -646,12 +665,29 @@ func (s *Service) dispatchItem(ctx context.Context, item queueItem) bool {
 		return false
 	case result, received = <-completion:
 	}
-	if received && result.Succeeded && result.FinalizationError == nil {
+	// A failed manual run is the administrator's to launch again.
+	if item.manual || received && result.Succeeded && result.FinalizationError == nil {
 		s.finish(item.key)
 		return true
 	}
 	s.retryOrFinish(item)
 	return true
+}
+
+func (s *Service) startItem(item queueItem) (<-chan Completion, error) {
+	if item.manual {
+		return s.starter.StartManual(item.key.target)
+	}
+	return s.starter.StartScheduled(Occurrence{
+		ScheduleID: item.key.scheduleID, Target: item.key.target, Revision: item.key.revision,
+		ScheduledFor: item.key.scheduledFor, Attempt: item.attempt,
+	})
+}
+
+func (s *Service) accepted() {
+	s.mu.Lock()
+	s.starting = nil
+	s.mu.Unlock()
 }
 
 func (s *Service) retryOrFinish(item queueItem) {
@@ -665,6 +701,7 @@ func (s *Service) retryOrFinish(item queueItem) {
 func (s *Service) requeue(item queueItem, attempt int, readyAt time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.starting = nil
 	if s.closed || s.ctx == nil || s.ctx.Err() != nil {
 		return
 	}
@@ -673,8 +710,26 @@ func (s *Service) requeue(item queueItem, attempt int, readyAt time.Time) {
 	s.enqueueLocked(item)
 }
 
+// postpone puts an item back at its place in the queue while another run holds
+// the starter.
+func (s *Service) postpone(item queueItem) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.starting = nil
+	if s.closed || s.ctx == nil || s.ctx.Err() != nil {
+		return
+	}
+	item.readyAt = s.deps.now().Add(contentionDelay)
+	if runsProviders(item.key.target) {
+		s.providersBusyUntil = item.readyAt
+	}
+	s.queue = append(s.queue, item)
+	s.signalDispatcherLocked()
+}
+
 func (s *Service) finish(key occurrenceKey) {
 	s.mu.Lock()
+	s.starting = nil
 	delete(s.active, key)
 	s.mu.Unlock()
 }

@@ -1,7 +1,6 @@
-import { computed, ref } from 'vue'
+import { ref, shallowRef } from 'vue'
 import type {
   AdminAccountItem,
-  AdminAccountState,
   AdminAccountsQuery,
   AdminAccountsResponse,
 } from '../types/api.ts'
@@ -11,36 +10,9 @@ import {
   getFrenchAdminApiError,
 } from './useMesSeancesApi.ts'
 
-export const ADMIN_ACCOUNTS_PAGE_SIZE = 50
-
-export const adminAccountStateLabels = {
-  complete: 'Complet',
-  pending_email: 'E-mail à vérifier',
-  pending_username: 'Pseudo à choisir',
-  expired: 'Inscription expirée',
-} satisfies Record<AdminAccountState, string>
-
-const dateFormatter = new Intl.DateTimeFormat('fr-FR', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Europe/Paris',
-})
-
-export function formatAdminAccountDate(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? 'Date indisponible'
-    : dateFormatter.format(date)
-}
-
-export function adminAccountMethodLabels(
-  account: Pick<AdminAccountItem, 'has_password' | 'google_linked'>,
-): string {
-  const methods = []
-  if (account.has_password) methods.push('Mot de passe')
-  if (account.google_linked) methods.push('Google')
-  return methods.length ? methods.join(', ') : 'Aucune'
-}
+export const ADMIN_ACCOUNTS_PAGE_SIZE = 100
+/** Full readings of the list before settling for one that moved meanwhile. */
+export const ADMIN_ACCOUNTS_MAX_READINGS = 3
 
 interface AdminAccountsApi {
   adminAccounts: (
@@ -49,82 +21,119 @@ interface AdminAccountsApi {
   ) => Promise<AdminAccountsResponse>
 }
 
+/** One reading of the whole list, page after page. */
+interface Reading {
+  number: number
+  /** By address, which is unique: a row pushed to the next page is not doubled. */
+  accounts: Map<string, AdminAccountItem>
+  offset: number
+  total: number | null
+  /** An account was created or deleted between two pages. */
+  moved: boolean
+}
+
+const newReading = (number: number): Reading => ({
+  number,
+  accounts: new Map(),
+  offset: 0,
+  total: null,
+  moved: false,
+})
+
+function describeFailure(cause: unknown): string {
+  if (getApiErrorStatus(cause) === 401)
+    return 'Session expirée. Reconnectez-vous à l’administration.'
+  const code = getApiErrorCode(cause)
+  return code === 'admin_accounts_unavailable' || code === 'admin_unavailable'
+    ? getFrenchAdminApiError(cause)
+    : 'Impossible de charger les comptes : le service n’a pas répondu correctement. Réessayez.'
+}
+
+/**
+ * Every account, held in memory only: they are searched here so that no address
+ * is ever sent in a URL. The list is usable from the first page.
+ */
 export function useAdminAccounts(api: AdminAccountsApi) {
-  const items = ref<AdminAccountItem[]>([])
+  const items = shallowRef<readonly AdminAccountItem[]>([])
   const total = ref(0)
-  const page = ref(1)
   const loading = ref(true)
+  /** The first page is there. */
   const loaded = ref(false)
+  /** Every page is there. */
+  const complete = ref(false)
   const error = ref('')
-  const pageCount = computed(() =>
-    Math.max(1, Math.ceil(total.value / ADMIN_ACCOUNTS_PAGE_SIZE)),
-  )
+  /** Time of the reading, for the filters that depend on it. */
+  const readAt = ref(0)
+  let reading = newReading(1)
   let request: AbortController | undefined
   let disposed = false
 
   function clear() {
+    reading = newReading(1)
     items.value = []
     total.value = 0
     loaded.value = false
+    complete.value = false
     error.value = ''
   }
 
-  async function load(nextPage = page.value) {
+  function publish() {
+    items.value = [...reading.accounts.values()]
+    total.value = reading.total ?? 0
+    readAt.value = Date.now()
+    loaded.value = true
+  }
+
+  async function read() {
     if (disposed) return
     request?.abort()
-    clear()
-    loading.value = true
-    page.value = nextPage
     const controller = new AbortController()
     request = controller
+    const obsolete = () =>
+      disposed || controller.signal.aborted || request !== controller
+    loading.value = true
+    error.value = ''
     try {
-      const result = await api.adminAccounts(
-        {
-          limit: ADMIN_ACCOUNTS_PAGE_SIZE,
-          offset: (nextPage - 1) * ADMIN_ACCOUNTS_PAGE_SIZE,
-        },
-        controller.signal,
-      )
-      if (disposed || controller.signal.aborted || request !== controller)
-        return
-      const lastPage = Math.max(
-        1,
-        Math.ceil(result.total / ADMIN_ACCOUNTS_PAGE_SIZE),
-      )
-      if (nextPage > lastPage) {
-        await load(lastPage)
-        return
+      while (!complete.value) {
+        const page = await api.adminAccounts(
+          { limit: ADMIN_ACCOUNTS_PAGE_SIZE, offset: reading.offset },
+          controller.signal,
+        )
+        if (obsolete()) return
+        if (reading.total !== null && reading.total !== page.total)
+          reading.moved = true
+        reading.total = page.total
+        reading.offset += ADMIN_ACCOUNTS_PAGE_SIZE
+        for (const account of page.items)
+          reading.accounts.set(account.email, account)
+        const last = !page.items.length || reading.offset >= page.total
+        // Another reading only replaces the list once it is whole.
+        if (reading.number === 1 || last) publish()
+        if (!last) continue
+        // The pages are cut by position, so a creation repeats a row and hides
+        // the new one, and a deletion skips a row: the list is read again.
+        const whole = !reading.moved && reading.accounts.size === reading.total
+        if (whole || reading.number === ADMIN_ACCOUNTS_MAX_READINGS)
+          complete.value = true
+        else reading = newReading(reading.number + 1)
       }
-      items.value = result.items
-      total.value = result.total
-      loaded.value = true
     } catch (cause) {
-      if (disposed || controller.signal.aborted || request !== controller)
-        return
-      error.value =
-        getApiErrorStatus(cause) === 401
-          ? 'Session expirée. Reconnectez-vous à l’administration.'
-          : getApiErrorCode(cause) === 'admin_accounts_unavailable' ||
-              getApiErrorCode(cause) === 'admin_unavailable'
-            ? getFrenchAdminApiError(cause)
-            : 'Impossible de charger les comptes : le service n’a pas répondu correctement. Réessayez.'
+      if (!obsolete()) error.value = describeFailure(cause)
     } finally {
-      if (!disposed && !controller.signal.aborted && request === controller)
-        loading.value = false
+      if (!obsolete()) loading.value = false
     }
   }
 
-  function changePage(nextPage: number) {
-    if (
-      loading.value ||
-      !loaded.value ||
-      !Number.isInteger(nextPage) ||
-      nextPage < 1 ||
-      nextPage > pageCount.value ||
-      nextPage === page.value
-    )
-      return
-    return load(nextPage)
+  /** Reads the list from the start. */
+  function load() {
+    if (disposed) return Promise.resolve()
+    clear()
+    return read()
+  }
+
+  /** Asks again for the page that failed, keeping the previous ones. */
+  function resume() {
+    return loading.value ? Promise.resolve() : read()
   }
 
   function dispose() {
@@ -132,20 +141,19 @@ export function useAdminAccounts(api: AdminAccountsApi) {
     request?.abort()
     request = undefined
     clear()
-    page.value = 1
     loading.value = false
   }
 
   return {
     items,
     total,
-    page,
-    pageCount,
     loading,
     loaded,
+    complete,
     error,
+    readAt,
     load,
-    changePage,
+    resume,
     dispose,
   }
 }

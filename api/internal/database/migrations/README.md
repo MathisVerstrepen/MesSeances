@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [129_movie_ratings.sql](129_movie_ratings.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [131_movie_ratings.sql](131_movie_ratings.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -249,6 +249,8 @@ Admin-owned photos persist outside schedule generations. Composite primary key `
 
 `image_revision bigint NOT NULL DEFAULT 0` is between 0 and 9,007,199,254,740,991. Nullable `file_key text`, `width integer`, `height integer` and `size_bytes integer` are either all NULL or all present. Presence requires positive revision, a generated `^[a-f0-9]{32}\.webp$` key, dimensions 1-2720 and size 1-2,097,152 bytes (1600 and 1,048,576 before migration 118). Partial unique index `theater_images_file_key_idx` covers nonnull keys and collector reference lookup. No original filename, URL, source metadata or image bytes are stored.
 
+Nullable `focus_x smallint` and `focus_y smallint` (migration 130) hold the framing point chosen for the photo, in percent (0-100) of its width and height, with the meaning of CSS `object-position`. Both are NULL or both present, and only with a photo. NULL keeps the default framing of public pages. Saving a point leaves `image_revision` unchanged; a new photo or a removal clears it.
+
 Revision compare-and-swap and row locking serialize admin mutations; removal retains a tombstone revision. Empty reads/removals create no rows. Publication and temporary inventory absence preserve ownership. Files use a private durable root; metadata and media must be backed up/restored as paired quiesced state. Media writers and collector use transaction-scoped advisory barrier `719423047`, independent of schedule and avatar locks. Reduced copies live beside the photo as `<key>-800.webp` and `<key>-1600.webp`: they are recreated on demand, recorded nowhere in the database, and follow their photo's removal and collection. Filesystem cleanup follows confirmed commits; ambiguous commits leave reference-checked orphans rather than deleting candidates or predecessors.
 
 ### `theater_dates`, `passes`, and `theater_passes`
@@ -431,7 +433,7 @@ Singleton row scheduling the SensCritique worker: `singleton boolean PRIMARY KEY
 
 ### `movie_ratings`
 
-Ratings published by other sites, one row per film, site and audience (migration 129). Written only by package `ratings`; no public route reads them.
+Ratings published by other sites, one row per film, site and audience (migration 131). Written only by package `ratings`; no public route reads them.
 
 | Column | Type | Definition |
 | --- | --- | --- |
@@ -606,21 +608,26 @@ Primary key: `(provider, provider_theater_id)`. No FK to generation-scoped theat
 | `source` | `varchar(32)` | `ign` or `manual`, coupled to status |
 | `matched_label` | `text` | Nullable; nonblank when required |
 | `match_score` | `double precision` | Nullable; between 0 and 1 when present |
-| `address_hash` | `char(64)` | Nullable; IGN check uses `^[a-f0-9]{64}$`; manual rows require null |
+| `address_hash` | `char(64)` | Nullable; `^[a-f0-9]{64}$` when present. For a manual row, the address the position was chosen or confirmed for |
 | `status` | `varchar(32)` | `matched`, `ambiguous`, `not_found`, or `manual` |
 | `updated_at` | `timestamptz` | Update timestamp |
 | `candidate_latitude`, `candidate_longitude` | `double precision` | Nullable pair; same coordinate bounds |
 | `candidate_postal_code`, `candidate_city`, `candidate_type` | `text` | Nullable; nonblank if present |
+| `manual_origin` | `varchar(16)` | Nullable; manual rows only: `ign` (address found by IGN) or `point` (chosen by a person) |
+| `verified_at` | `timestamptz` | Nullable; last time a person chose or confirmed the position; requires coordinates |
 
 - IGN rows use `matched`, `ambiguous`, or `not_found`; manual rows use `manual`.
 - Resolved coordinates are present exactly for `matched` or `manual`, and both coordinates are null otherwise.
 - `matched` and `ambiguous` require a nonblank `matched_label` and nonnull score; `not_found` and `manual` require both to be null.
 - Candidate fields may be populated only for `ambiguous`; none is mandatory even then.
 - The IGN hash pattern check does not explicitly require a nonnull hash, so SQL null is accepted.
+- The site uses a manual position whatever its hash, and a `matched` one only when its hash is that of the current address.
 
-Migration 121 moves the manual location of the Cinéville cinema of Lorient (`cineville` `693`), saved in Vannes, to Lorient and advances `theater_location_state`. Only that exact wrong position is replaced; the admin cannot edit a manual location.
+Migration 129 adds `manual_origin` and `verified_at`, and lets manual rows keep an `address_hash`. Existing manual rows are not changed: their positions stay public, a null hash is never read as a changed address, and the first geocoding check records their current address as reference, without touching `updated_at` or `theater_location_state`.
 
-Migration 125 removes the space from the stored postal codes of two Véo cinemas (`veo` `P6864` and `G0699`), replaces the `address_hash` of their IGN locations to match and advances `theater_location_state`. Without the new hash their positions would be ignored, and geocoding runs skip `matched` rows. Any other hash is left untouched.
+Migration 121 moves the manual location of the Cinéville cinema of Lorient (`cineville` `693`), saved in Vannes, to Lorient and advances `theater_location_state`. Only that exact wrong position is replaced; the admin could not edit a manual location at the time.
+
+Migration 125 removes the space from the stored postal codes of two Véo cinemas (`veo` `P6864` and `G0699`), replaces the `address_hash` of their IGN locations to match and advances `theater_location_state`. Without the new hash their positions would be ignored, and geocoding runs skipped `matched` rows at the time. Any other hash is left untouched.
 
 ### `theater_geocoding_runs`
 

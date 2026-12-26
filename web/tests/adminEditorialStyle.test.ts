@@ -5,63 +5,54 @@ import { compileTemplate, parse } from '@vue/compiler-sfc'
 
 const app = new URL('../app/', import.meta.url)
 
-test('only admin homepage owns logout UI and API wiring; subpages keep auth and navigation', async () => {
+test('every admin page keeps auth, and reaches the others and the logout through the common menu', async () => {
+  const read = (path: string) => readFile(new URL(path, app), 'utf8')
   const pages = await readdir(new URL('pages/admin/', app))
   for (const name of pages.filter((name) => name.endsWith('.vue'))) {
-    const source = await readFile(new URL(`pages/admin/${name}`, app), 'utf8')
-    const { descriptor } = parse(source)
-    const template = descriptor.template!.content
-    if (name === 'index.vue') {
-      const buttons = [
-        ...template.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g),
-      ]
-      const logoutButtons = buttons.filter((button) =>
-        button[0].includes('Se déconnecter'),
-      )
-      assert.equal(logoutButtons.length, 1)
-      assert.match(logoutButtons[0]![0], /@click="logout"/)
-      assert.match(logoutButtons[0]![0], /:disabled="loggingOut"/)
-      assert.match(logoutButtons[0]![0], /v-if="loggingOut"/)
-      assert.match(
-        logoutButtons[0]![0],
-        /loggingOut \? 'Déconnexion…' : 'Se déconnecter'/,
-      )
-      const script = descriptor.scriptSetup!.content
-      assert.match(script, /const loggingOut = ref\(false\)/)
-      assert.match(script, /if \(loggingOut\.value\) return/)
-      assert.match(
-        script,
-        /loggingOut\.value = true\s+errorMessage\.value = ''/,
-      )
-      assert.match(
-        script,
-        /await api\.adminLogout\(\)\s+await navigateTo\('\/admin\/login'\)/,
-      )
-      assert.match(
-        script,
-        /catch \(error\) \{\s+errorMessage\.value = getFrenchAdminApiError\(error\)/,
-      )
-      assert.match(script, /finally \{\s+loggingOut\.value = false/)
-      assert.match(template, /<div\s+v-if="errorMessage"[^>]*role="alert"/)
-      assert.match(template, /\{\{ errorMessage \}\}/)
-    } else {
-      assert.doesNotMatch(
-        source,
-        /Se déconnecter|Déconnexion|adminLogout|\blogout\b|\bLogOut\b|\bloggingOut\b|\blogoutError\b/,
-        name,
-      )
-      if (name !== 'login.vue') {
-        assert.match(template, /<NuxtLink\s+to="\/admin"/, name)
-      }
+    const source = await read(`pages/admin/${name}`)
+    const template = parse(source).descriptor.template!.content
+    if (name === 'login.vue') {
+      assert.doesNotMatch(source, /<AdminMenu\b|useAdminLogout/, name)
+      continue
     }
-    if (name !== 'login.vue') {
-      assert.match(
-        source,
-        /definePageMeta\(\{ middleware: 'admin-auth' \}\)/,
-        name,
-      )
-    }
+    assert.match(
+      source,
+      /definePageMeta\(\{ middleware: 'admin-auth' \}\)/,
+      name,
+    )
+    assert.equal(template.match(/<AdminMenu\b/g)?.length, 1, name)
+    // One wiring: the page never talks to the logout route by itself.
+    assert.doesNotMatch(source, /adminLogout/, name)
+    if (name !== 'index.vue')
+      assert.doesNotMatch(source, /Se déconnecter|useAdminLogout/, name)
   }
+
+  const home = await read('pages/admin/index.vue')
+  const button = [
+    ...parse(home).descriptor.template!.content.matchAll(
+      /<button\b[^>]*>[\s\S]*?<\/button>/g,
+    ),
+  ].filter(([markup]) => markup.includes('Se déconnecter'))
+  assert.equal(button.length, 1)
+  assert.match(button[0]![0], /@click="logout"/)
+  assert.match(button[0]![0], /:disabled="loggingOut"/)
+  assert.match(button[0]![0], /v-if="loggingOut"/)
+  assert.match(button[0]![0], /loggingOut \? 'Déconnexion…' : 'Se déconnecter'/)
+  assert.match(home, /v-if="logoutError \|\| \(error && summary\)"/)
+
+  const menu = await read('components/admin/AdminMenuDialog.vue')
+  assert.match(menu, /Se déconnecter/)
+  assert.match(menu, /to="\/admin"/)
+
+  const logout = await read('composables/useAdminLogout.ts')
+  assert.match(logout, /if \(loggingOut\.value\) return/)
+  assert.match(logout, /loggingOut\.value = true\s+logoutError\.value = ''/)
+  assert.match(logout, /await api\.adminLogout\(\)/)
+  assert.match(
+    logout,
+    /catch \(error\) \{\s+logoutError\.value = getFrenchAdminApiError\(error\)/,
+  )
+  assert.match(logout, /finally \{\s+loggingOut\.value = false/)
 })
 
 test('every admin page and component template compiles', async () => {

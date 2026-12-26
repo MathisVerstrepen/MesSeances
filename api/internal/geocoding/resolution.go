@@ -16,6 +16,7 @@ var (
 	ErrResolutionNotFound    = errors.New("theater location not found")
 	ErrResolutionConflict    = errors.New("theater location conflict")
 	ErrResolutionUnavailable = errors.New("theater location resolution unavailable")
+	ErrCandidateSearch       = errors.New("theater location candidate search failed")
 )
 
 var (
@@ -53,19 +54,58 @@ type PendingLocation struct {
 type ResolutionStore interface {
 	Pending(context.Context, int, int) ([]PendingLocation, error)
 	AcceptSuggestion(context.Context, string, string, time.Time, time.Time) error
-	SetManual(context.Context, string, string, time.Time, float64, float64, time.Time) error
+	SetManual(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt *time.Time, position ManualPosition, updatedAt time.Time) error
+	Verify(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt, updatedAt time.Time) error
+	Inventory(ctx context.Context, now time.Time) ([]TheaterPosition, error)
+	Address(ctx context.Context, provider, providerTheaterID string) (Theater, error)
+}
+
+// ManualPosition is a point chosen by a person.
+type ManualPosition struct {
+	Latitude  float64
+	Longitude float64
+	Origin    Origin
+}
+
+func (p ManualPosition) valid() bool {
+	return validCoordinates(p.Latitude, p.Longitude) && (p.Origin == OriginIGN || p.Origin == OriginPoint)
 }
 
 type ResolutionService struct {
-	store ResolutionStore
-	now   func() time.Time
+	store    ResolutionStore
+	provider Provider
+	now      func() time.Time
 }
 
-func NewResolutionService(store ResolutionStore, now func() time.Time) *ResolutionService {
+// NewResolutionService accepts a nil provider: candidates are then unavailable.
+func NewResolutionService(store ResolutionStore, provider Provider, now func() time.Time) *ResolutionService {
 	if now == nil {
 		now = time.Now
 	}
-	return &ResolutionService{store: store, now: now}
+	return &ResolutionService{store: store, provider: provider, now: now}
+}
+
+// decisionTime keeps the precision PostgreSQL stores, so that the caller can
+// send the time back as the expected version.
+func (s *ResolutionService) decisionTime() (time.Time, error) {
+	now := s.now().UTC().Truncate(time.Microsecond)
+	if now.IsZero() {
+		return time.Time{}, fmt.Errorf("invalid theater location resolution clock")
+	}
+	return now, nil
+}
+
+// Inventory returns every current cinema with its position and what to check.
+func (s *ResolutionService) Inventory(ctx context.Context) ([]TheaterPosition, error) {
+	if s == nil || s.store == nil {
+		return nil, ErrResolutionUnavailable
+	}
+	items, err := s.store.Inventory(ctx, s.now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	describePositions(items)
+	return items, nil
 }
 
 func (s *ResolutionService) Pending(ctx context.Context, limit, offset int) ([]PendingLocation, error) {
@@ -86,32 +126,46 @@ func (s *ResolutionService) Pending(ctx context.Context, limit, offset int) ([]P
 	return items, nil
 }
 
-func (s *ResolutionService) AcceptSuggestion(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) error {
-	if s == nil || s.store == nil {
-		return ErrResolutionUnavailable
-	}
-	if !ValidProviderTheaterID(provider, providerTheaterID) || expectedUpdatedAt.IsZero() {
-		return ErrResolutionInvalid
-	}
-	now := s.now().UTC()
-	if now.IsZero() {
-		return fmt.Errorf("invalid theater location resolution clock")
-	}
-	return s.store.AcceptSuggestion(ctx, provider, providerTheaterID, expectedUpdatedAt, now)
+// AcceptSuggestion and the other decisions return the new version of the row.
+func (s *ResolutionService) AcceptSuggestion(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) (time.Time, error) {
+	return s.decide(provider, providerTheaterID, &expectedUpdatedAt, func(now time.Time) error {
+		return s.store.AcceptSuggestion(ctx, provider, providerTheaterID, expectedUpdatedAt, now)
+	})
 }
 
-func (s *ResolutionService) SetManual(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time, latitude, longitude float64) error {
+// SetManual places a cinema, whatever its state. expectedUpdatedAt is nil for a
+// cinema without a stored location.
+func (s *ResolutionService) SetManual(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt *time.Time, position ManualPosition) (time.Time, error) {
+	if !position.valid() {
+		return time.Time{}, ErrResolutionInvalid
+	}
+	return s.decide(provider, providerTheaterID, expectedUpdatedAt, func(now time.Time) error {
+		return s.store.SetManual(ctx, provider, providerTheaterID, expectedUpdatedAt, position, now)
+	})
+}
+
+// Verify confirms the stored position for the current address.
+func (s *ResolutionService) Verify(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) (time.Time, error) {
+	return s.decide(provider, providerTheaterID, &expectedUpdatedAt, func(now time.Time) error {
+		return s.store.Verify(ctx, provider, providerTheaterID, expectedUpdatedAt, now)
+	})
+}
+
+func (s *ResolutionService) decide(provider, providerTheaterID string, expectedUpdatedAt *time.Time, write func(time.Time) error) (time.Time, error) {
 	if s == nil || s.store == nil {
-		return ErrResolutionUnavailable
+		return time.Time{}, ErrResolutionUnavailable
 	}
-	if !ValidProviderTheaterID(provider, providerTheaterID) || expectedUpdatedAt.IsZero() || !validCoordinates(latitude, longitude) {
-		return ErrResolutionInvalid
+	if !ValidProviderTheaterID(provider, providerTheaterID) || expectedUpdatedAt != nil && expectedUpdatedAt.IsZero() {
+		return time.Time{}, ErrResolutionInvalid
 	}
-	now := s.now().UTC()
-	if now.IsZero() {
-		return fmt.Errorf("invalid theater location resolution clock")
+	now, err := s.decisionTime()
+	if err != nil {
+		return time.Time{}, err
 	}
-	return s.store.SetManual(ctx, provider, providerTheaterID, expectedUpdatedAt, latitude, longitude, now)
+	if err := write(now); err != nil {
+		return time.Time{}, err
+	}
+	return now, nil
 }
 
 func ValidProviderTheaterID(provider, providerTheaterID string) bool {

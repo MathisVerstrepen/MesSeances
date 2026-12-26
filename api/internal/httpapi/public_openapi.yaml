@@ -1029,6 +1029,20 @@ components:
           type: integer
         height:
           type: integer
+        focus:
+          description: |
+            Point de cadrage de la photo, absent s'il n'a pas été choisi. Il s'utilise comme `object-position` en CSS : le point reste à la même position relative dans le cadre affiché.
+          $ref: "#/components/schemas/ImageFocus"
+    ImageFocus:
+      type: object
+      required: [x, y]
+      properties:
+        x:
+          type: integer
+          description: Position horizontale en pourcentage de la largeur, de 0 à 100.
+        y:
+          type: integer
+          description: Position verticale en pourcentage de la hauteur, de 0 à 100.
     Theater:
       type: object
       required: [provider, id, slug, name, address, city, city_slug, postal_code, available_dates, accepted_passes]

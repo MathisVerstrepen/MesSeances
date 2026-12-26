@@ -8,7 +8,9 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"messeances/api/internal/geocoding"
@@ -36,6 +38,7 @@ type Client struct {
 	endpoint  *url.URL
 	now       func() time.Time
 	sleep     SleepFunc
+	mu        sync.Mutex
 	lastStart time.Time
 }
 
@@ -76,12 +79,20 @@ func (c *Client) Search(ctx context.Context, query geocoding.Query) ([]geocoding
 	}
 	requestURL := *c.endpoint
 	values := requestURL.Query()
-	postalCode := schedule.NormalizePostalCode(query.PostalCode)
-	values.Set("q", strings.Join([]string{query.Address, postalCode, query.City}, " "))
-	values.Set("postcode", postalCode)
+	if query.Text != "" {
+		values.Set("q", query.Text)
+	} else {
+		postalCode := schedule.NormalizePostalCode(query.PostalCode)
+		values.Set("q", strings.Join([]string{query.Address, postalCode, query.City}, " "))
+		values.Set("postcode", postalCode)
+	}
 	values.Set("index", "address")
 	values.Set("autocomplete", "0")
-	values.Set("limit", "3")
+	limit := query.Limit
+	if limit <= 0 {
+		limit = 3
+	}
+	values.Set("limit", strconv.Itoa(limit))
 	requestURL.RawQuery = values.Encode()
 	backoffs := []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second}
 	for attempt := 0; attempt < 4; attempt++ {
@@ -104,17 +115,19 @@ func (c *Client) Search(ctx context.Context, query geocoding.Query) ([]geocoding
 	return nil, fmt.Errorf("IGN request failed")
 }
 
+// pace spaces the starts of all requests, including concurrent ones.
 func (c *Client) pace(ctx context.Context) error {
-	now := c.now()
-	if !c.lastStart.IsZero() {
-		wait := c.lastStart.Add(requestInterval).Sub(now)
-		if wait > 0 {
-			if err := c.sleep(ctx, wait); err != nil {
-				return err
-			}
-		}
+	c.mu.Lock()
+	start := c.now()
+	var wait time.Duration
+	if next := c.lastStart.Add(requestInterval); !c.lastStart.IsZero() && next.After(start) {
+		wait, start = next.Sub(start), next
 	}
-	c.lastStart = c.now()
+	c.lastStart = start
+	c.mu.Unlock()
+	if wait > 0 {
+		return c.sleep(ctx, wait)
+	}
 	return nil
 }
 
@@ -132,6 +145,9 @@ func (c *Client) request(ctx context.Context, target string) ([]geocoding.Candid
 	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode >= 500 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxResponseSize+1))
 		return nil, true, fmt.Errorf("IGN request failed")
+	}
+	if response.StatusCode == http.StatusBadRequest {
+		return nil, false, geocoding.ErrQueryRejected
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return nil, false, fmt.Errorf("IGN request failed")

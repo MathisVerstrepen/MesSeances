@@ -42,10 +42,15 @@ func TestUpcomingReviewClockAndValidation(t *testing.T) {
 	if _, err := s.Update(t.Context(), 0, UpcomingDecisionUpdate{Decision: "approved", ExpectedRevision: 1}); !errors.Is(err, ErrUpcomingReviewInvalid) || store.calls != 2 {
 		t.Fatal("invalid edit reached store")
 	}
+	for _, query := range []UpcomingReviewQuery{{Filter: "all", Limit: 50, Group: "other"}, {Filter: "all", Limit: 50, Reason: "other"}, {Filter: "other", Limit: 50}} {
+		if _, err := s.List(t.Context(), query); !errors.Is(err, ErrUpcomingReviewInvalid) || store.calls != 2 {
+			t.Fatalf("invalid criterion reached store: %+v", query)
+		}
+	}
 	date := "2026-09-16"
 	item := AdminUpcomingMovie{PublicMovieID: "42", FrenchReleaseDate: &date, Active: true, Decision: "unreviewed"}
 	completeUpcomingReview(&item, now)
-	if !item.PubliclyVisible || item.AssessmentStatus != "pending" || item.FrenchReleases == nil || item.ReasonCodes == nil || item.Slug != "film-42" {
+	if !item.PubliclyVisible || item.AssessmentStatus != "pending" || item.FrenchReleases == nil || item.ReasonCodes == nil || item.Genres == nil || item.Directors == nil || item.Slug != "film-42" {
 		t.Fatalf("pending %+v", item)
 	}
 	completeUpcomingReview(&item, now.Add(time.Second))

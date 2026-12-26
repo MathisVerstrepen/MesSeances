@@ -12,6 +12,12 @@ type memoryStore struct {
 	saved     []Location
 	selectErr error
 	saveErr   error
+	kept      []Location
+}
+
+func (s *memoryStore) KeepManualAddresses(_ context.Context, locations []Location) error {
+	s.kept = append(s.kept, locations...)
+	return nil
 }
 
 func (s *memoryStore) Select(context.Context) ([]Theater, error) {
@@ -55,7 +61,7 @@ func TestRunnerMatchesSkipsAndWritesAddressChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	summary, err := runner.Run(context.Background(), RunOptions{})
-	if err != nil || summary.Selected != 2 || summary.Skipped != 2 || summary.Matched != 2 || summary.Written != 2 || len(store.saved) != 2 || provider.calls != 2 {
+	if err != nil || summary.Selected != 2 || summary.Skipped != 2 || summary.Matched != 2 || summary.Written != 2 || len(store.saved) != 2 || provider.calls != 2 || len(store.kept) != 1 || store.kept[0].ProviderTheaterID != "26" || store.kept[0].AddressHash != unchanged.Location.AddressHash {
 		t.Fatalf("summary=%+v saved=%d calls=%d err=%v", summary, len(store.saved), provider.calls, err)
 	}
 }
@@ -98,7 +104,7 @@ func TestRunnerNormalizesStoredAndCandidatePostalCodes(t *testing.T) {
 	}
 }
 
-func TestRunnerPreserveMatchedSelectionMatrix(t *testing.T) {
+func TestRunnerSelectionMatrix(t *testing.T) {
 	address, postalCode, city := "40 rue de Béthune", "59000", "Lille"
 	currentHash := AddressHash(address, postalCode, city)
 	oldHash := AddressHash("old address", postalCode, city)
@@ -109,7 +115,7 @@ func TestRunnerPreserveMatchedSelectionMatrix(t *testing.T) {
 	}{
 		{name: "new row", want: true},
 		{name: "unchanged matched", location: &Location{Status: StatusMatched, AddressHash: currentHash}, want: false},
-		{name: "changed matched", location: &Location{Status: StatusMatched, AddressHash: oldHash}, want: false},
+		{name: "changed matched", location: &Location{Status: StatusMatched, AddressHash: oldHash}, want: true},
 		{name: "unchanged manual", location: &Location{Status: StatusManual}, want: false},
 		{name: "changed manual", location: &Location{Status: StatusManual, AddressHash: oldHash}, want: false},
 		{name: "unchanged ambiguous", location: &Location{Status: StatusAmbiguous, AddressHash: currentHash}, want: true},
@@ -119,13 +125,38 @@ func TestRunnerPreserveMatchedSelectionMatrix(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := processable(test.location, currentHash, true, true); got != test.want {
+			if got := processable(test.location, currentHash, true); got != test.want {
 				t.Fatalf("processable=%t want=%t", got, test.want)
 			}
 		})
 	}
-	if !processable(&Location{Status: StatusMatched, AddressHash: oldHash}, currentHash, true, false) {
-		t.Fatal("PreserveMatched=false no longer retries a changed matched row")
+	if processable(&Location{Status: StatusAmbiguous, AddressHash: currentHash}, currentHash, false) {
+		t.Fatal("an automatic run searches again an unchanged ambiguous row")
+	}
+}
+
+func TestRunnerNeededStopsOnceEveryAddressWasSearched(t *testing.T) {
+	theater := Theater{Provider: "ugc", ProviderID: "25", Address: "(Centre commercial)", PostalCode: "59000", City: "Lille"}
+	store := &memoryStore{theaters: []Theater{theater}}
+	runner, _ := NewRunner(store, &fakeProvider{err: ErrQueryRejected}, nil)
+	if needed, err := runner.Needed(t.Context(), RunOptions{}); err != nil || !needed {
+		t.Fatalf("new cinema needed=%t err=%v", needed, err)
+	}
+	summary, err := runner.Run(t.Context(), RunOptions{})
+	if err != nil || summary.NotFound != 1 || summary.Failed != 0 || len(store.saved) != 1 {
+		t.Fatalf("rejected address summary=%+v saved=%+v err=%v", summary, store.saved, err)
+	}
+	store.theaters[0].Location = &store.saved[0]
+	if needed, err := runner.Needed(t.Context(), RunOptions{}); err != nil || needed {
+		t.Fatalf("same address needed=%t err=%v", needed, err)
+	}
+	store.theaters[0].Address = "12 rue Neuve"
+	if needed, _ := runner.Needed(t.Context(), RunOptions{}); !needed {
+		t.Fatal("changed address is not searched again")
+	}
+	store.selectErr = errors.New("database secret")
+	if _, err := runner.Needed(t.Context(), RunOptions{}); err == nil {
+		t.Fatal("selection failure was hidden")
 	}
 }
 

@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { leaveByMenu } from './adminMenu'
 import type { Page } from '@playwright/test'
 import type { AdminPendingMatch, AdminTMDBRerunJob } from '../app/types/api'
 
@@ -306,7 +307,7 @@ test('a refused decision stays on its film, holds the page back and can be sent 
     warning = dialog.message()
     void dialog.dismiss()
   })
-  await page.getByRole('link', { name: 'Administration' }).first().click()
+  await leaveByMenu(page)
   await expect
     .poll(() => warning)
     .toBe('Une décision n’est pas enregistrée. Quitter la page ?')
@@ -317,6 +318,17 @@ test('a refused decision stays on its film, holds the page back and can be sent 
   await expect(list.getByText('Échec', { exact: true })).toHaveCount(0)
   await expect(list.getByText('Attentat')).toHaveCount(0)
   expect(mock.writes).toHaveLength(2)
+})
+
+test('a link opens one film to identify, or tells that it is done', async ({
+  page,
+}) => {
+  await mockReview(page)
+  await openPage(page, '/admin/tmdb-matches?film=ugc:2')
+  await expect(filmTitle(page)).toHaveText('Atelier pâtisserie')
+  await expect(page.getByText('Ziad Doueiri').first()).toBeVisible()
+  await openPage(page, '/admin/tmdb-matches?film=ugc:99')
+  await expect(page.getByText('Ce film n’est plus à identifier.')).toBeVisible()
 })
 
 test('on a phone the film replaces the list, and Back returns to it', async ({

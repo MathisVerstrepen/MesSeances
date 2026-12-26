@@ -8,6 +8,7 @@ import {
   isAdminMovieSaveShortcut,
   type AdminMovieShortcut,
 } from '~/utils/adminMovieShortcuts'
+import { singularQueryValue } from '~/utils/routeQuery'
 import AdminMovieDialog from './AdminMovieDialog.vue'
 import AdminMoviePanel from './AdminMoviePanel.vue'
 import AdminMovieSelectionPanel from './AdminMovieSelectionPanel.vue'
@@ -56,8 +57,29 @@ function selectMovies(items: AdminMovieItem[]) {
   if (items.length) panelOpen.value = true
 }
 
+// Film named by the address, opened once its list is there.
+const address = useRoute()
+let requestedId = singularQueryValue(address.query.film)
+let listed: AdminMovieItem[] = []
+
+function openRequested() {
+  if (!requestedId || !listed.some(({ id }) => id === requestedId)) return
+  openMovie(requestedId, true)
+  requestedId = undefined
+}
+watch(
+  () => singularQueryValue(address.query.film),
+  (id) => {
+    if (!id) return
+    requestedId = id
+    openRequested()
+  },
+)
+
 /** The panel follows the list: its first film, unless one of it is open. */
 function onLoaded(items: AdminMovieItem[]) {
+  listed = items
+  openRequested()
   if (narrow.value || items.some(({ id }) => id === currentId.value)) return
   currentId.value = items[0]?.id ?? null
 }
