@@ -221,7 +221,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         import.meta.client &&
         useRoute().path !== '/admin/login'
       ) {
-        await navigateTo('/admin/login')
+        await navigateTo(adminLoginLocation(useRoute().fullPath))
       }
       throw error
     }

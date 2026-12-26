@@ -122,7 +122,7 @@ test('API uses fixed protected endpoint, credentials, no caching, bounded aborta
   assert.match(source, /adminAccounts\([^]*?return withAdminRedirect\(/)
   assert.match(
     source,
-    /getApiErrorStatus\(error\) === 401[^]*?navigateTo\('\/admin\/login'\)/,
+    /getApiErrorStatus\(error\) === 401[^]*?navigateTo\(adminLoginLocation\(useRoute\(\)\.fullPath\)\)/,
   )
 })
 
@@ -506,5 +506,8 @@ test('page authenticates, fetches on mount only and keeps the search out of URLs
   assert.match(toolbar, /autocomplete="off"/)
   assert.match(toolbar, /spellcheck="false"/)
   assert.doesNotMatch(toolbar, /<form|\sname="/)
-  assert.match(await readApp('pages/admin/index.vue'), /to="\/admin\/accounts"/)
+  assert.match(
+    await readApp('utils/adminTools.ts'),
+    /path: '\/admin\/accounts'/,
+  )
 })

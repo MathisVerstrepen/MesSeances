@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { runInNewContext, type Context } from 'node:vm'
 import ts from 'typescript'
+import { adminLoginLocation } from '../app/utils/adminReturnPath.ts'
 import * as images from '../app/utils/adminCinemaImages.ts'
 import * as cinemaImage from '../app/utils/cinemaImage.ts'
 import type { useMesSeancesApi } from '../app/composables/useMesSeancesApi.ts'
@@ -384,7 +385,7 @@ test('client methods use fixed endpoints, credentialed abortable requests, no re
       retry?: boolean
     }
   }[] = []
-  const redirects: string[] = []
+  const redirects: ReturnType<typeof adminLoginLocation>[] = []
   let expired = false
   const compiled = await compile<{ useMesSeancesApi: typeof useMesSeancesApi }>(
     '../app/composables/useMesSeancesApi.ts',
@@ -398,8 +399,12 @@ test('client methods use fixed endpoints, credentialed abortable requests, no re
       useRuntimeConfig: () => ({ public: { apiBase: '' } }),
       // No public analytics: reads are not measured.
       tryUseNuxtApp: () => null,
-      useRoute: () => ({ path: '/admin/cinemas' }),
-      navigateTo: async (url: string) => {
+      useRoute: () => ({
+        path: '/admin/cinemas',
+        fullPath: '/admin/cinemas?view=small',
+      }),
+      adminLoginLocation,
+      navigateTo: async (url: ReturnType<typeof adminLoginLocation>) => {
         redirects.push(url)
       },
       getApiErrorStatus: (cause: { status?: number }) => cause.status,
@@ -446,7 +451,11 @@ test('client methods use fixed endpoints, credentialed abortable requests, no re
   await assert.rejects(
     api.adminUploadTheaterImage('ugc', '42', file(), 0, signal, () => {}),
   )
-  assert.deepEqual(redirects, ['/admin/login', '/admin/login'])
+  const login = {
+    path: '/admin/login',
+    query: { redirect: '/admin/cinemas?view=small' },
+  }
+  assert.deepEqual(redirects, [login, login])
 })
 
 test('saved photos are read at a reduced width only when they are larger', () => {
@@ -476,7 +485,7 @@ test('saved photos are read at a reduced width only when they are larger', () =>
 test('page and dashboard expose auth, and nothing is kept outside the page', async () => {
   const read = (file: string) =>
     readFile(new URL(`../app/${file}`, import.meta.url), 'utf8')
-  assert.match(await read('pages/admin/index.vue'), /to="\/admin\/cinemas"/)
+  assert.match(await read('utils/adminTools.ts'), /path: '\/admin\/cinemas'/)
   const page = await read('pages/admin/cinemas.vue')
   assert.match(page, /definePageMeta\(\{ middleware: 'admin-auth' \}\)/)
   assert.match(page, /beforeunload/)
