@@ -140,10 +140,12 @@ type TheaterGeocodingController interface {
 
 type TheaterImageController interface {
 	List(context.Context, cinemaimage.ListQuery) (cinemaimage.Inventory, error)
-	Upload(context.Context, cinemaimage.Identity, func() (int64, []byte, string, error)) (cinemaimage.Result, error)
+	Upload(context.Context, cinemaimage.Identity, func() (cinemaimage.UploadInput, error)) (cinemaimage.Result, error)
 	Import(context.Context, cinemaimage.Identity, int64, string) (cinemaimage.Result, error)
 	Remove(context.Context, cinemaimage.Identity, int64) (cinemaimage.Result, error)
+	SetFocus(context.Context, cinemaimage.Identity, int64, cinemaimage.Focus) (cinemaimage.Result, error)
 	Read(context.Context, cinemaimage.Identity, int64) ([]byte, error)
+	ReadVariant(context.Context, cinemaimage.Identity, int64, int) ([]byte, bool, error)
 }
 
 type PublicTheaterImageController interface {

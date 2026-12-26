@@ -65,6 +65,20 @@ func (r *memoryRepository) save(id Identity, expected int64, next *Record) (Reco
 	}
 	return n, old.Key, nil
 }
+func (r *memoryRepository) SetFocus(_ context.Context, id Identity, expected int64, focus Focus) (Record, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	record := r.records[id]
+	if record.Revision != expected {
+		return Record{}, ErrConflict
+	}
+	if record.Key == "" {
+		return Record{}, ErrImageNotFound
+	}
+	record.Focus = focus
+	r.records[id] = record
+	return record, nil
+}
 func (r *memoryRepository) References(_ context.Context, names []string) (map[string]bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -98,7 +112,9 @@ func serviceFixture(t *testing.T) (*Service, *memoryRepository, Identity) {
 func upload(t *testing.T, s *Service, id Identity, expected int64) (Result, error) {
 	t.Helper()
 	b := pngPhoto(t, 20, 10)
-	return s.Upload(context.Background(), id, func() (int64, []byte, string, error) { return expected, b, "image/png", nil })
+	return s.Upload(context.Background(), id, func() (UploadInput, error) {
+		return UploadInput{ExpectedRevision: expected, Bytes: b, ContentType: "image/png"}, nil
+	})
 }
 func TestServiceUploadReplaceRemoveAndConflict(t *testing.T) {
 	s, r, id := serviceFixture(t)
@@ -160,7 +176,7 @@ func TestServiceAdmissionAndFailurePreservePhoto(t *testing.T) {
 		t.Fatal(e)
 	}
 	called := false
-	_, e = s.Upload(ctx, id, func() (int64, []byte, string, error) { called = true; return 1, nil, "", nil })
+	_, e = s.Upload(ctx, id, func() (UploadInput, error) { called = true; return UploadInput{ExpectedRevision: 1}, nil })
 	if !errors.Is(e, ErrBusy) || called {
 		t.Fatal("busy body read", e)
 	}
@@ -170,7 +186,9 @@ func TestServiceAdmissionAndFailurePreservePhoto(t *testing.T) {
 		t.Fatal(e)
 	}
 	release()
-	if _, e = s.Upload(ctx, id, func() (int64, []byte, string, error) { return 1, []byte("broken"), "image/png", nil }); !errors.Is(e, ErrUnsupported) || r.records[id] != old {
+	if _, e = s.Upload(ctx, id, func() (UploadInput, error) {
+		return UploadInput{ExpectedRevision: 1, Bytes: []byte("broken"), ContentType: "image/png"}, nil
+	}); !errors.Is(e, ErrUnsupported) || r.records[id] != old {
 		t.Fatal(e)
 	}
 	f.err = ErrDownload
@@ -201,7 +219,9 @@ func TestServiceConcurrentFirstWrites(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, e := s.Upload(context.Background(), id, func() (int64, []byte, string, error) { return 0, b, "image/png", nil })
+			_, e := s.Upload(context.Background(), id, func() (UploadInput, error) {
+				return UploadInput{Bytes: b, ContentType: "image/png"}, nil
+			})
 			errs <- e
 		}()
 	}
@@ -234,7 +254,7 @@ func TestServiceImportUsesSameNormalization(t *testing.T) {
 		t.Fatal(e)
 	}
 	called := false
-	if _, e = s.Upload(context.Background(), id, func() (int64, []byte, string, error) { called = true; return 0, nil, "", nil }); !errors.Is(e, ErrNotFound) || called {
+	if _, e = s.Upload(context.Background(), id, func() (UploadInput, error) { called = true; return UploadInput{}, nil }); !errors.Is(e, ErrNotFound) || called {
 		t.Fatal(e)
 	}
 }

@@ -955,11 +955,12 @@ paths:
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - $ref: "#/components/parameters/Offset"
+        - { name: all, in: query, description: "`true` returns every match at once (about 1 MB without `q` or `provider`); `limit` and `offset` are refused with it.", schema: { type: string, const: "true" } }
         - { name: q, in: query, description: "Name/city search, max 1024 characters.", schema: { type: string } }
         - { name: provider, in: query, description: "Source provider filter.", schema: { type: string } }
       responses:
         "200":
-          description: One page.
+          description: One page, or the whole list with `all`.
           content:
             application/json:
               schema:
@@ -980,7 +981,7 @@ paths:
       operationId: uploadTheaterImage
       x-risk: review
       summary: Upload a cinema photo (re-encoded to WebP).
-      description: Multipart with exactly the parts `expected_revision` (current `image_revision`) and `image` (file with Content-Type). Max 5 MiB image.
+      description: Multipart with the parts `expected_revision` (current `image_revision`) and `image` (file with Content-Type), and optionally `focus_x` with `focus_y` (framing point, see `PUT .../image/focus`). Max 5 MiB image. One image is processed at a time; another upload gets `cinema_image_busy`.
       parameters:
         - $ref: "#/components/parameters/TheaterProvider"
         - $ref: "#/components/parameters/ProviderTheaterID"
@@ -994,6 +995,8 @@ paths:
               properties:
                 expected_revision: { type: integer, minimum: 0 }
                 image: { type: string, format: binary }
+                focus_x: { type: integer, minimum: 0, maximum: 100 }
+                focus_y: { type: integer, minimum: 0, maximum: 100 }
       responses:
         "200": { $ref: "#/components/responses/TheaterImage" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1059,6 +1062,63 @@ paths:
         "415": { $ref: "#/components/responses/ImageRejected" }
         "422": { $ref: "#/components/responses/ImageRejected" }
         "502": { $ref: "#/components/responses/ImageRejected" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theaters/{provider}/{providerTheaterID}/image/focus:
+    put:
+      tags: [theaters]
+      operationId: setTheaterImageFocus
+      x-risk: review
+      summary: Set the framing point of the current photo.
+      description: The point is a percentage of the photo's width and height, used like CSS `object-position`. `null` returns to the default framing. The `image_revision` does not change; a new photo starts without a point.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_revision, focus]
+              properties:
+                expected_revision: { type: integer, minimum: 0 }
+                focus:
+                  oneOf:
+                    - type: "null"
+                    - { $ref: "#/components/schemas/ImageFocus" }
+      responses:
+        "200": { $ref: "#/components/responses/TheaterImage" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theaters/{provider}/{providerTheaterID}/image/{revision}/{width}:
+    get:
+      tags: [theaters]
+      operationId: getReducedTheaterImage
+      x-risk: read
+      summary: Raw WebP bytes of a photo revision reduced to a width smaller than its own.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+        - name: revision
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: width
+          in: path
+          required: true
+          schema: { type: integer, enum: [800, 1600] }
+      responses:
+        "200":
+          description: Image.
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /theaters/{provider}/{providerTheaterID}/image/{revision}:
     get:
@@ -1579,6 +1639,7 @@ components:
         address: { type: string }
         postal_code: { type: string }
         city: { type: string }
+        upcoming_showtimes: { type: integer, description: "Sessions of the current schedule that have not started." }
         image_revision: { type: integer, description: "Pass as `expected_revision`; 0 when no photo was ever set." }
         image:
           oneOf:
@@ -1589,6 +1650,14 @@ components:
                 width: { type: integer }
                 height: { type: integer }
                 size_bytes: { type: integer }
+                focus: { $ref: "#/components/schemas/ImageFocus" }
+    ImageFocus:
+      type: object
+      description: Framing point of a photo, in percent of its width and height; absent when none was chosen.
+      required: [x, y]
+      properties:
+        x: { type: integer, minimum: 0, maximum: 100 }
+        y: { type: integer, minimum: 0, maximum: 100 }
     TheaterLocation:
       type: object
       properties:
