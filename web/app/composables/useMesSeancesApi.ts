@@ -28,6 +28,7 @@ import type {
   AdminSyncScheduleTarget,
   AdminSyncSchedulesResponse,
   AdminSyncCurrentResponse,
+  AdminRatingsResponse,
   AdminSummaryResponse,
   AdminSyncOverviewResponse,
   AdminSyncResponse,
@@ -723,6 +724,16 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
             credentials: 'include',
           },
         ),
+      )
+    },
+    adminRatings() {
+      return withAdminRedirect(
+        apiFetch<AdminRatingsResponse>(`${apiBase}/api/v1/admin/ratings`, {
+          credentials: 'include',
+          retry: false,
+          cache: 'no-store',
+          timeout: 15000,
+        }),
       )
     },
     adminSummary(refresh = false) {

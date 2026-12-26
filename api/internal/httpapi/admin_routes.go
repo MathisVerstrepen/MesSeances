@@ -23,6 +23,7 @@ func (a *adminAPI) routes(router chi.Router) {
 		router.Use(a.authorize, a.expireSummary)
 		router.Get("/openapi.yaml", a.openAPISpec)
 		router.Get("/summary", a.adminSummary)
+		router.Get("/ratings", a.adminRatings)
 		router.Get("/theaters", a.adminTheaters)
 		router.With(a.requireOrigin).Post("/theaters/{provider}/{providerTheaterID}/image", a.uploadTheaterImage)
 		router.With(a.requireOrigin).Post("/theaters/{provider}/{providerTheaterID}/image/import", a.importTheaterImage)

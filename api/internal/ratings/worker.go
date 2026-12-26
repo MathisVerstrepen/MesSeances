@@ -23,6 +23,8 @@ const (
 	saveSize   = 100
 	savePeriod = time.Minute
 
+	runHistory = 60 * day
+
 	// A run stops when it would withdraw the ratings of this many films and of
 	// one in lossShare of those it read again: the site has probably changed.
 	lossMinimum = 5
@@ -30,6 +32,34 @@ const (
 )
 
 var errMassLoss = errors.New("too many ratings would disappear")
+
+// Outcome is how a run ended, as stored in rating_runs.
+type Outcome string
+
+const (
+	Succeeded        Outcome = "succeeded"
+	Blocked          Outcome = "blocked"
+	MassLoss         Outcome = "mass_loss"
+	RepeatedFailures Outcome = "repeated_failures"
+	TimedOut         Outcome = "timeout"
+	RunFailed        Outcome = "failed"
+)
+
+func outcomeOf(err error) Outcome {
+	switch {
+	case err == nil:
+		return Succeeded
+	case errors.Is(err, ErrBlocked):
+		return Blocked
+	case errors.Is(err, errMassLoss):
+		return MassLoss
+	case errors.Is(err, errRepeatedFailures):
+		return RepeatedFailures
+	case errors.Is(err, context.DeadlineExceeded):
+		return TimedOut
+	}
+	return RunFailed
+}
 
 // Run reads each source on its own schedule until ctx ends.
 func Run(ctx context.Context, store *Store, sources []Source, logger *slog.Logger) {
@@ -53,8 +83,8 @@ func Run(ctx context.Context, store *Store, sources []Source, logger *slog.Logge
 
 func runOnce(ctx context.Context, store *Store, source Source, logger *slog.Logger, now func() time.Time) {
 	logger = logger.With("component", "ratings", "source", source.Key)
-	claimed, err := store.claim(ctx, source.Key, now().UTC())
-	if err != nil || !claimed {
+	id, err := store.claim(ctx, source.Key, now().UTC())
+	if err != nil || id == 0 {
 		if err != nil && ctx.Err() == nil {
 			logger.Warn("ratings_sync_failed", "error", err.Error())
 		}
@@ -62,29 +92,30 @@ func runOnce(ctx context.Context, store *Store, source Source, logger *slog.Logg
 	}
 	runCtx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
-	run := &run{store: store, source: source, logger: logger, now: now, known: map[int64]Film{}, saved: now()}
+	run := &run{id: id, store: store, source: source, logger: logger, now: now, known: map[int64]Film{}, saved: now()}
 	err = run.extract(runCtx)
 	if ctx.Err() != nil {
 		return // The lease ends soon and a later start resumes.
 	}
 	counts := []any{"films", len(run.known), "rated", run.counts[Rated], "unrated", run.counts[Unrated], "not_found", run.counts[NotFound], "mismatch", run.counts[Mismatch], "failed", run.counts[Failed]}
-	next := source.Every
+	next, outcome := source.Every, outcomeOf(err)
 	if err == nil {
 		logger.Info("ratings_sync_succeeded", counts...)
 	} else {
 		next = failurePeriod
-		if errors.Is(err, ErrBlocked) {
+		if outcome == Blocked {
 			next = blockedPeriod
 		}
 		logger.Warn("ratings_sync_failed", append(counts, "error", err.Error(), "retry_in", next.String())...)
 	}
-	if err := store.finish(ctx, source.Key, now().UTC(), now().UTC().Add(next), err == nil); err != nil && ctx.Err() == nil {
+	if err := store.finish(ctx, source.Key, id, now().UTC(), now().UTC().Add(next), outcome, len(run.known), run.counts); err != nil && ctx.Err() == nil {
 		logger.Warn("ratings_sync_failed", "error", err.Error())
 	}
 }
 
 // run is one pass over the due films of a source.
 type run struct {
+	id     int64
 	store  *Store
 	source Source
 	logger *slog.Logger
@@ -111,6 +142,9 @@ func (r *run) extract(ctx context.Context) error {
 	}
 	for _, film := range films {
 		r.known[film.TMDBID] = film
+	}
+	if err := r.store.progress(ctx, r.id, len(r.known), r.counts); err != nil {
+		return err
 	}
 	extractErr := r.source.Extract(ctx, films, func(result Result) error { return r.add(ctx, result) })
 	if errors.Is(extractErr, errMassLoss) {
@@ -206,5 +240,8 @@ func (r *run) save(ctx context.Context) error {
 	}
 	err := r.store.save(ctx, r.source.Key, r.pending, r.now().UTC())
 	r.pending = r.pending[:0]
-	return err
+	if err != nil {
+		return err
+	}
+	return r.store.progress(ctx, r.id, len(r.known), r.counts)
 }

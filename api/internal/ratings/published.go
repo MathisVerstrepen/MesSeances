@@ -145,9 +145,7 @@ func (s *Store) Examples(ctx context.Context, now time.Time) ([]Example, error) 
     max(rating.rating_count) FILTER (WHERE rating.source='imdb') AS imdb_votes
   FROM movie_ratings rating
   JOIN movie_metadata_cache film ON film.provider='tmdb' AND film.locale='fr-FR' AND film.provider_movie_id=rating.tmdb_id
-  WHERE (rating.kind='press' OR rating.rating_count>=$2) AND film.provider_movie_id IN (SELECT source.metadata_movie_id FROM movies movie
-    JOIN movie_matches source ON source.source_provider=movie.provider AND source.source_movie_id=movie.provider_id AND source.metadata_provider='tmdb' AND source.status='matched'
-    WHERE movie.generation_id=(SELECT version FROM schedule_snapshot))
+  WHERE (rating.kind='press' OR rating.rating_count>=$2) AND film.provider_movie_id IN (`+screenedFilms+`)
   GROUP BY film.provider_movie_id, film.release_date
 )
 (SELECT tmdb_id, false FROM rated WHERE release_date BETWEEN $1::date-$3::int AND $1::date AND ratings>=5 ORDER BY known DESC, tmdb_id LIMIT $5)

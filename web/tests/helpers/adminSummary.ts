@@ -8,6 +8,7 @@ import {
   ADMIN_SYNC_SCHEDULE_TARGETS,
   isAdminSyncScheduleProvider,
 } from '../../app/utils/adminSyncScheduleTargets.ts'
+import { ratingRun, ratingsOverview } from './adminRatings.ts'
 import { sourceOverview, sourceRun } from './syncOverview.ts'
 
 /** Thursday 24 December 2026, 14:32 in Paris. */
@@ -172,6 +173,10 @@ export function adminSummary(
         },
       ],
     },
+    ratings: ratingsOverview({
+      letterboxd: { runs: [ratingRun({ outcome: 'blocked' })] },
+      ugc: { next_run_at: '2026-12-24T11:00:00Z' },
+    }),
     theater_images: {
       missing: 1107,
       widths: [

@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [131_movie_ratings.sql](131_movie_ratings.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [132_rating_runs.sql](132_rating_runs.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -456,6 +456,10 @@ Last check of each film on each site, which plans the next one. Primary key `(tm
 ### `rating_source_state`
 
 One row per site, created by the worker: `source text PRIMARY KEY`, `next_run_at timestamptz NOT NULL` and nullable `last_success_at timestamptz`. A replica claims a due run by moving `next_run_at` 15 minutes ahead and extends that lease each time it saves, so an interrupted run resumes with the films still due.
+
+### `rating_runs`
+
+One row per pass of the worker over a site, for the admin page (migration 132): `id bigint identity` primary key, `source text`, `started_at timestamptz NOT NULL`, nullable `finished_at timestamptz` and `outcome text` (`succeeded`, `blocked`, `mass_loss`, `repeated_failures`, `timeout` or `failed`), both null while the run is open or when it was interrupted. `films integer` counts the films to read; `rated`, `unrated`, `not_found`, `mismatch` and `failed` count those read so far and are saved during the run. The end of a run deletes the runs of its site older than 60 days. Index `(source, started_at DESC, id DESC)`.
 
 ### `movie_enrichment_state` and `theater_location_state`
 

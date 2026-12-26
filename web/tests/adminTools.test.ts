@@ -33,7 +33,8 @@ test('the start of the words finds a tool, whatever case and accents', () => {
 
 test('digits open the tools in the order of the page', () => {
   assert.equal(adminToolOfDigit('1')?.key, 'sync')
-  assert.equal(adminToolOfDigit('9')?.key, 'accounts')
-  for (const key of ['0', '10', 'a', 'Enter', ''])
+  assert.equal(adminToolOfDigit('9')?.key, 'locations')
+  assert.equal(adminToolOfDigit('0')?.key, 'accounts')
+  for (const key of ['10', 'a', 'Enter', ''])
     assert.equal(adminToolOfDigit(key), undefined)
 })

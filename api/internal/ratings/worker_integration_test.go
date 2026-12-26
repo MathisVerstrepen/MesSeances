@@ -144,19 +144,19 @@ SELECT 'ugc',n::text,'tmdb','matched',n,1,'film',90,now(),now(),now() FROM gener
 	source.Links = source.Links[1:]
 	check("no identifiers", 0, 80, failurePeriod)
 
-	if claimed, err := store.claim(ctx, "site", now.Add(day)); err != nil || !claimed {
-		t.Fatalf("claimed=%v err=%v", claimed, err)
+	if run, err := store.claim(ctx, "site", now.Add(day)); err != nil || run == 0 {
+		t.Fatalf("claimed=%d err=%v", run, err)
 	}
-	if claimed, err := store.claim(ctx, "site", now.Add(day)); err != nil || claimed {
-		t.Fatalf("second replica claimed=%v err=%v", claimed, err)
+	if run, err := store.claim(ctx, "site", now.Add(day)); err != nil || run != 0 {
+		t.Fatalf("second replica claimed=%d err=%v", run, err)
 	}
 	// Saving extends the lease of a long run.
 	later := now.Add(day + 10*time.Minute)
 	if err := store.save(ctx, "site", nil, later); err != nil {
 		t.Fatal(err)
 	}
-	if claimed, err := store.claim(ctx, "site", later.Add(leasePeriod-time.Second)); err != nil || claimed {
-		t.Fatalf("lease not extended: claimed=%v err=%v", claimed, err)
+	if run, err := store.claim(ctx, "site", later.Add(leasePeriod-time.Second)); err != nil || run != 0 {
+		t.Fatalf("lease not extended: claimed=%d err=%v", run, err)
 	}
 	if err := store.save(ctx, "site", []filmCheck{{Result: Result{TMDBID: 1, SiteID: "", Status: Rated}, next: now}}, now); err == nil {
 		t.Fatal("empty site ID saved")

@@ -26,7 +26,10 @@ const emit = defineEmits<{ retry: [] }>()
 const unavailable = computed(() =>
   props.row ? props.row.counts === null : props.failed,
 )
-const films = computed(() => props.tool.group === 'Films')
+/** Rows with posters. */
+const films = computed(
+  () => props.tool.group === 'Films' && props.tool.key !== 'ratings',
+)
 const broken = computed(
   () =>
     props.row?.counts?.some(
@@ -70,7 +73,7 @@ function valueClass({ tone, value }: AdminHomeCount): string {
       class="flex items-center gap-3 px-3 transition-colors focus-visible:ring-inset focus-visible:ring-offset-0 max-lg:min-h-14 max-lg:justify-between lg:pr-2 min-[100rem]:px-3.5"
       :class="broken ? 'hover:shadow-[inset_6px_0_0_#991b1b,inset_0_0_0_2px_#991b1b]' : 'hover:bg-accent-soft'"
     >
-      <AdminTmdbKey :label="String(digit)" class="shrink-0 text-muted" />
+      <AdminTmdbKey :label="String(digit % 10)" class="shrink-0 text-muted" />
       <span class="min-w-0">
         <span
           class="editorial-heading block text-[17px] lg:text-[15px] min-[100rem]:text-[17px]"

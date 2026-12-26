@@ -265,6 +265,8 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	ratingMonitor := &ratings.Monitor{Store: &ratings.Store{Pool: pool}}
+	admin.options.Ratings = ratingMonitor
 	var trailerFetcher trailer.Fetcher
 	if len(proxies) > 0 {
 		f, err := trailer.NewUGCFetcher(proxies, syncConfig.Sync.RequestTimeout)
@@ -292,10 +294,13 @@ func run(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("sync configuration is invalid")
 		}
+		for _, source := range ratingSources {
+			ratingMonitor.Enabled = append(ratingMonitor.Enabled, source.Key)
+		}
 		polling.Add(1)
 		go func() {
 			defer polling.Done()
-			ratings.Run(taskCtx("ratings"), &ratings.Store{Pool: pool}, ratingSources, logger)
+			ratings.Run(taskCtx("ratings"), ratingMonitor.Store, ratingSources, logger)
 		}()
 	}
 	historyCache := &httpapi.HistoryCache{}

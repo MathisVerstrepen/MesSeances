@@ -89,6 +89,7 @@ type AdminOptions struct {
 	TheaterImages    TheaterImageController
 	Movies           *enrichment.AdminMovieService
 	Accounts         AdminAccountsLister
+	Ratings          AdminRatingReader
 	Now              func() time.Time
 	Logger           *slog.Logger
 	Metrics          *observability.Metrics

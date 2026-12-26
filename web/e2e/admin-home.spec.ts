@@ -161,8 +161,14 @@ test('each number opens its list and each item its record', async ({
     '237 Trop petites': '/admin/cinemas?view=small',
     '24 Sans position': '/admin/theater-locations?view=todo',
   }
+  // The first group and the ratings have the same labels.
   for (const [name, href] of Object.entries(links))
-    await expect(row(page, name)).toHaveAttribute('href', href)
+    await expect(row(page, name).first()).toHaveAttribute('href', href)
+  await expect(
+    page
+      .getByRole('region', { name: 'Films' })
+      .getByRole('link', { name: '1 Échec' }),
+  ).toHaveAttribute('href', '/admin/ratings?site=letterboxd')
   await expect(page.getByText('12:15 MK2 · puis ven. 01:00')).toBeVisible()
   await expectNoSideScroll(page)
 
@@ -190,7 +196,7 @@ test('a failed source comes first, a missing part keeps the rest', async ({
   const state = await mockAdmin(page)
   state.summary = { ...failingAdminSummary(), theater_images: null }
   await openPage(page, '/admin')
-  await expect(row(page, '1 Échec')).toHaveAttribute(
+  await expect(row(page, '1 Échec').first()).toHaveAttribute(
     'href',
     '/admin/sync?filter=failed',
   )
@@ -219,7 +225,7 @@ test('without any number the tools still open, and the numbers come back', async
   state.summary = null
   await openPage(page, '/admin')
   const retry = page.getByRole('button', { name: /^Indisponible, réessayer/ })
-  await expect(retry).toHaveCount(9)
+  await expect(retry).toHaveCount(10)
   await expect(row(page, 'Planification')).toHaveAttribute(
     'href',
     '/admin/sync-schedules',
@@ -249,7 +255,7 @@ test('digits open the pages, except while the menu is open', async ({
   await expect(page).toHaveURL(/\/admin$/)
   await page.keyboard.press('Escape')
   await expect(adminMenu(page)).toHaveCount(0)
-  await page.keyboard.press('9')
+  await page.keyboard.press('0')
   await expect(page).toHaveURL(/\/admin\/accounts$/)
 })
 

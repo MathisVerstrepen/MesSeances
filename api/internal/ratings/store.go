@@ -14,22 +14,52 @@ type Store struct{ Pool *pgxpool.Pool }
 
 // claim reserves a due run for this replica until the lease ends, so an
 // interrupted run starts again soon and resumes with the films still due.
-func (s *Store) claim(ctx context.Context, source string, now time.Time) (bool, error) {
-	tag, err := s.Pool.Exec(ctx, `INSERT INTO rating_source_state AS state (source, next_run_at) VALUES ($1,$3)
-ON CONFLICT (source) DO UPDATE SET next_run_at=excluded.next_run_at WHERE state.next_run_at<=$2`, source, now, now.Add(leasePeriod))
-	if err != nil {
-		return false, errors.New("claim rating run failed")
+// It returns the run opened, 0 when none is due.
+func (s *Store) claim(ctx context.Context, source string, now time.Time) (int64, error) {
+	var id int64
+	err := s.Pool.QueryRow(ctx, `WITH claimed AS (
+  INSERT INTO rating_source_state AS state (source, next_run_at) VALUES ($1,$3)
+  ON CONFLICT (source) DO UPDATE SET next_run_at=excluded.next_run_at WHERE state.next_run_at<=$2
+  RETURNING source
+)
+INSERT INTO rating_runs (source, started_at) SELECT source, $2 FROM claimed RETURNING id`, source, now, now.Add(leasePeriod)).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
 	}
-	return tag.RowsAffected() == 1, nil
+	if err != nil {
+		return 0, errors.New("claim rating run failed")
+	}
+	return id, nil
 }
 
-// finish plans the next run of a source.
-func (s *Store) finish(ctx context.Context, source string, now, next time.Time, succeeded bool) error {
-	if _, err := s.Pool.Exec(ctx, `UPDATE rating_source_state SET next_run_at=$3, last_success_at=CASE WHEN $4 THEN $2 ELSE last_success_at END WHERE source=$1`, source, now, next, succeeded); err != nil {
+// progress records how many films a run has to read and what it found so far.
+func (s *Store) progress(ctx context.Context, run int64, films int, counts statusCounts) error {
+	if _, err := s.Pool.Exec(ctx, progressSQL, run, films, counts[Rated], counts[Unrated], counts[NotFound], counts[Mismatch], counts[Failed]); err != nil {
+		return errors.New("save rating run failed")
+	}
+	return nil
+}
+
+const progressSQL = `UPDATE rating_runs SET films=$2, rated=$3, unrated=$4, not_found=$5, mismatch=$6, failed=$7 WHERE id=$1`
+
+// finish closes a run, plans the next one and forgets the oldest.
+func (s *Store) finish(ctx context.Context, source string, run int64, now, next time.Time, outcome Outcome, films int, counts statusCounts) error {
+	batch := &pgx.Batch{}
+	batch.Queue(`UPDATE rating_source_state SET next_run_at=$3, last_success_at=CASE WHEN $4 THEN $2 ELSE last_success_at END WHERE source=$1`, source, now, next, outcome == Succeeded)
+	batch.Queue(progressSQL, run, films, counts[Rated], counts[Unrated], counts[NotFound], counts[Mismatch], counts[Failed])
+	batch.Queue(`UPDATE rating_runs SET finished_at=GREATEST(started_at,$2), outcome=$3 WHERE id=$1`, run, now, outcome)
+	batch.Queue(`DELETE FROM rating_runs WHERE source=$1 AND started_at<$2`, source, now.Add(-runHistory))
+	// One implicit transaction: a failure saves nothing.
+	if err := s.Pool.SendBatch(ctx, batch).Close(); err != nil {
 		return errors.New("plan rating run failed")
 	}
 	return nil
 }
+
+// screenedFilms are the TMDB films of the published schedule.
+const screenedFilms = `SELECT source.metadata_movie_id FROM movies movie
+    JOIN movie_matches source ON source.source_provider=movie.provider AND source.source_movie_id=movie.provider_id AND source.metadata_provider='tmdb' AND source.status='matched'
+    WHERE movie.generation_id=(SELECT version FROM schedule_snapshot)`
 
 // films lists the films of the published schedule to read on a source: all of
 // them, or those whose check is due, newest first.
@@ -41,9 +71,7 @@ func (s *Store) films(ctx context.Context, source string, now time.Time, all boo
 FROM movie_metadata_cache film
 LEFT JOIN movie_rating_checks last ON last.tmdb_id=film.provider_movie_id AND last.source=$1
 WHERE film.provider='tmdb' AND film.locale='fr-FR' AND ($3 OR last.next_check_at IS NULL OR last.next_check_at<=$2)
-  AND film.provider_movie_id IN (SELECT source.metadata_movie_id FROM movies movie
-    JOIN movie_matches source ON source.source_provider=movie.provider AND source.source_movie_id=movie.provider_id AND source.metadata_provider='tmdb' AND source.status='matched'
-    WHERE movie.generation_id=(SELECT version FROM schedule_snapshot))
+  AND film.provider_movie_id IN (`+screenedFilms+`)
 ORDER BY film.release_date DESC NULLS LAST, film.provider_movie_id`, source, now, all)
 	if err != nil {
 		return nil, failed
