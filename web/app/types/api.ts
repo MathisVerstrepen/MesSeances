@@ -999,6 +999,11 @@ export type UpcomingReviewFilter =
   | 'approved'
   | 'excluded'
   | 'all'
+export type UpcomingReviewGroup =
+  | 'upcoming'
+  | 'screened'
+  | 'unscreened'
+  | 'undated'
 
 export interface FrenchReleaseRow {
   type: 1 | 2 | 3 | 4 | 5 | 6
@@ -1022,13 +1027,43 @@ export interface AdminUpcomingMovie {
   reason_codes: UpcomingReviewReason[]
   decision: UpcomingReviewDecision
   revision: number
+  group: UpcomingReviewGroup
+  /** Zero when unknown. */
+  runtime_minutes: number
+  genres: string[]
+  directors: string[]
+  original_language: string | null
+  overview: string | null
+  /** Every retained screening, past ones included. */
+  screenings: {
+    total: number
+    theaters: number
+    upcoming: number
+    upcoming_advance: number
+    first_date: string | null
+    last_date: string | null
+  }
 }
 
 export interface AdminUpcomingMoviesQuery {
   filter?: UpcomingReviewFilter
   search?: string
+  group?: UpcomingReviewGroup
+  short?: boolean
+  reason?: UpcomingReviewReason
+  sort?: 'signal' | 'group'
+  summary?: boolean
   limit?: number
   offset?: number
+}
+
+/** Films of each choice; every count honours the other criteria. */
+export interface AdminUpcomingMoviesSummary {
+  last_sync_at: string | null
+  filters: Record<UpcomingReviewFilter, number>
+  groups: Record<UpcomingReviewGroup, number>
+  short: number
+  reasons: Record<UpcomingReviewReason, number>
 }
 
 export interface AdminUpcomingMoviesResponse {
@@ -1036,6 +1071,7 @@ export interface AdminUpcomingMoviesResponse {
   total: number
   limit: number
   offset: number
+  summary?: AdminUpcomingMoviesSummary
 }
 
 export interface AdminSetUpcomingDecisionRequest {

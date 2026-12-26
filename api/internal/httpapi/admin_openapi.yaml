@@ -412,6 +412,11 @@ paths:
           in: query
           description: Non-blank, no surrounding spaces, max 1024 characters.
           schema: { type: string }
+        - { name: group, in: query, description: Keeps one group of the review., schema: { $ref: "#/components/schemas/UpcomingGroup" } }
+        - { name: short, in: query, description: "`true` keeps films under one hour; an unknown runtime is not short.", schema: { type: boolean, default: false } }
+        - { name: reason, in: query, description: Keeps films with this signal., schema: { type: string, enum: [limited_only, non_theatrical_before_or_same_day, broadcaster_theatrical_note, single_screening_note] } }
+        - { name: sort, in: query, description: "`signal` lists early non-theatrical releases first, then by date. `group` lists the next releases first, then the latest ones of each group.", schema: { type: string, enum: [signal, group], default: signal } }
+        - { name: summary, in: query, description: "`true` adds `summary` to the response.", schema: { type: boolean, default: false } }
         - $ref: "#/components/parameters/Limit50"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -427,6 +432,7 @@ paths:
                   total: { type: integer }
                   limit: { type: integer }
                   offset: { type: integer }
+                  summary: { $ref: "#/components/schemas/UpcomingSummary" }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -1815,6 +1821,35 @@ components:
         reason_codes: { type: array, items: { type: string } }
         decision: { type: string, enum: [unreviewed, approved, excluded] }
         revision: { type: integer, description: "Pass as `expected_revision`." }
+        group: { $ref: "#/components/schemas/UpcomingGroup" }
+        runtime_minutes: { type: integer, description: Zero when unknown. }
+        genres: { type: array, items: { type: string } }
+        directors: { type: array, items: { type: string }, description: Names from TMDB. }
+        original_language: { type: [string, "null"] }
+        overview: { type: [string, "null"] }
+        screenings:
+          type: object
+          description: Every retained screening, past ones included, without those the cinema withdrew.
+          properties:
+            total: { type: integer }
+            theaters: { type: integer }
+            upcoming: { type: integer, description: Not started yet. }
+            upcoming_advance: { type: integer, description: Not started yet and before the French release. Excluding the film removes their badge. }
+            first_date: { type: [string, "null"], format: date }
+            last_date: { type: [string, "null"], format: date }
+    UpcomingGroup:
+      type: string
+      description: "`upcoming` is released in France after today (Paris). A released film is `screened` when it has a retained screening, even a past one, else `unscreened`. `undated` has no French release date."
+      enum: [upcoming, screened, unscreened, undated]
+    UpcomingSummary:
+      type: object
+      description: Only with `summary=true`. `filters` ignores every other criterion; `groups`, `short` and `reasons` honour all of them but themselves.
+      properties:
+        last_sync_at: { type: [string, "null"], format: date-time, description: Last successful synchronization. }
+        filters: { type: object, additionalProperties: { type: integer }, description: "Films by `filter` value." }
+        groups: { type: object, additionalProperties: { type: integer }, description: "Films by `group` value." }
+        short: { type: integer }
+        reasons: { type: object, additionalProperties: { type: integer }, description: "Films by `reason` value." }
     LocalMovieSource:
       type: object
       additionalProperties: false

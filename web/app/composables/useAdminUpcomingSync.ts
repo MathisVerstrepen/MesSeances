@@ -5,6 +5,16 @@ import { getApiErrorCode, getApiErrorStatus } from './useMesSeancesApi.ts'
 export const UPCOMING_SYNC_POLL_DELAY = 2000
 export const UPCOMING_SYNC_MAX_POLLS = 300
 
+/** Why the synchronization needs attention. */
+export type UpcomingSyncIssue =
+  | 'failed'
+  | 'busy'
+  | 'not_started'
+  | 'unconfirmed'
+  | 'unknown'
+  | 'unavailable'
+  | 'expired'
+
 interface UpcomingSyncApi {
   adminUpcomingSyncStatus: (
     signal?: AbortSignal,
@@ -21,6 +31,7 @@ export function useAdminUpcomingSync(api: UpcomingSyncApi) {
   const paused = ref(false)
   const expired = ref(false)
   const error = ref('')
+  const issue = ref<UpcomingSyncIssue | null>(null)
   const running = computed(() => job.value?.state === 'running')
   const canStart = computed(
     () =>
@@ -45,6 +56,11 @@ export function useAdminUpcomingSync(api: UpcomingSyncApi) {
       return 'Synchronisation TMDB - Prochainement terminée.'
     return ''
   })
+  function report(kind: UpcomingSyncIssue | null, text: string) {
+    issue.value = kind
+    error.value = text
+  }
+
   let disposed = false
   let activeRequest: AbortController | null = null
   let pollTimer: ReturnType<typeof setTimeout> | undefined
@@ -82,7 +98,8 @@ export function useAdminUpcomingSync(api: UpcomingSyncApi) {
     const controller = new AbortController()
     activeRequest = controller
     pending.value = kind
-    error.value = ''
+    // A status check keeps the last answer until the next one.
+    if (kind === 'start') report(null, '')
     let conflict = false
     try {
       const response = await (kind === 'start'
@@ -90,13 +107,16 @@ export function useAdminUpcomingSync(api: UpcomingSyncApi) {
         : api.adminUpcomingSyncStatus(controller.signal))
       if (disposed || controller.signal.aborted || activeRequest !== controller)
         return
+      report(null, '')
       job.value = response.job
       ready.value = true
       paused.value = false
       if (response.job?.state === 'failed')
-        error.value =
-          'La synchronisation TMDB - Prochainement a échoué. Réessayez plus tard.'
-      if (!running.value && conflictMessage) error.value = conflictMessage
+        report(
+          'failed',
+          'La synchronisation TMDB - Prochainement a échoué. Réessayez plus tard.',
+        )
+      if (!running.value && conflictMessage) report('busy', conflictMessage)
     } catch (cause) {
       if (disposed || controller.signal.aborted || activeRequest !== controller)
         return
@@ -104,23 +124,35 @@ export function useAdminUpcomingSync(api: UpcomingSyncApi) {
       const code = getApiErrorCode(cause)
       if (getApiErrorStatus(cause) === 401) {
         expired.value = true
-        error.value = 'Session expirée. Reconnectez-vous à l’administration.'
+        report(
+          'expired',
+          'Session expirée. Reconnectez-vous à l’administration.',
+        )
       } else if (
         code === 'tmdb_upcoming_sync_unavailable' ||
         code === 'admin_unavailable'
       ) {
-        error.value =
-          'Service de synchronisation TMDB - Prochainement indisponible. Réessayez plus tard.'
+        report(
+          'unavailable',
+          'Service de synchronisation TMDB - Prochainement indisponible. Réessayez plus tard.',
+        )
       } else if (kind === 'start' && getApiErrorStatus(cause) === 409) {
         conflict = true
       } else if (code === 'tmdb_upcoming_sync_failed') {
-        error.value =
-          'La synchronisation TMDB - Prochainement n’a pas pu démarrer. Vérifiez le statut avant de réessayer.'
+        report(
+          'not_started',
+          'La synchronisation TMDB - Prochainement n’a pas pu démarrer. Vérifiez le statut avant de réessayer.',
+        )
+      } else if (kind === 'start') {
+        report(
+          'unconfirmed',
+          'Impossible de confirmer le démarrage. Vérifiez le statut avant de réessayer.',
+        )
       } else {
-        error.value =
-          kind === 'start'
-            ? 'Impossible de confirmer le démarrage. Vérifiez le statut avant de réessayer.'
-            : 'Impossible de vérifier le statut TMDB - Prochainement. Réessayez.'
+        report(
+          'unknown',
+          'Impossible de vérifier le statut TMDB - Prochainement. Réessayez.',
+        )
       }
     } finally {
       if (!disposed && activeRequest === controller) {
@@ -157,6 +189,10 @@ export function useAdminUpcomingSync(api: UpcomingSyncApi) {
   }
 
   return {
+    job: readonly(job),
+    issue: readonly(issue),
+    paused: readonly(paused),
+    ready: readonly(ready),
     pending: readonly(pending),
     running,
     canStart,
