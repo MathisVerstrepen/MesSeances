@@ -164,9 +164,12 @@ function position(cinema: AdminTheater) {
               />
               <AdminCinemaMark
                 v-else-if="changes.get(cinema.theater_id)!.state === 'failed'"
+                class="shrink-0"
                 >Échec</AdminCinemaMark
               >
-              <AdminCinemaMark v-else tone="change">À envoyer</AdminCinemaMark>
+              <AdminCinemaMark v-else tone="change" class="shrink-0"
+                >À envoyer</AdminCinemaMark
+              >
             </template>
           </span>
           <span
