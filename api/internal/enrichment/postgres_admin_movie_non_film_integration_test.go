@@ -1,6 +1,7 @@
 package enrichment
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -320,6 +321,35 @@ INSERT INTO public_movie_sources (source_provider,source_movie_id,public_movie_i
 	}{{PendingMatchFilterUnresolved, "", 2}, {PendingMatchFilterNonFilm, "", 1}, {PendingMatchFilterRejected, "", 0}, {PendingMatchFilterMatched, "Alpha", 0}} {
 		if total, err := store.PendingMatchCount(ctx, want.filter, want.search); err != nil || total != want.total {
 			t.Fatalf("filter=%s search=%q total=%d err=%v", want.filter, want.search, total, err)
+		}
+	}
+	// The head of a list has the total of its page and starts with the next
+	// screening; its movies are those of the page.
+	for _, filter := range []PendingMatchFilter{PendingMatchFilterUnresolved, PendingMatchFilterNonFilm, PendingMatchFilterRejected} {
+		page, err := store.PendingMatches(ctx, filter, "", 100, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.SortStableFunc(page, func(left, right PendingMatch) int {
+			switch {
+			case left.NextShowtime == nil || right.NextShowtime == nil:
+				return cmp.Compare(right.ShowtimeCount, left.ShowtimeCount)
+			default:
+				return left.NextShowtime.StartTime.Compare(right.NextShowtime.StartTime)
+			}
+		})
+		queue, err := store.NextPendingMatches(ctx, filter, 100)
+		if err != nil || queue.Total != len(page) || len(queue.Items) != len(page) {
+			t.Fatalf("filter=%s queue=%+v page=%d err=%v", filter, queue, len(page), err)
+		}
+		for i, item := range queue.Items {
+			if want := page[i]; item.SourceMovieID != want.SourceMovieID || item.SourceTitle != want.SourceTitle || (item.StartTime == nil) != (want.NextShowtime == nil) ||
+				item.StartTime != nil && (!item.StartTime.Equal(want.NextShowtime.StartTime) || item.City != want.NextShowtime.City) {
+				t.Fatalf("filter=%s item %d=%+v want=%+v", filter, i, item, want)
+			}
+		}
+		if head, err := store.NextPendingMatches(ctx, filter, 1); err != nil || len(page) != 0 && head.Total != len(page) || len(head.Items) != min(1, len(page)) {
+			t.Fatalf("filter=%s head=%+v err=%v", filter, head, err)
 		}
 	}
 	// The total covers every page, not the one read.

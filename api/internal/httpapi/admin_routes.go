@@ -20,8 +20,9 @@ func (a *adminAPI) routes(router chi.Router) {
 	router.Get("/session", a.session)
 	router.With(adminAccountsPrivacy, a.authorize).Get("/accounts", a.adminAccounts)
 	router.Group(func(router chi.Router) {
-		router.Use(a.authorize)
+		router.Use(a.authorize, a.expireSummary)
 		router.Get("/openapi.yaml", a.openAPISpec)
+		router.Get("/summary", a.adminSummary)
 		router.Get("/theaters", a.adminTheaters)
 		router.With(a.requireOrigin).Post("/theaters/{provider}/{providerTheaterID}/image", a.uploadTheaterImage)
 		router.With(a.requireOrigin).Post("/theaters/{provider}/{providerTheaterID}/image/import", a.importTheaterImage)

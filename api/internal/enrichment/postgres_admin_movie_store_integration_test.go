@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -222,6 +223,23 @@ VALUES (3,'https://image.tmdb.org/t/p/w500/b.jpg',true);
 		} {
 			if got := ids(test.change); !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("%s ids=%v want=%v", name, got, test.want)
+			}
+		}
+
+		// The Go list of empty fields says what the SQL conditions select.
+		for field := range adminMovieMissingConditions {
+			all, err := store.AdminMovies(ctx, AdminMovieQuery{Limit: 100, OverrideStatus: "all", Sort: "id", Direction: "asc"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			missing := []string{}
+			for _, item := range all.Items {
+				if slices.Contains(MissingAdminMovieFields(item.Values), field) {
+					missing = append(missing, item.ID)
+				}
+			}
+			if got := ids(func(q *AdminMovieQuery) { q.Missing = string(field) }); !slices.Equal(got, missing) {
+				t.Fatalf("missing %s: SQL=%v Go=%v", field, got, missing)
 			}
 		}
 

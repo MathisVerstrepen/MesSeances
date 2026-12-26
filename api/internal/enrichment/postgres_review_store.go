@@ -175,6 +175,48 @@ ORDER BY LOWER(m.title), m.provider, m.provider_id`, append(pendingMatchArgs(fil
 	return items, nil
 }
 
+// nextPendingMatchesSQL orders the whole list by next screening. A movie without
+// any comes last.
+const nextPendingMatchesSQL = pendingMatchesSQL + `
+SELECT count(*) OVER (), m.provider, m.provider_id, m.title, COALESCE(m.poster_url, ''), screening.start_time, COALESCE(screening.city, '')
+FROM pending JOIN movies m ON m.generation_id=pending.generation_id AND m.provider=pending.provider AND m.provider_id=pending.provider_id
+LEFT JOIN LATERAL (
+    SELECT st.start_time, t.city
+    FROM showtimes st JOIN theaters t ON t.generation_id=st.generation_id AND t.id=st.theater_id AND t.provider=st.provider
+    WHERE st.generation_id=m.generation_id AND st.provider=m.provider AND st.movie_provider_id=m.provider_id AND st.start_time >= CURRENT_TIMESTAMP
+    ORDER BY st.start_time, st.id
+    LIMIT 1
+) screening ON true
+ORDER BY screening.start_time NULLS LAST, LOWER(m.title), m.provider, m.provider_id
+LIMIT $4`
+
+func (s *PostgresStore) NextPendingMatches(ctx context.Context, filter PendingMatchFilter, limit int) (PendingMatchQueue, error) {
+	if !filter.valid() || limit < 1 || limit > 100 {
+		return PendingMatchQueue{}, fmt.Errorf("invalid review pagination")
+	}
+	rows, err := s.pool.Query(ctx, nextPendingMatchesSQL, append(pendingMatchArgs(filter, ""), limit)...)
+	if err != nil {
+		return PendingMatchQueue{}, fmt.Errorf("read next pending movie matches failed")
+	}
+	defer rows.Close()
+	queue := PendingMatchQueue{Items: []QueuedMatch{}}
+	for rows.Next() {
+		var item QueuedMatch
+		if err := rows.Scan(&queue.Total, &item.SourceProvider, &item.SourceMovieID, &item.SourceTitle, &item.SourcePosterURL, &item.StartTime, &item.City); err != nil {
+			return PendingMatchQueue{}, fmt.Errorf("read next pending movie matches failed")
+		}
+		if item.StartTime != nil {
+			utc := item.StartTime.UTC()
+			item.StartTime = &utc
+		}
+		queue.Items = append(queue.Items, item)
+	}
+	if rows.Err() != nil {
+		return PendingMatchQueue{}, fmt.Errorf("read next pending movie matches failed")
+	}
+	return queue, nil
+}
+
 func exactTMDBSearchID(search string) (int64, bool) {
 	if search == "" || search[0] < '1' || search[0] > '9' {
 		return 0, false

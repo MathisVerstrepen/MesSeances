@@ -36,6 +36,7 @@ type adminAPI struct {
 	theaterImages   TheaterImageController
 	movies          *enrichment.AdminMovieService
 	accounts        AdminAccountsLister
+	summary         adminSummaryCache
 	now             func() time.Time
 }
 

@@ -36,6 +36,7 @@ func (filter PendingMatchFilter) valid() bool {
 type ReviewStore interface {
 	PendingMatches(context.Context, PendingMatchFilter, string, int, int) ([]PendingMatch, error)
 	PendingMatchCount(context.Context, PendingMatchFilter, string) (int, error)
+	NextPendingMatches(context.Context, PendingMatchFilter, int) (PendingMatchQueue, error)
 	ReviewCandidate(context.Context, string, string, int64) (Candidate, int, error)
 	ApproveReview(context.Context, string, string, int64, Metadata, int, time.Time) error
 	RejectReview(context.Context, string, string, time.Time) error
@@ -105,6 +106,41 @@ func (s *ReviewService) PendingCount(ctx context.Context, filter PendingMatchFil
 		return 0, fmt.Errorf("review service unavailable")
 	}
 	return s.store.PendingMatchCount(ctx, filter, search)
+}
+
+// PendingMatchQueue is the head of a review list, the films shown first at the
+// top. Total is what PendingCount returns for the same list.
+type PendingMatchQueue struct {
+	Total int
+	Items []QueuedMatch
+}
+
+// QueuedMatch is a pending movie reduced to what a link to it needs.
+type QueuedMatch struct {
+	SourceProvider  string     `json:"source_provider"`
+	SourceMovieID   string     `json:"source_movie_id"`
+	SourceTitle     string     `json:"source_title"`
+	SourcePosterURL string     `json:"source_poster_url,omitempty"`
+	StartTime       *time.Time `json:"start_time"`
+	City            string     `json:"city,omitempty"`
+}
+
+// NextPending counts the undecided movies of a filter and returns the first
+// ones to be shown.
+func (s *ReviewService) NextPending(ctx context.Context, filter PendingMatchFilter, limit int) (PendingMatchQueue, error) {
+	if s == nil || s.store == nil {
+		return PendingMatchQueue{}, fmt.Errorf("review service unavailable")
+	}
+	queue, err := s.store.NextPendingMatches(ctx, filter, limit)
+	if err != nil {
+		return PendingMatchQueue{}, err
+	}
+	for i := range queue.Items {
+		if item := &queue.Items[i]; !validSourcePosterURL(item.SourceProvider, item.SourcePosterURL) {
+			item.SourcePosterURL = ""
+		}
+	}
+	return queue, nil
 }
 
 func ugcDetailURL(sourceMovieID string) string {

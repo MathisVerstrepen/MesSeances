@@ -65,6 +65,28 @@ paths:
             application/yaml:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /summary:
+    get:
+      tags: [meta]
+      operationId: getSummary
+      x-risk: read
+      summary: What waits behind each admin page, with its first items. Kept one minute, or until the next admin change.
+      description: |
+        Every number equals the list of its page. A part that could not be read
+        is null and does not affect the others.
+      parameters:
+        - name: refresh
+          in: query
+          description: Reads everything again.
+          schema: { type: string, enum: ["true"] }
+      responses:
+        "200":
+          description: One part per admin page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "400": { $ref: "#/components/responses/InvalidQuery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   # ---------------------------------------------------------------- auth
   /login:
@@ -1588,6 +1610,103 @@ components:
               schedule: { $ref: "#/components/schemas/SyncScheduleDefinition" }
 
   schemas:
+    Summary:
+      type: object
+      required: [generated_at, sync, sync_sources, sync_schedules, tmdb_matches, upcoming_movies, movies, theater_images, theater_locations]
+      properties:
+        generated_at: { type: string, format: date-time, description: When the oldest part was read. }
+        sync:
+          type: [object, "null"]
+          properties:
+            last_run:
+              type: [object, "null"]
+              description: Latest finished run of any source.
+              properties:
+                target: { type: string }
+                started_at: { type: string, format: date-time }
+            sources:
+              type: array
+              description: Sources of `/syncs/overview` whose last run failed or needs attention, without their points.
+              items: { $ref: "#/components/schemas/SyncSourceOverview" }
+        sync_sources:
+          type: [object, "null"]
+          description: "`/sync-sources` reduced to the enabled sources without upcoming showtimes; `chains` is empty."
+        sync_schedules:
+          type: [object, "null"]
+          description: "`/sync-schedules` with empty `recent_runs`."
+        tmdb_matches:
+          type: [object, "null"]
+          properties:
+            unresolved: { type: integer }
+            non_film: { type: integer }
+            items:
+              type: array
+              description: First undecided movies of both lists, by next screening.
+              items:
+                type: object
+                properties:
+                  source_provider: { type: string }
+                  source_movie_id: { type: string }
+                  source_title: { type: string }
+                  source_poster_url: { type: string }
+                  start_time: { type: [string, "null"], format: date-time }
+                  city: { type: string }
+        upcoming_movies:
+          type: [object, "null"]
+          properties:
+            needs_review: { type: integer }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  tmdb_id: { type: integer }
+                  title: { type: string }
+                  poster_url: { type: [string, "null"] }
+                  french_release_date: { type: [string, "null"], format: date }
+        movies:
+          type: [object, "null"]
+          properties:
+            missing_poster: { type: integer }
+            incomplete: { type: integer }
+            items:
+              type: array
+              description: Incomplete films with the most upcoming showtimes.
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  poster_url: { type: [string, "null"] }
+                  showtime_count: { type: integer }
+                  missing: { type: array, items: { $ref: "#/components/schemas/MovieField" } }
+        theater_images:
+          type: [object, "null"]
+          properties:
+            missing: { type: integer }
+            widths:
+              type: array
+              description: Number of photos of each width.
+              items:
+                type: object
+                properties:
+                  width: { type: integer }
+                  count: { type: integer }
+            items: { type: array, items: { $ref: "#/components/schemas/SummaryCinema" } }
+        theater_locations:
+          type: [object, "null"]
+          properties:
+            missing: { type: integer, description: Cinemas without a public position. }
+            to_check: { type: integer }
+            last_geocoding_at: { type: [string, "null"], format: date-time }
+            items: { type: array, items: { $ref: "#/components/schemas/SummaryCinema" } }
+    SummaryCinema:
+      type: object
+      properties:
+        theater_id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        upcoming_showtimes: { type: integer }
     Error:
       type: object
       required: [error]

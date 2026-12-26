@@ -98,6 +98,26 @@ type AdminMovieTotals struct {
 // adminMovieMissingConditions.
 const AdminMovieMissingAny = "any"
 
+// MissingAdminMovieFields lists the empty fields that adminMovieMissingConditions
+// tests in SQL, in the same order.
+func MissingAdminMovieFields(values AdminMovieMetadata) []AdminMovieField {
+	blank := func(value *string) bool { return value == nil || *value == "" }
+	empty := map[AdminMovieField]bool{
+		AdminMovieFieldRuntimeMinutes: values.RuntimeMinutes == 0,
+		AdminMovieFieldReleaseDate:    values.ReleaseDate == nil,
+		AdminMovieFieldGenres:         len(values.Genres) == 0,
+		AdminMovieFieldOverview:       blank(values.Overview),
+		AdminMovieFieldPosterURL:      blank(values.PosterURL),
+	}
+	missing := []AdminMovieField{}
+	for _, field := range adminMovieFields {
+		if empty[field] {
+			missing = append(missing, field)
+		}
+	}
+	return missing
+}
+
 type AdminMovieQuery struct {
 	Limit           int
 	Offset          int
