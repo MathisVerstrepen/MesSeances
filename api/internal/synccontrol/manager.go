@@ -85,6 +85,10 @@ type ProviderStatus struct {
 	Outcome   *ProviderOutcome `json:"outcome,omitempty"`
 	ErrorCode FailureCode      `json:"error_code,omitempty"`
 	Log       []string         `json:"log,omitempty"`
+	// StartedAt and FinishedAt bound this provider's part of a run of every
+	// provider. Runs stored before they existed have neither.
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
 type Occurrence struct {
@@ -211,6 +215,11 @@ func (m *Manager) Start(target Target) (Status, error) {
 	return status, err
 }
 
+// StartManual is Start for callers that wait for the end of the run.
+func (m *Manager) StartManual(target Target) (Status, <-chan Completion, error) {
+	return m.start(target, nil)
+}
+
 func (m *Manager) StartScheduled(occurrence Occurrence) (Status, <-chan Completion, error) {
 	if !ValidTarget(occurrence.Provider) || occurrence.Provider == TargetAll {
 		return Status{}, nil, ErrInvalidOccurrence
@@ -298,10 +307,7 @@ func (m *Manager) start(target Target, occurrence *Occurrence) (Status, <-chan C
 		return Status{}, nil, errors.New("sync run creation failed")
 	}
 
-	var completion chan Completion
-	if occurrence != nil {
-		completion = make(chan Completion, 1)
-	}
+	completion := make(chan Completion, 1)
 	m.mu.Lock()
 	m.status = created
 	accepted := cloneStatus(created)
@@ -374,9 +380,11 @@ func (m *Manager) execute(target Target, window Window) (terminal Status) {
 		if target == TargetAll && m.ctx.Err() != nil {
 			return m.markFailure(FailureCanceled, StageOrchestration)
 		}
-		m.setProvider(provider, ProviderRunning)
+		started := m.markRunning(provider)
 		// Publish each provider independently while retaining the run's global lease.
 		result := m.executeProvider(provider, window)
+		finished := m.now().UTC()
+		result.StartedAt, result.FinishedAt = &started, &finished
 		if result.State == ProviderFailed {
 			state = StateFailed
 		}
@@ -452,12 +460,14 @@ func (m *Manager) providerFailure(provider Target, err error) ProviderStatus {
 	return ProviderStatus{State: ProviderFailed, ErrorCode: code, Log: lines}
 }
 
-func (m *Manager) setProvider(provider Target, state ProviderState) {
+func (m *Manager) markRunning(provider Target) time.Time {
+	started := m.now().UTC()
 	m.mu.Lock()
-	m.status.Providers[string(provider)] = ProviderStatus{State: state}
+	m.status.Providers[string(provider)] = ProviderStatus{State: ProviderRunning, StartedAt: &started}
 	status := cloneStatus(m.status)
 	m.mu.Unlock()
 	m.persistIntermediate(status)
+	return started
 }
 
 func validDiscoveredThrough(from, through string) bool {
@@ -479,7 +489,7 @@ func (m *Manager) markFailure(code FailureCode, stage FailureStage) Status {
 		case ProviderRunning:
 			target := Target(provider)
 			line := failureLog(finished, target, stage, fallbackFailure(stage, code))
-			m.status.Providers[provider] = ProviderStatus{State: ProviderFailed, ErrorCode: code, Log: []string{line}}
+			m.status.Providers[provider] = ProviderStatus{State: ProviderFailed, ErrorCode: code, Log: []string{line}, StartedAt: status.StartedAt, FinishedAt: &finished}
 		case ProviderPending:
 			m.status.Providers[provider] = ProviderStatus{State: ProviderSkipped}
 		}
@@ -505,14 +515,12 @@ func (m *Manager) finalize(status Status, lease RunLease, completion chan Comple
 	releaseCancel()
 
 	m.clearBusy()
-	if completion != nil {
-		result := Completion{Status: cloneStatus(status)}
-		if updateErr != nil {
-			result.FinalizationError = errors.New("sync run finalization failed")
-		}
-		completion <- result
-		close(completion)
+	result := Completion{Status: cloneStatus(status)}
+	if updateErr != nil {
+		result.FinalizationError = errors.New("sync run finalization failed")
 	}
+	completion <- result
+	close(completion)
 }
 
 func (m *Manager) releaseAfterRejectedStart(lease RunLease) {

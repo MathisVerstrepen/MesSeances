@@ -77,6 +77,8 @@ type AdminOptions struct {
 	LocalMovies      *enrichment.LocalMovieService
 	Syncs            SyncController
 	SyncSchedules    SyncScheduleController
+	SyncQueue        SyncQueueController
+	SyncOverview     SyncOverviewReader
 	SyncHistory      SyncScheduleHistoryReader
 	SyncSources      SyncSourceController
 	TheaterLocations TheaterLocationController
@@ -121,6 +123,20 @@ type SyncScheduleController interface {
 	Update(context.Context, syncschedule.Target, int64, bool, syncschedule.Definition) (syncschedule.Schedule, error)
 	Delete(context.Context, syncschedule.Target, int64) error
 	NextRuns(syncschedule.Definition) ([]time.Time, error)
+}
+
+// SyncQueueController holds the launches waiting for the running sync.
+type SyncQueueController interface {
+	EnqueueManual(syncschedule.Target) error
+	Queue() []syncschedule.QueueEntry
+	Retries() []syncschedule.RetryEntry
+}
+
+// SyncOverviewReader reads the recorded runs source by source.
+type SyncOverviewReader interface {
+	CurrentRun(context.Context) (synccontrol.CurrentRun, error)
+	SourceOverviews(ctx context.Context, now time.Time) ([]synccontrol.SourceOverview, error)
+	SourceRuns(ctx context.Context, target synccontrol.Target, now time.Time) ([]synccontrol.SourceRun, error)
 }
 
 type SyncScheduleHistoryReader interface {

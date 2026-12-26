@@ -18,6 +18,7 @@ const (
 	KindCron        Kind = "cron"
 	RefreshInterval      = 30 * time.Second
 	RetryDelay           = 15 * time.Minute
+	contentionDelay      = time.Second
 
 	TargetUGC              Target = "ugc"
 	TargetKinepolis        Target = "kinepolis"
@@ -42,8 +43,10 @@ const (
 	TargetNotreBilletterie Target = "notrebilletterie"
 	TargetCinemaSites      Target = "cinemasites"
 	TargetArinasoft        Target = "arinasoft"
-	TargetMetadataRefresh  Target = "tmdb_metadata_refresh"
-	TargetUpcomingMovies   Target = "tmdb_upcoming_movies"
+	// TargetAll runs every provider. It can be queued, never scheduled.
+	TargetAll             Target = "all"
+	TargetMetadataRefresh Target = "tmdb_metadata_refresh"
+	TargetUpcomingMovies  Target = "tmdb_upcoming_movies"
 )
 
 var (

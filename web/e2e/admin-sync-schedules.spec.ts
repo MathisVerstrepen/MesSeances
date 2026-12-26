@@ -64,7 +64,7 @@ async function mockSchedules(page: Page) {
     if (path.endsWith('/session'))
       return route.fulfill({ json: { authenticated: true } })
     if (path.endsWith('/admin/syncs'))
-      return route.fulfill({ json: { job: null, runs: [] } })
+      return route.fulfill({ json: { job: null, runs: [], queue: [] } })
     if (path.endsWith('/sync-schedules')) {
       if (state.listFails)
         return route.fulfill({

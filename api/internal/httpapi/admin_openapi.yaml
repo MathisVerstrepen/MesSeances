@@ -768,6 +768,85 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/JobFailed" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /syncs/current:
+    get:
+      tags: [syncs]
+      operationId: getCurrentSync
+      x-risk: read
+      summary: Current provider sync job, waiting launches and automatic retries, without the history. Made for polling.
+      responses:
+        "200":
+          description: Current state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job, queue, retries, latest_run_id]
+                properties:
+                  job: { oneOf: [{ $ref: "#/components/schemas/SyncStatus" }, { type: "null" }] }
+                  queue:
+                    description: Same as in `GET /syncs`.
+                    type: array
+                    items: { $ref: "#/components/schemas/SyncQueueEntry" }
+                  retries:
+                    description: Failed scheduled launches that start again once their delay has passed, soonest first.
+                    type: array
+                    items:
+                      type: object
+                      required: [target, attempt, at]
+                      properties:
+                        target: { type: string }
+                        attempt: { type: integer, description: 1 or 2. }
+                        at: { type: string, format: date-time }
+                  latest_run_id: { type: [string, "null"], description: Last finished run. A change means new results. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /syncs/overview:
+    get:
+      tags: [syncs]
+      operationId: getSyncOverview
+      x-risk: read
+      summary: State of every source, whatever started its runs. Runs are kept 30 days.
+      responses:
+        "200":
+          description: Every source in canonical order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources: { type: array, items: { $ref: "#/components/schemas/SyncSourceOverview" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /syncs/{target}/runs:
+    get:
+      tags: [syncs]
+      operationId: listSyncSourceRuns
+      x-risk: read
+      summary: Finished runs of one source over 30 days, newest first. Failed runs carry their log.
+      parameters:
+        - name: target
+          in: path
+          required: true
+          description: A source provider key. `all` is refused.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Runs of the source.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs]
+                properties:
+                  runs: { type: array, items: { $ref: "#/components/schemas/SyncSourceRun" } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /syncs/{target}:
     post:
       tags: [syncs]
@@ -776,6 +855,12 @@ paths:
       summary: Start a provider schedule sync (scrapes cinema chains through proxies). Empty body.
       parameters:
         - $ref: "#/components/parameters/SyncTarget"
+        - name: queue
+          in: query
+          description: |
+            With `true`, a launch made while another sync runs is accepted and waits its turn instead of
+            answering 409. A target already waiting is not added twice. The queue is kept in memory.
+          schema: { type: boolean, default: false }
       responses:
         "202": { $ref: "#/components/responses/SyncJobs" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1646,6 +1731,77 @@ components:
               outcome: { type: object, description: Sync and enrichment counters. }
               error_code: { type: string }
               log: { type: array, items: { type: string } }
+              started_at: { type: string, format: date-time, description: Start of this provider. Absent from older runs. }
+              finished_at: { type: string, format: date-time }
+    SyncSourceRun:
+      type: object
+      required: [id, target, trigger, state, started_at, finished_at]
+      properties:
+        id: { type: string }
+        target: { type: string, description: "The source, or `all` for its part of a run of every source." }
+        trigger: { type: string, enum: [manual, scheduled] }
+        occurrence:
+          type: object
+          properties:
+            schedule_id: { type: string }
+            schedule_revision: { type: integer }
+            scheduled_for: { type: string, format: date-time }
+            attempt: { type: integer }
+        state: { type: string, enum: [succeeded, failed, skipped] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time, description: Unknown for older runs of every source. }
+        error_code: { type: string }
+        error_detail: { type: string }
+        outcome: { type: object, description: Sync and enrichment counters. }
+        log: { type: array, items: { type: string }, description: "Failed runs of `GET /syncs/{target}/runs` only." }
+        reference_id:
+          type: string
+          description: Successful run nearest to the same time a week earlier, 12 hours apart at most.
+    SyncSourceOverview:
+      type: object
+      required: [target, last_run, failures, last_success, reference, attention, missing_cinemas, median_duration_seconds, points]
+      properties:
+        target: { type: string }
+        last_run: { oneOf: [{ $ref: "#/components/schemas/SyncSourceRun" }, { type: "null" }] }
+        failures: { type: integer, description: Failed runs since the last success. }
+        last_success: { oneOf: [{ $ref: "#/components/schemas/SyncSourceRun" }, { type: "null" }] }
+        reference:
+          description: Run `last_success` compares with, a week earlier.
+          oneOf: [{ $ref: "#/components/schemas/SyncSourceRun" }, { type: "null" }]
+        attention:
+          description: |
+            Why a successful source is worth a look. `cinemas`: a cinema of the previous week is absent.
+            `showtimes`: at least 20 % fewer showtimes than a week earlier, and at least 10 points worse than the
+            median change of the other sources. `enrichment`: TMDB failures.
+          type: array
+          items: { type: string, enum: [cinemas, showtimes, enrichment] }
+        missing_cinemas:
+          type: array
+          items:
+            type: object
+            required: [name, city, last_seen_at]
+            properties:
+              name: { type: string }
+              city: { type: string }
+              last_seen_at: { type: string, format: date-time }
+        median_duration_seconds: { type: [integer, "null"], description: Successful runs of the last 14 days. }
+        points:
+          description: Runs of the last 15 days, oldest first.
+          type: array
+          items:
+            type: object
+            required: [at, showtimes]
+            properties:
+              at: { type: string, format: date-time }
+              showtimes: { type: [integer, "null"], description: Null for a failed run. }
+    SyncQueueEntry:
+      type: object
+      required: [target, trigger, enqueued_at]
+      properties:
+        target: { type: string, description: "A source provider key, `all`, or a scheduled TMDB job." }
+        trigger: { type: string, enum: [manual, scheduled] }
+        scheduled_for: { type: string, format: date-time, description: Only for scheduled launches. }
+        enqueued_at: { type: string, format: date-time }
     SyncSource:
       type: object
       properties:
@@ -1920,10 +2076,14 @@ components:
         application/json:
           schema:
             type: object
-            required: [job, runs]
+            required: [job, runs, queue]
             properties:
               job: { oneOf: [{ $ref: "#/components/schemas/SyncStatus" }, { type: "null" }] }
               runs: { type: array, items: { $ref: "#/components/schemas/SyncStatus" } }
+              queue:
+                description: Launches waiting for the current job, in execution order. Automatic retries appear once due.
+                type: array
+                items: { $ref: "#/components/schemas/SyncQueueEntry" }
 
     Unauthorized:
       description: "`unauthorized`: missing, expired or invalid credential."

@@ -263,10 +263,10 @@ test('Majestic public filters, image routes, map, descriptions and admin registr
       ),
       '',
     )
-  for (const page of ['sync']) {
-    const value = await source(`pages/admin/${page}.vue`)
+  for (const page of ['utils/adminSyncScheduleTargets.ts']) {
+    const value = await source(page)
     assert.match(value, /majestic: 'Majestic Cinémas'/)
-    if (page.startsWith('sync'))
+    if (page.startsWith('utils/'))
       assert.match(
         value,
         /'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',\s*\] as const/,

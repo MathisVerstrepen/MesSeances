@@ -655,7 +655,10 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
   )
   assert.equal(result.targetLabels.ocine, 'Ociné')
   assert.equal(result.latest, job)
-  for (const name of ['pages/admin/sync.vue', 'utils/adminCinemaFilters.ts'])
+  for (const name of [
+    'utils/adminSyncScheduleTargets.ts',
+    'utils/adminCinemaFilters.ts',
+  ])
     assert.match(await source(name), /ocine: 'Ociné'/)
   assert.match(
     await source('components/CinemaTheaterMap.client.vue'),
