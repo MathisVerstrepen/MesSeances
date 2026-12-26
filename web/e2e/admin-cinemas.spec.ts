@@ -344,6 +344,8 @@ test.describe('phone cinema photos', () => {
     await rows(page).nth(1).getByRole('button').click()
     const panel = page.getByRole('dialog', { name: 'Le Rex' })
     await expect(panel).toBeVisible()
+    // The panel opens just before its history entry: Back would leave the page.
+    await expect(page).toHaveURL(/[?&]cinema=scare-2$/)
     await page.goBack()
     await expect(panel).toHaveCount(0)
     await expect(rows(page)).toHaveCount(3)
