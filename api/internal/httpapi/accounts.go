@@ -120,6 +120,8 @@ func registerAccountRoutes(router chi.Router, options AccountOptions) {
 	router.Post("/api/v1/account/planning/preferences", unavailable)
 	router.Get("/api/v1/account/display-preferences", unavailable)
 	router.Post("/api/v1/account/display-preferences", unavailable)
+	router.Get("/api/v1/account/rating-weights", unavailable)
+	router.Post("/api/v1/account/rating-weights", unavailable)
 	router.Post(digestUnsubscribePath, unavailable)
 	router.Get("/api/v1/account/watchlist", unavailable)
 	router.Post("/api/v1/account/watchlist/next-screenings", unavailable)

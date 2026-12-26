@@ -71,6 +71,7 @@ const frenchReleaseLabel = computed(() =>
         class="absolute inset-0"
       />
       <WatchedBadge :slug="slug" />
+      <PosterScore v-if="slug" :slug="slug" small />
     </div>
     <div class="min-w-0 flex-1">
       <NuxtLink

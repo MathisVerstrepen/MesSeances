@@ -45,6 +45,7 @@ const kindLabel = computed(
         :fallback-icon-size="32"
       />
       <WatchedBadge :slug="movie.slug" />
+      <PosterScore :slug="movie.slug" />
       <span
         v-if="kindLabel"
         class="pointer-events-none absolute top-2 right-2 border-2 border-ink bg-ink px-2 py-1 font-mono text-[10px] font-black uppercase tracking-[0.08em] text-white shadow-[2px_2px_0_#27272a]"

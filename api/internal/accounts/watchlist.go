@@ -265,7 +265,7 @@ func (s *Service) SaveWatchlistSort(ctx context.Context, raw, username, expected
 		return WatchlistView{}, ErrInvalidInput
 	}
 	switch sortOrder {
-	case "added_desc", "added_asc", "title_asc", "title_desc", "release_desc", "release_asc", "custom":
+	case "added_desc", "added_asc", "title_asc", "title_desc", "release_desc", "release_asc", "custom", "rating_desc":
 	default:
 		return WatchlistView{}, ErrInvalidInput
 	}

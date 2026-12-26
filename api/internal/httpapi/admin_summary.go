@@ -14,6 +14,7 @@ import (
 	"messeances/api/internal/cinemaimage"
 	"messeances/api/internal/enrichment"
 	"messeances/api/internal/geocoding"
+	"messeances/api/internal/ratings"
 	"messeances/api/internal/synccontrol"
 )
 
@@ -37,13 +38,15 @@ var errSummaryUnavailable = errors.New("admin summary part is not configured")
 // what the numbers need: their rules live in the web app.
 type adminSummaryResponse struct {
 	// GeneratedAt is the age of the oldest part.
-	GeneratedAt      time.Time              `json:"generated_at"`
-	Sync             *adminSummarySync      `json:"sync"`
-	SyncSources      *syncSourcesResponse   `json:"sync_sources"`
-	SyncSchedules    *syncSchedulesResponse `json:"sync_schedules"`
-	TMDBMatches      *adminSummaryMatches   `json:"tmdb_matches"`
-	UpcomingMovies   *adminSummaryUpcoming  `json:"upcoming_movies"`
-	Movies           *adminSummaryMovies    `json:"movies"`
+	GeneratedAt    time.Time              `json:"generated_at"`
+	Sync           *adminSummarySync      `json:"sync"`
+	SyncSources    *syncSourcesResponse   `json:"sync_sources"`
+	SyncSchedules  *syncSchedulesResponse `json:"sync_schedules"`
+	TMDBMatches    *adminSummaryMatches   `json:"tmdb_matches"`
+	UpcomingMovies *adminSummaryUpcoming  `json:"upcoming_movies"`
+	Movies         *adminSummaryMovies    `json:"movies"`
+	// Ratings is the response of its page, with the last run of each site.
+	Ratings          *ratings.Overview      `json:"ratings"`
 	TheaterImages    *adminSummaryImages    `json:"theater_images"`
 	TheaterLocations *adminSummaryLocations `json:"theater_locations"`
 }
@@ -131,6 +134,7 @@ type adminSummaryCache struct {
 	matches       summaryPart[adminSummaryMatches]
 	upcoming      summaryPart[adminSummaryUpcoming]
 	movies        summaryPart[adminSummaryMovies]
+	ratings       summaryPart[ratings.Overview]
 	images        summaryPart[adminSummaryImages]
 	locations     summaryPart[adminSummaryLocations]
 }
@@ -209,6 +213,7 @@ func (a *adminAPI) adminSummary(w http.ResponseWriter, r *http.Request) {
 	readSummaryPart(reader, "sync", &a.summary.sync, &response.Sync, a.summarizeSync)
 	readSummaryPart(reader, "sync_sources", &a.summary.syncSources, &response.SyncSources, a.summarizeSyncSources)
 	readSummaryPart(reader, "sync_schedules", &a.summary.syncSchedules, &response.SyncSchedules, a.summarizeSyncSchedules)
+	readSummaryPart(reader, "ratings", &a.summary.ratings, &response.Ratings, a.summarizeRatings)
 	readSummaryPart(reader, "theater_images", &a.summary.images, &response.TheaterImages, a.summarizeImages)
 	readSummaryPart(reader, "upcoming_movies", &a.summary.upcoming, &response.UpcomingMovies, a.summarizeUpcoming)
 	reader.group.Wait()

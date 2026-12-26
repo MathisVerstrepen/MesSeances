@@ -2,6 +2,7 @@
 import { GripVertical, Plus, Settings2, X } from '@lucide/vue'
 import type { WatchlistViewMode } from '~/types/watchlist'
 import { accountDestination } from '~/utils/accountState'
+import { isWellRated } from '~/utils/movieRatings'
 import { groupWatchlistItems } from '~/utils/watchlistGrouping'
 import {
   sortWatchlistItems,
@@ -56,15 +57,38 @@ const sortedTags = computed(() => sortWatchlistTags(tags.value))
 const orderView = computed(() =>
   watchlistOrderView(displayMode.value, watchlist.customOrderShared.value),
 )
+// Unlike the tag, this filter is not saved with the account.
+const wellRated = ref(false)
+const scores = useMovieScores()
+const itemSlugs = computed(() => items.value.map((item) => item.slug))
+const needsScores = computed(
+  () => wellRated.value || sortOrder.value === 'rating_desc',
+)
+const scoresState = computed(() =>
+  needsScores.value ? scores.state(itemSlugs.value) : 'ready',
+)
+watch(
+  [needsScores, itemSlugs],
+  () => {
+    if (needsScores.value) scores.request(itemSlugs.value)
+  },
+  { immediate: true },
+)
+const filtersByScore = computed(
+  () => wellRated.value && scoresState.value === 'ready',
+)
 const sortedItems = computed(() =>
   sortOrder.value
     ? sortWatchlistItems(
         items.value.filter(
           (item) =>
-            !selectedTag.value || item.tag_ids.includes(selectedTag.value),
+            (!selectedTag.value || item.tag_ids.includes(selectedTag.value)) &&
+            (!filtersByScore.value ||
+              isWellRated(scores.known.value.get(item.slug))),
         ),
         sortOrder.value,
         orderView.value,
+        scores.known.value,
       )
     : [],
 )
@@ -74,9 +98,12 @@ const orderInitial = ref<string[]>([])
 let orderOpener: HTMLButtonElement | null = null
 function displayedOrder() {
   return sortOrder.value
-    ? sortWatchlistItems(items.value, sortOrder.value, orderView.value).map(
-        (item) => item.slug,
-      )
+    ? sortWatchlistItems(
+        items.value,
+        sortOrder.value,
+        orderView.value,
+        scores.known.value,
+      ).map((item) => item.slug)
     : []
 }
 const savedSections = computed(() =>
@@ -257,6 +284,7 @@ function changeDisplay(mode: WatchlistViewMode, event: Event) {
 function clearFilter(event: Event) {
   const button = event.currentTarget
   const mode = displayMode.value
+  wellRated.value = false
   if (!(button instanceof HTMLButtonElement) || !mode) return
   return changePreferences(mode, null, button)
 }
@@ -1035,10 +1063,11 @@ onBeforeRouteLeave(clearPageSearch)
         </div>
         <WatchlistPreferences
           ref="preferences"
-          class="hidden lg:grid"
+          class="hidden lg:flex"
           :mode="displayMode"
           :filter="selectedTag"
           :sort="sortOrder"
+          :well-rated="wellRated"
           :tags="sortedTags"
           :ready="ready"
           :blocked="writesBlocked || orderMode"
@@ -1047,6 +1076,7 @@ onBeforeRouteLeave(clearPageSearch)
           @display="changeDisplay"
           @filter="changeFilter"
           @sort="changeSort"
+          @well-rated="wellRated = $event"
           @order="startOrder"
         >
           <template #heading
@@ -1091,6 +1121,7 @@ onBeforeRouteLeave(clearPageSearch)
             :mode="displayMode"
             :filter="selectedTag"
             :sort="sortOrder"
+            :well-rated="wellRated"
             :tags="sortedTags"
             :ready="ready"
             :blocked="writesBlocked || orderMode"
@@ -1098,6 +1129,7 @@ onBeforeRouteLeave(clearPageSearch)
             @display="changeDisplay"
             @filter="changeFilter"
             @sort="changeSort"
+            @well-rated="wellRated = $event"
           />
           <div v-if="error" role="alert" class="account-alert mt-5">
             <p>{{ error }}</p>
@@ -1124,6 +1156,16 @@ onBeforeRouteLeave(clearPageSearch)
             Réessayer les séances
           </button>
         </div>
+        <div v-if="scoresState === 'failed'" role="status" class="mt-3 text-sm">
+          <p>Notes indisponibles.</p>
+          <button
+            type="button"
+            class="account-link min-h-11"
+            @click="scores.retry"
+          >
+            Réessayer
+          </button>
+        </div>
         <WatchlistOrderEditor
           v-if="orderMode"
           :items="items"
@@ -1140,7 +1182,7 @@ onBeforeRouteLeave(clearPageSearch)
           @cancel="closeOrder()"
         />
         <SkeletonStatus
-          v-else-if="!ready && !error && !openTagEditor"
+          v-else-if="(!ready || scoresState === 'loading') && !error && !openTagEditor"
           label="Chargement de la watchlist…"
           class="mt-3"
         >
@@ -1154,7 +1196,11 @@ onBeforeRouteLeave(clearPageSearch)
           class="mt-3 text-sm"
           role="status"
         >
-          <p>Aucun film avec ce tag.</p>
+          <p>
+            {{
+              wellRated ? 'Aucun film ne correspond à ces filtres.' : 'Aucun film avec ce tag.'
+            }}
+          </p>
           <button
             type="button"
             class="account-link min-h-11"

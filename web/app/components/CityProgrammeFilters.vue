@@ -7,6 +7,7 @@ import {
   type CityView,
   theaterWithDistrict,
 } from '~/utils/cityProgramme'
+import { wellRatedLabel } from '~/utils/movieRatings'
 import { queryLanguageOptions } from '~/utils/showtimeFilters'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
@@ -33,6 +34,7 @@ const sortOptions = (
     'next',
     'title',
     'cycles',
+    'rating',
   ] as const satisfies CityProgrammeSort[]
 ).map((value) => ({
   value,
@@ -55,11 +57,16 @@ const hourLabel = computed(() => {
   const option = cityHourOptions.find(({ value }) => value === props.view.hours)
   return option?.value ? (option.label.split(',')[0] ?? 'Heure') : 'Heure'
 })
+const ratingOptions = [
+  { value: '', label: 'Toutes' },
+  { value: 'best', label: wellRatedLabel },
+] as const
 const activeCount = computed(
   () =>
     Number(props.view.theaters.length > 0) +
     Number(props.view.language !== 'ALL') +
-    Number(props.view.hours !== ''),
+    Number(props.view.hours !== '') +
+    Number(props.view.wellRated),
 )
 const sortLabel = computed(() => `Trier : ${citySortLabels[props.view.sort]}`)
 
@@ -116,6 +123,20 @@ function sortBy(sort: CityProgrammeSort | undefined) {
           :options="cityHourOptions"
           :selected="[view.hours]"
           @select="([hours]) => { close(); emit('change', { hours }) }"
+        />
+      </CityFilterMenu>
+      <CityFilterMenu
+        id="city-rating"
+        v-slot="{ close }"
+        :label="view.wellRated ? `Note : ${wellRatedLabel}` : 'Note'"
+        :active="view.wellRated"
+      >
+        <CityFilterOptions
+          name="city-rating"
+          legend="Note"
+          :options="ratingOptions"
+          :selected="[view.wellRated ? 'best' : '']"
+          @select="([rating]) => { close(); emit('change', { wellRated: rating === 'best' }) }"
         />
       </CityFilterMenu>
       <CityFilterMenu id="city-sort" v-slot="{ close }" :label="sortLabel">

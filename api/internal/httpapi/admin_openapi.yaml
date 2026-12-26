@@ -46,6 +46,8 @@ tags:
     description: Groups of source movies without TMDB match that are the same film across providers.
   - name: movies
     description: Published movie metadata and manual overrides.
+  - name: ratings
+    description: Ratings of films read on other sites.
   - name: syncs
   - name: theaters
   - name: accounts
@@ -87,6 +89,22 @@ paths:
               schema: { $ref: "#/components/schemas/Summary" }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /ratings:
+    get:
+      tags: [ratings]
+      operationId: getRatings
+      x-risk: read
+      summary: How the reading of the ratings of other sites goes, site by site.
+      description: Every site the code can read, also when it is not enabled in `RATING_SOURCES`. Film numbers only count screened films.
+      responses:
+        "200":
+          description: State of each site, its last runs and the films it could not read.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RatingOverview" }
+        "400": { $ref: "#/components/responses/InvalidQuery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/AdminUnavailable" }
 
   # ---------------------------------------------------------------- auth
   /login:
@@ -1616,9 +1634,62 @@ components:
               schedule: { $ref: "#/components/schemas/SyncScheduleDefinition" }
 
   schemas:
+    RatingFilmCounts:
+      type: object
+      description: Films by the status of their last check.
+      properties:
+        rated: { type: integer }
+        unrated: { type: integer, description: The page exists without any rating. }
+        not_found: { type: integer, description: The site has no such page. }
+        mismatch: { type: integer, description: The page is about another film. }
+        failed: { type: integer, description: No usable answer; the stored rating is kept. }
+    RatingOverview:
+      type: object
+      required: [generated_at, films, sources]
+      properties:
+        generated_at: { type: string, format: date-time }
+        films: { type: integer, description: Screened films known on TMDB. }
+        sources:
+          type: array
+          items:
+            type: object
+            required: [source, enabled, running, next_run_at, last_success_at, runs, films, ratings, splits, problems]
+            properties:
+              source: { type: string, enum: [allocine, imdb, letterboxd, senscritique, ugc] }
+              enabled: { type: boolean, description: Listed in `RATING_SOURCES`. }
+              running: { type: boolean }
+              next_run_at: { type: [string, "null"], format: date-time, description: While running, the end of the lease. }
+              last_success_at: { type: [string, "null"], format: date-time }
+              runs:
+                type: array
+                description: Last 15 runs, newest first, kept 60 days.
+                items:
+                  allOf:
+                    - $ref: "#/components/schemas/RatingFilmCounts"
+                    - type: object
+                      properties:
+                        started_at: { type: string, format: date-time }
+                        finished_at: { type: [string, "null"], format: date-time, description: Null while running or after an interruption. }
+                        outcome: { type: [string, "null"], enum: [succeeded, blocked, mass_loss, repeated_failures, timeout, failed, null] }
+                        total: { type: integer, description: Films to read. }
+              films: { $ref: "#/components/schemas/RatingFilmCounts" }
+              ratings: { type: integer, description: Audience ratings. }
+              splits: { type: integer, description: Audience ratings with their votes split between the scores. }
+              problems:
+                type: array
+                description: First 50 films whose last check failed, was about another film or found no page.
+                items:
+                  type: object
+                  properties:
+                    tmdb_id: { type: integer }
+                    title: { type: string }
+                    status: { type: string, enum: [failed, mismatch, not_found] }
+                    url: { type: string, format: uri }
+                    checked_at: { type: string, format: date-time }
+                    next_check_at: { type: string, format: date-time }
     Summary:
       type: object
-      required: [generated_at, sync, sync_sources, sync_schedules, tmdb_matches, upcoming_movies, movies, theater_images, theater_locations]
+      required: [generated_at, sync, sync_sources, sync_schedules, tmdb_matches, upcoming_movies, movies, ratings, theater_images, theater_locations]
       properties:
         generated_at: { type: string, format: date-time, description: When the oldest part was read. }
         sync:
@@ -1688,6 +1759,9 @@ components:
                   poster_url: { type: [string, "null"] }
                   showtime_count: { type: integer }
                   missing: { type: array, items: { $ref: "#/components/schemas/MovieField" } }
+        ratings:
+          type: [object, "null"]
+          description: "`/ratings` with only the last run of each site and empty `problems`."
         theater_images:
           type: [object, "null"]
           properties:

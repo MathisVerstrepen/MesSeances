@@ -22,6 +22,8 @@ const (
 	MovieCatalogSortRuntimeAsc      MovieCatalogSort = "runtime_asc"
 	MovieCatalogSortRuntimeDesc     MovieCatalogSort = "runtime_desc"
 	MovieCatalogSortShowtimesDesc   MovieCatalogSort = "showtimes_desc"
+	// MovieCatalogSortRating needs MovieCatalogQuery.Ratings.
+	MovieCatalogSortRating MovieCatalogSort = "rating"
 )
 
 const (
@@ -406,6 +408,7 @@ type MovieCatalogQuery struct {
 	// the largest part of a catalog page.
 	OmitGenreFacet    bool
 	OmitDirectorFacet bool
+	Ratings           *MovieRatings
 }
 
 type MovieShowtimesQuery struct {

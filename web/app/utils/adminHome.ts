@@ -25,6 +25,11 @@ import {
   type AdminSyncScheduleEntry,
   type AdminSyncScheduleRow,
 } from './adminSyncSchedulePlan.ts'
+import {
+  adminRatingState,
+  adminRatingSiteNames,
+  sortAdminRatingSites,
+} from './adminRatings.ts'
 import { adminSyncScheduleDraftFromItem } from './adminSyncSchedules.ts'
 import { ADMIN_SYNC_SCHEDULE_TARGET_LABELS } from './adminSyncScheduleTargets.ts'
 import {
@@ -406,6 +411,57 @@ function moviesPart({ movies }: AdminSummaryResponse) {
   } satisfies Part
 }
 
+/** The reading of the ratings of other sites. */
+function ratingsPart({ ratings }: AdminSummaryResponse, now: number) {
+  if (!ratings) return null
+  const path = '/admin/ratings'
+  const sites = sortAdminRatingSites(ratings.sources).map((site) => ({
+    site,
+    state: adminRatingState(site, now),
+  }))
+  const failed = sites.filter(({ state }) => state.tone === 'failed')
+  const attention = sites.filter(({ state }) => state.tone === 'attention')
+  const waiting = [...failed, ...attention]
+  const link = (site?: { source: string }): AdminLink =>
+    site ? { path, query: { site: site.source } } : { path }
+  const last = sites
+    .filter(({ site }) => site.enabled && site.runs[0]?.finished_at)
+    .sort((left, right) =>
+      (right.site.runs[0]?.finished_at ?? '').localeCompare(
+        left.site.runs[0]?.finished_at ?? '',
+      ),
+    )[0]
+  const at = last?.site.runs[0]?.finished_at
+  return {
+    subtitle: !sites.some(({ site }) => site.enabled)
+      ? 'Lecture désactivée'
+      : last && at
+        ? `${formatPastRun(Date.parse(at), now)} ${adminRatingSiteNames[last.site.source]}`
+        : '',
+    counts: [
+      {
+        label: 'Échec',
+        value: failed.length,
+        tone: 'failed',
+        to: link(failed[0]?.site),
+      },
+      {
+        label: 'À regarder',
+        value: attention.length,
+        tone: 'attention',
+        to: link(attention[0]?.site),
+      },
+    ],
+    items: waiting.map(({ site, state }) => ({
+      key: site.source,
+      title: adminRatingSiteNames[site.source],
+      detail: state.cause || state.label,
+      failed: state.tone === 'failed',
+      to: link(site),
+    })),
+  } satisfies Part
+}
+
 // ------------------------------------------------------------------- cinemas
 
 function imagesPart({ theater_images: images }: AdminSummaryResponse) {
@@ -489,6 +545,7 @@ const PARTS = {
   identities: identitiesPart,
   releases: releasesPart,
   movies: moviesPart,
+  ratings: ratingsPart,
   images: imagesPart,
   locations: locationsPart,
   // The accounts are only read: nothing waits there.
@@ -537,7 +594,8 @@ export function adminMenuBadge(row: AdminHomeRow): AdminMenuBadge | null {
   })
   const { key } = row.tool
   let shown = badge(first)
-  if (second && key === 'sync' && !first.value) shown = badge(second)
+  if (second && (key === 'sync' || key === 'ratings') && !first.value)
+    shown = badge(second)
   // Both numbers of these pages are their first tab, or the same work.
   else if (second && (key === 'schedules' || key === 'identities'))
     shown = {

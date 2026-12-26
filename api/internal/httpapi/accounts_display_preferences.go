@@ -15,7 +15,7 @@ type accountDisplayPreferences struct {
 	ReducedNonFilmCategories *string `json:"reduced_non_film_categories"`
 }
 
-func splitNonFilmCategories(value string) []string {
+func splitAccountList(value string) []string {
 	if value == "" {
 		return []string{}
 	}
@@ -45,8 +45,8 @@ func (h *accountHTTP) saveDisplayPreferences(w http.ResponseWriter, r *http.Requ
 		accountError(w, accounts.ErrInvalidInput)
 		return
 	}
-	hidden := splitNonFilmCategories(*input.HiddenNonFilmCategories)
-	reduced := splitNonFilmCategories(*input.ReducedNonFilmCategories)
+	hidden := splitAccountList(*input.HiddenNonFilmCategories)
+	reduced := splitAccountList(*input.ReducedNonFilmCategories)
 	if !accounts.ValidDisplayPreferences(hidden, reduced) {
 		accountError(w, accounts.ErrInvalidInput)
 		return

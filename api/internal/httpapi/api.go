@@ -29,6 +29,7 @@ type API struct {
 	history             HistoryReader
 	historyCache        *HistoryCache
 	activity            ActivityReader
+	ratings             RatingReader
 	publicTheaterImages PublicTheaterImageController
 	theaterCatalog      *TheaterCatalogCache
 	sitemap             SitemapObserver
@@ -50,6 +51,7 @@ type HandlerOptions struct {
 	History             HistoryReader
 	HistoryCache        *HistoryCache
 	Activity            ActivityReader
+	Ratings             RatingReader
 	PublicTheaterImages PublicTheaterImageController
 	// TheaterCatalog shares a cache prepared before each schedule publication.
 	TheaterCatalog       *TheaterCatalogCache
@@ -87,6 +89,7 @@ type AdminOptions struct {
 	TheaterImages    TheaterImageController
 	Movies           *enrichment.AdminMovieService
 	Accounts         AdminAccountsLister
+	Ratings          AdminRatingReader
 	Now              func() time.Time
 	Logger           *slog.Logger
 	Metrics          *observability.Metrics
@@ -211,7 +214,7 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	if err != nil {
 		panic(err)
 	}
-	api := &API{schedule: service, admin: newAdminAPI(webOrigin, options.Admin), shortlinks: options.Shortlinks, history: options.History, historyCache: options.HistoryCache, activity: options.Activity, publicTheaterImages: options.PublicTheaterImages, theaterCatalog: options.TheaterCatalog, sitemap: options.Sitemap, origin: webOrigin, openAPI: openAPI}
+	api := &API{schedule: service, admin: newAdminAPI(webOrigin, options.Admin), shortlinks: options.Shortlinks, history: options.History, historyCache: options.HistoryCache, activity: options.Activity, ratings: options.Ratings, publicTheaterImages: options.PublicTheaterImages, theaterCatalog: options.TheaterCatalog, sitemap: options.Sitemap, origin: webOrigin, openAPI: openAPI}
 	clients := newClientIdentifier(options.TrustedProxyCIDRs)
 	authenticator := newInternalServiceAuthenticator(options.InternalSharedSecret)
 	publicExpensiveReads := newTokenBucketLimiter(expensiveReadBurst, expensiveReadRefillRate, expensiveReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
@@ -219,6 +222,10 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	internalExpensiveReads := newTokenBucketLimiter(internalExpensiveReadBurst, internalExpensiveReadRefillRate, internalExpensiveReadIdleHorizon, internalRateLimitClients, options.RateLimitClock)
 	expensiveReads := expensiveReadRateLimit(publicExpensiveReads, internalVisitorReads, internalExpensiveReads, options.Admin.Metrics)
 	options.Admin.Metrics.SetInternalReadLimit(internalExpensiveReadRefillRate)
+	// Read by the browser beside each film page: their own budget keeps them
+	// from using up the one of the screenings.
+	publicRatingReads := newTokenBucketLimiter(expensiveReadBurst, expensiveReadRefillRate, expensiveReadIdleHorizon, maxRateLimitClients, options.RateLimitClock)
+	ratingReads := expensiveReadRateLimit(publicRatingReads, internalVisitorReads, internalExpensiveReads, options.Admin.Metrics)
 	shortlinkCreations := rateLimit(newTokenBucketLimiter(shortlinkCreationBurst, shortlinkCreationRefillRate, shortlinkCreationIdleHorizon, maxRateLimitClients, options.RateLimitClock), func(r *http.Request) string {
 		return requestIdentityFromContext(r.Context()).publicKey
 	})
@@ -270,6 +277,13 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(knownParameters, api.requireCatalog, expensiveReads, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/upcoming", api.upcomingMovies)
 	router.With(knownParameters, expensiveReads, api.refreshMissingMovie, api.requireCatalog, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/{slug}", api.movie)
 	router.With(knownParameters, expensiveReads, api.refreshMissingMovie, api.requireCatalog, publicReadCache(revalidatedPublicRead)).Get("/api/v1/movies/{slug}/showtimes", api.movieShowtimes)
+	// Ratings of other sites: shown on our pages, not given to other clients.
+	router.With(api.requireSitePage, ratingReads, api.requireCatalog, publicReadCache(briefPublicRead)).Get("/api/v1/movies/{slug}/ratings", api.movieRatings)
+	router.With(api.requireSitePage, ratingReads, api.requireSchedule, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/examples", api.ratingExamples)
+	router.With(api.requireSitePage, ratingReads, api.requireCatalog, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/averages", api.ratingAverages)
+	// Same lists as the public routes, whose parameters they take.
+	router.With(api.requireSitePage, api.requireCatalog, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/movies", api.withRatings(api.writeMovies))
+	router.With(api.requireSitePage, api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/ratings/cities/{slug}/programme", api.withRatings(api.writeCityProgramme))
 	router.With(api.requireInternalService, expensiveReads, api.refreshMissingMovie, api.requireCatalog).Get("/api/v1/internal/movies/{slug}/showtimes-bundle", api.movieShowtimesBundle)
 	router.With(knownParameters, api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/search/slot", api.searchSlot)
 	router.With(noStore, api.requireSiteOrigin, shortlinkCreations).Post("/api/v1/shortlinks", api.createShortlink)

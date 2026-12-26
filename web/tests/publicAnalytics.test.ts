@@ -653,6 +653,7 @@ test('catalog changes report filter usage, never the text, genres or directors',
     periode: 'aucune',
     cinemas: 'mes_cinemas',
     speciales: 'non',
+    note: 'toutes',
     tri: 'showtimes_desc',
     resultats: '1-5',
   })
@@ -665,6 +666,7 @@ test('catalog changes report filter usage, never the text, genres or directors',
       allTheaters: true,
       duration: 'long',
       special: 'cine_club',
+      wellRated: true,
       date: '2026-12-12',
       dateTo: '2026-12-14',
     },
@@ -678,6 +680,7 @@ test('catalog changes report filter usage, never the text, genres or directors',
     periode: 'plage',
     cinemas: 'tous',
     speciales: 'cine_club',
+    note: '7.5',
     tri: 'title_asc',
     resultats: 'erreur',
   })
@@ -752,6 +755,7 @@ test('page-bound events carry the page category only when their schema has one',
           periode: 'aucune',
           cinemas: 'mes_cinemas',
           speciales: 'non',
+          note: 'toutes',
           tri: 'title_asc',
           resultats: '0',
         },
@@ -873,6 +877,12 @@ test('only public API reads have a load category', () => {
     'http://[bad',
   ])
     assert.equal(apiLoadResource(url), null, url)
+  assert.equal(apiLoadResource('/api/v1/ratings/movies'), 'films')
+  assert.equal(
+    apiLoadResource('/api/v1/ratings/cities/lille/programme'),
+    'villes',
+  )
+  assert.equal(apiLoadResource('/api/v1/ratings/averages'), null)
   assert.equal(apiLoadResource('/api/v1/movies', 'POST'), null)
   assert.equal(apiLoadResource('/api/v1/movies', 'get'), 'films')
 })

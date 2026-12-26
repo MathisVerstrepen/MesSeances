@@ -147,6 +147,7 @@ onMounted(() =>
           :fallback-marker="movie.movieSlug"
         />
         <WatchedBadge :slug="movie.movieSlug" />
+        <PosterScore :slug="movie.movieSlug" />
       </div>
       <div class="min-w-0 pb-1">
         <h3

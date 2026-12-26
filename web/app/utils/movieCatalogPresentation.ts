@@ -1,4 +1,5 @@
 import type { CatalogMovie, MovieSort } from '~/types/api'
+import type { MovieScore } from '~/types/ratings'
 import { addCalendarDays, isCalendarDate } from './date.ts'
 import { compileMovieTitleSearch } from './movieTitleSearch.ts'
 
@@ -9,6 +10,7 @@ export const movieCatalogSortOptions = [
   { value: 'runtime_asc', label: 'Durée croissante' },
   { value: 'runtime_desc', label: 'Durée décroissante' },
   { value: 'showtimes_desc', label: 'Plus de séances' },
+  { value: 'rating', label: 'Mieux notés' },
 ] as const satisfies readonly { value: MovieSort; label: string }[]
 
 export const movieCatalogSortValues = movieCatalogSortOptions.map(
@@ -55,7 +57,9 @@ export function filterAndSortCatalogMovies(
   movies: readonly CatalogMovie[],
   search: string,
   sort: MovieSort,
+  scores: ReadonlyMap<string, MovieScore | null> = new Map(),
 ): CatalogMovie[] {
+  const rank = (movie: CatalogMovie) => scores.get(movie.slug)?.rank ?? 0
   const query = compileMovieTitleSearch(search)
   const filtered = query.blank()
     ? [...movies]
@@ -84,6 +88,8 @@ export function filterAndSortCatalogMovies(
         (right.showtime_count ?? 0) - (left.showtime_count ?? 0) ||
         compareTitles(left, right)
       )
+    if (sort === 'rating')
+      return rank(right) - rank(left) || compareTitles(left, right)
     return compareTitles(left, right)
   })
 }

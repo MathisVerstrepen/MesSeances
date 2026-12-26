@@ -115,7 +115,7 @@ Do not restore the removed `.field`, `.button-primary` or `.state-panel` soft-st
 
 ## 8. Cards, imagery and dense data
 
-**Movie cards:** reuse `MovieCatalogCard` and `PosterImage`. Posters use a 2:3 frame, strong border, hard shadow and consistent placeholder. Titles remain prominent; compact runtime/count metadata is subordinate. Keep useful poster alternative text and stable image dimensions. Use existing image components rather than creating inconsistent loading/error fallbacks.
+**Movie cards:** reuse `MovieCatalogCard` and `PosterImage`. Posters use a 2:3 frame, strong border, hard shadow and consistent placeholder. Titles remain prominent; compact runtime/count metadata is subordinate. Keep useful poster alternative text and stable image dimensions. The rating of a film is a bare number in the bottom-right corner of the poster (`PosterScore`), without a star, a color scale or an empty state. Use existing image components rather than creating inconsistent loading/error fallbacks.
 
 **Tool cards:** keep one clear action per card, bold borders and restrained offset shadows. Avoid additional internal card shells when a row, divider or heading suffices.
 

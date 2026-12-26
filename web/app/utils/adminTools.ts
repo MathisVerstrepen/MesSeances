@@ -48,6 +48,13 @@ export const ADMIN_TOOLS = [
     menuName: 'Métadonnées des films',
   },
   {
+    key: 'ratings',
+    group: 'Films',
+    path: '/admin/ratings',
+    name: 'Notes des films',
+    menuName: 'Notes des films',
+  },
+  {
     key: 'images',
     group: 'Cinémas',
     path: '/admin/cinemas',
@@ -94,7 +101,7 @@ export function findAdminTools(search: string): AdminTool[] {
   })
 }
 
-/** « 1 » to « 9 » on the home page. */
+/** « 1 » to « 9 » on the home page, then « 0 » for the tenth page. */
 export function adminToolOfDigit(key: string): AdminTool | undefined {
-  return /^[1-9]$/.test(key) ? ADMIN_TOOLS[Number(key) - 1] : undefined
+  return /^\d$/.test(key) ? ADMIN_TOOLS[(Number(key) || 10) - 1] : undefined
 }

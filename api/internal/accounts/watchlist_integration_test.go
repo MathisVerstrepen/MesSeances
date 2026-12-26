@@ -779,7 +779,7 @@ func TestWatchlistSortPersistenceIntegration(t *testing.T) {
 	if _, err = f.service.SaveWatchlistSort(ctx, two.Cookie.Token, "sort_owner", "0", "title_asc"); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("wrong owner accepted", err)
 	}
-	for i, order := range []string{"added_asc", "title_asc", "title_desc", "release_desc", "release_asc", "added_desc"} {
+	for i, order := range []string{"added_asc", "title_asc", "title_desc", "rating_desc", "release_asc", "added_desc"} {
 		view, err = f.service.SaveWatchlistSort(ctx, one.Cookie.Token, "sort_owner", strconv.Itoa(i), order)
 		if err != nil || view.SortOrder != order || view.Revision != strconv.Itoa(i+1) || len(view.Items) != 0 {
 			t.Fatalf("sort %s: %+v %v", order, view, err)

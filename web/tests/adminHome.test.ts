@@ -48,6 +48,7 @@ test('one row per tool, with the numbers of its page', () => {
   })
   assert.deepEqual(numbers('releases'), { 'À examiner': 31 })
   assert.deepEqual(numbers('movies'), { 'Sans affiche': 110, Incomplets: 412 })
+  assert.deepEqual(numbers('ratings'), { Échec: 1, 'À regarder': 1 })
   // 1 800 px is wide enough.
   assert.deepEqual(numbers('images'), {
     'Sans photo': 1107,
@@ -78,6 +79,7 @@ test('the subtitles give the last run, the next one and the last geocoding', () 
   assert.equal(rowOf('sync', summary).subtitle, '12:15 MK2 · puis 16:00')
   assert.equal(rowOf('locations', adminSummary()).subtitle, 'Géocodage 23/12')
   assert.equal(rowOf('releases', adminSummary()).subtitle, 'TMDB 00:32')
+  assert.equal(rowOf('ratings', adminSummary()).subtitle, '06:41 AlloCiné')
   assert.deepEqual(texts('releases'), ['King | 25 déc. · 78 séances'])
 })
 
@@ -112,6 +114,10 @@ test('each item says what waits', () => {
   ])
   assert.deepEqual(texts('movies'), [
     'Le Noël d’Ernest et Célestine | Date, synopsis',
+  ])
+  assert.deepEqual(texts('ratings'), [
+    'Letterboxd | Accès refusé par le site',
+    'UGC | En retard',
   ])
   assert.deepEqual(texts('images'), [
     'Ciné Chaplin | Rive-de-Gier · 437 séances',
@@ -150,6 +156,7 @@ test('links open one record or the list of the number', () => {
     etat: 'sans-seance',
     cinema: 'ticketingcine-EMS0002',
   })
+  assert.deepEqual(item('ratings')?.query, { site: 'letterboxd' })
   for (const row of buildAdminHomeRows(summary, SUMMARY_NOW))
     for (const { to } of [...(row.counts ?? []), ...row.items])
       assert.equal(to.path, row.tool.path)
@@ -188,6 +195,7 @@ test('the menu shows one number per tool, the failures before the rest', () => {
   assert.equal(badge('identities'), '101 à identifier (stock)')
   assert.equal(badge('releases'), '31 à examiner (stock)')
   assert.equal(badge('movies'), '412 incomplets (stock)')
+  assert.equal(badge('ratings'), '1 échec (failed)')
   assert.equal(badge('images'), '1107 sans photo (stock)')
   assert.equal(badge('locations'), '24 sans position (attention)')
   assert.equal(badge('accounts'), null)

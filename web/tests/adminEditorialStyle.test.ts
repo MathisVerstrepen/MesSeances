@@ -92,6 +92,7 @@ test('admin loading and empty states reuse the public editorial state component'
     'movies',
     'accounts',
     'cinemas',
+    'ratings',
     'sync',
     'sync-schedules',
     'theater-locations',

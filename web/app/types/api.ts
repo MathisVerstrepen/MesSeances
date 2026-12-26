@@ -1,3 +1,5 @@
+import type { RatingWeightParams } from './ratings'
+
 export type QueryLanguage = 'ALL' | 'ORIGINAL' | 'VOF' | 'VOSTFR' | 'VF'
 export type ShowtimeLanguage = '' | 'VOSTFR' | 'VF' | 'VO' | 'VF_SME' | 'VFSTF'
 export type ShowtimeFormat =
@@ -65,6 +67,7 @@ export type MovieSort =
   | 'runtime_asc'
   | 'runtime_desc'
   | 'showtimes_desc'
+  | 'rating'
 export type MovieDurationFilter = 'short' | 'medium' | 'long'
 
 export type Language = QueryLanguage
@@ -1438,9 +1441,14 @@ export interface CitiesResponse {
 }
 
 export type CityProgrammeSelection = 'all' | 'new' | 'classics'
-export type CityProgrammeSort = 'showtimes' | 'next' | 'title' | 'cycles'
+export type CityProgrammeSort =
+  | 'showtimes'
+  | 'next'
+  | 'title'
+  | 'cycles'
+  | 'rating'
 
-export interface CityProgrammeQuery {
+export interface CityProgrammeQuery extends RatedListQuery {
   date?: string
   days?: number
   selection?: CityProgrammeSelection
@@ -1661,7 +1669,12 @@ export type MovieCatalogFacets =
   | 'directors'
   | 'genres,directors'
 
-export interface MoviesQuery {
+/** Left out of the public API: the website reads these lists elsewhere. */
+export interface RatedListQuery extends RatingWeightParams {
+  minimum_rating?: number
+}
+
+export interface MoviesQuery extends RatedListQuery {
   currently_screened?: boolean
   screening_summary?: boolean
   include_ended?: boolean
@@ -1926,6 +1939,8 @@ export interface AdminSummaryResponse {
       missing: AdminMovieField[]
     }[]
   } | null
+  /** Only the last run of each site, and no problem. */
+  ratings: AdminRatingsResponse | null
   theater_images: {
     missing: number
     /** Photos of each width: the page decides which are small. */
@@ -1938,6 +1953,73 @@ export interface AdminSummaryResponse {
     last_geocoding_at: string | null
     items: AdminSummaryCinema[]
   } | null
+}
+
+export type AdminRatingSource =
+  | 'allocine'
+  | 'imdb'
+  | 'letterboxd'
+  | 'senscritique'
+  | 'ugc'
+
+/** Films by the status of their last check on a site. */
+export interface AdminRatingFilmCounts {
+  rated: number
+  unrated: number
+  not_found: number
+  mismatch: number
+  failed: number
+}
+
+export type AdminRatingOutcome =
+  | 'succeeded'
+  | 'blocked'
+  | 'mass_loss'
+  | 'repeated_failures'
+  | 'timeout'
+  | 'failed'
+
+export interface AdminRatingRun extends AdminRatingFilmCounts {
+  started_at: string
+  /** Null while running, or after an interruption. */
+  finished_at: string | null
+  outcome: AdminRatingOutcome | null
+  /** Films to read. */
+  total: number
+}
+
+export interface AdminRatingProblem {
+  tmdb_id: number
+  title: string
+  status: 'failed' | 'mismatch' | 'not_found'
+  url: string
+  checked_at: string
+  next_check_at: string
+}
+
+export interface AdminRatingSite {
+  source: AdminRatingSource
+  enabled: boolean
+  running: boolean
+  /** The end of the lease while running. */
+  next_run_at: string | null
+  last_success_at: string | null
+  /** Newest first. */
+  runs: AdminRatingRun[]
+  films: AdminRatingFilmCounts
+  /** Audience ratings, and those with their votes split between the scores. */
+  ratings: number
+  splits: number
+  /** The first ones only: `films` has the numbers. */
+  problems: AdminRatingProblem[]
+}
+
+/** `GET /admin/ratings`. */
+export interface AdminRatingsResponse {
+  generated_at: string
+  /** Screened films known on TMDB. */
+  films: number
+  sources: AdminRatingSite[]
 }
 
 export interface AdminSummaryCinema {

@@ -21,6 +21,7 @@ type catalogGroupedMovie struct {
 	remainingShowtimeCount int
 	next7DaysShowtimeCount int
 	weekShowtimeCount      int
+	ratingRank             float64
 }
 
 type catalogShowtimeCounts struct {
@@ -138,11 +139,18 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		result.AvailableGenres = availableMovieCatalogGenres(grouped)
 	}
 	grouped = filterCatalogMovies(grouped, selectedGenres, query.Duration)
+	grouped = slices.DeleteFunc(grouped, func(movie catalogGroupedMovie) bool { return !query.Ratings.keeps(movie.item) })
 	if !query.OmitDirectorFacet {
 		result.AvailableDirectors = availableMovieCatalogDirectors(view, grouped, selectedDirectors)
 	}
 	grouped = filterCatalogMoviesByDirector(grouped, selectedDirectors)
 	sortMode := normalizeMovieCatalogSort(query.Sort)
+	if query.Ratings != nil && query.Sort == MovieCatalogSortRating {
+		sortMode = MovieCatalogSortRating
+		for i := range grouped {
+			grouped[i].ratingRank = query.Ratings.rank(grouped[i].item)
+		}
+	}
 	sort.Slice(grouped, func(i, j int) bool {
 		left, right := &grouped[i], &grouped[j]
 		// Title searches and director filters list films with showtimes first.
@@ -172,6 +180,10 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		case MovieCatalogSortShowtimesDesc:
 			if left.showtimeCount != right.showtimeCount {
 				return left.showtimeCount > right.showtimeCount
+			}
+		case MovieCatalogSortRating:
+			if left.ratingRank != right.ratingRank {
+				return left.ratingRank > right.ratingRank
 			}
 		}
 		return titleBefore(left.titleKey, left.item.Slug, right.titleKey, right.item.Slug, false)
