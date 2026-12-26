@@ -1509,3 +1509,49 @@ export function releaseCatalog(query, mode = 'populated') {
     total_pages: Math.ceil(weeks.length / 4),
   }
 }
+
+// The few parts of the public API document that /developpeurs reads.
+export const publicApiDocument = {
+  openapi: '3.1.0',
+  info: {
+    description:
+      "Guide.\n\n## Conditions d'utilisation\n\nConditions de fixture.\n\n- Citez `MesSeances`.",
+  },
+  paths: {
+    '/api/v1/theaters': {
+      get: {
+        summary: 'Annuaire des cinémas',
+        tags: ['Cinémas'],
+        parameters: [
+          {
+            name: 'near',
+            in: 'query',
+            required: true,
+            description: 'Point au format `latitude,longitude`.',
+            schema: { type: 'string' },
+          },
+        ],
+        responses: {
+          200: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'array',
+                  items: { $ref: '#/components/schemas/Theater' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  components: {
+    schemas: {
+      Theater: {
+        type: 'object',
+        properties: { id: { type: 'string' }, distance_km: { type: 'number' } },
+      },
+    },
+  },
+}

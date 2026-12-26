@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import { apiChangelog } from '../app/utils/apiChangelog.ts'
+import {
+  apiExampleFilms,
+  apiExamples,
+  apiSnippet,
+  jsonTokens,
+} from '../app/utils/apiExamples.ts'
+import {
+  buildApiReference,
+  type OpenApiDocument,
+} from '../app/utils/apiReference.ts'
+import { apiTextBlocks, apiTextParts } from '../app/utils/apiText.ts'
+import { publicPageCacheRoutes } from '../shared/publicPageCache.ts'
+
+const description = await readFile(
+  new URL('../../api/internal/httpapi/public_openapi.yaml', import.meta.url),
+  'utf8',
+)
+
+const document: OpenApiDocument = {
+  info: {
+    description:
+      "Guide.\n\n## Conditions d'utilisation\n\nL'API est libre :\n\n- un `lien`,\n- un cache.\n\n## Horaires\n\nEn UTC.",
+  },
+  paths: {
+    '/api/v1/openapi.json': {
+      get: { summary: 'Document', tags: ['Méta'], responses: {} },
+    },
+    '/api/v1/theaters/{slug}': {
+      get: {
+        summary: "Fiche d'un cinéma",
+        tags: ['Cinémas'],
+        parameters: [{ $ref: '#/components/parameters/Sort' }],
+        responses: {
+          '200': {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'array',
+                  items: { $ref: '#/components/schemas/Theater' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    '/api/v1/slot': {
+      get: { summary: 'Créneau', tags: ['Séances'], responses: {} },
+    },
+    '/api/v1/other': {
+      get: { summary: 'Autre', tags: ['Nouveau'], responses: {} },
+    },
+  },
+  components: {
+    parameters: {
+      Sort: {
+        name: 'sort',
+        required: true,
+        description: 'Ordre avec `next`.',
+        schema: { type: 'string', enum: ['title', 'next'], default: 'title' },
+      },
+    },
+    schemas: {
+      Theater: { type: 'object', properties: { id: {}, name: {} } },
+    },
+  },
+}
+
+test('the reference keeps the public routes, grouped and resolved', () => {
+  const { groups } = buildApiReference(document)
+  assert.deepEqual(
+    groups.map(({ name, routes }) => [name, routes.map(({ path }) => path)]),
+    [
+      ['Séances', ['/slot']],
+      ['Cinémas', ['/theaters/{slug}']],
+      ['Nouveau', ['/other']],
+    ],
+  )
+  assert.deepEqual(groups[1]!.routes[0], {
+    id: 'route-theaters-slug',
+    path: '/theaters/{slug}',
+    summary: 'Fiche d’un cinéma',
+    description: [],
+    parameters: [
+      {
+        name: 'sort',
+        type: 'choix',
+        required: true,
+        description: [
+          { text: 'Ordre avec ', code: false },
+          { text: 'next', code: true },
+          { text: '.', code: false },
+        ],
+        values: ['title', 'next'],
+        defaultValue: 'title',
+      },
+    ],
+    list: true,
+    fields: ['id', 'name'],
+  })
+})
+
+test('the full terms come from their own section of the description', () => {
+  assert.deepEqual(buildApiReference(document).terms, [
+    {
+      kind: 'paragraph',
+      parts: [{ text: 'L’API est libre :', code: false }],
+    },
+    {
+      kind: 'list',
+      items: [
+        [
+          { text: 'un ', code: false },
+          { text: 'lien', code: true },
+          { text: ',', code: false },
+        ],
+        [{ text: 'un cache.', code: false }],
+      ],
+    },
+  ])
+  // The page looks the section and the groups up by these names.
+  assert.match(description, /^ {4}## Conditions d'utilisation$/m)
+  for (const tag of ['Séances', 'Films', 'Cinémas', 'Méta'])
+    assert.ok(description.includes(`tags: [${tag}]`), tag)
+})
+
+test('an unknown reference fails instead of showing an empty route', () => {
+  assert.throws(
+    () =>
+      buildApiReference({
+        ...document,
+        components: { ...document.components, parameters: {} },
+      }),
+    /Unknown API parameter/,
+  )
+})
+
+test('API text keeps apostrophes as typed inside code only', () => {
+  assert.deepEqual(apiTextParts("l'id `'a'`"), [
+    { text: 'l’id ', code: false },
+    { text: "'a'", code: true },
+  ])
+  assert.deepEqual(apiTextBlocks('  \n\n '), [])
+})
+
+test('examples skip films without TMDB id and the film example without films', () => {
+  assert.deepEqual(
+    apiExamples('2026-12-27', apiExampleFilms([])).map(({ id }) => id),
+    ['city', 'nearby', 'slot'],
+  )
+  const examples = apiExamples('2026-12-27', [{ tmdbId: 12, title: 'Un film' }])
+  assert.deepEqual(examples[2]!.options, [
+    {
+      label: 'Un film',
+      path: '/api/v1/movies/tmdb-film-12/showtimes?city=lille&date=2026-12-27',
+    },
+  ])
+})
+
+test('each language asks for the same address', () => {
+  const site = 'https://site.test'
+  const path = '/api/v1/theaters?near=50.637,3.064&radius_km=5'
+  assert.ok(apiSnippet(site, path, 'curl').includes(`'${site}${path}'`))
+  assert.ok(apiSnippet(site, path, 'JavaScript').includes(`'${site}${path}'`))
+  const python = apiSnippet(site, path, 'Python')
+  assert.ok(python.includes(`'${site}/api/v1/theaters'`))
+  assert.ok(python.includes("        'near': '50.637,3.064',\n"))
+  for (const language of ['curl', 'JavaScript', 'Python'] as const)
+    assert.ok(apiSnippet(site, path, language).includes('MonSite/1.0'))
+})
+
+test('coloured JSON reads back as the same text', () => {
+  const json = '{\n  "a": "b: 1",\n  "n": -1.5,\n  "ok": true\n}'
+  const tokens = jsonTokens(json)
+  assert.equal(tokens.map(({ text }) => text).join(''), json)
+  assert.deepEqual(
+    tokens.filter(({ kind }) => kind !== 'plain'),
+    [
+      { text: '"a"', kind: 'key' },
+      { text: '"b: 1"', kind: 'string' },
+      { text: '"n"', kind: 'key' },
+      { text: '-1.5', kind: 'number' },
+      { text: '"ok"', kind: 'key' },
+    ],
+  )
+})
+
+test('changelog entries are dated once each, newest first', () => {
+  const dates = apiChangelog.map(({ date }) => date)
+  assert.deepEqual(dates, [...new Set(dates)].sort().reverse())
+  for (const { date, changes } of apiChangelog) {
+    assert.equal(new Date(date).toISOString().slice(0, 10), date)
+    assert.ok(changes.length > 0)
+    for (const change of changes)
+      assert.equal(change.split('`').length % 2, 1, change)
+  }
+})
+
+test('the developer page is cached and in the sitemap', async () => {
+  assert.ok(publicPageCacheRoutes.includes('/developpeurs'))
+  const sitemap = await readFile(
+    new URL('../server/routes/sitemaps/articles.xml.ts', import.meta.url),
+    'utf8',
+  )
+  assert.ok(sitemap.includes('/developpeurs'))
+})

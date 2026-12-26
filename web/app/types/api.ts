@@ -1666,6 +1666,8 @@ export interface MoviesQuery {
   screening_summary?: boolean
   include_ended?: boolean
   theaters?: string
+  /** `latitude,longitude`: only films shown around it. */
+  near?: string
   search?: string
   genres?: string
   directors?: string
