@@ -33,7 +33,15 @@ type SESSender struct {
 
 func (s *SESSender) Send(ctx context.Context, m Message) error {
 	from := (&mail.Address{Name: s.FromName, Address: s.From}).String()
-	message := &types.Message{Subject: content(m.Subject), Body: &types.Body{Text: content(m.Text), Html: content(m.HTML)}}
+	message := &types.Message{Subject: content(m.Subject), Body: &types.Body{Text: content(m.Text)}}
+	// An empty HTML part would hide the text in mail clients.
+	if m.HTML != "" {
+		message.Body.Html = content(m.HTML)
+	}
+	var replyTo []string
+	if m.ReplyTo != "" {
+		replyTo = []string{m.ReplyTo}
+	}
 	if m.UnsubscribeURL != "" {
 		if !strings.HasPrefix(m.UnsubscribeURL, "https://") && !strings.HasPrefix(m.UnsubscribeURL, "http://localhost") || strings.ContainsAny(m.UnsubscribeURL, "<>\r\n ") {
 			return ErrRejected
@@ -45,8 +53,8 @@ func (s *SESSender) Send(ctx context.Context, m Message) error {
 	}
 	_, err := s.Client.SendEmail(ctx, &sesv2.SendEmailInput{
 		FromEmailAddress: aws.String(from), FromEmailAddressIdentityArn: aws.String(s.IdentityARN), ConfigurationSetName: aws.String(s.ConfigurationSet),
-		Destination: &types.Destination{ToAddresses: []string{m.Recipient}},
-		Content:     &types.EmailContent{Simple: message},
+		Destination: &types.Destination{ToAddresses: []string{m.Recipient}}, ReplyToAddresses: replyTo,
+		Content: &types.EmailContent{Simple: message},
 	}, func(o *sesv2.Options) { o.RetryMaxAttempts = 1 })
 	return sendError(err)
 }

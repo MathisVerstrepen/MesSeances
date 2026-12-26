@@ -72,6 +72,7 @@ Lecture seule, requêtes \`GET\` sans authentification, réponses \`application/
 - [Guide complet](${url('/llms-full.txt')}): ce guide, la liste de toutes les villes et cinémas avec leurs slugs, et les films les plus programmés.
 - [Guide en HTML](${url('/agents')}): ce guide sous forme de page web, pour les outils qui ne lisent pas le texte brut.
 - [Plan du site](${url('/sitemap.xml')}): index des sitemaps films, cinémas, villes et articles.
+- [Contact](${url('/contact')})
 - [Mentions légales](${url('/mentions-legales')})
 - [Politique de confidentialité](${url('/confidentialite')})
 `

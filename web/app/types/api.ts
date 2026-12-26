@@ -457,6 +457,13 @@ export interface ApiErrorResponse {
   }
 }
 
+export interface ContactMessageRequest {
+  email: string
+  message: string
+  /** Hidden from people; a value marks the sender as a bot. */
+  website: string
+}
+
 export interface ShortLinkResponse {
   code: string
   target: string

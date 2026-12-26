@@ -30,6 +30,7 @@ var undocumentedPublicRoutes = map[string]string{
 	"get /api/v1/sitemap-data":                                                     "internal service only: feeds the cached sitemaps; very large snapshot",
 	"post /api/v1/shortlinks":                                                      "restricted to the site origin",
 	"get /api/v1/shortlinks/{code}":                                                "resolves share links for the site",
+	"post /api/v1/contact":                                                         "restricted to the site origin",
 	"post /api/v1/notifications/unsubscribe":                                       "one-click unsubscribe from account notification emails",
 }
 
