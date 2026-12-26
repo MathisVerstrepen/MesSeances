@@ -98,7 +98,7 @@ func (s *PostgresStore) Save(ctx context.Context, expected *Location, location L
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO theater_locations (provider,provider_theater_id,latitude,longitude,source,matched_label,match_score,address_hash,status,updated_at,candidate_latitude,candidate_longitude,candidate_postal_code,candidate_city,candidate_type)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
-ON CONFLICT (provider,provider_theater_id) DO UPDATE SET latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,source=EXCLUDED.source,matched_label=EXCLUDED.matched_label,match_score=EXCLUDED.match_score,address_hash=EXCLUDED.address_hash,status=EXCLUDED.status,updated_at=EXCLUDED.updated_at,candidate_latitude=EXCLUDED.candidate_latitude,candidate_longitude=EXCLUDED.candidate_longitude,candidate_postal_code=EXCLUDED.candidate_postal_code,candidate_city=EXCLUDED.candidate_city,candidate_type=EXCLUDED.candidate_type`, location.Provider, location.ProviderTheaterID, latitude, longitude, location.Source, label, score, hash, string(location.Status), location.UpdatedAt, candidateLatitude, candidateLongitude, candidatePostalCode, candidateCity, candidateType)
+ON CONFLICT (provider,provider_theater_id) DO UPDATE SET latitude=EXCLUDED.latitude,longitude=EXCLUDED.longitude,source=EXCLUDED.source,matched_label=EXCLUDED.matched_label,match_score=EXCLUDED.match_score,address_hash=EXCLUDED.address_hash,status=EXCLUDED.status,updated_at=EXCLUDED.updated_at,candidate_latitude=EXCLUDED.candidate_latitude,candidate_longitude=EXCLUDED.candidate_longitude,candidate_postal_code=EXCLUDED.candidate_postal_code,candidate_city=EXCLUDED.candidate_city,candidate_type=EXCLUDED.candidate_type,manual_origin=NULL,verified_at=NULL`, location.Provider, location.ProviderTheaterID, latitude, longitude, location.Source, label, score, hash, string(location.Status), location.UpdatedAt, candidateLatitude, candidateLongitude, candidatePostalCode, candidateCity, candidateType)
 	if err != nil {
 		return false, fmt.Errorf("write theater location failed")
 	}
@@ -109,6 +109,21 @@ ON CONFLICT (provider,provider_theater_id) DO UPDATE SET latitude=EXCLUDED.latit
 		return false, fmt.Errorf("commit theater location write failed")
 	}
 	return true, nil
+}
+
+// KeepManualAddresses records the address of manual positions that have none.
+// Neither the position nor its update time changes.
+func (s *PostgresStore) KeepManualAddresses(ctx context.Context, locations []Location) error {
+	providers, theaterIDs, hashes := make([]string, len(locations)), make([]string, len(locations)), make([]string, len(locations))
+	for index, location := range locations {
+		providers[index], theaterIDs[index], hashes[index] = location.Provider, location.ProviderTheaterID, location.AddressHash
+	}
+	if _, err := s.pool.Exec(ctx, `UPDATE theater_locations l SET address_hash=known.hash
+		FROM unnest($1::text[],$2::text[],$3::text[]) AS known(provider,theater_id,hash)
+		WHERE l.provider=known.provider AND l.provider_theater_id=known.theater_id AND l.status='manual' AND l.address_hash IS NULL`, providers, theaterIDs, hashes); err != nil {
+		return fmt.Errorf("write manual theater addresses failed")
+	}
+	return nil
 }
 
 func suggestionValues(suggestion *CandidateSuggestion) (latitude, longitude, postalCode, city, candidateType any) {

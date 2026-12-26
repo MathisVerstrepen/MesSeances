@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [128_grand_rex_programme_page.sql](128_grand_rex_programme_page.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [129_theater_location_trace.sql](129_theater_location_trace.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -582,21 +582,26 @@ Primary key: `(provider, provider_theater_id)`. No FK to generation-scoped theat
 | `source` | `varchar(32)` | `ign` or `manual`, coupled to status |
 | `matched_label` | `text` | Nullable; nonblank when required |
 | `match_score` | `double precision` | Nullable; between 0 and 1 when present |
-| `address_hash` | `char(64)` | Nullable; IGN check uses `^[a-f0-9]{64}$`; manual rows require null |
+| `address_hash` | `char(64)` | Nullable; `^[a-f0-9]{64}$` when present. For a manual row, the address the position was chosen or confirmed for |
 | `status` | `varchar(32)` | `matched`, `ambiguous`, `not_found`, or `manual` |
 | `updated_at` | `timestamptz` | Update timestamp |
 | `candidate_latitude`, `candidate_longitude` | `double precision` | Nullable pair; same coordinate bounds |
 | `candidate_postal_code`, `candidate_city`, `candidate_type` | `text` | Nullable; nonblank if present |
+| `manual_origin` | `varchar(16)` | Nullable; manual rows only: `ign` (address found by IGN) or `point` (chosen by a person) |
+| `verified_at` | `timestamptz` | Nullable; last time a person chose or confirmed the position; requires coordinates |
 
 - IGN rows use `matched`, `ambiguous`, or `not_found`; manual rows use `manual`.
 - Resolved coordinates are present exactly for `matched` or `manual`, and both coordinates are null otherwise.
 - `matched` and `ambiguous` require a nonblank `matched_label` and nonnull score; `not_found` and `manual` require both to be null.
 - Candidate fields may be populated only for `ambiguous`; none is mandatory even then.
 - The IGN hash pattern check does not explicitly require a nonnull hash, so SQL null is accepted.
+- The site uses a manual position whatever its hash, and a `matched` one only when its hash is that of the current address.
 
-Migration 121 moves the manual location of the Cinéville cinema of Lorient (`cineville` `693`), saved in Vannes, to Lorient and advances `theater_location_state`. Only that exact wrong position is replaced; the admin cannot edit a manual location.
+Migration 129 adds `manual_origin` and `verified_at`, and lets manual rows keep an `address_hash`. Existing manual rows are not changed: their positions stay public, a null hash is never read as a changed address, and the first geocoding check records their current address as reference, without touching `updated_at` or `theater_location_state`.
 
-Migration 125 removes the space from the stored postal codes of two Véo cinemas (`veo` `P6864` and `G0699`), replaces the `address_hash` of their IGN locations to match and advances `theater_location_state`. Without the new hash their positions would be ignored, and geocoding runs skip `matched` rows. Any other hash is left untouched.
+Migration 121 moves the manual location of the Cinéville cinema of Lorient (`cineville` `693`), saved in Vannes, to Lorient and advances `theater_location_state`. Only that exact wrong position is replaced; the admin could not edit a manual location at the time.
+
+Migration 125 removes the space from the stored postal codes of two Véo cinemas (`veo` `P6864` and `G0699`), replaces the `address_hash` of their IGN locations to match and advances `theater_location_state`. Without the new hash their positions would be ignored, and geocoding runs skipped `matched` rows at the time. Any other hash is left untouched.
 
 ### `theater_geocoding_runs`
 
