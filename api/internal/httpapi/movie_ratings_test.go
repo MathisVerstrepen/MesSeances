@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +16,8 @@ import (
 type fakeRatingReader struct {
 	film int64
 	err  error
+
+	index ratings.Index
 }
 
 func (f *fakeRatingReader) Movie(_ context.Context, tmdbID int64) ([]ratings.Published, error) {
@@ -25,6 +28,10 @@ func (f *fakeRatingReader) Movie(_ context.Context, tmdbID int64) ([]ratings.Pub
 
 func (f *fakeRatingReader) Examples(context.Context, time.Time) ([]ratings.Example, error) {
 	return []ratings.Example{{TMDBID: 99}, {TMDBID: 42, Ratings: []ratings.Published{}}}, f.err
+}
+
+func (f *fakeRatingReader) Index(context.Context, time.Time) (ratings.Index, error) {
+	return f.index, f.err
 }
 
 func TestMovieRatingsHTTP(t *testing.T) {
@@ -56,7 +63,25 @@ func TestMovieRatingsHTTP(t *testing.T) {
 	check("/api/v1/movies/film-2/ratings", 200, `{"ratings":[]}`)
 	check("/api/v1/movies/film-9/ratings", 404, "")
 	check("/api/v1/ratings/examples", 200, example)
+	check("/api/v1/ratings/averages?movies=film-1,film-2,film-9", 200, `{"movies":{}}`)
+	reader.index = ratings.Index{}
+	reader.index.Add(42, "imdb", ratings.Audience, 8.4, 10, 1_000_000)
+	reader.index.Add(42, "ugc", ratings.Audience, 4.8, 5, 1_000_000)
+	const averages = "/api/v1/ratings/averages?movies=film-1,film-2"
+	check(averages, 200, `{"movies":{"film-1":{"average":9,"rank":7.914}}}`)
+	check(averages+"&ignored=ugc", 200, `{"movies":{"film-1":{"average":8.4,"rank":7.555}}}`)
+	check("/api/v1/ratings/averages", 400, "")
+	check("/api/v1/ratings/averages?movies=film-1"+strings.Repeat(",film-1", 100), 400, "")
+	check("/api/v1/ratings/averages?movies=film-1&double=metacritic", 400, "")
+	check("/api/v1/ratings/movies?sort=rating&include_ended=true&minimum_rating=7.5&half=ugc", 200, "")
+	check("/api/v1/ratings/movies?minimum_rating=NaN", 400, "")
+	check("/api/v1/ratings/movies?minimum_rating=11", 400, "")
+	check("/api/v1/ratings/movies?ignored=ugc,ugc", 400, "")
+	check("/api/v1/ratings/cities/lille/programme?sort=rating", 404, "")
+	check("/api/v1/cities/lille/programme?sort=rating", 400, "")
 	reader.err = errors.New("unavailable")
+	check("/api/v1/ratings/averages?movies=film-1", 503, "")
+	check("/api/v1/ratings/movies", 503, "")
 	check("/api/v1/movies/film-1/ratings", 503, "")
 	check("/api/v1/ratings/examples", 503, "")
 }

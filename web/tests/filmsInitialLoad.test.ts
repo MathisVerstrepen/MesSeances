@@ -6,11 +6,13 @@ import ts from 'typescript'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import type { Ref, WatchStopHandle } from 'vue'
 import type { MoviesQuery } from '../app/types/api.ts'
+import type { RatingWeightParams } from '../app/types/ratings.ts'
 import type { CatalogChange } from '../app/utils/publicAnalytics.ts'
 import * as dates from '../app/utils/date.ts'
 import * as filters from '../app/utils/movieCatalogFilters.ts'
 import * as presentation from '../app/utils/movieCatalogPresentation.ts'
 import * as queries from '../app/utils/routeQuery.ts'
+import * as ratings from '../app/utils/movieRatings.ts'
 import { serializeJsonLd } from '../app/utils/jsonLd.ts'
 import { absoluteSiteUrl } from '../app/utils/siteUrl.ts'
 
@@ -19,7 +21,7 @@ type Catalog = {
   items: { slug: string; showtime_count?: number }[]
 }
 type InitialState = {
-  kind: 'success' | 'upstream-error'
+  kind: 'success' | 'waiting' | 'upstream-error'
   catalog: Catalog | null
   errorMessage: string
 }
@@ -61,6 +63,7 @@ async function fixture(
     initialize?: () => Promise<void>
     retrySynchronization?: () => Promise<void>
     theaterIds?: string[]
+    weights?: Ref<RatingWeightParams | null>
     catalog?: (query: MoviesQuery) => Catalog | Promise<Catalog>
   } = {},
 ) {
@@ -88,7 +91,14 @@ async function fixture(
       await options.retrySynchronization?.()
     },
   }
+  const weights = options.weights ?? ref({})
   const bindings = {
+    // Null until the browser knows the weights of the account.
+    useRatedView: (rated: () => boolean) => ({
+      ready: computed(() => !server && weights.value !== null),
+      params: computed(() => (rated() && !server ? weights.value : null)),
+    }),
+    ...ratings,
     useWatchedCatalog: () => ({
       key: ref('public'),
       blocked: ref(false),
@@ -297,6 +307,34 @@ test('films client navigation preserves explicit all-theater search and route fi
     },
   ])
   assert.equal(client.page.pending.value, false)
+})
+
+test('films by rating leave the server HTML and wait for the weights', async (t) => {
+  const query = { sort: 'rating', rating: '7.5' }
+  const ssr = await fixture({ server: true, query })
+  t.after(ssr.dispose)
+  assert.equal(ssr.requests.length, 0)
+  assert.equal(ssr.event.status, 200)
+  assert.equal(ssr.page.catalog.value, null)
+  assert.equal(ssr.page.pending.value, true)
+  assert.equal(ssr.page.isIndexable.value, false)
+
+  const weights = ref<RatingWeightParams | null>(null)
+  const client = await fixture({ payload: ssr.payload, query, weights })
+  t.after(client.dispose)
+  await client.mount()
+  assert.equal(client.requests.length, 0)
+  assert.equal(client.page.pending.value, true)
+  weights.value = { ignored: 'ugc' }
+  await nextTick()
+  assert.equal(client.requests.length, 1)
+  assert.equal(client.requests[0]!.sort, 'rating')
+  assert.equal(client.requests[0]!.minimum_rating, 7.5)
+  assert.equal(client.requests[0]!.ignored, 'ugc')
+  // Back to a list the weights do not change.
+  await client.navigate({})
+  assert.equal(client.requests.at(-1)!.ignored, undefined)
+  assert.equal(client.requests.at(-1)!.minimum_rating, undefined)
 })
 
 test('films director filter includes films without showtimes', async (t) => {

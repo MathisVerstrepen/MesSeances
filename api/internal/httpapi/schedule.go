@@ -167,6 +167,10 @@ func (api *API) city(w http.ResponseWriter, r *http.Request) {
 
 // cityProgramme lists the films of a city by film, over one or several days.
 func (api *API) cityProgramme(w http.ResponseWriter, r *http.Request) {
+	api.writeCityProgramme(w, r, nil)
+}
+
+func (api *API) writeCityProgramme(w http.ResponseWriter, r *http.Request, movieRatings *schedule.MovieRatings) {
 	query := r.URL.Query()
 	programme := schedule.CityProgrammeQuery{
 		Slug:          chi.URLParam(r, "slug"),
@@ -179,6 +183,7 @@ func (api *API) cityProgramme(w http.ResponseWriter, r *http.Request) {
 		ExcludedTypes: parseCSVQuery(query, "exclude_types"),
 		Sort:          schedule.CityProgrammeSort(query.Get("sort")),
 		Movie:         query.Get("movie"),
+		Ratings:       movieRatings,
 	}
 	for name, target := range map[string]*int{"days": &programme.Days, "limit": &programme.Limit} {
 		if !query.Has(name) {
@@ -200,6 +205,10 @@ func (api *API) cityProgramme(w http.ResponseWriter, r *http.Request) {
 }
 
 func (api *API) movies(w http.ResponseWriter, r *http.Request) {
+	api.writeMovies(w, r, nil)
+}
+
+func (api *API) writeMovies(w http.ResponseWriter, r *http.Request, movieRatings *schedule.MovieRatings) {
 	query := r.URL.Query()
 	screeningSummary := false
 	if query.Has("screening_summary") {
@@ -277,6 +286,7 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 		PageSize:           pageSize,
 		OmitGenreFacet:     omitGenres,
 		OmitDirectorFacet:  omitDirectors,
+		Ratings:            movieRatings,
 	})
 	if errors.Is(err, schedule.ErrNoCompleteSnapshot) {
 		w.Header().Set("Cache-Control", "no-store")

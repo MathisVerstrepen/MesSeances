@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { createSSRApp, ref } from 'vue'
 import { renderToString } from '@vue/server-renderer'
@@ -92,6 +93,36 @@ test('the weights change the average, not the default one', () => {
   assert.equal(none.average, null)
   assert.equal(none.custom, true)
   assert.equal(none.counted.length, 0)
+})
+
+// The API computes the averages of the lists: api/internal/ratings.
+test('the average is the one of the API', async () => {
+  // SAFETY: a checked-in fixture, which the API tests read too.
+  const cases = JSON.parse(
+    await readFile(
+      new URL('./fixtures/rating-averages.json', import.meta.url),
+      'utf8',
+    ),
+  ) as {
+    name: string
+    ratings: Pick<MovieRating, 'key' | 'kind' | 'score' | 'scale' | 'count'>[]
+    weights: Pick<AccountRatingWeights, 'ignored' | 'half' | 'double'>
+    average: number | null
+  }[]
+  for (const { name, ratings, weights: lists, average } of cases) {
+    const chosen: Partial<RatingWeights> = {}
+    for (const weight of ['ignored', 'half', 'double'] as const)
+      for (const key of lists[weight]) chosen[key] = weight
+    const summary = summarizeRatings(
+      ratings.map((value) => ({ ...value, url: '', observed_at: '' })),
+      weights(chosen),
+    )
+    assert.equal(
+      formatAverage(summary?.average ?? null),
+      formatAverage(average),
+      name,
+    )
+  }
 })
 
 test('a rating with too few votes is listed without counting', () => {

@@ -1,4 +1,8 @@
-import type { RatingWeight, RatingWeights } from '~/types/ratings'
+import type {
+  RatingWeight,
+  RatingWeightParams,
+  RatingWeights,
+} from '~/types/ratings'
 import { createAccountSnapshot } from '~/composables/useAccountSnapshot'
 import { defaultRatingWeights, ratingKeys } from '~/utils/movieRatings'
 
@@ -48,7 +52,21 @@ function createRatingWeights() {
       double: chosen('double'),
     }))
   }
+  /** The weights as the API reads them, without the empty lists. */
+  const params = computed<RatingWeightParams>(() => {
+    const list = (weight: RatingWeight) =>
+      ratingKeys.filter((key) => weights.value[key] === weight).join(',') ||
+      undefined
+    return {
+      ignored: list('ignored'),
+      half: list('half'),
+      double: list('double'),
+    }
+  })
+  const paramsKey = computed(() => JSON.stringify(params.value))
   return {
+    params,
+    paramsKey,
     owner: store.owner,
     ready: store.ready,
     editable: store.editable,

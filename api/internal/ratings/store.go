@@ -3,6 +3,7 @@ package ratings
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -10,7 +11,13 @@ import (
 )
 
 // Store keeps the ratings, the last check of each film and the runs planned.
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool *pgxpool.Pool
+
+	indexLock sync.Mutex
+	index     Index
+	indexedAt time.Time
+}
 
 // claim reserves a due run for this replica until the lease ends, so an
 // interrupted run starts again soon and resumes with the films still due.

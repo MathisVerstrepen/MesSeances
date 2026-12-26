@@ -16,6 +16,7 @@ import {
   compactRuntime,
   filmLinkTheaters,
   movieFacts,
+  isRatedCityView,
   parseCityView,
   periodDates,
   periodLabel,
@@ -98,6 +99,7 @@ test('a city opens on every film of the week, and keeps a chosen day in its addr
     theaters: [],
     language: 'ALL',
     hours: '',
+    wellRated: false,
     sort: 'showtimes',
     page: 1,
   })
@@ -132,6 +134,7 @@ test('every view reads back from its address and keeps foreign parameters', () =
     theaters: ['ugc-25', 'mk2-1'],
     language: 'VOSTFR',
     hours: 'soir',
+    wellRated: true,
     sort: 'title',
     page: 3,
   } as const
@@ -145,6 +148,7 @@ test('every view reads back from its address and keeps foreign parameters', () =
     theaters: 'ugc-25,mk2-1',
     language: 'VOSTFR',
     hours: 'soir',
+    rating: '7.5',
     sort: 'title',
     page: '3',
   })
@@ -195,6 +199,28 @@ test('filters reach the API, for the list and for one opened film', () => {
   assert.equal(list.limit, 80)
   // Hiding watched films happens in the page, which then needs them all.
   assert.equal(cityProgrammeParams(view, '', true).limit, 400)
+})
+
+test('a view by rating waits for the weights to ask for it', () => {
+  const view = parseCityView({ sort: 'rating', rating: '7.5' })
+  assert.equal(isRatedCityView(view), true)
+  assert.equal(isRatedCityView(parseCityView({})), false)
+  const waiting = cityProgrammeParams(view, '')
+  assert.equal(waiting.sort, 'showtimes')
+  assert.equal(waiting.minimum_rating, undefined)
+  const weights = { ignored: 'ugc' }
+  const rated = cityProgrammeParams(view, '', false, weights)
+  assert.equal(rated.sort, 'rating')
+  assert.equal(rated.minimum_rating, 7.5)
+  assert.equal(rated.ignored, 'ugc')
+  // The public list takes no weights.
+  assert.equal(
+    cityProgrammeParams(parseCityView({}), '', false, weights).ignored,
+    undefined,
+  )
+  const small = { compact: false, upcoming_movie_count: 2 }
+  assert.equal(showsCityControls(small, parseCityView({})), false)
+  assert.equal(showsCityControls(small, view), true)
 })
 
 test('small cities keep the simple layout for a day of every film', () => {

@@ -1961,6 +1961,11 @@ async function pageFixture() {
         nextTick,
         useWatchlist: () => f.list,
         useWatchlistScreenings: () => ({}),
+        useMovieScores: () => ({
+          known: ref(new Map()),
+          state: () => 'ready',
+          request: () => {},
+        }),
         useAccountSession: () => f.account,
         useHead: () => {},
         definePageMeta: () => {},

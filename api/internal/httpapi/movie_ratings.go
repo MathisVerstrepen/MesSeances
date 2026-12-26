@@ -3,11 +3,13 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"messeances/api/internal/ratings"
+	"messeances/api/internal/schedule"
 )
 
 // RatingReader reads the ratings other sites give to films. They are shown on
@@ -15,6 +17,7 @@ import (
 type RatingReader interface {
 	Movie(ctx context.Context, tmdbID int64) ([]ratings.Published, error)
 	Examples(ctx context.Context, now time.Time) ([]ratings.Example, error)
+	Index(ctx context.Context, now time.Time) (ratings.Index, error)
 }
 
 type movieRatingsResponse struct {
@@ -71,6 +74,87 @@ func (api *API) ratingExamples(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, response)
+}
+
+const (
+	maxAverageMovies = 100
+	// The weights of the account, as comma-separated lists of ratings.
+	ignoredRatingsKey = "ignored"
+	halfRatingsKey    = "half"
+	doubleRatingsKey  = "double"
+	minimumRatingKey  = "minimum_rating"
+)
+
+// movieScores reads the weights of the request and gives the score of any film,
+// or nil after writing an error.
+func (api *API) movieScores(w http.ResponseWriter, r *http.Request) func(tmdbID int64) (ratings.Score, bool) {
+	query := r.URL.Query()
+	weights := ratings.Weights{Ignored: splitAccountList(query.Get(ignoredRatingsKey)), Half: splitAccountList(query.Get(halfRatingsKey)), Double: splitAccountList(query.Get(doubleRatingsKey))}
+	if !weights.Valid() {
+		writeError(w, http.StatusBadRequest, "invalid_query", "Les poids des notes sont invalides.")
+		return nil
+	}
+	if api.ratings == nil {
+		return ratings.Index{}.Scores(weights)
+	}
+	index, err := api.ratings.Index(r.Context(), time.Now())
+	if err != nil {
+		writeRatingsUnavailable(w)
+		return nil
+	}
+	return index.Scores(weights)
+}
+
+// ratingAverages gives the scores of the films a page shows. The films without
+// one are absent.
+func (api *API) ratingAverages(w http.ResponseWriter, r *http.Request) {
+	slugs := parseCSVQuery(r.URL.Query(), "movies")
+	if len(slugs) == 0 || len(slugs) > maxAverageMovies {
+		writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre movies doit contenir entre 1 et 100 films.")
+		return
+	}
+	scores := api.movieScores(w, r)
+	if scores == nil {
+		return
+	}
+	ids, err := api.schedule.MovieTMDBIDs(slugs)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	response := struct {
+		Movies map[string]ratings.Score `json:"movies"`
+	}{Movies: make(map[string]ratings.Score, len(ids))}
+	for slug, id := range ids {
+		if score, rated := scores(id); rated {
+			response.Movies[slug] = score
+		}
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+// withRatings serves a film list that can be sorted by rating, or limited to
+// the best rated films.
+func (api *API) withRatings(write func(http.ResponseWriter, *http.Request, *schedule.MovieRatings)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		minimum := 0.0
+		if query := r.URL.Query(); query.Has(minimumRatingKey) {
+			value, err := strconv.ParseFloat(query.Get(minimumRatingKey), 64)
+			if err != nil || !(value > 0 && value <= 10) {
+				writeError(w, http.StatusBadRequest, "invalid_query", "Le paramètre minimum_rating doit être compris entre 0 et 10.")
+				return
+			}
+			minimum = value
+		}
+		scores := api.movieScores(w, r)
+		if scores == nil {
+			return
+		}
+		write(w, r, &schedule.MovieRatings{Minimum: minimum, Of: func(tmdbID int64) (average, rank float64, rated bool) {
+			score, rated := scores(tmdbID)
+			return score.Average, score.Rank, rated
+		}})
+	}
 }
 
 func writeRatingsUnavailable(w http.ResponseWriter) {

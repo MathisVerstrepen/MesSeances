@@ -549,6 +549,8 @@ const mock = createServer((request, response) => {
     // No film has ratings unless a test gives some.
     if (/^\/api\/v1\/movies\/[^/]+\/ratings$/.test(path))
       return json(response, { ratings: [] })
+    if (path === '/api/v1/ratings/averages')
+      return json(response, { movies: {} })
     if (path === '/api/v1/ratings/examples')
       return json(response, { movies: [] })
     if (path === '/api/v1/account/theater-follows') {

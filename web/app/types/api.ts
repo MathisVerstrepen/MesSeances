@@ -1,3 +1,5 @@
+import type { RatingWeightParams } from './ratings'
+
 export type QueryLanguage = 'ALL' | 'ORIGINAL' | 'VOF' | 'VOSTFR' | 'VF'
 export type ShowtimeLanguage = '' | 'VOSTFR' | 'VF' | 'VO' | 'VF_SME' | 'VFSTF'
 export type ShowtimeFormat =
@@ -65,6 +67,7 @@ export type MovieSort =
   | 'runtime_asc'
   | 'runtime_desc'
   | 'showtimes_desc'
+  | 'rating'
 export type MovieDurationFilter = 'short' | 'medium' | 'long'
 
 export type Language = QueryLanguage
@@ -1438,9 +1441,14 @@ export interface CitiesResponse {
 }
 
 export type CityProgrammeSelection = 'all' | 'new' | 'classics'
-export type CityProgrammeSort = 'showtimes' | 'next' | 'title' | 'cycles'
+export type CityProgrammeSort =
+  | 'showtimes'
+  | 'next'
+  | 'title'
+  | 'cycles'
+  | 'rating'
 
-export interface CityProgrammeQuery {
+export interface CityProgrammeQuery extends RatedListQuery {
   date?: string
   days?: number
   selection?: CityProgrammeSelection
@@ -1661,7 +1669,12 @@ export type MovieCatalogFacets =
   | 'directors'
   | 'genres,directors'
 
-export interface MoviesQuery {
+/** Left out of the public API: the website reads these lists elsewhere. */
+export interface RatedListQuery extends RatingWeightParams {
+  minimum_rating?: number
+}
+
+export interface MoviesQuery extends RatedListQuery {
   currently_screened?: boolean
   screening_summary?: boolean
   include_ended?: boolean

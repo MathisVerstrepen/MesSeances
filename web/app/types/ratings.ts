@@ -31,6 +31,24 @@ export interface MovieRatingsResponse {
   ratings: MovieRating[]
 }
 
+/** The average of a film out of 10, and its place among others: high first. */
+export interface MovieScore {
+  average: number
+  rank: number
+}
+
+export interface MovieScoresResponse {
+  /** By film page. Films without a score are absent. */
+  movies: Record<string, MovieScore>
+}
+
+/** The weights of the account, for the lists the API sorts by rating. */
+export interface RatingWeightParams {
+  ignored?: string
+  half?: string
+  double?: string
+}
+
 /** Films shown beside the account's weights. */
 export interface RatingExample {
   slug: string

@@ -1,5 +1,6 @@
 import type { SpecialFilter } from '~/types/api'
 import { addCalendarDays, isCalendarDate } from './date.ts'
+import { wellRatedQueryValue } from './movieRatings.ts'
 import { type SpecialChoice, specialValues } from './specialSessions.ts'
 
 export const MOVIE_DURATION_FILTERS = ['short', 'medium', 'long'] as const
@@ -18,6 +19,8 @@ export interface MovieCatalogFilters {
   duration?: MovieDurationFilter
   /** Films with at least one session of this type. */
   special?: SpecialFilter
+  /** Films with one of the best averages. */
+  wellRated?: true
   date?: MovieDatePreset | string
   dateTo?: string
 }
@@ -28,6 +31,7 @@ export interface MovieCatalogFilterDraft {
   allTheaters: boolean
   duration: MovieDurationFilter | ''
   special: SpecialChoice
+  wellRated: boolean
   dateMode: MovieDateMode
   customDate: string
   rangeStart: string
@@ -42,6 +46,7 @@ interface SerializedMovieCatalogFilters {
   date: string | undefined
   date_to: string | undefined
   special: SpecialFilter | undefined
+  rating: string | undefined
 }
 
 type QueryValue = string | null | undefined | (string | null)[]
@@ -145,6 +150,8 @@ export function parseMovieCatalogFilters(
   if (duration) filters.duration = duration
   const special = specialFilter(scalarQueryValue(query.special))
   if (special) filters.special = special
+  if (scalarQueryValue(query.rating) === wellRatedQueryValue)
+    filters.wellRated = true
 
   const date = scalarQueryValue(query.date)
   const preset = datePreset(date)
@@ -174,6 +181,7 @@ export function serializeMovieCatalogFilters(
     date: filters.date,
     date_to: filters.dateTo,
     special: filters.special,
+    rating: filters.wellRated ? wellRatedQueryValue : undefined,
   }
 }
 
@@ -187,6 +195,7 @@ export function movieCatalogFilterDraft(
     allTheaters: filters.allTheaters === true,
     duration: filters.duration ?? '',
     special: filters.special ?? 'ALL',
+    wellRated: filters.wellRated === true,
     dateMode: 'none',
     customDate: today,
     rangeStart: today,
@@ -238,6 +247,7 @@ export function movieCatalogFiltersFromDraft(
   if (directors.length) filters.directors = directors
   if (draft.allTheaters) filters.allTheaters = true
   if (draft.special !== 'ALL') filters.special = draft.special
+  if (draft.wellRated) filters.wellRated = true
   const preset = datePreset(draft.dateMode)
   if (preset) {
     filters.date = preset
@@ -257,6 +267,7 @@ export function hasMovieCatalogFilters(filters: MovieCatalogFilters): boolean {
       filters.allTheaters ||
       filters.duration ||
       filters.special ||
+      filters.wellRated ||
       filters.date,
   )
 }
@@ -271,6 +282,7 @@ export function movieCatalogFiltersKey(filters: MovieCatalogFilters): string {
     values.date,
     values.date_to,
     values.special,
+    values.rating,
   ]
     .map((value) => value ?? '')
     .join('|')

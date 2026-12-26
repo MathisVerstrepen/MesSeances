@@ -68,6 +68,23 @@ SELECT 'ugc',n::text,'tmdb','matched',n,1,'film',90,now(),now(),now() FROM gener
 		t.Fatalf("unknown film=%v err=%v", got, err)
 	}
 
+	index, err := store.Index(ctx, now)
+	scores := index.Scores(Weights{Ignored: []string{"ugc", "letterboxd", "allocine_press"}})
+	if score, rated := scores(5); err != nil || len(index) != 6 || !rated || score.Average != 8.1 {
+		t.Fatalf("films=%d score=%+v rated=%v err=%v", len(index), score, rated, err)
+	}
+	if score, _ := scores(2); score.Average != 8.1 { // 8.2, 8 and 8.1.
+		t.Fatalf("score=%+v", score)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM movie_ratings WHERE tmdb_id=6`); err != nil {
+		t.Fatal(err)
+	}
+	for age, films := range map[time.Duration]int{indexLifetime - time.Second: 6, indexLifetime: 5} {
+		if index, err := (&Store{Pool: pool, index: index, indexedAt: now}).Index(ctx, now.Add(age)); err != nil || len(index) != films {
+			t.Fatalf("after %s: films=%d err=%v", age, len(index), err)
+		}
+	}
+
 	examples, err := store.Examples(ctx, now)
 	if err != nil || len(examples) != 3 || examples[0].TMDBID != 2 || examples[1].TMDBID != 3 || examples[2].TMDBID != 5 {
 		t.Fatalf("examples=%+v err=%v", examples, err)

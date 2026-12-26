@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The website averages the ratings listed here, in this order. Its thresholds
-// and default weights are in web/app/utils/movieRatings.ts.
+// The website averages the ratings listed here, in this order.
+// web/app/utils/movieRatings.ts does it for one film, ranking.go for lists.
 
 // publishedRating is one rating of one site, by the key the website and the
 // account weights use.
@@ -23,15 +23,18 @@ type publishedRating struct {
 	source string
 	kind   Kind
 	page   string // Address of the film's page, with the site's identifier.
+	// How far the rating usually is above the average of a film, out of 10.
+	// Measured in December 2026 on the films with at least five ratings.
+	habit float64
 }
 
 var publishedRatings = []publishedRating{
-	{"allocine_press", "allocine", Press, "https://www.allocine.fr/film/fichefilm_gen_cfilm=%s.html"},
-	{"allocine_audience", "allocine", Audience, "https://www.allocine.fr/film/fichefilm_gen_cfilm=%s.html"},
-	{"ugc", "ugc", Audience, "https://www.ugc.fr/film.html?id=%s"},
-	{"senscritique", "senscritique", Audience, "https://www.senscritique.com/film/-/%s"},
-	{"imdb", "imdb", Audience, "https://www.imdb.com/title/%s/"},
-	{"letterboxd", "letterboxd", Audience, "https://letterboxd.com/film/%s/"},
+	{"allocine_press", "allocine", Press, "https://www.allocine.fr/film/fichefilm_gen_cfilm=%s.html", -0.1},
+	{"allocine_audience", "allocine", Audience, "https://www.allocine.fr/film/fichefilm_gen_cfilm=%s.html", 0.3},
+	{"ugc", "ugc", Audience, "https://www.ugc.fr/film.html?id=%s", 0.6},
+	{"senscritique", "senscritique", Audience, "https://www.senscritique.com/film/-/%s", -0.5},
+	{"imdb", "imdb", Audience, "https://www.imdb.com/title/%s/", -0.1},
+	{"letterboxd", "letterboxd", Audience, "https://letterboxd.com/film/%s/", 0},
 }
 
 // Keys lists the ratings the website averages, in display order.

@@ -22,6 +22,8 @@ const (
 	CityProgrammeSortNext      CityProgrammeSort = "next"
 	CityProgrammeSortTitle     CityProgrammeSort = "title"
 	CityProgrammeSortCycles    CityProgrammeSort = "cycles"
+	// CityProgrammeSortRating needs CityProgrammeQuery.Ratings.
+	CityProgrammeSortRating CityProgrammeSort = "rating"
 )
 
 const (
@@ -65,7 +67,8 @@ type CityProgrammeQuery struct {
 	Sort          CityProgrammeSort
 	Limit         int
 	// Movie keeps one film, with all its sessions.
-	Movie string
+	Movie   string
+	Ratings *MovieRatings
 }
 
 type CityProgramme struct {
@@ -184,6 +187,7 @@ type cityProgrammeMovie struct {
 	classic  bool
 	isNew    bool
 	next     time.Time
+	rank     float64
 }
 
 // CityProgramme lists the films of a city by film rather than by cinema.
@@ -237,7 +241,7 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 					continue
 				}
 				playing[slug] = true
-				if !matchesLanguage(record.Language, query.Language, movieOriginalLanguage(view, record.Movie)) || !starts[day].contains(record.StartTime) {
+				if !matchesLanguage(record.Language, query.Language, movieOriginalLanguage(view, record.Movie)) || !starts[day].contains(record.StartTime) || !query.Ratings.keeps(item) {
 					continue
 				}
 				entry.ShowtimeCount++
@@ -246,7 +250,7 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 				}
 				movie := movies[slug]
 				if movie == nil {
-					movie = &cityProgrammeMovie{item: item, isNew: isNewInCity(item, newFrom, result.Through)}
+					movie = &cityProgrammeMovie{item: item, isNew: isNewInCity(item, newFrom, result.Through), rank: query.Ratings.rank(item)}
 					movies[slug] = movie
 				}
 				movie.sessions = append(movie.sessions, showingPosition)
@@ -308,6 +312,8 @@ func (s *Service) CityProgramme(query CityProgrammeQuery) (CityProgramme, error)
 	return result, nil
 }
 
+const cityProgrammeSortMessage = "Le paramètre sort doit être showtimes, next, title ou cycles."
+
 func validateCityProgrammeQuery(query *CityProgrammeQuery) error {
 	if query.Days == 0 {
 		query.Days = maxCityProgrammeDays
@@ -335,8 +341,12 @@ func validateCityProgrammeQuery(query *CityProgrammeQuery) error {
 	case "":
 		query.Sort = CityProgrammeSortShowtimes
 	case CityProgrammeSortShowtimes, CityProgrammeSortNext, CityProgrammeSortTitle, CityProgrammeSortCycles:
+	case CityProgrammeSortRating:
+		if query.Ratings == nil {
+			return invalid(cityProgrammeSortMessage)
+		}
 	default:
-		return invalid("Le paramètre sort doit être showtimes, next, title ou cycles.")
+		return invalid(cityProgrammeSortMessage)
 	}
 	for _, value := range query.ExcludedTypes {
 		if !slices.Contains([]string{"activity", "talk", "stage", "film_lecture", "surprise"}, value) {
@@ -575,6 +585,10 @@ func sortCityProgramme(view *SnapshotView, movies []*cityProgrammeMovie, order C
 		case CityProgrammeSortShowtimes:
 			if len(left.sessions) != len(right.sessions) {
 				return len(left.sessions) > len(right.sessions)
+			}
+		case CityProgrammeSortRating:
+			if left.rank != right.rank {
+				return left.rank > right.rank
 			}
 		case CityProgrammeSortCycles, CityProgrammeSortNext:
 			if leftRank, rightRank := rank(left), rank(right); leftRank != rightRank {

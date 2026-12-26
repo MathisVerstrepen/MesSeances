@@ -7,12 +7,16 @@ import {
   theaterWithDistrict,
 } from '~/utils/cityProgramme'
 import { languageOptionTitle } from '~/utils/languageGlossary'
+import { wellRatedLabel } from '~/utils/movieRatings'
 import { queryLanguageOptions } from '~/utils/showtimeFilters'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 // The filters of a city on phones: the same bottom sheet as « Filtres
 // avancés » on the films page. Mount it with v-if and unmount it to close.
-type CityFilters = Pick<CityView, 'theaters' | 'language' | 'hours'>
+type CityFilters = Pick<
+  CityView,
+  'theaters' | 'language' | 'hours' | 'wellRated'
+>
 const props = defineProps<{
   view: CityFilters
   theaters: CityProgrammeResponse['theaters']
@@ -26,6 +30,7 @@ const draft = ref<CityFilters>({
   theaters: [...props.view.theaters],
   language: props.view.language,
   hours: props.view.hours,
+  wellRated: props.view.wellRated,
 })
 // Full height with the cinema search, so that typing does not resize it.
 const isTall = computed(() => props.theaters.length > 12)
@@ -42,20 +47,21 @@ const theaterOptions = computed(() =>
 )
 
 function submit() {
-  const { theaters, language, hours } = draft.value
+  const { theaters, language, hours, wellRated } = draft.value
   if (
     language !== props.view.language ||
     hours !== props.view.hours ||
+    wellRated !== props.view.wellRated ||
     theaters.join() !== props.view.theaters.join()
   )
-    emit('change', { theaters, language, hours })
+    emit('change', { theaters, language, hours, wellRated })
 }
 function apply() {
   submit()
   emit('close')
 }
 function clear() {
-  draft.value = { theaters: [], language: 'ALL', hours: '' }
+  draft.value = { theaters: [], language: 'ALL', hours: '', wellRated: false }
   submit()
 }
 </script>
@@ -114,6 +120,34 @@ function clear() {
                 v-model="draft.hours"
                 type="radio"
                 name="city-hours-small"
+                :value="option.value"
+                class="peer sr-only"
+              >
+              <span
+                class="inline-flex min-h-11 items-center border-2 border-ink bg-surface px-3 py-2 text-[0.82rem] font-bold hover:bg-[#e8e6de] peer-checked:bg-ink peer-checked:text-white peer-checked:shadow-[inset_0_-4px_0_var(--color-highlight)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ink"
+                >{{
+                  option.label
+                }}</span
+              >
+            </label>
+          </div>
+        </fieldset>
+        <fieldset class="min-w-0">
+          <legend
+            class="mb-3 font-mono text-[0.65rem] font-extrabold uppercase tracking-[0.16em]"
+          >
+            Note
+          </legend>
+          <div class="flex flex-wrap gap-2">
+            <label
+              v-for="option in [{ value: false, label: 'Toutes' }, { value: true, label: wellRatedLabel }]"
+              :key="String(option.value)"
+              class="relative cursor-pointer"
+            >
+              <input
+                v-model="draft.wellRated"
+                type="radio"
+                name="city-rating-small"
                 :value="option.value"
                 class="peer sr-only"
               >

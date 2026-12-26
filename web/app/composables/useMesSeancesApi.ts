@@ -66,6 +66,7 @@ import type {
   CityProgrammeResponse,
   ContactMessageRequest,
   MoviesQuery,
+  RatedListQuery,
   MoviesResponse,
   MovieShowtimesBundleResponse,
   MovieShowtimesQuery,
@@ -93,7 +94,9 @@ import type {
 } from '~/types/api'
 import type {
   MovieRatingsResponse,
+  MovieScoresResponse,
   RatingExamplesResponse,
+  RatingWeightParams,
 } from '~/types/ratings'
 import {
   adminCinemaImagePath,
@@ -111,6 +114,13 @@ function queryValues<T extends object>(query: T) {
         entry[1] !== undefined,
     ),
   )
+}
+
+/** Lists by rating have their own routes, outside the public API. */
+function ratedPath(query: RatedListQuery & { sort?: string }) {
+  return query.sort === 'rating' || query.minimum_rating !== undefined
+    ? '/ratings'
+    : ''
 }
 
 type LoadReporter = (outcome: ApiLoadOutcome) => void
@@ -301,7 +311,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       signal?: AbortSignal,
     ) {
       return apiFetch<CityProgrammeResponse>(
-        `${apiBase}/api/v1/cities/${encodeURIComponent(slug)}/programme`,
+        `${apiBase}/api/v1${ratedPath(query)}/cities/${encodeURIComponent(slug)}/programme`,
         { query: queryValues(query), signal },
       )
     },
@@ -343,10 +353,10 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       )
     },
     movies(query: MoviesQuery = {}, signal?: AbortSignal) {
-      return apiFetch<MoviesResponse>(`${apiBase}/api/v1/movies`, {
-        query: queryValues(query),
-        signal,
-      })
+      return apiFetch<MoviesResponse>(
+        `${apiBase}/api/v1${ratedPath(query)}/movies`,
+        { query: queryValues(query), signal },
+      )
     },
     upcomingMovies(query: UpcomingMoviesQuery = {}, signal?: AbortSignal) {
       return apiFetch<UpcomingMoviesResponse>(
@@ -364,6 +374,12 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       return apiFetch<MovieRatingsResponse>(
         `${apiBase}/api/v1/movies/${encodeURIComponent(slug)}/ratings`,
         { signal, retry: false },
+      )
+    },
+    movieScores(movies: string, weights: RatingWeightParams) {
+      return apiFetch<MovieScoresResponse>(
+        `${apiBase}/api/v1/ratings/averages`,
+        { query: queryValues({ movies, ...weights }), retry: false },
       )
     },
     ratingExamples(signal?: AbortSignal) {

@@ -1,5 +1,6 @@
 import type {
   MovieRating,
+  MovieScore,
   RatingKey,
   RatingWeight,
   RatingWeights,
@@ -39,6 +40,17 @@ const factors = {
   normal: 1,
   double: 2,
 } satisfies Record<RatingWeight, number>
+
+/** Films of the « 7,5 et plus » filter have this average at least. */
+export const WELL_RATED = 7.5
+/** The filter in an address: `rating=7.5`. */
+export const wellRatedQueryValue = String(WELL_RATED)
+export const wellRatedLabel = '7,5 et plus'
+
+/** `score` as the API gives it: the average is already rounded. */
+export function isWellRated(score: MovieScore | null | undefined): boolean {
+  return !!score && score.average >= WELL_RATED
+}
 
 /** Below these counts a rating is shown but does not count. */
 const minimumCounts = { press: 5, audience: 20 }

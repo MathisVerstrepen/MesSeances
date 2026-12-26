@@ -11,9 +11,11 @@ import type {
   QueryLanguage,
   SpecialLabel,
 } from '../types/api'
+import type { RatingWeightParams } from '../types/ratings'
 import { atPlace } from './atPlace.ts'
 import { addCalendarDays, formatDateLabel, formatLongDate } from './date.ts'
 import { formatLabel } from './formats.ts'
+import { WELL_RATED, wellRatedQueryValue } from './movieRatings.ts'
 import {
   calendarDate,
   enumQueryValue,
@@ -53,6 +55,7 @@ export const citySortLabels = {
   next: 'prochaine séance',
   title: 'titre',
   cycles: 'réalisateur',
+  rating: 'mieux notés',
 } satisfies Record<CityProgrammeSort, string>
 
 /** What the page shows, as read from its address. */
@@ -63,6 +66,8 @@ export interface CityView {
   theaters: string[]
   language: QueryLanguage
   hours: CityHours
+  /** Only the films with one of the best averages. */
+  wellRated: boolean
   sort: CityProgrammeSort
   page: number
 }
@@ -74,6 +79,7 @@ const OWNED_QUERY_KEYS = [
   'theaters',
   'language',
   'hours',
+  'rating',
   'sort',
   'page',
 ] as const
@@ -102,9 +108,15 @@ export function parseCityView(query: LocationQuery): CityView {
         value('hours'),
         cityHourOptions.map((option) => option.value),
       ) ?? '',
+    wellRated: value('rating') === wellRatedQueryValue,
     sort:
-      enumQueryValue(value('sort'), ['showtimes', 'next', 'title', 'cycles']) ??
-      defaultCitySort(selection),
+      enumQueryValue(value('sort'), [
+        'showtimes',
+        'next',
+        'title',
+        'cycles',
+        'rating',
+      ]) ?? defaultCitySort(selection),
     page: Math.min(
       positiveSafeInteger(value('page')) ?? 1,
       CITY_MAX_MOVIES / CITY_PAGE_SIZE,
@@ -125,6 +137,7 @@ export function cityViewQuery(
     theaters: view.theaters.length ? view.theaters.join(',') : undefined,
     language: view.language === 'ALL' ? undefined : view.language,
     hours: view.hours || undefined,
+    rating: view.wellRated ? wellRatedQueryValue : undefined,
     sort: view.sort === defaultCitySort(view.selection) ? undefined : view.sort,
     page: view.page > 1 ? String(view.page) : undefined,
   })
@@ -142,17 +155,35 @@ function cityFilterParams(view: CityView, excludedTypes: string) {
   } satisfies CityProgrammeQuery
 }
 
+/** Whether the API needs the ratings to list the films of a view. */
+export function isRatedCityView(
+  view: Pick<CityView, 'sort' | 'wellRated'>,
+): boolean {
+  return view.sort === 'rating' || view.wellRated
+}
+
+/**
+ * Without `weights`, a view by rating is read as if it were not: see
+ * `useRatedView`.
+ */
 export function cityProgrammeParams(
   view: CityView,
   excludedTypes: string,
   everyMovie = false,
+  weights: RatingWeightParams | null = null,
 ): CityProgrammeQuery {
+  const rated = weights !== null && isRatedCityView(view)
   return {
     ...cityFilterParams(view, excludedTypes),
+    ...(rated ? weights : null),
+    minimum_rating: rated && view.wellRated ? WELL_RATED : undefined,
     selection: view.selection === 'all' ? undefined : view.selection,
     date: view.date,
     days: view.week ? 7 : undefined,
-    sort: view.sort,
+    sort:
+      view.sort === 'rating' && !rated
+        ? defaultCitySort(view.selection)
+        : view.sort,
     limit: everyMovie ? CITY_MAX_MOVIES : view.page * CITY_PAGE_SIZE,
   }
 }
@@ -189,14 +220,18 @@ export function usesCompactLayout(
  */
 export function showsCityControls(
   programme: Pick<CityProgrammeResponse, 'compact' | 'upcoming_movie_count'>,
-  view: Pick<CityView, 'selection' | 'language' | 'hours'>,
+  view: Pick<
+    CityView,
+    'selection' | 'language' | 'hours' | 'sort' | 'wellRated'
+  >,
 ): boolean {
   return (
     programme.compact ||
     programme.upcoming_movie_count >= CITY_CONTROLS_MINIMUM ||
     view.selection !== 'all' ||
     view.language !== 'ALL' ||
-    view.hours !== ''
+    view.hours !== '' ||
+    isRatedCityView(view)
   )
 }
 

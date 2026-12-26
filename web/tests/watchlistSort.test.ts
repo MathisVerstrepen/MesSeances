@@ -21,7 +21,7 @@ const item = (
 })
 const slugs = (items: WatchlistItem[]) => items.map((movie) => movie.slug)
 
-test('seven distinct compact choices retain original order, values and accessible full names', () => {
+test('eight distinct compact choices retain original order, values and accessible full names', () => {
   assert.deepEqual(
     watchlistSortOptions.map(({ value, shortLabel, label }) => [
       value,
@@ -43,16 +43,17 @@ test('seven distinct compact choices retain original order, values and accessibl
         'Sortie FR ancienne',
         'Sorties françaises les plus anciennes',
       ],
+      ['rating_desc', 'Mieux notés', 'Mieux notés'],
       ['custom', 'Ordre personnalisé', 'Ordre personnalisé'],
     ],
   )
   assert.equal(
     new Set(watchlistSortOptions.map(({ shortLabel }) => shortLabel)).size,
-    7,
+    8,
   )
 })
 
-test('all seven modes sort a copy, using French theatrical evidence only', () => {
+test('all eight modes sort a copy, using French theatrical evidence only', () => {
   const items = [
     item('film-b', { title: 'École 10', french_release_date: '2000-02-29' }),
     item('film-a', {
@@ -74,6 +75,8 @@ test('all seven modes sort a copy, using French theatrical evidence only', () =>
     title_desc: ['film-c', 'film-b', 'film-a'],
     release_desc: ['film-b', 'film-a', 'film-c'],
     release_asc: ['film-a', 'film-b', 'film-c'],
+    // Without scores the best rated films come by title.
+    rating_desc: ['film-a', 'film-b', 'film-c'],
     // Without saved positions the custom order lists the newest additions first.
     custom: ['film-c', 'film-b', 'film-a'],
   } satisfies Record<WatchlistSortOrder, string[]>
@@ -83,6 +86,19 @@ test('all seven modes sort a copy, using French theatrical evidence only', () =>
     assert.notEqual(sorted, items)
     assert.deepEqual(items, before)
   }
+})
+
+test('the best rated films come first and those without a score last', () => {
+  const items = [item('b'), item('a'), item('low'), item('high')]
+  const scores = new Map([
+    ['low', { average: 8.1, rank: 6.9 }],
+    ['high', { average: 7.9, rank: 7.7 }],
+    ['b', null],
+  ])
+  assert.deepEqual(
+    slugs(sortWatchlistItems(items, 'rating_desc', 'list', scores)),
+    ['high', 'low', 'a', 'b'],
+  )
 })
 
 test('addition keys preserve nanoseconds and normalize omitted or variable fractions', () => {

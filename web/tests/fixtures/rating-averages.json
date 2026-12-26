@@ -1,0 +1,147 @@
+[
+  {
+    "name": "every rating counts once",
+    "ratings": [
+      {
+        "key": "allocine_press",
+        "kind": "press",
+        "score": 3.3,
+        "scale": 5,
+        "count": 35
+      },
+      {
+        "key": "allocine_audience",
+        "kind": "audience",
+        "score": 4.1,
+        "scale": 5,
+        "count": 3520
+      },
+      {
+        "key": "ugc",
+        "kind": "audience",
+        "score": 4.2,
+        "scale": 5,
+        "count": 19941
+      },
+      {
+        "key": "senscritique",
+        "kind": "audience",
+        "score": 6.4,
+        "scale": 10,
+        "count": 2190
+      },
+      {
+        "key": "imdb",
+        "kind": "audience",
+        "score": 6.6,
+        "scale": 10,
+        "count": 2500
+      },
+      {
+        "key": "letterboxd",
+        "kind": "audience",
+        "score": 3.63,
+        "scale": 5,
+        "count": 9000
+      }
+    ],
+    "weights": { "ignored": [], "half": [], "double": [] },
+    "average": 7.2
+  },
+  {
+    "name": "weights",
+    "ratings": [
+      {
+        "key": "allocine_audience",
+        "kind": "audience",
+        "score": 4.6,
+        "scale": 5,
+        "count": 300
+      },
+      {
+        "key": "ugc",
+        "kind": "audience",
+        "score": 4,
+        "scale": 5,
+        "count": 300
+      },
+      {
+        "key": "senscritique",
+        "kind": "audience",
+        "score": 6,
+        "scale": 10,
+        "count": 300
+      },
+      {
+        "key": "imdb",
+        "kind": "audience",
+        "score": 5,
+        "scale": 10,
+        "count": 300
+      }
+    ],
+    "weights": {
+      "ignored": ["allocine_audience"],
+      "half": ["senscritique"],
+      "double": ["ugc"]
+    },
+    "average": 6.9
+  },
+  {
+    "name": "too few votes",
+    "ratings": [
+      {
+        "key": "allocine_press",
+        "kind": "press",
+        "score": 1,
+        "scale": 5,
+        "count": 4
+      },
+      { "key": "ugc", "kind": "audience", "score": 4, "scale": 5, "count": 20 },
+      {
+        "key": "imdb",
+        "kind": "audience",
+        "score": 2,
+        "scale": 10,
+        "count": 19
+      }
+    ],
+    "weights": { "ignored": [], "half": [], "double": [] },
+    "average": 8
+  },
+  {
+    "name": "half rounds up",
+    "ratings": [
+      {
+        "key": "senscritique",
+        "kind": "audience",
+        "score": 6.6,
+        "scale": 10,
+        "count": 90
+      },
+      {
+        "key": "imdb",
+        "kind": "audience",
+        "score": 6.7,
+        "scale": 10,
+        "count": 90
+      }
+    ],
+    "weights": { "ignored": [], "half": [], "double": [] },
+    "average": 6.7
+  },
+  {
+    "name": "only ignored ratings",
+    "ratings": [
+      {
+        "key": "imdb",
+        "kind": "audience",
+        "score": 6.7,
+        "scale": 10,
+        "count": 90
+      }
+    ],
+    "weights": { "ignored": ["imdb"], "half": [], "double": [] },
+    "average": null
+  }
+]

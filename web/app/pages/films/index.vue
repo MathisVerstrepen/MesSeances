@@ -53,6 +53,7 @@ import {
   singularQueryValue,
 } from '~/utils/routeQuery'
 import { serializeJsonLd } from '~/utils/jsonLd'
+import { WELL_RATED, wellRatedLabel } from '~/utils/movieRatings'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { specialFilterName, specialOptions } from '~/utils/specialSessions'
 
@@ -69,6 +70,7 @@ const OWNED_QUERY_KEYS = [
   'date_to',
   'all_theaters',
   'special',
+  'rating',
 ] as const
 const EMPTY_FILTERS: MovieCatalogFilters = { genres: [] }
 const DURATION_OPTIONS = [
@@ -96,6 +98,12 @@ const draftSort = ref<MovieSort>(DEFAULT_SORT)
 const page = ref(1)
 const todayDate = ref(todayInParis())
 const appliedFilters = ref<MovieCatalogFilters>({ genres: [] })
+const isRated = computed(
+  () => sort.value === 'rating' || appliedFilters.value.wellRated === true,
+)
+const { ready: ratingsReady, params: ratingParams } = useRatedView(
+  () => isRated.value,
+)
 const draftFilters = ref<MovieCatalogFilterDraft>(
   movieCatalogFilterDraft(EMPTY_FILTERS, todayDate.value),
 )
@@ -408,6 +416,7 @@ const advancedFilterCount = computed(
     Number(Boolean(appliedFilters.value.allTheaters)) +
     Number(Boolean(appliedFilters.value.duration)) +
     Number(Boolean(appliedFilters.value.special)) +
+    Number(Boolean(appliedFilters.value.wellRated)) +
     Number(Boolean(appliedFilters.value.date)),
 )
 const advancedFiltersButtonLabel = computed(() => {
@@ -478,6 +487,7 @@ const appliedFilterSummary = computed(() => {
   if (filters.special === 'any') items.push('séances spéciales seulement')
   else if (filters.special)
     items.push(`type de séance : ${specialFilterName(filters.special)}`)
+  if (filters.wellRated) items.push(`note : ${wellRatedLabel}`)
   if (filters.date === 'today') items.push('séances : aujourd’hui')
   else if (filters.date === 'tomorrow') items.push('séances : demain')
   else if (filters.date === 'weekend') items.push('séances : ce week-end')
@@ -517,7 +527,8 @@ function buildMoviesQuery(theaters?: string): MoviesQuery {
     facets: filterQuery.directors ? 'genres,directors' : 'genres',
   }
   if (filterQuery.directors) query.directors = filterQuery.directors
-  return query
+  if (appliedFilters.value.wellRated) query.minimum_rating = WELL_RATED
+  return ratingParams.value ? { ...query, ...ratingParams.value } : query
 }
 
 function measureCatalog(total: number | null) {
@@ -535,7 +546,7 @@ async function loadMovies() {
   const currentRequest = ++requestId
   pending.value = true
   errorMessage.value = ''
-  if (discovery.blocked.value) {
+  if (discovery.blocked.value || (isRated.value && !ratingsReady.value)) {
     catalog.value = null
     return
   }
@@ -853,6 +864,9 @@ const initialCatalogKey = `films-catalog:${encodeURIComponent(appliedSearch.valu
 const initialResult = await useAsyncData(
   initialCatalogKey,
   async () => {
+    // The browser reads the lists by rating.
+    if (isRated.value)
+      return { kind: 'waiting' as const, catalog: null, errorMessage: '' }
     try {
       const response = await api.movies(buildMoviesQuery())
       return { kind: 'success' as const, catalog: response, errorMessage: '' }
@@ -872,8 +886,11 @@ const initialState = initialResult.data.value
 catalog.value = initialState?.catalog ?? null
 catalogQuery = initialState?.catalog ? buildMoviesQuery() : null
 errorMessage.value = initialState?.errorMessage ?? ''
-pending.value = !initialState
-if (import.meta.server && initialState?.kind !== 'success') {
+pending.value = !initialState || initialState.kind === 'waiting'
+if (
+  import.meta.server &&
+  (!initialState || initialState.kind === 'upstream-error')
+) {
   const event = useRequestEvent()
   if (event) setResponseStatus(event, 502)
 }
@@ -900,6 +917,11 @@ watch(
   },
   { flush: 'sync' },
 )
+watch(ratingParams, () => {
+  if (!isMounted || isInitializing || !isRated.value) return
+  lastLoadKey = ''
+  void loadMovies()
+})
 watch([catalog, isAdvancedFiltersOpen], () => {
   if (isAdvancedFiltersOpen.value) void loadDirectorFacet()
 })
@@ -1408,6 +1430,36 @@ useHead(() => ({
                           class="flex min-h-12 items-center justify-center whitespace-nowrap px-1 py-3 font-mono text-[0.65rem] font-black uppercase tracking-[0.02em] hover:bg-[#e8e6de] peer-checked:bg-ink peer-checked:text-white peer-checked:shadow-[inset_0_-4px_0_var(--color-highlight)] peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-4 peer-focus-visible:outline-highlight sm:text-xs"
                           >{{
                             option.shortLabel
+                          }}</span
+                        >
+                      </label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="mt-6">
+                    <legend
+                      class="mb-3 block font-mono text-[0.65rem] font-extrabold uppercase tracking-[0.16em]"
+                    >
+                      Note
+                    </legend>
+                    <div
+                      class="grid grid-cols-2 border-2 border-ink bg-surface"
+                    >
+                      <label
+                        v-for="option in [{ value: false, label: 'Toutes' }, { value: true, label: wellRatedLabel }]"
+                        :key="String(option.value)"
+                        class="relative min-w-0 cursor-pointer border-r-2 border-ink last:border-r-0"
+                      >
+                        <input
+                          v-model="draftFilters.wellRated"
+                          type="radio"
+                          name="film-rating"
+                          :value="option.value"
+                          class="peer sr-only"
+                        >
+                        <span
+                          class="flex min-h-12 items-center justify-center px-2 py-3 text-center font-mono text-[0.65rem] font-black uppercase tracking-[0.02em] hover:bg-[#e8e6de] peer-checked:bg-ink peer-checked:text-white peer-checked:shadow-[inset_0_-4px_0_var(--color-highlight)] peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-4 peer-focus-visible:outline-highlight sm:text-xs"
+                          >{{
+                            option.label
                           }}</span
                         >
                       </label>

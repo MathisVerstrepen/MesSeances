@@ -172,6 +172,7 @@ const openLabel = computed(
             :fallback-text="null"
           />
           <WatchedBadge :slug="film.movie.slug" />
+          <PosterScore :slug="film.movie.slug" small />
         </div>
 
         <div

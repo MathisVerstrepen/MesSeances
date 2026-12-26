@@ -2,38 +2,19 @@ package accounts
 
 import (
 	"context"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 
 	"messeances/api/internal/ratings"
 )
 
-// RatingWeights tells which ratings count differently in the average the
-// account sees on film pages. The others count once.
-type RatingWeights struct {
-	Ignored []string `json:"ignored"`
-	Half    []string `json:"half"`
-	Double  []string `json:"double"`
-}
+// RatingWeights is the choice of an account between the ratings.
+type RatingWeights = ratings.Weights
 
 // RatingWeightsView is the choice of one account.
 type RatingWeightsView struct {
 	Username string `json:"username"`
 	RatingWeights
-}
-
-// Valid accepts known ratings, each listed at most once, one of them at least
-// being kept.
-func (w RatingWeights) Valid() bool {
-	seen := map[string]bool{}
-	for _, key := range slices.Concat(w.Ignored, w.Half, w.Double) {
-		if seen[key] || !slices.Contains(ratings.Keys(), key) {
-			return false
-		}
-		seen[key] = true
-	}
-	return len(w.Ignored) < len(ratings.Keys())
 }
 
 func readRatingWeights(ctx context.Context, tx pgx.Tx, a account) (RatingWeightsView, error) {

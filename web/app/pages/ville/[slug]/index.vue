@@ -26,6 +26,7 @@ import {
   cityViewQuery,
   defaultCitySort,
   filmLinkTheaters,
+  isRatedCityView,
   parseCityView,
   periodDates,
   shortDay,
@@ -44,7 +45,13 @@ import { absoluteSiteUrl } from '~/utils/siteUrl'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 type CityState =
-  | { kind: 'success'; programme: CityProgrammeResponse; view: CityView }
+  | {
+      kind: 'success'
+      programme: CityProgrammeResponse
+      view: CityView
+      /** Whether the films follow the ratings the view asks for. */
+      rated: boolean
+    }
   | { kind: 'not-found' }
   | { kind: 'upstream-error'; errorMessage: string }
 
@@ -67,21 +74,27 @@ const excludedTypes = computed(() =>
 // Watched films are removed here, never on the server: the whole list is then
 // needed to fill a page.
 const hidesWatched = computed(() => watchedDiscovery.hide.value)
+const { params: ratingParams } = useRatedView(() =>
+  isRatedCityView(requestedView.value),
+)
 const params = computed(() =>
   cityProgrammeParams(
     requestedView.value,
     excludedTypes.value,
     hidesWatched.value,
+    ratingParams.value,
   ),
 )
 
 async function loadCity(): Promise<CityState> {
   const view = requestedView.value
+  const rated = ratingParams.value !== null
   try {
     return {
       kind: 'success',
       programme: await api.cityProgramme(slug.value, params.value),
       view,
+      rated,
     }
   } catch (error) {
     if (isNotFoundError(error)) return { kind: 'not-found' }
@@ -131,6 +144,11 @@ watch(state, () => void redirectToCanonicalCity())
 const today = computed(() => todayInParis())
 const cityPath = computed(() => `/ville/${encodeURIComponent(slug.value)}`)
 const view = computed(() => success.value?.view ?? requestedView.value)
+// The server and the first rendering do not know the ratings: everything but
+// the films shows meanwhile.
+const awaitsRatings = computed(
+  () => isRatedCityView(view.value) && success.value?.rated === false,
+)
 const compact = computed(
   () => !!programme.value && usesCompactLayout(programme.value, view.value),
 )
@@ -231,7 +249,8 @@ const hasFilters = computed(
   () =>
     view.value.theaters.length > 0 ||
     view.value.language !== 'ALL' ||
-    view.value.hours !== '',
+    view.value.hours !== '' ||
+    view.value.wellRated,
 )
 const week = computed(() =>
   programme.value && view.value.week
@@ -599,6 +618,9 @@ useHead(() => ({
       </header>
 
       <WatchedReadiness v-if="watchedDiscovery.blocked.value" />
+      <SkeletonStatus v-else-if="awaitsRatings" label="Chargement des films…">
+        <ShowtimeGroupsSkeleton class="mt-8" />
+      </SkeletonStatus>
       <EditorialStatePanel
         v-else-if="programme.theaters.length === 0"
         size="standard"
@@ -632,7 +654,7 @@ useHead(() => ({
           ><button
             type="button"
             class="inline-flex min-h-11 items-center border-2 border-ink bg-ink px-4 text-sm font-extrabold text-surface"
-            @click="show({ theaters: [], language: 'ALL', hours: '' }, { replace: true })"
+            @click="show({ theaters: [], language: 'ALL', hours: '', wellRated: false }, { replace: true })"
           >
             Effacer les filtres
           </button></template
@@ -763,6 +785,7 @@ useHead(() => ({
                   :fallback-text="null"
                 />
                 <WatchedBadge :slug="movie.slug" />
+                <PosterScore :slug="movie.slug" small />
               </span>
               <span
                 class="mt-3 block text-[13px] leading-tight font-extrabold break-words group-hover:underline"
