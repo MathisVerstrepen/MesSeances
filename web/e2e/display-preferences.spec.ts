@@ -77,7 +77,7 @@ test('each session type is shown, reduced or hidden with a segmented selector sa
   const mock = await mockPreferences(page, request, {
     hidden_non_film_categories: ['activity'],
   })
-  await openPage(page, '/compte/parametres')
+  await openPage(page, '/compte/parametres?onglet=affichage')
   const section = page.getByRole('region', { name: 'Affichage', exact: true })
   const group = (name: string) =>
     section.getByRole('group', { name, exact: true })
@@ -127,7 +127,7 @@ test('each session type is shown, reduced or hidden with a segmented selector sa
   await expect(section.getByRole('alert')).toBeVisible()
   await expect(choice('Conférences', 'Réduire')).toBeChecked()
 
-  await openPage(page, '/compte/parametres')
+  await openPage(page, '/compte/parametres?onglet=affichage')
   await expect(choice('Films surprise', 'Masquer')).toBeChecked()
   await expect(choice('Conférences', 'Réduire')).toBeChecked()
 })

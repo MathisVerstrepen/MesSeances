@@ -287,7 +287,7 @@ async function toggle(key: RatingKey) {
     >
     <NuxtLink
       v-else-if="signedIn"
-      to="/compte/parametres?section=note"
+      to="/compte/parametres?onglet=note"
       class="rating-action"
       >Modifier mes poids</NuxtLink
     >

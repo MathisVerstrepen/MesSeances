@@ -18,7 +18,6 @@ import {
 // effect on a few films on screen.
 const stored = useRatingWeights()
 const api = useMesSeancesApi()
-const route = useRoute()
 
 const steps: { value: RatingWeight; label: string }[] = [
   { value: 'ignored', label: 'Ignorer' },
@@ -119,11 +118,8 @@ const effectTitle = computed(
     'L’effet sur trois films',
 )
 
-const section = ref<HTMLElement | null>(null)
 const controller = import.meta.client ? new AbortController() : undefined
 onMounted(async () => {
-  // Asked for by the film pages. Account pages drop every address fragment.
-  if (route.query.section === 'note') section.value?.scrollIntoView()
   try {
     examples.value = (await api.ratingExamples(controller?.signal)).movies
   } catch {
@@ -134,12 +130,8 @@ onBeforeUnmount(() => controller?.abort())
 </script>
 
 <template>
-  <section
-    ref="section"
-    aria-labelledby="account-rating"
-    class="scroll-mt-32 space-y-4 lg:scroll-mt-20"
-  >
-    <h2 id="account-rating" class="account-heading">Note</h2>
+  <section aria-labelledby="account-rating">
+    <h2 id="account-rating" class="sr-only">Note</h2>
     <div class="min-w-0 space-y-5" :aria-busy="stored.loading.value || saving">
       <div class="space-y-1 text-sm text-muted">
         <p>

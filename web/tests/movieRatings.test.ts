@@ -265,7 +265,7 @@ test('the panel lists each rating with its logo and its own count', async () => 
   // The oldest reading.
   assert.match(html, /Notes lues le 24 décembre 2026/)
   assert.match(html, /Chaque note compte autant/)
-  assert.match(html, /href="\/compte\/parametres\?section=note"/)
+  assert.match(html, /href="\/compte\/parametres\?onglet=note"/)
   assert.doesNotMatch(html, /Pas de note relevée/)
 })
 

@@ -8,11 +8,19 @@ import {
   passwordCriteria,
 } from '~/utils/accountState'
 
-definePageMeta({
-  middleware: 'account-auth',
-  // A section asked for by the address scrolls itself into view.
-  scrollToTop: (to) => !to.query.section,
+definePageMeta({ middleware: 'account-auth' })
+type Tab = 'account' | 'display' | 'rating'
+const route = useRoute()
+// Account pages strip URL fragments; the tab lives in the query instead.
+const tab = computed<Tab>(() => {
+  if (route.query.onglet === 'affichage') return 'display'
+  return route.query.onglet === 'note' ? 'rating' : 'account'
 })
+const tabs = [
+  { key: 'account' as const, label: 'Compte' },
+  { key: 'display' as const, label: 'Affichage' },
+  { key: 'rating' as const, label: 'Note' },
+]
 const api = useAccountApi()
 const account = useAccountSession()
 const {
@@ -105,6 +113,19 @@ async function toggleEditor(next: Editor) {
       document.querySelector<HTMLElement>(`#editor-${next} button`)
     : document.getElementById(`trigger-${next}`)
   target?.focus()
+}
+
+function selectTab(next: Tab) {
+  if (next === tab.value) return
+  // What was just done on the account is not about the next tab.
+  notice.value = ''
+  restoreFocus = null
+  const query = {
+    account: {},
+    display: { onglet: 'affichage' },
+    rating: { onglet: 'note' },
+  }[next]
+  void navigateTo({ query }, { replace: true })
 }
 
 const complete = computed(() => account.session.value?.state === 'complete')
@@ -460,6 +481,7 @@ useHead({ title: 'Paramètres - MesSeances' })
   <AccountShell
     title="Paramètres"
     hide-explore
+    bare-title
     hide-logout
     account-area
     back-to-account
@@ -468,6 +490,14 @@ useHead({ title: 'Paramètres - MesSeances' })
     <p v-if="notice" role="status" class="mb-6 text-sm leading-relaxed">
       {{ notice }}
     </p>
+    <AccountTabs
+      v-if="complete"
+      id="settings"
+      label="Sections des paramètres"
+      :selected="tab"
+      :tabs="tabs"
+      @select="selectTab"
+    />
     <div v-if="!complete" class="space-y-4">
       <p class="text-sm">
         Votre session n’est plus active ou votre inscription reste à terminer.
@@ -498,189 +528,280 @@ useHead({ title: 'Paramètres - MesSeances' })
     </div>
     <div
       v-else-if="details"
-      class="account-overview-sections space-y-6"
       :class="{ 'soft-refresh': softRefresh }"
       :aria-busy="!!busy || blocked"
     >
-      <section aria-labelledby="account-identity" class="space-y-4">
-        <h2 id="account-identity" class="account-heading">Identité</h2>
-        <div class="min-w-0 space-y-5">
-          <AccountAvatar
-            :url="details.avatar_url"
-            :blocked="!!busy || blocked"
-            @busy="busy = $event ? 'avatar' : busy === 'avatar' ? '' : busy"
-            @changed="avatarChanged"
-          />
-          <dl class="space-y-2 text-sm">
-            <div>
-              <dt class="overview-label">Nom d’utilisateur</dt>
-              <dd class="mt-1 break-words">{{ details.username }}</dd>
-            </div>
-            <div class="overview-row">
-              <dt class="overview-label">Email du compte</dt>
-              <dd class="overview-row-action">
-                <button
-                  id="trigger-email"
-                  type="button"
-                  class="account-link overview-link"
-                  :disabled="!!busy"
-                  :aria-expanded="editor === 'email'"
-                  aria-controls="editor-email"
-                  aria-label="Modifier mon email"
-                  @click="toggleEditor('email')"
-                >
-                  Modifier
-                </button>
-              </dd>
-              <dd class="overview-row-value break-words">
-                {{ details.email }}
-              </dd>
-            </div>
-          </dl>
-          <div
-            v-if="details.pending_email"
-            class="space-y-2 border-l-2 border-ink pl-4 text-sm"
-          >
-            <p class="break-words">
-              Confirmation en attente :
-              <strong>{{ details.pending_email }}</strong>
-            </p>
-            <p>
-              Ouvrez le dernier lien reçu à cette adresse. Votre email actuel
-              reste actif.
-            </p>
-            <button
-              type="button"
-              class="account-link overview-link"
-              :disabled="!!busy || blocked"
-              @click="cancelEmail"
-            >
-              {{
-                busy === 'cancel' ? 'Annulation…' : 'Annuler le changement d’email'
-              }}
-            </button>
-          </div>
-          <form
-            v-if="editor === 'email'"
-            id="editor-email"
-            class="space-y-4"
-            @submit.prevent="requestEmail"
-          >
-            <div>
-              <label for="new-email" class="account-label">Nouvel email</label>
-              <input
-                id="new-email"
-                v-model="email"
-                type="email"
-                inputmode="email"
-                autocomplete="email"
-                autocapitalize="none"
-                :spellcheck="false"
-                maxlength="254"
-                required
-                :disabled="!!busy"
-                class="account-input w-full"
-              >
-            </div>
-            <AccountPasswordField
-              v-if="passwordAvailable"
-              id="email-password"
-              v-model="emailPassword"
-              label="Mot de passe actuel"
-              :disabled="!!busy"
+      <div
+        v-show="tab === 'account'"
+        id="settings-panel-account"
+        role="tabpanel"
+        aria-labelledby="settings-tab-account"
+        class="account-overview-sections space-y-6"
+      >
+        <section aria-labelledby="account-identity" class="space-y-4">
+          <h2 id="account-identity" class="account-heading">Identité</h2>
+          <div class="min-w-0 space-y-5">
+            <AccountAvatar
+              :url="details.avatar_url"
+              :blocked="!!busy || blocked"
+              @busy="busy = $event ? 'avatar' : busy === 'avatar' ? '' : busy"
+              @changed="avatarChanged"
             />
-            <p class="text-sm leading-relaxed">
-              Votre adresse actuelle reste active jusqu’à confirmation. Une
-              nouvelle demande remplace le lien précédent.
-            </p>
-            <p v-if="!passwordAvailable" class="text-sm leading-relaxed">
-              Confirmez votre identité avec Google puis un lien envoyé à votre
-              email actuel.
-            </p>
-            <div class="overview-actions">
+            <dl class="space-y-2 text-sm">
+              <div>
+                <dt class="overview-label">Nom d’utilisateur</dt>
+                <dd class="mt-1 break-words">{{ details.username }}</dd>
+              </div>
+              <div class="overview-row">
+                <dt class="overview-label">Email du compte</dt>
+                <dd class="overview-row-action">
+                  <button
+                    id="trigger-email"
+                    type="button"
+                    class="account-link overview-link"
+                    :disabled="!!busy"
+                    :aria-expanded="editor === 'email'"
+                    aria-controls="editor-email"
+                    aria-label="Modifier mon email"
+                    @click="toggleEditor('email')"
+                  >
+                    Modifier
+                  </button>
+                </dd>
+                <dd class="overview-row-value break-words">
+                  {{ details.email }}
+                </dd>
+              </div>
+            </dl>
+            <div
+              v-if="details.pending_email"
+              class="space-y-2 border-l-2 border-ink pl-4 text-sm"
+            >
+              <p class="break-words">
+                Confirmation en attente :
+                <strong>{{ details.pending_email }}</strong>
+              </p>
+              <p>
+                Ouvrez le dernier lien reçu à cette adresse. Votre email actuel
+                reste actif.
+              </p>
               <button
-                type="submit"
-                class="account-primary"
+                type="button"
+                class="account-link overview-link"
                 :disabled="!!busy || blocked"
+                @click="cancelEmail"
               >
                 {{
-                  busy === 'email' ? 'Demande en cours…' : passwordAvailable ? 'Recevoir le lien de confirmation' : 'Continuer avec Google'
+                  busy === 'cancel' ? 'Annulation…' : 'Annuler le changement d’email'
                 }}
               </button>
+            </div>
+            <form
+              v-if="editor === 'email'"
+              id="editor-email"
+              class="space-y-4"
+              @submit.prevent="requestEmail"
+            >
+              <div>
+                <label for="new-email" class="account-label"
+                  >Nouvel email</label
+                >
+                <input
+                  id="new-email"
+                  v-model="email"
+                  type="email"
+                  inputmode="email"
+                  autocomplete="email"
+                  autocapitalize="none"
+                  :spellcheck="false"
+                  maxlength="254"
+                  required
+                  :disabled="!!busy"
+                  class="account-input w-full"
+                >
+              </div>
+              <AccountPasswordField
+                v-if="passwordAvailable"
+                id="email-password"
+                v-model="emailPassword"
+                label="Mot de passe actuel"
+                :disabled="!!busy"
+              />
+              <p class="text-sm leading-relaxed">
+                Votre adresse actuelle reste active jusqu’à confirmation. Une
+                nouvelle demande remplace le lien précédent.
+              </p>
+              <p v-if="!passwordAvailable" class="text-sm leading-relaxed">
+                Confirmez votre identité avec Google puis un lien envoyé à votre
+                email actuel.
+              </p>
+              <div class="overview-actions">
+                <button
+                  type="submit"
+                  class="account-primary"
+                  :disabled="!!busy || blocked"
+                >
+                  {{
+                    busy === 'email' ? 'Demande en cours…' : passwordAvailable ? 'Recevoir le lien de confirmation' : 'Continuer avec Google'
+                  }}
+                </button>
+                <button
+                  type="button"
+                  class="account-link"
+                  :disabled="!!busy"
+                  @click="toggleEditor('email')"
+                >
+                  Annuler
+                </button>
+              </div>
+            </form>
+            <p v-if="emailError" role="alert" class="account-alert">
+              {{ emailError }}
+            </p>
+          </div>
+        </section>
+
+        <section aria-labelledby="account-connection" class="space-y-4">
+          <h2 id="account-connection" class="account-heading">Connexion</h2>
+          <div class="min-w-0 space-y-5">
+            <div class="overview-row">
+              <h3 id="account-password" class="overview-label">Mot de passe</h3>
+              <button
+                id="trigger-password"
+                type="button"
+                class="account-link overview-link overview-row-action"
+                :disabled="!!busy"
+                :aria-expanded="editor === 'password'"
+                aria-controls="editor-password"
+                :aria-label="passwordAvailable ? 'Modifier mon mot de passe' : 'Ajouter un mot de passe'"
+                @click="toggleEditor('password')"
+              >
+                {{ passwordAvailable ? 'Modifier' : 'Ajouter' }}
+              </button>
+              <p class="overview-row-value text-sm text-ink/70">
+                {{ passwordAvailable ? 'Défini' : 'Non défini' }}
+              </p>
+            </div>
+            <p v-if="!passwordAvailable" class="text-sm leading-relaxed">
+              Google est votre seul moyen de connexion. Ajoutez un mot de passe
+              avant de le dissocier.
+            </p>
+            <div
+              v-if="editor === 'password'"
+              id="editor-password"
+              class="space-y-4"
+            >
+              <form
+                v-if="passwordAvailable"
+                class="space-y-5"
+                @submit.prevent="changePassword"
+              >
+                <AccountPasswordField
+                  id="current-password"
+                  v-model="currentPassword"
+                  label="Mot de passe actuel"
+                  :disabled="!!busy"
+                />
+                <AccountPasswordField
+                  id="new-password"
+                  v-model="newPassword"
+                  label="Nouveau mot de passe"
+                  new-password
+                  :disabled="!!busy"
+                />
+                <p class="text-sm">Vos autres appareils seront déconnectés.</p>
+                <p
+                  v-if="details.google_linked"
+                  class="break-words text-sm leading-relaxed"
+                >
+                  La connexion avec Google{{
+                    details.google_email ? ` (${details.google_email})` : ''
+                  }}
+                  restera active. Si vous ne reconnaissez pas ce compte,
+                  dissociez-le ci-dessous.
+                </p>
+                <button
+                  type="submit"
+                  class="account-primary"
+                  :disabled="!!busy || blocked"
+                >
+                  {{
+                    busy === 'password' ? 'Modification…' : 'Enregistrer le mot de passe'
+                  }}
+                </button>
+              </form>
+              <div v-else class="space-y-4">
+                <p class="text-sm leading-relaxed">
+                  Confirmez votre identité avec Google puis un lien envoyé à
+                  l’email actuel du compte. Vous choisirez ensuite votre mot de
+                  passe.
+                </p>
+                <button
+                  type="button"
+                  class="account-primary"
+                  :disabled="!!busy || blocked"
+                  @click="googleProof('password_add')"
+                >
+                  Continuer avec Google
+                </button>
+              </div>
+              <p v-if="passwordError" role="alert" class="account-alert">
+                {{ passwordError }}
+              </p>
               <button
                 type="button"
                 class="account-link"
                 :disabled="!!busy"
-                @click="toggleEditor('email')"
+                @click="toggleEditor('password')"
               >
                 Annuler
               </button>
             </div>
-          </form>
-          <p v-if="emailError" role="alert" class="account-alert">
-            {{ emailError }}
-          </p>
-        </div>
-      </section>
-
-      <section aria-labelledby="account-connection" class="space-y-4">
-        <h2 id="account-connection" class="account-heading">Connexion</h2>
-        <div class="min-w-0 space-y-5">
-          <div class="overview-row">
-            <h3 id="account-password" class="overview-label">Mot de passe</h3>
-            <button
-              id="trigger-password"
-              type="button"
-              class="account-link overview-link overview-row-action"
-              :disabled="!!busy"
-              :aria-expanded="editor === 'password'"
-              aria-controls="editor-password"
-              :aria-label="passwordAvailable ? 'Modifier mon mot de passe' : 'Ajouter un mot de passe'"
-              @click="toggleEditor('password')"
-            >
-              {{ passwordAvailable ? 'Modifier' : 'Ajouter' }}
-            </button>
-            <p class="overview-row-value text-sm text-ink/70">
-              {{ passwordAvailable ? 'Défini' : 'Non défini' }}
-            </p>
-          </div>
-          <p v-if="!passwordAvailable" class="text-sm leading-relaxed">
-            Google est votre seul moyen de connexion. Ajoutez un mot de passe
-            avant de le dissocier.
-          </p>
-          <div
-            v-if="editor === 'password'"
-            id="editor-password"
-            class="space-y-4"
-          >
+            <div class="overview-row border-t border-ink/20 pt-5">
+              <h3 id="account-google" class="overview-label">
+                <GoogleIcon class="mr-2 inline-block align-text-bottom" />
+                Google
+              </h3>
+              <button
+                v-if="passwordAvailable"
+                id="trigger-google"
+                type="button"
+                class="account-link overview-link overview-row-action"
+                :disabled="!!busy"
+                :aria-expanded="editor === 'google'"
+                aria-controls="editor-google"
+                :aria-label="details.google_linked ? 'Dissocier Google' : 'Associer Google'"
+                @click="toggleEditor('google')"
+              >
+                {{ details.google_linked ? 'Dissocier' : 'Associer' }}
+              </button>
+              <div class="overview-row-value">
+                <p class="text-sm text-ink/70">
+                  {{ details.google_linked ? 'Associé' : 'Non associé' }}
+                </p>
+                <p
+                  v-if="details.google_linked"
+                  class="mt-1 break-words text-sm"
+                >
+                  <span class="sr-only">Email communiqué par Google : </span>
+                  {{ details.google_email || 'Email non communiqué' }}
+                </p>
+              </div>
+            </div>
             <form
-              v-if="passwordAvailable"
-              class="space-y-5"
-              @submit.prevent="changePassword"
+              v-if="editor === 'google' && passwordAvailable"
+              id="editor-google"
+              class="space-y-4"
+              @submit.prevent="changeGoogle"
             >
               <AccountPasswordField
-                id="current-password"
-                v-model="currentPassword"
+                id="google-password"
+                v-model="googlePassword"
                 label="Mot de passe actuel"
                 :disabled="!!busy"
               />
-              <AccountPasswordField
-                id="new-password"
-                v-model="newPassword"
-                label="Nouveau mot de passe"
-                new-password
-                :disabled="!!busy"
-              />
-              <p class="text-sm">Vos autres appareils seront déconnectés.</p>
-              <p
-                v-if="details.google_linked"
-                class="break-words text-sm leading-relaxed"
-              >
-                La connexion avec Google{{
-                  details.google_email ? ` (${details.google_email})` : ''
-                }}
-                restera active. Si vous ne reconnaissez pas ce compte,
-                dissociez-le ci-dessous.
+              <p class="text-sm leading-relaxed">
+                Vos autres sessions seront fermées après modification.
               </p>
               <button
                 type="submit"
@@ -688,215 +809,154 @@ useHead({ title: 'Paramètres - MesSeances' })
                 :disabled="!!busy || blocked"
               >
                 {{
-                  busy === 'password' ? 'Modification…' : 'Enregistrer le mot de passe'
+                  details.google_linked ? 'Dissocier Google' : 'Associer un compte Google'
                 }}
               </button>
-            </form>
-            <div v-else class="space-y-4">
-              <p class="text-sm leading-relaxed">
-                Confirmez votre identité avec Google puis un lien envoyé à
-                l’email actuel du compte. Vous choisirez ensuite votre mot de
-                passe.
+              <p v-if="googleError" role="alert" class="account-alert">
+                {{ googleError }}
               </p>
               <button
                 type="button"
-                class="account-primary"
-                :disabled="!!busy || blocked"
-                @click="googleProof('password_add')"
+                class="account-link ml-4"
+                :disabled="!!busy"
+                @click="toggleEditor('google')"
               >
-                Continuer avec Google
+                Annuler
               </button>
-            </div>
-            <p v-if="passwordError" role="alert" class="account-alert">
-              {{ passwordError }}
-            </p>
-            <button
-              type="button"
-              class="account-link"
-              :disabled="!!busy"
-              @click="toggleEditor('password')"
-            >
-              Annuler
-            </button>
+            </form>
           </div>
-          <div class="overview-row border-t border-ink/20 pt-5">
-            <h3 id="account-google" class="overview-label">
-              <GoogleIcon class="mr-2 inline-block align-text-bottom" />
-              Google
-            </h3>
-            <button
-              v-if="passwordAvailable"
-              id="trigger-google"
-              type="button"
-              class="account-link overview-link overview-row-action"
-              :disabled="!!busy"
-              :aria-expanded="editor === 'google'"
-              aria-controls="editor-google"
-              :aria-label="details.google_linked ? 'Dissocier Google' : 'Associer Google'"
-              @click="toggleEditor('google')"
-            >
-              {{ details.google_linked ? 'Dissocier' : 'Associer' }}
-            </button>
-            <div class="overview-row-value">
-              <p class="text-sm text-ink/70">
-                {{ details.google_linked ? 'Associé' : 'Non associé' }}
-              </p>
-              <p v-if="details.google_linked" class="mt-1 break-words text-sm">
-                <span class="sr-only">Email communiqué par Google : </span>
-                {{ details.google_email || 'Email non communiqué' }}
-              </p>
-            </div>
-          </div>
-          <form
-            v-if="editor === 'google' && passwordAvailable"
-            id="editor-google"
-            class="space-y-4"
-            @submit.prevent="changeGoogle"
-          >
-            <AccountPasswordField
-              id="google-password"
-              v-model="googlePassword"
-              label="Mot de passe actuel"
-              :disabled="!!busy"
-            />
-            <p class="text-sm leading-relaxed">
-              Vos autres sessions seront fermées après modification.
-            </p>
-            <button
-              type="submit"
-              class="account-primary"
-              :disabled="!!busy || blocked"
-            >
-              {{
-                details.google_linked ? 'Dissocier Google' : 'Associer un compte Google'
-              }}
-            </button>
-            <p v-if="googleError" role="alert" class="account-alert">
-              {{ googleError }}
-            </p>
-            <button
-              type="button"
-              class="account-link ml-4"
-              :disabled="!!busy"
-              @click="toggleEditor('google')"
-            >
-              Annuler
-            </button>
-          </form>
-        </div>
-      </section>
-      <AccountDisplayPreferences />
-      <AccountRatingWeights />
-      <section aria-labelledby="account-sessions" class="space-y-4">
-        <h2 id="account-sessions" class="account-heading">Sessions</h2>
-        <div class="min-w-0 space-y-3">
-          <div class="overview-actions overview-session-actions">
-            <button
-              type="button"
-              class="account-secondary overview-secondary"
-              :disabled="!!busy || blocked"
-              @click="logout"
-            >
-              {{ busy === 'logout' ? 'Déconnexion…' : 'Se déconnecter' }}
-            </button>
-            <div class="min-w-0 space-y-2">
+        </section>
+        <section aria-labelledby="account-sessions" class="space-y-4">
+          <h2 id="account-sessions" class="account-heading">Sessions</h2>
+          <div class="min-w-0 space-y-3">
+            <div class="overview-actions overview-session-actions">
               <button
                 type="button"
                 class="account-secondary overview-secondary"
                 :disabled="!!busy || blocked"
-                @click="logoutAll"
+                @click="logout"
               >
-                {{
-                  busy === 'sessions' ? 'Déconnexion…' : 'Déconnecter tous les appareils'
-                }}
+                {{ busy === 'logout' ? 'Déconnexion…' : 'Se déconnecter' }}
               </button>
-            </div>
-          </div>
-          <p v-if="sessionError" role="alert" class="account-alert">
-            {{ sessionError }}
-          </p>
-        </div>
-      </section>
-      <section aria-labelledby="account-delete" class="space-y-5">
-        <h2 id="account-delete" class="account-heading">Suppression</h2>
-        <div class="min-w-0 space-y-4">
-          <button
-            id="trigger-delete"
-            type="button"
-            class="account-link overview-link text-primary"
-            :disabled="!!busy"
-            :aria-expanded="editor === 'delete'"
-            aria-controls="editor-delete"
-            @click="toggleEditor('delete')"
-          >
-            Supprimer mon compte
-          </button>
-          <div v-if="editor === 'delete'" id="editor-delete" class="space-y-5">
-            <AccountDeletionWarning />
-            <form
-              v-if="passwordAvailable"
-              class="space-y-5"
-              @submit.prevent="deleteAccount"
-            >
-              <AccountPasswordField
-                id="deletion-password"
-                v-model="deletionPassword"
-                label="Mot de passe actuel"
-                :disabled="!!busy"
-              />
-              <div>
-                <label for="deletion-confirmation" class="account-label"
-                  >Saisissez SUPPRIMER</label
+              <div class="min-w-0 space-y-2">
+                <button
+                  type="button"
+                  class="account-secondary overview-secondary"
+                  :disabled="!!busy || blocked"
+                  @click="logoutAll"
                 >
-                <input
-                  id="deletion-confirmation"
-                  v-model="confirmation"
-                  autocomplete="off"
-                  :spellcheck="false"
-                  required
-                  :disabled="!!busy"
-                  class="account-input account-input-danger w-full"
-                >
+                  {{
+                    busy === 'sessions' ? 'Déconnexion…' : 'Déconnecter tous les appareils'
+                  }}
+                </button>
               </div>
-              <button
-                type="submit"
-                class="account-danger w-full"
-                :disabled="!!busy || blocked"
+            </div>
+            <p v-if="sessionError" role="alert" class="account-alert">
+              {{ sessionError }}
+            </p>
+          </div>
+        </section>
+        <section aria-labelledby="account-delete" class="space-y-5">
+          <h2 id="account-delete" class="account-heading">Suppression</h2>
+          <div class="min-w-0 space-y-4">
+            <button
+              id="trigger-delete"
+              type="button"
+              class="account-link overview-link text-primary"
+              :disabled="!!busy"
+              :aria-expanded="editor === 'delete'"
+              aria-controls="editor-delete"
+              @click="toggleEditor('delete')"
+            >
+              Supprimer mon compte
+            </button>
+            <div
+              v-if="editor === 'delete'"
+              id="editor-delete"
+              class="space-y-5"
+            >
+              <AccountDeletionWarning />
+              <form
+                v-if="passwordAvailable"
+                class="space-y-5"
+                @submit.prevent="deleteAccount"
               >
-                {{
-                  busy === 'delete' ? 'Suppression…' : 'Supprimer définitivement mon compte'
-                }}
-              </button>
-            </form>
-            <div v-else class="space-y-4">
-              <p class="text-sm leading-relaxed">
-                Confirmez d’abord votre identité avec Google et un lien envoyé à
-                votre email actuel. La suppression devra ensuite être confirmée
-                en saisissant SUPPRIMER.
+                <AccountPasswordField
+                  id="deletion-password"
+                  v-model="deletionPassword"
+                  label="Mot de passe actuel"
+                  :disabled="!!busy"
+                />
+                <div>
+                  <label for="deletion-confirmation" class="account-label"
+                    >Saisissez SUPPRIMER</label
+                  >
+                  <input
+                    id="deletion-confirmation"
+                    v-model="confirmation"
+                    autocomplete="off"
+                    :spellcheck="false"
+                    required
+                    :disabled="!!busy"
+                    class="account-input account-input-danger w-full"
+                  >
+                </div>
+                <button
+                  type="submit"
+                  class="account-danger w-full"
+                  :disabled="!!busy || blocked"
+                >
+                  {{
+                    busy === 'delete' ? 'Suppression…' : 'Supprimer définitivement mon compte'
+                  }}
+                </button>
+              </form>
+              <div v-else class="space-y-4">
+                <p class="text-sm leading-relaxed">
+                  Confirmez d’abord votre identité avec Google et un lien envoyé
+                  à votre email actuel. La suppression devra ensuite être
+                  confirmée en saisissant SUPPRIMER.
+                </p>
+                <button
+                  type="button"
+                  class="account-danger w-full"
+                  :disabled="!!busy || blocked"
+                  @click="googleProof('delete_account')"
+                >
+                  Vérifier mon identité avant suppression
+                </button>
+              </div>
+              <p v-if="deletionError" role="alert" class="account-alert">
+                {{ deletionError }}
               </p>
               <button
                 type="button"
-                class="account-danger w-full"
-                :disabled="!!busy || blocked"
-                @click="googleProof('delete_account')"
+                class="account-link"
+                :disabled="!!busy"
+                @click="toggleEditor('delete')"
               >
-                Vérifier mon identité avant suppression
+                Annuler
               </button>
             </div>
-            <p v-if="deletionError" role="alert" class="account-alert">
-              {{ deletionError }}
-            </p>
-            <button
-              type="button"
-              class="account-link"
-              :disabled="!!busy"
-              @click="toggleEditor('delete')"
-            >
-              Annuler
-            </button>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
+      <div
+        v-show="tab === 'display'"
+        id="settings-panel-display"
+        role="tabpanel"
+        aria-labelledby="settings-tab-display"
+      >
+        <AccountDisplayPreferences />
+      </div>
+      <div
+        v-show="tab === 'rating'"
+        id="settings-panel-rating"
+        role="tabpanel"
+        aria-labelledby="settings-tab-rating"
+      >
+        <AccountRatingWeights />
+      </div>
     </div>
   </AccountShell>
 </template>
@@ -905,7 +965,7 @@ useHead({ title: 'Paramètres - MesSeances' })
 @reference "../../assets/css/main.css";
 
 .account-overview :deep(h1) {
-  @apply mb-6 pb-5 text-[2rem] sm:text-[2.75rem];
+  @apply mb-6 text-[2rem] sm:text-[2.75rem];
 }
 .account-overview-sections > section {
   @apply min-w-0 border-t-2 border-ink pt-6 md:grid md:grid-cols-[10rem_minmax(0,1fr)] md:items-baseline md:gap-x-8 md:space-y-0;

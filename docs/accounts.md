@@ -93,7 +93,7 @@ These routes require a complete session and the usual strict account JSON, Origi
 
 ### Display preferences
 
-**Affichage** on `/compte/parametres` sets where the account sees each type of session that is not an ordinary film: `activity` (games, quiz, virtual reality, workshops, visits…), `talk` (lectures, encounters), `stage` (shows performed on site), `film_lecture` (Connaissance du Monde, Altaïr) and `surprise` (surprise films). Each type has one of three values:
+The **Affichage** tab of `/compte/parametres` (`?onglet=affichage`) sets where the account sees each type of session that is not an ordinary film: `activity` (games, quiz, virtual reality, workshops, visits…), `talk` (lectures, encounters), `stage` (shows performed on site), `film_lecture` (Connaissance du Monde, Altaïr) and `surprise` (surprise films). Each type has one of three values:
 
 | Choice | Cinema's own page (programme, film rows and « Activité » tab) | Planning, city pages, search, film catalog, home, `/compte/activite`, cinema activity alerts |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ These routes require a complete session and the usual strict account JSON, Origi
 
 ### Rating weights
 
-**Note** on `/compte/parametres` (reached directly with `?section=note`) sets how much each rating of other sites counts in the average shown on film pages: `allocine_press`, `allocine_audience`, `ugc`, `senscritique`, `imdb` and `letterboxd`. **Ignorer** leaves the rating out, **Moins** counts it half, **Normal** once (the default) and **Plus** twice. Each choice is saved at once, and the page shows its effect on up to three films on screen. At least one rating is kept.
+The **Note** tab of `/compte/parametres` (`?onglet=note`) sets how much each rating of other sites counts in the average shown on film pages: `allocine_press`, `allocine_audience`, `ugc`, `senscritique`, `imdb` and `letterboxd`. **Ignorer** leaves the rating out, **Moins** counts it half, **Normal** once (the default) and **Plus** twice. Each choice is saved at once, and the page shows its effect on up to three films on screen. At least one rating is kept.
 
 | Endpoint | Request | Successful response |
 | --- | --- | --- |

@@ -171,9 +171,17 @@ test('an account sets how much each rating counts, saved at once and applied to 
   await page.getByRole('button', { name: /^Note 7,0 sur 10/ }).click()
   await page.getByRole('link', { name: 'Modifier mes poids' }).click()
   const section = page.getByRole('region', { name: 'Note', exact: true })
-  await expect(
-    section.getByRole('heading', { name: 'Note', exact: true }),
-  ).toBeInViewport()
+  await expect(section).toBeVisible()
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true })
+  await expect(tab('Note')).toHaveAttribute('aria-selected', 'true')
+  await tab('Compte').click()
+  await expect(page).toHaveURL(/\/compte\/parametres$/)
+  await expect(page.getByRole('region', { name: 'Identité' })).toBeVisible()
+  await expect(section).toBeHidden()
+  await tab('Compte').press('ArrowRight')
+  await expect(page).toHaveURL(/\?onglet=affichage$/)
+  await expect(page.getByRole('region', { name: 'Affichage' })).toBeVisible()
+  await tab('Affichage').press('ArrowRight')
   const choice = (name: string, value: string) =>
     section
       .getByRole('group', { name, exact: true })
@@ -191,7 +199,7 @@ test('an account sets how much each rating counts, saved at once and applied to 
     page.getByRole('button', { name: /^Note 7,3 sur 10.*avec vos poids/ }),
   ).toBeVisible()
 
-  await openPage(page, '/compte/parametres?section=note')
+  await openPage(page, '/compte/parametres?onglet=note')
   await section.getByRole('button', { name: 'Rétablir par défaut' }).click()
   await expect(section.getByText('Poids par défaut')).toBeVisible()
   await expect(section.getByText('Enregistré', { exact: true })).toBeVisible()
