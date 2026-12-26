@@ -34,10 +34,15 @@ func (api *API) requireSitePage(next http.Handler) http.Handler {
 	})
 }
 
-// fromSitePage trusts Sec-Fetch-Site, which pages cannot set themselves.
-// Browsers without it (Safari before 16.4) are known by their Referer, absent
-// from the account pages.
+// fromSitePage trusts Origin and Sec-Fetch-Site, which pages cannot set
+// themselves. In production, public pages read the API on its own subdomain:
+// their browser sends the Origin of the site. Reads on the site's own address
+// have no Origin, only Sec-Fetch-Site. Browsers without it (Safari before 16.4)
+// are known by their Referer, absent from the account pages.
 func (api *API) fromSitePage(r *http.Request) bool {
+	if values := r.Header.Values("Origin"); len(values) > 0 {
+		return len(values) == 1 && values[0] == api.origin
+	}
 	if values := r.Header.Values("Sec-Fetch-Site"); len(values) > 0 {
 		return len(values) == 1 && values[0] == "same-origin"
 	}
