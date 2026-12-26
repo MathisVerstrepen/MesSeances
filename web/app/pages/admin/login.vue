@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { AlertTriangle, LoaderCircle, LockKeyhole } from '@lucide/vue'
+import { adminReturnPath } from '~/utils/adminReturnPath'
+import { singularQueryValue } from '~/utils/routeQuery'
 
 const api = useMesSeancesApi()
+const route = useRoute()
+/** The page that asked for the login. */
+const back = () => adminReturnPath(singularQueryValue(route.query.redirect))
 const password = ref('')
 const checkingSession = ref(true)
 const submitting = ref(false)
@@ -12,7 +17,7 @@ async function checkSession() {
   errorMessage.value = ''
   try {
     const session = await api.adminSession()
-    if (session.authenticated) await navigateTo('/admin')
+    if (session.authenticated) await navigateTo(back())
   } catch (error) {
     errorMessage.value = getFrenchAdminApiError(error)
   } finally {
@@ -27,7 +32,7 @@ async function login() {
   try {
     await api.adminLogin(password.value)
     password.value = ''
-    await navigateTo('/admin')
+    await navigateTo(back())
   } catch (error) {
     errorMessage.value = getFrenchAdminApiError(error)
   } finally {

@@ -38,6 +38,10 @@ export function reviewSourceKey(source: AdminLocalMovieSource): string {
   return `${source.source_provider}:${source.source_movie_id}`
 }
 
+export function reviewGroupKey(localMovieId: string): string {
+  return `group:${localMovieId}`
+}
+
 export function providerLabel(provider: Provider): string {
   return cinemaProviderLabels[provider] ?? provider
 }

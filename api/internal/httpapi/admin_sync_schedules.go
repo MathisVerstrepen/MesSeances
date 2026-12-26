@@ -78,23 +78,27 @@ func (a *adminAPI) syncSchedules(w http.ResponseWriter, r *http.Request) {
 		writeSyncScheduleUnavailable(w)
 		return
 	}
-	schedules, err := a.schedules.List(r.Context())
+	response, err := a.readSyncSchedules(r.Context())
 	if err != nil {
 		writeSyncScheduleFailure(w)
 		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (a *adminAPI) readSyncSchedules(ctx context.Context) (syncSchedulesResponse, error) {
+	schedules, err := a.schedules.List(ctx)
+	if err != nil {
+		return syncSchedulesResponse{}, err
 	}
 	items, err := a.syncScheduleItems(schedules)
 	if err != nil {
-		writeSyncScheduleFailure(w)
-		return
+		return syncSchedulesResponse{}, err
 	}
-	if err := a.addSyncScheduleHistories(r.Context(), schedules, items); err != nil {
-		writeSyncScheduleFailure(w)
-		return
+	if err := a.addSyncScheduleHistories(ctx, schedules, items); err != nil {
+		return syncSchedulesResponse{}, err
 	}
-	writeJSON(w, http.StatusOK, syncSchedulesResponse{
-		Timezone: syncschedule.Timezone, AvailableTargets: a.schedules.AvailableTargets(), Schedules: items,
-	})
+	return syncSchedulesResponse{Timezone: syncschedule.Timezone, AvailableTargets: a.schedules.AvailableTargets(), Schedules: items}, nil
 }
 
 func (a *adminAPI) addSyncScheduleHistories(ctx context.Context, schedules []syncschedule.Schedule, items []syncScheduleItem) error {

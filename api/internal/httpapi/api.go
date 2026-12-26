@@ -77,8 +77,11 @@ type AdminOptions struct {
 	LocalMovies      *enrichment.LocalMovieService
 	Syncs            SyncController
 	SyncSchedules    SyncScheduleController
+	SyncQueue        SyncQueueController
+	SyncOverview     SyncOverviewReader
 	SyncHistory      SyncScheduleHistoryReader
 	SyncSources      SyncSourceController
+	SyncConnectors   SyncConnectorHistoryReader
 	TheaterLocations TheaterLocationController
 	TheaterGeocoding TheaterGeocodingController
 	TheaterImages    TheaterImageController
@@ -123,14 +126,31 @@ type SyncScheduleController interface {
 	NextRuns(syncschedule.Definition) ([]time.Time, error)
 }
 
+// SyncQueueController holds the launches waiting for the running sync.
+type SyncQueueController interface {
+	EnqueueManual(syncschedule.Target) error
+	Queue() []syncschedule.QueueEntry
+	Retries() []syncschedule.RetryEntry
+}
+
+// SyncOverviewReader reads the recorded runs source by source.
+type SyncOverviewReader interface {
+	CurrentRun(context.Context) (synccontrol.CurrentRun, error)
+	SourceOverviews(ctx context.Context, now time.Time) ([]synccontrol.SourceOverview, error)
+	SourceRuns(ctx context.Context, target synccontrol.Target, now time.Time) ([]synccontrol.SourceRun, error)
+}
+
 type SyncScheduleHistoryReader interface {
 	ScheduleHistories(ctx context.Context, scheduleIDs []int64, since time.Time) (map[int64]synccontrol.ScheduleHistory, error)
 }
 
 type TheaterLocationController interface {
 	Pending(context.Context, int, int) ([]geocoding.PendingLocation, error)
-	AcceptSuggestion(context.Context, string, string, time.Time) error
-	SetManual(context.Context, string, string, time.Time, float64, float64) error
+	Inventory(context.Context) ([]geocoding.TheaterPosition, error)
+	Candidates(ctx context.Context, provider, providerTheaterID, text string) ([]geocoding.ReviewCandidate, error)
+	AcceptSuggestion(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) (time.Time, error)
+	SetManual(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt *time.Time, position geocoding.ManualPosition) (time.Time, error)
+	Verify(ctx context.Context, provider, providerTheaterID string, expectedUpdatedAt time.Time) (time.Time, error)
 }
 
 type TheaterGeocodingController interface {
@@ -140,10 +160,12 @@ type TheaterGeocodingController interface {
 
 type TheaterImageController interface {
 	List(context.Context, cinemaimage.ListQuery) (cinemaimage.Inventory, error)
-	Upload(context.Context, cinemaimage.Identity, func() (int64, []byte, string, error)) (cinemaimage.Result, error)
+	Upload(context.Context, cinemaimage.Identity, func() (cinemaimage.UploadInput, error)) (cinemaimage.Result, error)
 	Import(context.Context, cinemaimage.Identity, int64, string) (cinemaimage.Result, error)
 	Remove(context.Context, cinemaimage.Identity, int64) (cinemaimage.Result, error)
+	SetFocus(context.Context, cinemaimage.Identity, int64, cinemaimage.Focus) (cinemaimage.Result, error)
 	Read(context.Context, cinemaimage.Identity, int64) ([]byte, error)
+	ReadVariant(context.Context, cinemaimage.Identity, int64, int) ([]byte, bool, error)
 }
 
 type PublicTheaterImageController interface {

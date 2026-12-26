@@ -27,12 +27,17 @@ func TestServiceListQueryAndInventory(t *testing.T) {
 	for _, q := range []ListQuery{
 		{Limit: 20}, {Limit: 1, Offset: 20, Search: "LiLLe"},
 		{Limit: 2, Provider: "ugc"}, {Limit: 1, Offset: 1, Search: `100%_\`, Provider: "kinepolis"},
+		{All: true, Provider: "mk2"},
 	} {
 		t.Run(q.Search+q.Provider, func(t *testing.T) {
 			r := &inventoryRepository{items: []Theater{{Name: "Matched Cinema"}}, total: 42}
 			s := NewService(r, testStore(t), &syntheticImporter{}, nil)
 			out, err := s.List(t.Context(), q)
-			if err != nil || r.query != q || r.calls != 1 || !reflect.DeepEqual(out.Items, r.items) || out.Total != 42 || out.Limit != q.Limit || out.Offset != q.Offset || !out.ImportsEnabled {
+			limit := q.Limit
+			if q.All {
+				limit = 1
+			}
+			if err != nil || r.query != q || r.calls != 1 || !reflect.DeepEqual(out.Items, r.items) || out.Total != 42 || out.Limit != limit || out.Offset != q.Offset || !out.ImportsEnabled {
 				t.Fatalf("inventory=%+v query=%+v err=%v", out, r.query, err)
 			}
 			r.items, r.total = nil, 0
@@ -51,7 +56,7 @@ func TestServiceListQueryAndInventory(t *testing.T) {
 
 func TestListQueryValidationBeforeRepositoryIO(t *testing.T) {
 	for _, q := range []ListQuery{
-		{Limit: 0}, {Limit: 101}, {Limit: 20, Offset: -1},
+		{Limit: 0}, {Limit: 101}, {All: true, Limit: 20}, {All: true, Offset: 1}, {All: true, Provider: "other"}, {Limit: 20, Offset: -1},
 		{Limit: 20, Provider: "other"}, {Limit: 20, Provider: "UGC"},
 		{Limit: 20, Search: " space "}, {Limit: 20, Search: "\xff"},
 		{Limit: 20, Search: strings.Repeat("é", 1025)}, {Limit: 20, Search: "a\x00"},

@@ -70,7 +70,7 @@ function fakeApi(
     adminSyncStatus: async () => {
       const refusal = refusals.get('status')
       if (refusal) throw refusal
-      return { job: null, runs: [] }
+      return { job: null, runs: [], queue: [] }
     },
     adminCreateSyncSchedule: async (
       target: AdminSyncScheduleTarget,

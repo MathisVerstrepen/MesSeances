@@ -25,6 +25,9 @@ type theaterImageFake struct {
 	bytes    []byte
 	media    string
 	query    cinemaimage.ListQuery
+	focus    cinemaimage.Focus
+	width    int
+	inexact  bool
 }
 
 func (f *theaterImageFake) List(_ context.Context, q cinemaimage.ListQuery) (cinemaimage.Inventory, error) {
@@ -32,14 +35,24 @@ func (f *theaterImageFake) List(_ context.Context, q cinemaimage.ListQuery) (cin
 	f.query = q
 	return cinemaimage.Inventory{Items: []cinemaimage.Theater{}, Limit: q.Limit, Offset: q.Offset}, f.err
 }
-func (f *theaterImageFake) Upload(_ context.Context, _ cinemaimage.Identity, read func() (int64, []byte, string, error)) (cinemaimage.Result, error) {
+func (f *theaterImageFake) Upload(_ context.Context, _ cinemaimage.Identity, read func() (cinemaimage.UploadInput, error)) (cinemaimage.Result, error) {
 	f.calls++
 	if f.err != nil {
 		return cinemaimage.Result{}, f.err
 	}
-	revision, b, media, e := read()
-	f.revision, f.bytes, f.media = revision, b, media
-	return cinemaimage.Result{ImageRevision: revision + 1}, e
+	input, e := read()
+	f.revision, f.bytes, f.media, f.focus = input.ExpectedRevision, input.Bytes, input.ContentType, input.Focus
+	return cinemaimage.Result{ImageRevision: input.ExpectedRevision + 1}, e
+}
+func (f *theaterImageFake) SetFocus(_ context.Context, _ cinemaimage.Identity, revision int64, focus cinemaimage.Focus) (cinemaimage.Result, error) {
+	f.calls++
+	f.revision, f.focus = revision, focus
+	return cinemaimage.Result{ImageRevision: revision, Image: &cinemaimage.Image{Focus: focus}}, f.err
+}
+func (f *theaterImageFake) ReadVariant(_ context.Context, _ cinemaimage.Identity, revision int64, width int) ([]byte, bool, error) {
+	f.calls++
+	f.revision, f.width = revision, width
+	return []byte("RIFF-reduced-WEBP"), !f.inexact, f.err
 }
 func (f *theaterImageFake) Import(_ context.Context, _ cinemaimage.Identity, revision int64, _ string) (cinemaimage.Result, error) {
 	f.calls++
@@ -142,6 +155,8 @@ func TestAdminTheaterImagesListFilters(t *testing.T) {
 		{"unicode", "q=" + url.QueryEscape(" Cinéma "), cinemaimage.ListQuery{Limit: 20, Search: "Cinéma"}},
 		{"max_unicode", "q=" + url.QueryEscape(strings.Repeat("é", 1024)), cinemaimage.ListQuery{Limit: 20, Search: strings.Repeat("é", 1024)}},
 		{"trimmed_provider", "provider=%20pathe%20", cinemaimage.ListQuery{Limit: 20, Provider: "pathe"}},
+		{"all", "all=true", cinemaimage.ListQuery{All: true}},
+		{"all_filtered", "provider=mk2&all=true&q=lyon", cinemaimage.ListQuery{All: true, Provider: "mk2", Search: "lyon"}},
 		{"pagination_bounds", "limit=100&offset=0001", cinemaimage.ListQuery{Limit: 100, Offset: 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -174,6 +189,7 @@ func TestAdminTheaterImagesListRejectsInvalidFiltersBeforeIO(t *testing.T) {
 		{"nul", "q=%00"}, {"newline", "q=%0Alille"}, {"tab", "q=lille%09"}, {"c1_control", "q=%C2%85"},
 		{"invalid_utf8", "q=%FF"}, {"truncated_utf8", "q=%C3"}, {"invalid_provider_utf8", "provider=%FF"}, {"provider_control", "provider=ugc%0A"},
 		{"malformed_escape", "q=%zz"}, {"semicolon", "q=lille;provider=ugc"},
+		{"all_false", "all=false"}, {"all_empty", "all="}, {"all_duplicate", "all=true&all=true"}, {"all_with_limit", "all=true&limit=20"}, {"all_with_offset", "offset=0&all=true"},
 		{"overflow", "offset=999999999999999999999999999999999999"}, {"signed_offset", "offset=%2B1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -277,11 +293,104 @@ func TestAdminTheaterImagesStrictJSONAndRevisionReads(t *testing.T) {
 		}
 	}
 	w := adminRequest(h, http.MethodGet, cinemaTarget+"/1", "", "", cookie)
-	if w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Content-Disposition") != `inline; filename="cinema.webp"` || w.Header().Get("Content-Length") == "" || w.Header().Get("ETag") != "" {
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/webp" || w.Header().Get("Cache-Control") != "private, max-age=2592000, immutable" || w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("Content-Disposition") != `inline; filename="cinema.webp"` || w.Header().Get("Content-Length") == "" || w.Header().Get("ETag") != "" {
 		t.Fatal(w.Code, w.Header())
 	}
 	if w := adminRequest(h, http.MethodGet, "/cinema-images/unsafe.webp", "", "", cookie); w.Code != 404 {
 		t.Fatal("public media mount exists", w.Code)
+	}
+}
+
+func TestAdminTheaterImageReducedCopy(t *testing.T) {
+	f := &theaterImageFake{}
+	h := cinemaAdminHandler(t, f)
+	cookie := loginAdmin(t, h, "password")
+	if w := adminRequest(h, http.MethodGet, cinemaTarget+"/3/800", "", "", nil); w.Code != 401 || f.calls != 0 {
+		t.Fatal("unauthorized read", w.Code, f.calls)
+	}
+	w := adminRequest(h, http.MethodGet, cinemaTarget+"/3/800", "", "", cookie)
+	if w.Code != 200 || f.revision != 3 || f.width != 800 || w.Body.String() != "RIFF-reduced-WEBP" || w.Header().Get("Cache-Control") != "private, max-age=2592000, immutable" {
+		t.Fatal(w.Code, f, w.Header())
+	}
+	f.inexact = true
+	if w = adminRequest(h, http.MethodGet, cinemaTarget+"/3/1600", "", "", cookie); w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("stand-in copy must not be cached", w.Code, w.Header())
+	}
+	calls := f.calls
+	for _, width := range []string{"0", "801", "0800", "x"} {
+		if w = adminRequest(h, http.MethodGet, cinemaTarget+"/3/"+width, "", "", cookie); w.Code != 404 || f.calls != calls {
+			t.Fatal(width, w.Code, f.calls)
+		}
+	}
+}
+
+func TestAdminTheaterImageFocus(t *testing.T) {
+	f := &theaterImageFake{}
+	h := cinemaAdminHandler(t, f)
+	cookie := loginAdmin(t, h, "password")
+	put := func(body, origin string) *httptest.ResponseRecorder {
+		return adminRequest(h, http.MethodPut, cinemaTarget+"/focus", body, origin, cookie)
+	}
+	valid := `{"expected_revision":4,"focus":{"x":0,"y":100}}`
+	if w := put(valid, "https://attacker.example"); w.Code != 403 || f.calls != 0 {
+		t.Fatal("foreign origin", w.Code, f.calls)
+	}
+	want, err := cinemaimage.NewFocus(0, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := put(valid, "http://localhost:3000"); w.Code != 200 || f.revision != 4 || f.focus != want || !strings.Contains(w.Body.String(), `"focus":{"x":0,"y":100}`) {
+		t.Fatal(w.Code, f, w.Body.String())
+	}
+	if w := put(`{"expected_revision":4,"focus":null}`, "http://localhost:3000"); w.Code != 200 || !f.focus.IsZero() || strings.Contains(w.Body.String(), "focus") {
+		t.Fatal(w.Code, f, w.Body.String())
+	}
+	calls := f.calls
+	for _, body := range []string{`{}`, `null`, `{"expected_revision":4}`, `{"focus":null}`, `{"expected_revision":-1,"focus":null}`, `{"expected_revision":4,"focus":{}}`, `{"expected_revision":4,"focus":{"x":1}}`, `{"expected_revision":4,"focus":{"x":101,"y":0}}`, `{"expected_revision":4,"focus":{"x":1.5,"y":0}}`, `{"expected_revision":4,"focus":{"x":1,"y":-1}}`, `{"expected_revision":4,"focus":{"x":1,"y":1,"z":1}}`, `{"expected_revision":4,"focus":"50 40"}`, `{"expected_revision":4,"focus":null,"extra":1}`} {
+		if w := put(body, "http://localhost:3000"); w.Code != 400 || f.calls != calls {
+			t.Fatal(body, w.Code, f.calls)
+		}
+	}
+}
+
+func TestAdminTheaterImageUploadFocus(t *testing.T) {
+	f := &theaterImageFake{}
+	h := cinemaAdminHandler(t, f)
+	cookie := loginAdmin(t, h, "password")
+	plain, media := cinemaMultipart(t, []string{"expected_revision", "image"}, 10)
+	boundary := strings.TrimPrefix(media, "multipart/form-data; boundary=")
+	field := func(name, value string) string {
+		return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n"
+	}
+	want, err := cinemaimage.NewFocus(33, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, fields string
+		status       int
+		focus        cinemaimage.Focus
+	}{
+		{"none", "", 200, cinemaimage.Focus{}},
+		{"both", field("focus_x", "33") + field("focus_y", "5"), 200, want},
+		{"only_x", field("focus_x", "33"), 400, cinemaimage.Focus{}},
+		{"duplicate", field("focus_x", "33") + field("focus_x", "33") + field("focus_y", "5"), 400, cinemaimage.Focus{}},
+		{"outside", field("focus_x", "101") + field("focus_y", "5"), 400, cinemaimage.Focus{}},
+		{"not_a_number", field("focus_x", "a") + field("focus_y", "5"), 400, cinemaimage.Focus{}},
+		{"too_long", field("focus_x", "33333") + field("focus_y", "5"), 400, cinemaimage.Focus{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.focus = cinemaimage.Focus{}
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, cinemaTarget, bytes.NewReader(append([]byte(tc.fields), plain...)))
+			req.AddCookie(cookie)
+			req.Header.Set("Origin", "http://localhost:3000")
+			req.Header.Set("Content-Type", media)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+			if w.Code != tc.status || f.focus != tc.focus {
+				t.Fatal(w.Code, f.focus, w.Body.String())
+			}
+		})
 	}
 }
 

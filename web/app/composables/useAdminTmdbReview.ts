@@ -15,15 +15,15 @@ import {
   localMovieGroupTitle,
 } from '~/utils/adminLocalMovieGroups'
 import type { AdminTMDBMatchesTab } from '~/utils/adminTmdbMatches'
-import { reviewSourceKey, type TMDBDetailsState } from '~/utils/adminTmdbReview'
+import {
+  reviewGroupKey,
+  reviewSourceKey,
+  type TMDBDetailsState,
+} from '~/utils/adminTmdbReview'
 
 export const MATCHED_PAGE_SIZE = 100
 // Decisions often come in a row: read the lists again once they are all sent.
 const REFRESH_DELAY = 1500
-
-export function reviewGroupKey(localMovieId: string): string {
-  return `group:${localMovieId}`
-}
 
 interface ReviewListOptions<T> {
   read: (isCurrent: () => boolean) => Promise<T[] | null>

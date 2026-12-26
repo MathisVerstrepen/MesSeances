@@ -1,4 +1,9 @@
-import type { AdminTheaterImageResult, Provider } from '../types/api'
+import type {
+  AdminTheater,
+  AdminTheaterImageResult,
+  ImageFocus,
+  Provider,
+} from '../types/api'
 import { cinemaImageMaxBytes, cinemaImageMaxEdge } from './cinemaImage.ts'
 
 export const cinemaImageFileLimit = 5 * 1024 * 1024
@@ -95,6 +100,25 @@ export function cinemaImagePreviewURL(
   return api && url && url.origin === api.origin ? url.href : ''
 }
 
+/** Address of a saved photo, reduced to a width when it is larger. */
+export function adminCinemaPhotoURL(
+  base: string,
+  cinema: AdminTheater,
+  origin: string,
+  width?: 800 | 1600,
+): string {
+  if (!cinema.image) return ''
+  const url = cinemaImagePreviewURL(
+    base,
+    cinema.image.url,
+    cinema.provider,
+    cinema.provider_theater_id,
+    cinema.image_revision,
+    origin,
+  )
+  return url && width && cinema.image.width > width ? `${url}/${width}` : url
+}
+
 export function cinemaImageErrorMessage(
   status: number | undefined,
   code: string | undefined,
@@ -144,95 +168,6 @@ function responseError(status: number, text: string): AdminCinemaImageError {
   return new AdminCinemaImageError(status, code)
 }
 
-export interface CinemaImageDraft {
-  source: 'file' | 'url'
-  file: File | null
-  url: string
-  candidate: string
-}
-
-export function newCinemaImageDraft(): CinemaImageDraft {
-  return { source: 'file', file: null, url: '', candidate: '' }
-}
-
-export function clearCinemaImageDraft(draft: CinemaImageDraft): void {
-  if (draft.candidate) URL.revokeObjectURL(draft.candidate)
-  draft.file = null
-  draft.url = ''
-  draft.candidate = ''
-}
-
-export function selectCinemaImageFile(
-  draft: CinemaImageDraft,
-  file: File | null,
-): string {
-  if (!file) {
-    clearCinemaImageDraft(draft)
-    return ''
-  }
-  const error = cinemaImageFileError(file)
-  if (error) return error
-  clearCinemaImageDraft(draft)
-  draft.file = file
-  draft.candidate = URL.createObjectURL(file)
-  return ''
-}
-
-export async function fetchAdminCinemaImage(
-  base: string,
-  url: string,
-  signal: AbortSignal,
-): Promise<Blob> {
-  if (signal.aborted) throw new AdminCinemaImageError()
-  const api = adminCinemaPreviewTarget(base, window.location.origin)
-  const target = adminCinemaPreviewTarget(url, window.location.origin)
-  if (!api || !target || target.origin !== api.origin)
-    throw new AdminCinemaImageError(404, 'cinema_image_not_found')
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(25000)])
-  const response = await fetch(target.href, {
-    credentials: 'include',
-    cache: 'no-store',
-    redirect: 'error',
-    signal: requestSignal,
-    referrerPolicy: 'no-referrer',
-  })
-  const limit = response.ok ? cinemaImageMaxBytes : responseLimit
-  if (
-    Number(response.headers.get('Content-Length')) > limit ||
-    (response.ok && response.headers.get('Content-Type') !== 'image/webp')
-  ) {
-    await response.body?.cancel()
-    throw new AdminCinemaImageError(
-      response.ok ? 404 : response.status,
-      response.ok ? 'cinema_image_not_found' : '',
-    )
-  }
-  const reader = response.body?.getReader()
-  if (!reader) throw new AdminCinemaImageError()
-  const chunks: Uint8Array<ArrayBuffer>[] = []
-  let size = 0
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      size += value.byteLength
-      if (size > limit)
-        throw new AdminCinemaImageError(
-          response.ok ? 404 : response.status,
-          response.ok ? 'cinema_image_not_found' : '',
-        )
-      chunks.push(new Uint8Array(value))
-    }
-  } finally {
-    await reader.cancel()
-    reader.releaseLock()
-  }
-  const blob = new Blob(chunks, { type: 'image/webp' })
-  if (!response.ok) throw responseError(response.status, await blob.text())
-  if (requestSignal.aborted) throw new AdminCinemaImageError()
-  return blob
-}
-
 export function uploadAdminCinemaImage(
   base: string,
   provider: Provider,
@@ -241,6 +176,7 @@ export function uploadAdminCinemaImage(
   revision: number,
   signal: AbortSignal,
   progress: (percent: number | null) => void,
+  focus: ImageFocus | null = null,
 ): Promise<AdminTheaterImageResult> {
   return new Promise((resolve, reject) => {
     if (
@@ -328,6 +264,10 @@ export function uploadAdminCinemaImage(
     signal.addEventListener('abort', abort, { once: true })
     const body = new FormData()
     body.append('expected_revision', String(revision))
+    if (focus) {
+      body.append('focus_x', String(focus.x))
+      body.append('focus_y', String(focus.y))
+    }
     body.append('image', file)
     try {
       xhr.send(body)

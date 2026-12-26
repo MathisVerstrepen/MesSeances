@@ -400,3 +400,139 @@ func TestUpcomingReviewPublicReloadIntegration(t *testing.T) {
 		t.Fatal("reset did not requeue")
 	}
 }
+
+func TestUpcomingReviewGroupsScreeningsAndSummaryIntegration(t *testing.T) {
+	pool := upcomingIntegrationPool(t)
+	ctx := t.Context()
+	store := NewPostgresStore(pool)
+	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
+	p := reviewPublication(now)
+	// Only a film already known keeps a past date or none.
+	if err := store.PublishUpcoming(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	limited := func(id int64, date, note string) UpcomingRelease {
+		rows := []tmdb.FrenchReleaseRow{{Type: 2, Date: date, Note: note}}
+		return UpcomingRelease{TMDBID: id, FrenchReleaseDate: date, FrenchReleases: rows, ReasonCodes: AssessUpcoming(rows, date)}
+	}
+	p.Releases[1] = limited(43, "2026-09-01", "Séance unique")
+	p.Releases[2] = limited(44, "2026-09-05", "")
+	p.Releases[3] = upcomingTestRelease(45, "", false)
+	p.Metadata[1].RuntimeMinutes, p.Metadata[1].Genres = 52, []string{"Documentaire"}
+	p.Metadata[1].OriginalLanguage, p.Metadata[1].Overview = "fr", "Synopsis"
+	p.Metadata[1].Directors = []tmdb.Person{{ID: 2, Name: "Zoé"}, {ID: 1, Name: "Anna"}}
+	if err := store.PublishUpcoming(ctx, p); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public_movie_sources(source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes)
+SELECT source.provider,'M'||tmdb_id,public_movie_id,source.provider||'-film-M'||tmdb_id,'Source',90
+FROM tmdb_upcoming_movies CROSS JOIN (VALUES('ugc'),('cgr')) source(provider);
+INSERT INTO screening_history_theaters(id,provider,provider_id,slug,name,address,city,postal_code,city_slug,city_name,passes,last_observed_at)
+SELECT provider||'-'||number,provider,number,provider||'-'||number,'Cinema','Address','Lille','59000','lille','Lille','{}','2026-09-01T10:00:00Z'
+FROM (VALUES('ugc','1'),('ugc','2'),('cgr','1')) theater(provider,number);
+INSERT INTO screening_history_showtimes(id,provider_showing_id,service_date,theater_id,movie_provider_id,start_time,end_time,language,provider_version,format,room,booking_url,provider,first_part_duration_minutes,first_seen_at,last_seen_at,source_generated_at,last_generation,withdrawn)
+SELECT provider||'-showing-'||id,id,start_time::date,provider||'-'||theater,'M'||film,start_time,start_time+interval '1 hour','VF','VF','2D','1','',provider,0,'2026-09-01T10:00:00Z','2026-09-01T10:00:00Z','2026-09-01T10:00:00Z',1,withdrawn
+FROM (VALUES
+ ('ugc','a','1',42,'2026-09-12T18:00:00Z'::timestamptz,false),
+ ('ugc','b','1',42,'2026-09-20T18:00:00Z',false),
+ ('cgr','c','1',42,'2026-10-07T18:00:00Z',false),
+ ('ugc','d','2',42,'2026-09-21T18:00:00Z',true),
+ ('ugc','e','1',43,'2026-09-02T18:00:00Z',false),
+ ('ugc','f','2',44,'2026-09-06T18:00:00Z',true)) showing(provider,id,theater,film,start_time,withdrawn)`); err != nil {
+		t.Fatal(err)
+	}
+	list := func(q UpcomingReviewQuery) UpcomingReviewList {
+		t.Helper()
+		if q.Filter == "" {
+			q.Filter = "all"
+		}
+		if q.Limit == 0 {
+			q.Limit = 50
+		}
+		result, err := store.UpcomingReviews(ctx, q, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	ids := func(q UpcomingReviewQuery) []int64 {
+		t.Helper()
+		result := []int64{}
+		for _, item := range list(q).Items {
+			result = append(result, item.TMDBID)
+		}
+		return result
+	}
+	whole := list(UpcomingReviewQuery{ByGroup: true, Summary: true})
+	day := func(value string) *string { return &value }
+	for index, want := range []struct {
+		id         int64
+		group      string
+		screenings UpcomingScreenings
+	}{
+		{42, UpcomingGroupUpcoming, UpcomingScreenings{Total: 3, Theaters: 2, Upcoming: 2, UpcomingAdvance: 1, FirstDate: day("2026-09-12"), LastDate: day("2026-10-07")}},
+		{43, UpcomingGroupScreened, UpcomingScreenings{Total: 1, Theaters: 1, FirstDate: day("2026-09-02"), LastDate: day("2026-09-02")}},
+		{44, UpcomingGroupUnscreened, UpcomingScreenings{}},
+		{45, UpcomingGroupUndated, UpcomingScreenings{}},
+	} {
+		if item := whole.Items[index]; item.TMDBID != want.id || item.Group != want.group || !reflect.DeepEqual(item.Screenings, want.screenings) {
+			t.Fatalf("item %d: %d %s %+v, want %+v", index, item.TMDBID, item.Group, item.Screenings, want)
+		}
+	}
+	if item := whole.Items[1]; item.RuntimeMinutes != 52 || !slices.Equal(item.Genres, []string{"Documentaire"}) || !slices.Equal(item.Directors, []string{"Zoé", "Anna"}) || item.OriginalLanguage == nil || *item.OriginalLanguage != "fr" || item.Overview == nil || *item.Overview != "Synopsis" {
+		t.Fatalf("details %+v", item)
+	}
+	summary := whole.Summary
+	if summary == nil || summary.LastSyncAt == nil || !summary.LastSyncAt.Equal(now) || summary.Short != 1 ||
+		!reflect.DeepEqual(summary.Filters, map[string]int64{"all": 4, "needs_review": 3, "pending_assessment": 0, "approved": 0, "excluded": 0}) ||
+		!reflect.DeepEqual(summary.Groups, map[string]int64{"upcoming": 1, "screened": 1, "unscreened": 1, "undated": 1}) ||
+		!reflect.DeepEqual(summary.Reasons, map[string]int64{ReasonLimitedOnly: 3, ReasonNonTheatrical: 1, ReasonBroadcaster: 1, ReasonSingleScreening: 1}) {
+		t.Fatalf("summary %+v", summary)
+	}
+	if list(UpcomingReviewQuery{}).Summary != nil {
+		t.Fatal("summary not asked for")
+	}
+	// The signal order is the default: an early non-theatrical release first.
+	if got := ids(UpcomingReviewQuery{}); !slices.Equal(got, []int64{42, 43, 44, 45}) {
+		t.Fatalf("signal order %v", got)
+	}
+	for _, test := range []struct {
+		name  string
+		query UpcomingReviewQuery
+		want  []int64
+	}{
+		{"group", UpcomingReviewQuery{Group: UpcomingGroupUnscreened}, []int64{44}},
+		{"undated", UpcomingReviewQuery{Group: UpcomingGroupUndated}, []int64{45}},
+		{"short", UpcomingReviewQuery{Short: true}, []int64{43}},
+		{"reason", UpcomingReviewQuery{Reason: ReasonBroadcaster}, []int64{42}},
+		{"together", UpcomingReviewQuery{Filter: "needs_review", Group: UpcomingGroupScreened, Short: true, Reason: ReasonSingleScreening}, []int64{43}},
+		{"nothing", UpcomingReviewQuery{Group: UpcomingGroupUpcoming, Short: true}, []int64{}},
+		{"page", UpcomingReviewQuery{ByGroup: true, Limit: 2, Offset: 1}, []int64{43, 44}},
+	} {
+		if got := ids(test.query); !slices.Equal(got, test.want) {
+			t.Errorf("%s: %v, want %v", test.name, got, test.want)
+		}
+	}
+	// Each count honours the other criteria, never its own nor, for the filters, the rest.
+	narrowed := list(UpcomingReviewQuery{Filter: "needs_review", Short: true, Group: UpcomingGroupUpcoming, Summary: true})
+	if narrowed.Total != 0 || narrowed.Summary.Filters["all"] != 4 || narrowed.Summary.Groups[UpcomingGroupScreened] != 1 || narrowed.Summary.Groups[UpcomingGroupUpcoming] != 0 || narrowed.Summary.Short != 0 || narrowed.Summary.Reasons[ReasonLimitedOnly] != 0 {
+		t.Fatalf("narrowed %d %+v", narrowed.Total, narrowed.Summary)
+	}
+	// Released since: the same film leaves the upcoming group at midnight in Paris.
+	for at, group := range map[string]string{"2026-10-06T21:59:59Z": UpcomingGroupUpcoming, "2026-10-06T22:00:00Z": UpcomingGroupScreened} {
+		moment, _ := time.Parse(time.RFC3339, at)
+		result, err := store.UpcomingReviews(ctx, UpcomingReviewQuery{Filter: "all", Search: "42", Limit: 1}, moment)
+		if err != nil || result.Items[0].Group != group {
+			t.Fatalf("%s: %+v %v", at, result.Items, err)
+		}
+	}
+	// A decision answers with the same details as the list.
+	want := whole.Items[1]
+	got, err := store.SetUpcomingDecision(ctx, 43, UpcomingDecisionUpdate{Decision: "approved", ExpectedRevision: want.Revision}, now)
+	want.Decision = "approved"
+	want.Revision++
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("decision %+v %v, want %+v", got, err, want)
+	}
+}

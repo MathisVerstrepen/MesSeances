@@ -59,6 +59,7 @@ var publicOpenAPISchemaTypes = map[string]reflect.Type{
 	"CityProgrammeShowtime":     reflect.TypeFor[schedule.CityProgrammeShowtime](),
 	"CityProgrammeOtherMovie":   reflect.TypeFor[schedule.CityProgrammeOtherMovie](),
 	"PublicImage":               reflect.TypeFor[cinemaimage.PublicImage](),
+	"ImageFocus":                reflect.TypeFor[cinemaimage.Focus](),
 	"Theater":                   reflect.TypeFor[schedule.Theater](),
 	"TheaterWithImage":          reflect.TypeFor[publicTheater](),
 	"TheaterCatalogItem":        reflect.TypeFor[publicTheaterCatalogItem](),
@@ -275,7 +276,7 @@ func goJSONFields(typ reflect.Type, depth int, fields map[string]goJSONField) {
 		if existing, ok := fields[name]; ok && existing.depth <= depth {
 			continue
 		}
-		fields[name] = goJSONField{name: name, typ: field.Type, omitempty: slices.Contains(strings.Split(options, ","), "omitempty"), depth: depth}
+		fields[name] = goJSONField{name: name, typ: field.Type, omitempty: slices.ContainsFunc(strings.Split(options, ","), func(option string) bool { return option == "omitempty" || option == "omitzero" }), depth: depth}
 	}
 }
 
@@ -426,7 +427,7 @@ func TestPublicOpenAPISchemasMatchGoEncoding(t *testing.T) {
 		slices.Sort(wantRequired)
 		slices.Sort(gotRequired)
 		if !slices.Equal(wantRequired, gotRequired) {
-			t.Errorf("%s: required %v, want %v (fields without omitempty)", name, gotRequired, wantRequired)
+			t.Errorf("%s: required %v, want %v (fields without omitempty or omitzero)", name, gotRequired, wantRequired)
 		}
 	}
 	_, operations := documentedAdminOperations(t, document)

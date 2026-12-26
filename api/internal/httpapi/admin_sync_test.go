@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"messeances/api/internal/enrichment"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/synccontrol"
+	"messeances/api/internal/syncschedule"
 )
 
 type fakeSyncController struct {
@@ -71,7 +73,7 @@ func TestAdminSyncStatusAuthenticationAvailabilityAndNoStore(t *testing.T) {
 	assertAPIError(t, adminRequest(handler, http.MethodPost, "/api/v1/admin/syncs/noecinemas", "", "http://localhost:3000", nil), http.StatusUnauthorized, "unauthorized", "Authentification requise.")
 	cookie := loginAdmin(t, handler, "password")
 	initial := adminRequest(handler, http.MethodGet, "/api/v1/admin/syncs", "", "", cookie)
-	if initial.Code != http.StatusOK || strings.TrimSpace(initial.Body.String()) != `{"job":null,"runs":[]}` || initial.Header().Get("Cache-Control") != "no-store" {
+	if initial.Code != http.StatusOK || strings.TrimSpace(initial.Body.String()) != `{"job":null,"runs":[],"queue":[]}` || initial.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("initial status=%d headers=%v body=%s", initial.Code, initial.Header(), initial.Body.String())
 	}
 	unavailableHandler := syncAdminHandler(t, nil)
@@ -147,6 +149,70 @@ func TestAdminStartSyncContract(t *testing.T) {
 	assertAPIError(t, claim, http.StatusBadGateway, "sync_failed", "La synchronisation n'a pas pu démarrer.")
 	if strings.Contains(claim.Body.String(), "occurrence") || strings.Contains(claim.Body.String(), "claim") {
 		t.Fatalf("public claim conflict body=%s", claim.Body.String())
+	}
+}
+
+type fakeSyncQueue struct {
+	entries []syncschedule.QueueEntry
+	added   []syncschedule.Target
+	err     error
+}
+
+func (q *fakeSyncQueue) EnqueueManual(target syncschedule.Target) error {
+	if q.err != nil {
+		return q.err
+	}
+	q.added = append(q.added, target)
+	q.entries = append(q.entries, syncschedule.QueueEntry{Target: target, Trigger: syncschedule.QueueManual, EnqueuedAt: time.Date(2026, 12, 22, 11, 21, 0, 0, time.UTC)})
+	return nil
+}
+
+func (q *fakeSyncQueue) Queue() []syncschedule.QueueEntry {
+	return append([]syncschedule.QueueEntry{}, q.entries...)
+}
+
+func (q *fakeSyncQueue) Retries() []syncschedule.RetryEntry {
+	return []syncschedule.RetryEntry{{Target: syncschedule.TargetCinemovida, Attempt: 1, At: time.Date(2026, 12, 23, 2, 30, 0, 0, time.UTC)}}
+}
+
+func TestAdminStartSyncQueuesLaunchDuringRun(t *testing.T) {
+	scheduledFor := time.Date(2026, 12, 22, 11, 0, 0, 0, time.UTC)
+	running := synccontrol.Status{ID: "8", Target: synccontrol.TargetPathe, State: synccontrol.StateRunning, Trigger: synccontrol.TriggerManual, StartedAt: scheduledFor}
+	controller := &fakeSyncController{snapshot: synccontrol.Snapshot{Job: &running}, startErr: synccontrol.ErrInProgress}
+	queue := &fakeSyncQueue{entries: []syncschedule.QueueEntry{{Target: syncschedule.TargetCGR, Trigger: syncschedule.QueueScheduled, ScheduledFor: &scheduledFor, EnqueuedAt: scheduledFor}}}
+	reviews := enrichment.NewReviewService(adminReviewStore{}, adminProvider{}, time.Now)
+	handler := testHandlerWithAdmin(t, AdminOptions{Password: "password", SessionSecret: "test-session-secret", Reviews: reviews, Syncs: controller, SyncQueue: queue})
+	cookie := loginAdmin(t, handler, "password")
+	post := func(path string) *httptest.ResponseRecorder {
+		return adminRequest(handler, http.MethodPost, "/api/v1/admin/syncs/"+path, "", "http://localhost:3000", cookie)
+	}
+
+	for _, path := range []string{"ugc", "ugc?queue=false"} {
+		assertAPIError(t, post(path), http.StatusConflict, "sync_in_progress", "Une synchronisation est déjà en cours.")
+	}
+	for _, path := range []string{"ugc?queue=1", "ugc?queue=", "ugc?queue=true&queue=true"} {
+		assertAPIError(t, post(path), http.StatusBadRequest, "invalid_request", "Requête invalide.")
+	}
+	assertAPIError(t, post("bad?queue=true"), http.StatusBadRequest, "invalid_sync_target", "Cible de synchronisation invalide.")
+	if len(queue.added) != 0 {
+		t.Fatalf("queued without request: %v", queue.added)
+	}
+
+	accepted := post("ugc?queue=true")
+	body := accepted.Body.String()
+	wantQueue := `"queue":[{"target":"cgr","trigger":"scheduled","scheduled_for":"2026-12-22T11:00:00Z","enqueued_at":"2026-12-22T11:00:00Z"},{"target":"ugc","trigger":"manual","enqueued_at":"2026-12-22T11:21:00Z"}]`
+	if accepted.Code != http.StatusAccepted || !strings.Contains(body, `"job":{"id":"8"`) || !strings.Contains(body, wantQueue) || len(queue.added) != 1 || queue.added[0] != syncschedule.TargetUGC {
+		t.Fatalf("queued status=%d added=%v body=%s", accepted.Code, queue.added, body)
+	}
+	if status := adminRequest(handler, http.MethodGet, "/api/v1/admin/syncs", "", "", cookie); !strings.Contains(status.Body.String(), wantQueue) {
+		t.Fatalf("status body=%s", status.Body.String())
+	}
+
+	queue.err = errors.New("internal secret")
+	assertAPIError(t, post("mk2?queue=true"), http.StatusBadGateway, "sync_failed", "La synchronisation n'a pas pu être mise en file.")
+	controller.startErr, controller.status = nil, running
+	if direct := post("pathe?queue=true"); direct.Code != http.StatusAccepted || len(queue.added) != 1 {
+		t.Fatalf("idle launch status=%d added=%v", direct.Code, queue.added)
 	}
 }
 

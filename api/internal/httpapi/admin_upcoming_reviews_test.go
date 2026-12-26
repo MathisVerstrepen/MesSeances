@@ -33,7 +33,11 @@ func (s *upcomingReviewHTTPStore) UpcomingReviews(_ context.Context, q enrichmen
 	if !s.empty {
 		items = append(items, s.item)
 	}
-	return enrichment.UpcomingReviewList{Items: items, Total: int64(len(items)), Limit: q.Limit, Offset: q.Offset}, s.err
+	list := enrichment.UpcomingReviewList{Items: items, Total: int64(len(items)), Limit: q.Limit, Offset: q.Offset}
+	if q.Summary {
+		list.Summary = &enrichment.UpcomingReviewSummary{Filters: map[string]int64{"all": 1}, Groups: map[string]int64{"upcoming": 1}, Reasons: map[string]int64{"limited_only": 1}}
+	}
+	return list, s.err
 }
 func (s *upcomingReviewHTTPStore) SetUpcomingDecision(_ context.Context, id int64, input enrichment.UpcomingDecisionUpdate, _ time.Time) (enrichment.AdminUpcomingMovie, error) {
 	s.calls++
@@ -48,8 +52,8 @@ func (s *upcomingReviewHTTPStore) SetUpcomingDecision(_ context.Context, id int6
 func reviewHTTPFixture(t *testing.T) (http.Handler, *http.Cookie, *upcomingReviewHTTPStore) {
 	t.Helper()
 	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
-	date := "2026-10-07"
-	store := &upcomingReviewHTTPStore{item: enrichment.AdminUpcomingMovie{TMDBID: 42, PublicMovieID: "7", Slug: "film-7", Title: "Film test", FrenchReleaseDate: &date, Active: true, InWindow: true, PubliclyVisible: true, AssessmentStatus: "assessed", AssessedAt: &now, FrenchReleases: []tmdb.FrenchReleaseRow{{Type: 2, Date: date, Note: "Séance unique"}}, ReasonCodes: []string{"limited_only", "single_screening_note"}, Decision: "unreviewed", Revision: 1}}
+	date, first, last, language := "2026-10-07", "2026-09-01", "2026-09-20", "fr"
+	store := &upcomingReviewHTTPStore{item: enrichment.AdminUpcomingMovie{TMDBID: 42, PublicMovieID: "7", Slug: "film-7", Title: "Film test", FrenchReleaseDate: &date, Active: true, InWindow: true, PubliclyVisible: true, AssessmentStatus: "assessed", AssessedAt: &now, FrenchReleases: []tmdb.FrenchReleaseRow{{Type: 2, Date: date, Note: "Séance unique"}}, ReasonCodes: []string{"limited_only", "single_screening_note"}, Decision: "unreviewed", Revision: 1, Group: "upcoming", RuntimeMinutes: 85, Genres: []string{"Drame"}, Directors: []string{"Léonor Serraille"}, OriginalLanguage: &language, Screenings: enrichment.UpcomingScreenings{Total: 3, Theaters: 2, Upcoming: 1, UpcomingAdvance: 1, FirstDate: &first, LastDate: &last}}}
 	h := testHandlerWithAdmin(t, AdminOptions{Password: "password", SessionSecret: "test-session-secret", Reviews: enrichment.NewReviewService(adminReviewStore{}, nil, nil), UpcomingReviews: enrichment.NewUpcomingReviewService(store, func() time.Time { return now }), Now: func() time.Time { return now }})
 	return h, loginAdmin(t, h, "password"), store
 }
@@ -58,7 +62,7 @@ func TestAdminUpcomingReviewsWireAndQueries(t *testing.T) {
 	h, cookie, store := reviewHTTPFixture(t)
 	const path = "/api/v1/admin/tmdb-upcoming-movies"
 	response := adminRequest(h, http.MethodGet, path, "", "", cookie)
-	const item = `{"tmdb_id":42,"public_movie_id":"7","slug":"film-7","title":"Film test","poster_url":null,"french_release_date":"2026-10-07","active":true,"in_window":true,"publicly_visible":true,"assessment_status":"assessed","assessed_at":"2026-09-13T12:00:00Z","french_releases":[{"type":2,"date":"2026-10-07","note":"Séance unique"}],"reason_codes":["limited_only","single_screening_note"],"decision":"unreviewed","revision":1}`
+	const item = `{"tmdb_id":42,"public_movie_id":"7","slug":"film-7","title":"Film test","poster_url":null,"french_release_date":"2026-10-07","active":true,"in_window":true,"publicly_visible":true,"assessment_status":"assessed","assessed_at":"2026-09-13T12:00:00Z","french_releases":[{"type":2,"date":"2026-10-07","note":"Séance unique"}],"reason_codes":["limited_only","single_screening_note"],"decision":"unreviewed","revision":1,"group":"upcoming","runtime_minutes":85,"genres":["Drame"],"directors":["Léonor Serraille"],"original_language":"fr","overview":null,"screenings":{"total":3,"theaters":2,"upcoming":1,"upcoming_advance":1,"first_date":"2026-09-01","last_date":"2026-09-20"}}`
 	if response.Code != 200 || strings.TrimSpace(response.Body.String()) != `{"items":[`+item+`],"total":1,"limit":50,"offset":0}` || response.Header().Get("Cache-Control") != "no-store" || store.query != (enrichment.UpcomingReviewQuery{Filter: "needs_review", Limit: 50}) {
 		t.Fatalf("wire %d %s %+v", response.Code, response.Body.String(), store.query)
 	}
@@ -68,7 +72,7 @@ func TestAdminUpcomingReviewsWireAndQueries(t *testing.T) {
 			t.Fatalf("query %d %+v", response.Code, store.query)
 		}
 	}
-	for _, query := range []string{"unknown=1", "filter=all&filter=all", "search=a&search=b", "limit=1&limit=2", "offset=0&offset=1", "filter=", "filter=ALL", "filter=%20all%20", "search=%20", "search=%FF", "search=%00", "search=" + strings.Repeat("é", 1025), "limit=0", "limit=101", "limit=-1", "limit=+1", "limit=1.0", "limit=1e1", "limit=999999999999999999999", "offset=-1", "offset=2147483648", "offset=", "x=%ZZ", "filter=all;limit=1"} {
+	for _, query := range []string{"unknown=1", "filter=all&filter=all", "search=a&search=b", "limit=1&limit=2", "offset=0&offset=1", "filter=", "filter=ALL", "filter=%20all%20", "search=%20", "search=%FF", "search=%00", "search=" + strings.Repeat("é", 1025), "limit=0", "limit=101", "limit=-1", "limit=+1", "limit=1.0", "limit=1e1", "limit=999999999999999999999", "offset=-1", "offset=2147483648", "offset=", "x=%ZZ", "filter=all;limit=1", "group=", "group=all", "group=upcoming&group=screened", "reason=unknown", "short=1", "short=", "summary=yes", "sort=date", "sort="} {
 		before := store.calls
 		response = adminRequest(h, http.MethodGet, path+"?"+query, "", "", cookie)
 		if response.Code != 400 || !strings.Contains(response.Body.String(), `"code":"invalid_upcoming_review_query"`) || store.calls != before || response.Header().Get("Cache-Control") != "no-store" {
@@ -92,6 +96,23 @@ func TestAdminUpcomingReviewsWireAndQueries(t *testing.T) {
 		if !strings.Contains(response.Body.String(), fragment) {
 			t.Fatal(response.Body.String())
 		}
+	}
+}
+
+func TestAdminUpcomingReviewCriteriaAndSummaryWire(t *testing.T) {
+	h, cookie, store := reviewHTTPFixture(t)
+	const path = "/api/v1/admin/tmdb-upcoming-movies"
+	for _, group := range []string{"upcoming", "screened", "unscreened", "undated"} {
+		response := adminRequest(h, http.MethodGet, path+"?filter=all&group="+group+"&short=true&reason=single_screening_note&sort=group&summary=true", "", "", cookie)
+		want := enrichment.UpcomingReviewQuery{Filter: "all", Group: group, Short: true, Reason: "single_screening_note", ByGroup: true, Summary: true, Limit: 50}
+		if response.Code != 200 || store.query != want || !strings.Contains(response.Body.String(), `"summary":{"last_sync_at":null,"filters":{"all":1},"groups":{"upcoming":1},"short":0,"reasons":{"limited_only":1}}`) {
+			t.Fatalf("criteria %d %+v %s", response.Code, store.query, response.Body.String())
+		}
+	}
+	// The defaults spelled out leave the response as it was.
+	response := adminRequest(h, http.MethodGet, path+"?short=false&summary=false&sort=signal", "", "", cookie)
+	if response.Code != 200 || store.query != (enrichment.UpcomingReviewQuery{Filter: "needs_review", Limit: 50}) || strings.Contains(response.Body.String(), "summary") {
+		t.Fatalf("defaults %d %+v %s", response.Code, store.query, response.Body.String())
 	}
 }
 

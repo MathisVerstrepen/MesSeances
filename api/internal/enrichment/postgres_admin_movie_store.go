@@ -22,6 +22,11 @@ const adminMovieEffectiveCTE = `WITH effective AS (
          WHERE source.public_movie_id=movie.id
            AND showing.generation_id=(SELECT version FROM schedule_snapshot WHERE singleton=true)
            AND showing.start_time > CURRENT_TIMESTAMP) AS showtime_count,
+        movie.confirmed_tmdb_id AS tmdb_id,
+        (SELECT min(member.local_movie_id)
+         FROM public_movie_sources source
+         JOIN local_movie_group_members member ON member.source_provider=source.source_provider AND member.source_movie_id=source.source_movie_id
+         WHERE source.public_movie_id=movie.id) AS local_movie_id,
         movie.title AS automatic_title,
         movie.runtime_minutes AS automatic_runtime_minutes,
         movie.release_date AS automatic_release_date,
@@ -176,7 +181,7 @@ func readAdminMoviePage(ctx context.Context, tx pgx.Tx, query AdminMovieQuery, w
 	limitPlaceholder := fmt.Sprintf("$%d", len(args)+1)
 	offsetPlaceholder := fmt.Sprintf("$%d", len(args)+2)
 	listArgs := append(append([]any(nil), args...), query.Limit, query.Offset)
-	rows, err := tx.Query(ctx, adminMovieEffectiveCTE+`SELECT id, updated_at, showtime_count,
+	rows, err := tx.Query(ctx, adminMovieEffectiveCTE+`SELECT id, updated_at, showtime_count, tmdb_id, local_movie_id,
     automatic_title, automatic_runtime_minutes, automatic_release_date, automatic_genres, automatic_overview,
     automatic_poster_url, automatic_backdrop_url, automatic_trailer_vf_youtube_key, automatic_trailer_vo_youtube_key, automatic_non_film,
     title, runtime_minutes, release_date, genres, overview, poster_url, backdrop_url,
@@ -292,11 +297,12 @@ func scanAdminMovie(row adminMovieScanner) (AdminMovieItem, error) {
 	var id int64
 	var updatedAt time.Time
 	var showtimeCount int
+	var tmdbID, localMovieID *int64
 	var automatic, effective AdminMovieMetadata
 	var automaticRelease, effectiveRelease *time.Time
 	flags := make([]bool, len(adminMovieFields))
 	if err := row.Scan(
-		&id, &updatedAt, &showtimeCount,
+		&id, &updatedAt, &showtimeCount, &tmdbID, &localMovieID,
 		&automatic.Title, &automatic.RuntimeMinutes, &automaticRelease, &automatic.Genres, &automatic.Overview,
 		&automatic.PosterURL, &automatic.BackdropURL, &automatic.TrailerVFYouTubeKey, &automatic.TrailerVOYouTubeKey, &automatic.NonFilm,
 		&effective.Title, &effective.RuntimeMinutes, &effectiveRelease, &effective.Genres, &effective.Overview,
@@ -321,9 +327,17 @@ func scanAdminMovie(row adminMovieScanner) (AdminMovieItem, error) {
 	}
 	return AdminMovieItem{
 		ID: strconv.FormatInt(id, 10), UpdatedAt: updatedAt.UTC().Format(time.RFC3339Nano),
-		ShowtimeCount: showtimeCount,
-		Automatic:     automatic, Values: effective, OverriddenFields: fields,
+		ShowtimeCount: showtimeCount, TMDBID: tmdbID, LocalMovieID: publicLocalMovieID(localMovieID),
+		Automatic: automatic, Values: effective, OverriddenFields: fields,
 	}, nil
+}
+
+func publicLocalMovieID(id *int64) *string {
+	if id == nil {
+		return nil
+	}
+	value := LocalMovieID(*id)
+	return &value
 }
 
 func (s *PostgresStore) UpdateAdminMovie(ctx context.Context, id int64, patch AdminMoviePatch) (AdminMovieItem, error) {
@@ -331,6 +345,7 @@ func (s *PostgresStore) UpdateAdminMovie(ctx context.Context, id int64, patch Ad
 		return AdminMovieItem{}, ErrAdminMovieInvalid
 	}
 	var item AdminMovieItem
+	var tmdbID, localMovieID *int64
 	err := s.withWriteTransaction(ctx, "begin admin movie update failed", func(ctx context.Context, tx pgx.Tx, _ int64) (*writeFinalization, error) {
 		var redirectTo *int64
 		var updatedAt time.Time
@@ -367,7 +382,7 @@ FROM public_movies WHERE id=$1 FOR UPDATE`, id).Scan(
 			return nil, ErrAdminMovieInvalid
 		}
 		var showtimeCount int
-		if err := tx.QueryRow(ctx, adminMovieEffectiveCTE+"SELECT showtime_count FROM effective WHERE id=$1", id).Scan(&showtimeCount); err != nil {
+		if err := tx.QueryRow(ctx, adminMovieEffectiveCTE+"SELECT showtime_count, tmdb_id, local_movie_id FROM effective WHERE id=$1", id).Scan(&showtimeCount, &tmdbID, &localMovieID); err != nil {
 			return nil, fmt.Errorf("read admin movie showtime count failed")
 		}
 		if reflect.DeepEqual(state, next) {
@@ -395,6 +410,7 @@ FROM public_movies WHERE id=$1 FOR UPDATE`, id).Scan(
 	if err != nil {
 		return AdminMovieItem{}, err
 	}
+	item.TMDBID, item.LocalMovieID = tmdbID, publicLocalMovieID(localMovieID)
 	return item, nil
 }
 

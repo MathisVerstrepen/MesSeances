@@ -45,6 +45,14 @@ func (s *reviewStoreStub) PendingMatchCount(_ context.Context, filter PendingMat
 	s.filter, s.search = filter, search
 	return len(s.items), nil
 }
+func (s *reviewStoreStub) NextPendingMatches(_ context.Context, filter PendingMatchFilter, limit int) (PendingMatchQueue, error) {
+	s.filter, s.limit = filter, limit
+	queue := PendingMatchQueue{Total: len(s.items)}
+	for _, item := range s.items {
+		queue.Items = append(queue.Items, QueuedMatch{SourceProvider: item.SourceProvider, SourceMovieID: item.SourceMovieID, SourcePosterURL: item.SourcePosterURL})
+	}
+	return queue, nil
+}
 func (s *reviewStoreStub) ReviewCandidate(_ context.Context, _, _ string, candidateID int64) (Candidate, int, error) {
 	s.reviewedID = candidateID
 	return s.candidate, s.sourceRuntime, s.candidateErr

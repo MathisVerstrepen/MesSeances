@@ -1,7 +1,8 @@
 import type {
   AdminAcceptTheaterLocationSuggestionRequest,
   AdminSetSyncSourcesResponse,
-  AdminSyncSource,
+  AdminSyncSourceRef,
+  AdminSyncSourceShowtimesResponse,
   AdminSyncSourcesResponse,
   AdminAccountsQuery,
   AdminAccountsResponse,
@@ -26,13 +27,21 @@ import type {
   AdminSyncScheduleItem,
   AdminSyncScheduleTarget,
   AdminSyncSchedulesResponse,
+  AdminSyncCurrentResponse,
+  AdminSummaryResponse,
+  AdminSyncOverviewResponse,
   AdminSyncResponse,
+  AdminSyncSourceRunsResponse,
   AdminSyncTarget,
   AdminSetManualTheaterLocationRequest,
   AdminTheaterGeocodingResponse,
   AdminTheaterLocationResolutionResponse,
-  AdminTheaterLocationsResponse,
-  AdminTheatersQuery,
+  AdminTheaterLocationCandidatesResponse,
+  AdminTheaterPositionsResponse,
+  AdminVerifyTheaterLocationRequest,
+  AdminVerifyTheaterLocationResponse,
+  AdminTheaterImageFocusRequest,
+  ImageFocus,
   AdminTheatersResponse,
   AdminTheaterImageResult,
   AdminImportTheaterImageRequest,
@@ -213,7 +222,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         import.meta.client &&
         useRoute().path !== '/admin/login'
       ) {
-        await navigateTo('/admin/login')
+        await navigateTo(adminLoginLocation(useRoute().fullPath))
       }
       throw error
     }
@@ -700,11 +709,33 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
-    adminTheaters(query: AdminTheatersQuery, signal?: AbortSignal) {
+    adminSummary(refresh = false) {
+      return withAdminRedirect(
+        apiFetch<AdminSummaryResponse>(`${apiBase}/api/v1/admin/summary`, {
+          credentials: 'include',
+          query: refresh ? { refresh: 'true' } : undefined,
+          retry: false,
+          cache: 'no-store',
+          timeout: 15000,
+        }),
+      )
+    },
+    adminSearchTheaters(q: string, limit: number, signal?: AbortSignal) {
       return withAdminRedirect(
         apiFetch<AdminTheatersResponse>(`${apiBase}/api/v1/admin/theaters`, {
           credentials: 'include',
-          query: queryValues(query),
+          query: { q, limit },
+          signal,
+          retry: false,
+        }),
+      )
+    },
+    /** Every cinema at once: the page filters and sorts them itself. */
+    adminTheaters(signal?: AbortSignal) {
+      return withAdminRedirect(
+        apiFetch<AdminTheatersResponse>(`${apiBase}/api/v1/admin/theaters`, {
+          credentials: 'include',
+          query: { all: 'true' },
           signal,
           retry: false,
           cache: 'no-store',
@@ -719,6 +750,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
       expectedRevision: number,
       signal: AbortSignal,
       onProgress: (percent: number | null) => void,
+      focus: ImageFocus | null = null,
     ) {
       return withAdminRedirect(
         uploadAdminCinemaImage(
@@ -729,6 +761,7 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
           expectedRevision,
           signal,
           onProgress,
+          focus,
         ),
       )
     },
@@ -743,6 +776,27 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
           `${apiBase}${adminCinemaImagePath(provider, providerTheaterId)}/import`,
           {
             method: 'POST',
+            credentials: 'include',
+            body: input,
+            signal,
+            retry: false,
+            cache: 'no-store',
+            timeout: 25000,
+          },
+        ),
+      )
+    },
+    adminSetTheaterImageFocus(
+      provider: Provider,
+      providerTheaterId: string,
+      input: AdminTheaterImageFocusRequest,
+      signal?: AbortSignal,
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminTheaterImageResult>(
+          `${apiBase}${adminCinemaImagePath(provider, providerTheaterId)}/focus`,
+          {
+            method: 'PUT',
             credentials: 'include',
             body: input,
             signal,
@@ -774,14 +828,42 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
-    adminTheaterLocations(limit: number, offset: number) {
+    /** Every current cinema, with or without a position. */
+    adminTheaterPositions() {
       return withAdminRedirect(
-        apiFetch<AdminTheaterLocationsResponse>(
+        apiFetch<AdminTheaterPositionsResponse>(
           `${apiBase}/api/v1/admin/theater-locations`,
+          { credentials: 'include', query: { scope: 'all' } },
+        ),
+      )
+    },
+    /** Searches the address of the cinema, or the given text. */
+    adminTheaterLocationCandidates(
+      provider: Provider,
+      providerTheaterId: string,
+      text = '',
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminTheaterLocationCandidatesResponse>(
+          `${apiBase}/api/v1/admin/theater-locations/${encodeURIComponent(provider)}/${encodeURIComponent(providerTheaterId)}/candidates`,
           {
             credentials: 'include',
-            query: { limit, offset },
+            query: text ? { q: text } : {},
+            retry: false,
+            timeout: 15000,
           },
+        ),
+      )
+    },
+    adminVerifyTheaterLocation(
+      provider: Provider,
+      providerTheaterId: string,
+      input: AdminVerifyTheaterLocationRequest,
+    ) {
+      return withAdminRedirect(
+        apiFetch<AdminVerifyTheaterLocationResponse>(
+          `${apiBase}/api/v1/admin/theater-locations/${encodeURIComponent(provider)}/${encodeURIComponent(providerTheaterId)}/verify`,
+          { method: 'POST', credentials: 'include', body: input },
         ),
       )
     },
@@ -825,23 +907,25 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
-    adminSetSyncSource(provider: Provider, key: string, enabled: boolean) {
+    adminSyncSourceShowtimes() {
       return withAdminRedirect(
-        apiFetch<AdminSyncSource>(
-          `${apiBase}/api/v1/admin/sync-sources/${encodeURIComponent(provider)}/${encodeURIComponent(key)}`,
-          { method: 'PATCH', credentials: 'include', body: { enabled } },
+        apiFetch<AdminSyncSourceShowtimesResponse>(
+          `${apiBase}/api/v1/admin/sync-sources/showtimes`,
+          { credentials: 'include' },
         ),
       )
     },
-    /** Enables or disables every source of provider, or of all providers. */
-    adminSetSyncSources(provider: Provider | null, enabled: boolean) {
+    adminSetSyncSources(
+      sources: readonly AdminSyncSourceRef[],
+      enabled: boolean,
+    ) {
       return withAdminRedirect(
         apiFetch<AdminSetSyncSourcesResponse>(
           `${apiBase}/api/v1/admin/sync-sources/enabled`,
           {
             method: 'POST',
             credentials: 'include',
-            body: provider ? { provider, enabled } : { enabled },
+            body: { sources, enabled },
           },
         ),
       )
@@ -872,6 +956,30 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         apiFetch<AdminSyncResponse>(`${apiBase}/api/v1/admin/syncs`, {
           credentials: 'include',
         }),
+      )
+    },
+    adminCurrentSync() {
+      return withAdminRedirect(
+        apiFetch<AdminSyncCurrentResponse>(
+          `${apiBase}/api/v1/admin/syncs/current`,
+          { credentials: 'include' },
+        ),
+      )
+    },
+    adminSyncOverview() {
+      return withAdminRedirect(
+        apiFetch<AdminSyncOverviewResponse>(
+          `${apiBase}/api/v1/admin/syncs/overview`,
+          { credentials: 'include' },
+        ),
+      )
+    },
+    adminSyncSourceRuns(source: Provider) {
+      return withAdminRedirect(
+        apiFetch<AdminSyncSourceRunsResponse>(
+          `${apiBase}/api/v1/admin/syncs/${encodeURIComponent(source)}/runs`,
+          { credentials: 'include' },
+        ),
       )
     },
     adminSyncSchedules() {
@@ -926,13 +1034,28 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
+    /** Waits its turn when another sync is running. */
     adminStartSync(target: AdminSyncTarget) {
       return withAdminRedirect(
         apiFetch<AdminSyncResponse>(
           `${apiBase}/api/v1/admin/syncs/${encodeURIComponent(target)}`,
           {
             method: 'POST',
+            query: { queue: true },
             credentials: 'include',
+          },
+        ),
+      )
+    },
+    /** Launches a sync, or adds it to the queue behind the running one. */
+    adminQueueSync(target: AdminSyncTarget) {
+      return withAdminRedirect(
+        apiFetch<AdminSyncResponse>(
+          `${apiBase}/api/v1/admin/syncs/${encodeURIComponent(target)}`,
+          {
+            method: 'POST',
+            credentials: 'include',
+            query: { queue: 'true' },
           },
         ),
       )
@@ -1063,6 +1186,14 @@ export function getFrenchAdminApiError(cause: unknown): string {
     return 'Une synchronisation est déjà en cours.'
   if (code === 'sync_failed')
     return 'La synchronisation n’a pas pu démarrer. Réessayez plus tard.'
+  if (code === 'sync_state_failed')
+    return 'Impossible de charger les synchronisations. Réessayez plus tard.'
+  if (code === 'sync_source_not_found')
+    return 'Un cinéma sélectionné n’existe plus. La liste a été actualisée.'
+  if (code === 'sync_source_unavailable')
+    return 'La gestion des cinémas sources est temporairement indisponible.'
+  if (code === 'sync_source_failed')
+    return 'Le service des cinémas sources a rencontré une erreur. Réessayez plus tard.'
   if (code === 'invalid_sync_schedule')
     return 'La configuration est invalide. Vérifiez les champs requis et leur format, puis réessayez.'
   if (code === 'sync_schedule_not_found')
@@ -1074,11 +1205,13 @@ export function getFrenchAdminApiError(cause: unknown): string {
   if (code === 'sync_schedule_failed')
     return 'La planification n’a pas pu être enregistrée. Vos modifications sont conservées, réessayez plus tard.'
   if (code === 'theater_location_not_found')
-    return 'Cette localisation n’est plus à traiter. Actualisez la liste.'
+    return 'Ce cinéma n’a plus de position à modifier. Actualisez la liste.'
   if (code === 'theater_location_conflict')
     return 'Cette localisation a changé ou la suggestion n’est plus disponible. Actualisez la liste, puis réessayez.'
   if (code === 'theater_location_unavailable')
     return 'Le service de localisation des cinémas est temporairement indisponible. Réessayez plus tard.'
+  if (code === 'theater_candidates_failed')
+    return 'La recherche IGN n’a pas répondu. Réessayez.'
   if (code === 'theater_geocoding_in_progress')
     return 'Un géocodage IGN est déjà en cours.'
   if (code === 'theater_geocoding_unavailable')

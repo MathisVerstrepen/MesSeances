@@ -115,7 +115,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	}
 	for i, s := range options.Sources {
 		if !schedule.ValidWebediaIdentity("theater", s.TheaterID) || !schedule.ValidWebediaOrigin(s.Origin) || slices.ContainsFunc(options.Sources[:i], func(o Source) bool { return o.TheaterID == s.TheaterID }) {
-			return result, summary, fmt.Errorf("%w: source", ErrShape)
+			return result, summary, &schedule.SourceError{Key: s.TheaterID, Err: fmt.Errorf("%w: source", ErrShape)}
 		}
 	}
 	summary.Jobs = len(options.Sources)
@@ -126,7 +126,7 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	sites, err := parallel.MapOrdered(ctx, options.Sources, parallel.Options{Workers: min(workers, len(options.Sources))}, func(ctx context.Context, s Source) (site, error) {
 		result, err := fetchSite(ctx, getter, s, options.From, through.Format(time.DateOnly), location)
 		if err != nil {
-			return site{}, fmt.Errorf("site %s: %w", s.TheaterID, err)
+			return site{}, &schedule.SourceError{Key: s.TheaterID, Err: fmt.Errorf("site %s: %w", s.TheaterID, err)}
 		}
 		return result, nil
 	})

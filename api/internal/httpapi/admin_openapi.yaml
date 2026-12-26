@@ -65,6 +65,28 @@ paths:
             application/yaml:
               schema: { type: string }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /summary:
+    get:
+      tags: [meta]
+      operationId: getSummary
+      x-risk: read
+      summary: What waits behind each admin page, with its first items. Kept one minute, or until the next admin change.
+      description: |
+        Every number equals the list of its page. A part that could not be read
+        is null and does not affect the others.
+      parameters:
+        - name: refresh
+          in: query
+          description: Reads everything again.
+          schema: { type: string, enum: ["true"] }
+      responses:
+        "200":
+          description: One part per admin page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        "400": { $ref: "#/components/responses/InvalidQuery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
 
   # ---------------------------------------------------------------- auth
   /login:
@@ -390,6 +412,11 @@ paths:
           in: query
           description: Non-blank, no surrounding spaces, max 1024 characters.
           schema: { type: string }
+        - { name: group, in: query, description: Keeps one group of the review., schema: { $ref: "#/components/schemas/UpcomingGroup" } }
+        - { name: short, in: query, description: "`true` keeps films under one hour; an unknown runtime is not short.", schema: { type: boolean, default: false } }
+        - { name: reason, in: query, description: Keeps films with this signal., schema: { type: string, enum: [limited_only, non_theatrical_before_or_same_day, broadcaster_theatrical_note, single_screening_note] } }
+        - { name: sort, in: query, description: "`signal` lists early non-theatrical releases first, then by date. `group` lists the next releases first, then the latest ones of each group.", schema: { type: string, enum: [signal, group], default: signal } }
+        - { name: summary, in: query, description: "`true` adds `summary` to the response.", schema: { type: boolean, default: false } }
         - $ref: "#/components/parameters/Limit50"
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -405,6 +432,7 @@ paths:
                   total: { type: integer }
                   limit: { type: integer }
                   offset: { type: integer }
+                  summary: { $ref: "#/components/schemas/UpcomingSummary" }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -768,6 +796,85 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/JobFailed" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /syncs/current:
+    get:
+      tags: [syncs]
+      operationId: getCurrentSync
+      x-risk: read
+      summary: Current provider sync job, waiting launches and automatic retries, without the history. Made for polling.
+      responses:
+        "200":
+          description: Current state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job, queue, retries, latest_run_id]
+                properties:
+                  job: { oneOf: [{ $ref: "#/components/schemas/SyncStatus" }, { type: "null" }] }
+                  queue:
+                    description: Same as in `GET /syncs`.
+                    type: array
+                    items: { $ref: "#/components/schemas/SyncQueueEntry" }
+                  retries:
+                    description: Failed scheduled launches that start again once their delay has passed, soonest first.
+                    type: array
+                    items:
+                      type: object
+                      required: [target, attempt, at]
+                      properties:
+                        target: { type: string }
+                        attempt: { type: integer, description: 1 or 2. }
+                        at: { type: string, format: date-time }
+                  latest_run_id: { type: [string, "null"], description: Last finished run. A change means new results. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /syncs/overview:
+    get:
+      tags: [syncs]
+      operationId: getSyncOverview
+      x-risk: read
+      summary: State of every source, whatever started its runs. Runs are kept 30 days.
+      responses:
+        "200":
+          description: Every source in canonical order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources: { type: array, items: { $ref: "#/components/schemas/SyncSourceOverview" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /syncs/{target}/runs:
+    get:
+      tags: [syncs]
+      operationId: listSyncSourceRuns
+      x-risk: read
+      summary: Finished runs of one source over 30 days, newest first. Failed runs carry their log.
+      parameters:
+        - name: target
+          in: path
+          required: true
+          description: A source provider key. `all` is refused.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Runs of the source.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs]
+                properties:
+                  runs: { type: array, items: { $ref: "#/components/schemas/SyncSourceRun" } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /syncs/{target}:
     post:
       tags: [syncs]
@@ -776,6 +883,12 @@ paths:
       summary: Start a provider schedule sync (scrapes cinema chains through proxies). Empty body.
       parameters:
         - $ref: "#/components/parameters/SyncTarget"
+        - name: queue
+          in: query
+          description: |
+            With `true`, a launch made while another sync runs is accepted and waits its turn instead of
+            answering 409. A target already waiting is not added twice. The queue is kept in memory.
+          schema: { type: boolean, default: false }
       responses:
         "202": { $ref: "#/components/responses/SyncJobs" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -788,17 +901,56 @@ paths:
       tags: [syncs]
       operationId: listSyncSources
       x-risk: read
-      summary: Cinemas configured for generic platform connectors and whether they are synchronized.
+      summary: Cinemas configured for generic platform connectors, whether they are synchronized, and what they publish.
       responses:
         "200":
-          description: All sources.
+          description: All sources, the cinemas of the chains, and the last runs of each connector.
           content:
             application/json:
               schema:
                 type: object
-                required: [sources]
+                required: [sources, today, chains, connectors]
                 properties:
                   sources: { type: array, items: { $ref: "#/components/schemas/SyncSource" } }
+                  today: { type: string, format: date, description: Current date in Europe/Paris. }
+                  chains:
+                    type: array
+                    description: Published cinemas that no source configures. They are always synchronized.
+                    items:
+                      type: object
+                      required: [provider, city, city_slug, address, theater]
+                      properties:
+                        provider: { type: string }
+                        city: { type: string }
+                        city_slug: { type: string }
+                        address: { type: string }
+                        theater: { $ref: "#/components/schemas/SyncSourceTheater" }
+                  connectors: { type: array, items: { $ref: "#/components/schemas/SyncConnector" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /sync-sources/showtimes:
+    get:
+      tags: [syncs]
+      operationId: listSyncSourceShowtimes
+      x-risk: read
+      summary: Showtimes per day of every published cinema, from 14 days ago to 13 days ahead.
+      responses:
+        "200":
+          description: Daily counts. A cinema without any showtime in the period is absent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, today, through, theaters]
+                properties:
+                  from: { type: string, format: date }
+                  today: { type: string, format: date, description: Date of the 15th count. }
+                  through: { type: string, format: date }
+                  theaters:
+                    type: object
+                    description: Counts by public cinema identifier, one per day from `from` to `through`.
+                    additionalProperties: { type: array, minItems: 28, maxItems: 28, items: { type: integer, minimum: 0 } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/JobFailed" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
@@ -807,7 +959,7 @@ paths:
       tags: [syncs]
       operationId: setAllSyncSources
       x-risk: operational
-      summary: Enable or disable every source of one provider, or of all providers when `provider` is empty.
+      summary: Enable or disable the listed `sources`, every source of one provider, or of all providers when neither is given.
       requestBody:
         required: true
         content:
@@ -817,7 +969,19 @@ paths:
               additionalProperties: false
               required: [enabled]
               properties:
-                provider: { type: string, description: Source provider; empty or omitted means all. }
+                provider: { type: string, description: Source provider; empty or omitted means all. Not allowed with `sources`. }
+                sources:
+                  type: array
+                  description: Sources to change together. Nothing changes when one of them is unknown.
+                  minItems: 1
+                  maxItems: 5000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [provider, key]
+                    properties:
+                      provider: { type: string }
+                      key: { type: string, pattern: "^[A-Za-z0-9_-]{1,128}$" }
                 enabled: { type: boolean }
       responses:
         "200":
@@ -830,6 +994,7 @@ paths:
                   updated: { type: integer }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "502": { $ref: "#/components/responses/JobFailed" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /sync-sources/{provider}/{key}:
@@ -955,11 +1120,12 @@ paths:
       parameters:
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - $ref: "#/components/parameters/Offset"
+        - { name: all, in: query, description: "`true` returns every match at once (about 1 MB without `q` or `provider`); `limit` and `offset` are refused with it.", schema: { type: string, const: "true" } }
         - { name: q, in: query, description: "Name/city search, max 1024 characters.", schema: { type: string } }
         - { name: provider, in: query, description: "Source provider filter.", schema: { type: string } }
       responses:
         "200":
-          description: One page.
+          description: One page, or the whole list with `all`.
           content:
             application/json:
               schema:
@@ -980,7 +1146,7 @@ paths:
       operationId: uploadTheaterImage
       x-risk: review
       summary: Upload a cinema photo (re-encoded to WebP).
-      description: Multipart with exactly the parts `expected_revision` (current `image_revision`) and `image` (file with Content-Type). Max 5 MiB image.
+      description: Multipart with the parts `expected_revision` (current `image_revision`) and `image` (file with Content-Type), and optionally `focus_x` with `focus_y` (framing point, see `PUT .../image/focus`). Max 5 MiB image. One image is processed at a time; another upload gets `cinema_image_busy`.
       parameters:
         - $ref: "#/components/parameters/TheaterProvider"
         - $ref: "#/components/parameters/ProviderTheaterID"
@@ -994,6 +1160,8 @@ paths:
               properties:
                 expected_revision: { type: integer, minimum: 0 }
                 image: { type: string, format: binary }
+                focus_x: { type: integer, minimum: 0, maximum: 100 }
+                focus_y: { type: integer, minimum: 0, maximum: 100 }
       responses:
         "200": { $ref: "#/components/responses/TheaterImage" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1060,6 +1228,63 @@ paths:
         "422": { $ref: "#/components/responses/ImageRejected" }
         "502": { $ref: "#/components/responses/ImageRejected" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theaters/{provider}/{providerTheaterID}/image/focus:
+    put:
+      tags: [theaters]
+      operationId: setTheaterImageFocus
+      x-risk: review
+      summary: Set the framing point of the current photo.
+      description: The point is a percentage of the photo's width and height, used like CSS `object-position`. `null` returns to the default framing. The `image_revision` does not change; a new photo starts without a point.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_revision, focus]
+              properties:
+                expected_revision: { type: integer, minimum: 0 }
+                focus:
+                  oneOf:
+                    - type: "null"
+                    - { $ref: "#/components/schemas/ImageFocus" }
+      responses:
+        "200": { $ref: "#/components/responses/TheaterImage" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theaters/{provider}/{providerTheaterID}/image/{revision}/{width}:
+    get:
+      tags: [theaters]
+      operationId: getReducedTheaterImage
+      x-risk: read
+      summary: Raw WebP bytes of a photo revision reduced to a width smaller than its own.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+        - name: revision
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: width
+          in: path
+          required: true
+          schema: { type: integer, enum: [800, 1600] }
+      responses:
+        "200":
+          description: Image.
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /theaters/{provider}/{providerTheaterID}/image/{revision}:
     get:
       tags: [theaters]
@@ -1087,7 +1312,12 @@ paths:
       operationId: listTheaterLocations
       x-risk: read
       summary: Cinemas whose geocoding needs review (ambiguous, not found) with the best suggestion.
+      description: >-
+        With `scope=all`, every current cinema in one page (`limit` and `offset` are then refused), including those
+        never geocoded, with its position, `issue` (why it has no public position) and `check` (why its public
+        position deserves a second look).
       parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [all] } }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
         - $ref: "#/components/parameters/Offset"
       responses:
@@ -1104,6 +1334,80 @@ paths:
                   offset: { type: integer }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theater-locations/{provider}/{providerTheaterID}/candidates:
+    get:
+      tags: [theaters]
+      operationId: searchTheaterLocationCandidates
+      x-risk: read
+      summary: Search IGN for the cinema's address, or for the address in `q`. Nothing is saved.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+        - { name: q, in: query, schema: { type: string, minLength: 3, maxLength: 200 } }
+      responses:
+        "200":
+          description: At most five addresses, best score first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates]
+                properties:
+                  candidates:
+                    type: array
+                    maxItems: 5
+                    items:
+                      type: object
+                      properties:
+                        label: { type: string }
+                        score: { type: number }
+                        latitude: { type: number }
+                        longitude: { type: number }
+                        postal_code: { type: string }
+                        city: { type: string }
+                        type: { type: string, description: "housenumber, street, locality or municipality." }
+                        same_city: { type: boolean, description: "False when IGN names another town than the cinema's." }
+        "400": { $ref: "#/components/responses/InvalidQuery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "502": { $ref: "#/components/responses/JobFailed" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+  /theater-locations/{provider}/{providerTheaterID}/verify:
+    post:
+      tags: [theaters]
+      operationId: verifyTheaterLocation
+      x-risk: review
+      summary: Confirm that the stored position is right for the cinema's current address.
+      description: Clears its `check`, and publishes again a position whose address changed.
+      parameters:
+        - $ref: "#/components/parameters/TheaterProvider"
+        - $ref: "#/components/parameters/ProviderTheaterID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_updated_at]
+              properties:
+                expected_updated_at: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Position confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified_at, updated_at]
+                properties:
+                  verified_at: { type: string, format: date-time }
+                  updated_at: { type: string, format: date-time, description: "Next `expected_updated_at`." }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "503": { $ref: "#/components/responses/ServiceUnavailable" }
   /theater-locations/{provider}/{providerTheaterID}/accept-suggestion:
     post:
@@ -1137,7 +1441,7 @@ paths:
       tags: [theaters]
       operationId: setTheaterLocation
       x-risk: review
-      summary: Set the cinema's coordinates manually.
+      summary: Set the cinema's coordinates manually, whatever its current state.
       parameters:
         - $ref: "#/components/parameters/TheaterProvider"
         - $ref: "#/components/parameters/ProviderTheaterID"
@@ -1150,9 +1454,10 @@ paths:
               additionalProperties: false
               required: [expected_updated_at, latitude, longitude]
               properties:
-                expected_updated_at: { type: string, format: date-time }
+                expected_updated_at: { type: [string, "null"], format: date-time, description: "Null for a cinema without a stored location." }
                 latitude: { type: number, minimum: -90, maximum: 90 }
                 longitude: { type: number, minimum: -180, maximum: 180 }
+                origin: { type: string, enum: [ign, point], default: point, description: "`ign` for an address found by IGN." }
       responses:
         "200": { $ref: "#/components/responses/ManualLocationStatus" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1176,6 +1481,9 @@ paths:
       operationId: startGeocodingRun
       x-risk: operational
       summary: Geocode cinemas through the IGN service. Empty body; runs in background.
+      description: >-
+        Searches the cinemas never searched at their current address and the ambiguous ones. A run also starts by
+        itself after a synchronization that added a cinema or changed an address; it leaves ambiguous cinemas alone.
       responses:
         "202": { $ref: "#/components/responses/GeocodingJob" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1308,6 +1616,105 @@ components:
               schedule: { $ref: "#/components/schemas/SyncScheduleDefinition" }
 
   schemas:
+    Summary:
+      type: object
+      required: [generated_at, sync, sync_sources, sync_schedules, tmdb_matches, upcoming_movies, movies, theater_images, theater_locations]
+      properties:
+        generated_at: { type: string, format: date-time, description: When the oldest part was read. }
+        sync:
+          type: [object, "null"]
+          properties:
+            last_run:
+              type: [object, "null"]
+              description: Latest finished run of any source.
+              properties:
+                target: { type: string }
+                started_at: { type: string, format: date-time }
+            sources:
+              type: array
+              description: Sources of `/syncs/overview` whose last run failed or needs attention, without their points.
+              items: { $ref: "#/components/schemas/SyncSourceOverview" }
+        sync_sources:
+          type: [object, "null"]
+          description: "`/sync-sources` reduced to the enabled sources without upcoming showtimes; `chains` is empty."
+        sync_schedules:
+          type: [object, "null"]
+          description: "`/sync-schedules` with empty `recent_runs`."
+        tmdb_matches:
+          type: [object, "null"]
+          properties:
+            unresolved: { type: integer }
+            non_film: { type: integer }
+            items:
+              type: array
+              description: First undecided movies of both lists, by next screening.
+              items:
+                type: object
+                properties:
+                  source_provider: { type: string }
+                  source_movie_id: { type: string }
+                  source_title: { type: string }
+                  source_poster_url: { type: string }
+                  start_time: { type: [string, "null"], format: date-time }
+                  city: { type: string }
+        upcoming_movies:
+          type: [object, "null"]
+          properties:
+            needs_review: { type: integer }
+            last_sync_at: { type: [string, "null"], format: date-time, description: Last successful synchronization. }
+            items:
+              type: array
+              items:
+                type: object
+                properties:
+                  tmdb_id: { type: integer }
+                  title: { type: string }
+                  poster_url: { type: [string, "null"] }
+                  french_release_date: { type: [string, "null"], format: date }
+                  showtimes: { type: integer, description: "Every retained screening, past ones included." }
+        movies:
+          type: [object, "null"]
+          properties:
+            missing_poster: { type: integer }
+            incomplete: { type: integer }
+            items:
+              type: array
+              description: Incomplete films with the most upcoming showtimes.
+              items:
+                type: object
+                properties:
+                  id: { type: string }
+                  title: { type: string }
+                  poster_url: { type: [string, "null"] }
+                  showtime_count: { type: integer }
+                  missing: { type: array, items: { $ref: "#/components/schemas/MovieField" } }
+        theater_images:
+          type: [object, "null"]
+          properties:
+            missing: { type: integer }
+            widths:
+              type: array
+              description: Number of photos of each width.
+              items:
+                type: object
+                properties:
+                  width: { type: integer }
+                  count: { type: integer }
+            items: { type: array, items: { $ref: "#/components/schemas/SummaryCinema" } }
+        theater_locations:
+          type: [object, "null"]
+          properties:
+            missing: { type: integer, description: Cinemas without a public position. }
+            to_check: { type: integer }
+            last_geocoding_at: { type: [string, "null"], format: date-time }
+            items: { type: array, items: { $ref: "#/components/schemas/SummaryCinema" } }
+    SummaryCinema:
+      type: object
+      properties:
+        theater_id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        upcoming_showtimes: { type: integer }
     Error:
       type: object
       required: [error]
@@ -1416,6 +1823,35 @@ components:
         reason_codes: { type: array, items: { type: string } }
         decision: { type: string, enum: [unreviewed, approved, excluded] }
         revision: { type: integer, description: "Pass as `expected_revision`." }
+        group: { $ref: "#/components/schemas/UpcomingGroup" }
+        runtime_minutes: { type: integer, description: Zero when unknown. }
+        genres: { type: array, items: { type: string } }
+        directors: { type: array, items: { type: string }, description: Names from TMDB. }
+        original_language: { type: [string, "null"] }
+        overview: { type: [string, "null"] }
+        screenings:
+          type: object
+          description: Every retained screening, past ones included, without those the cinema withdrew.
+          properties:
+            total: { type: integer }
+            theaters: { type: integer }
+            upcoming: { type: integer, description: Not started yet. }
+            upcoming_advance: { type: integer, description: Not started yet and before the French release. Excluding the film removes their badge. }
+            first_date: { type: [string, "null"], format: date }
+            last_date: { type: [string, "null"], format: date }
+    UpcomingGroup:
+      type: string
+      description: "`upcoming` is released in France after today (Paris). A released film is `screened` when it has a retained screening, even a past one, else `unscreened`. `undated` has no French release date."
+      enum: [upcoming, screened, unscreened, undated]
+    UpcomingSummary:
+      type: object
+      description: Only with `summary=true`. `filters` ignores every other criterion; `groups`, `short` and `reasons` honour all of them but themselves.
+      properties:
+        last_sync_at: { type: [string, "null"], format: date-time, description: Last successful synchronization. }
+        filters: { type: object, additionalProperties: { type: integer }, description: "Films by `filter` value." }
+        groups: { type: object, additionalProperties: { type: integer }, description: "Films by `group` value." }
+        short: { type: integer }
+        reasons: { type: object, additionalProperties: { type: integer }, description: "Films by `reason` value." }
     LocalMovieSource:
       type: object
       additionalProperties: false
@@ -1473,6 +1909,8 @@ components:
         id: { type: string }
         updated_at: { type: string, format: date-time, description: "Pass as `expected_updated_at`." }
         showtime_count: { type: integer }
+        tmdb_id: { type: [integer, "null"], description: "Confirmed TMDB identity." }
+        local_movie_id: { type: [string, "null"], description: "Local movie group holding a source of the film, such as `local-film-12`." }
         automatic: { $ref: "#/components/schemas/MovieMetadata" }
         values: { $ref: "#/components/schemas/MovieMetadata" }
         overridden_fields: { type: array, items: { $ref: "#/components/schemas/MovieField" } }
@@ -1502,7 +1940,79 @@ components:
               state: { type: string, enum: [not_requested, pending, running, succeeded, failed, skipped] }
               outcome: { type: object, description: Sync and enrichment counters. }
               error_code: { type: string }
+              failed_source: { type: string, description: Key of the sync source that made the provider fail, when the failure is about one cinema. }
               log: { type: array, items: { type: string } }
+              started_at: { type: string, format: date-time, description: Start of this provider. Absent from older runs. }
+              finished_at: { type: string, format: date-time }
+    SyncSourceRun:
+      type: object
+      required: [id, target, trigger, state, started_at, finished_at]
+      properties:
+        id: { type: string }
+        target: { type: string, description: "The source, or `all` for its part of a run of every source." }
+        trigger: { type: string, enum: [manual, scheduled] }
+        occurrence:
+          type: object
+          properties:
+            schedule_id: { type: string }
+            schedule_revision: { type: integer }
+            scheduled_for: { type: string, format: date-time }
+            attempt: { type: integer }
+        state: { type: string, enum: [succeeded, failed, skipped] }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time, description: Unknown for older runs of every source. }
+        error_code: { type: string }
+        error_detail: { type: string }
+        outcome: { type: object, description: Sync and enrichment counters. }
+        log: { type: array, items: { type: string }, description: "Failed runs of `GET /syncs/{target}/runs` only." }
+        reference_id:
+          type: string
+          description: Successful run nearest to the same time a week earlier, 12 hours apart at most.
+    SyncSourceOverview:
+      type: object
+      required: [target, last_run, failures, last_success, reference, attention, missing_cinemas, median_duration_seconds, points]
+      properties:
+        target: { type: string }
+        last_run: { oneOf: [{ $ref: "#/components/schemas/SyncSourceRun" }, { type: "null" }] }
+        failures: { type: integer, description: Failed runs since the last success. }
+        last_success: { oneOf: [{ $ref: "#/components/schemas/SyncSourceRun" }, { type: "null" }] }
+        reference:
+          description: Run `last_success` compares with, a week earlier.
+          oneOf: [{ $ref: "#/components/schemas/SyncSourceRun" }, { type: "null" }]
+        attention:
+          description: |
+            Why a successful source is worth a look. `cinemas`: a cinema of the previous week is absent.
+            `showtimes`: at least 20 % fewer showtimes than a week earlier, and at least 10 points worse than the
+            median change of the other sources. `enrichment`: TMDB failures.
+          type: array
+          items: { type: string, enum: [cinemas, showtimes, enrichment] }
+        missing_cinemas:
+          type: array
+          items:
+            type: object
+            required: [name, city, last_seen_at]
+            properties:
+              name: { type: string }
+              city: { type: string }
+              last_seen_at: { type: string, format: date-time }
+        median_duration_seconds: { type: [integer, "null"], description: Successful runs of the last 14 days. }
+        points:
+          description: Runs of the last 15 days, oldest first.
+          type: array
+          items:
+            type: object
+            required: [at, showtimes]
+            properties:
+              at: { type: string, format: date-time }
+              showtimes: { type: [integer, "null"], description: Null for a failed run. }
+    SyncQueueEntry:
+      type: object
+      required: [target, trigger, enqueued_at]
+      properties:
+        target: { type: string, description: "A source provider key, `all`, or a scheduled TMDB job." }
+        trigger: { type: string, enum: [manual, scheduled] }
+        scheduled_for: { type: string, format: date-time, description: Only for scheduled launches. }
+        enqueued_at: { type: string, format: date-time }
     SyncSource:
       type: object
       properties:
@@ -1512,7 +2022,46 @@ components:
         website: { type: string }
         cnc_id: { type: string }
         enabled: { type: boolean }
+        created_at: { type: string, format: date-time, description: Equal to `updated_at` until the source is enabled or disabled. }
         updated_at: { type: string, format: date-time }
+        city: { type: string, description: "Listed only, like the three fields below: absent after a change." }
+        city_slug: { type: string }
+        address: { type: string }
+        theater:
+          description: The published cinema; absent when it is not published.
+          $ref: "#/components/schemas/SyncSourceTheater"
+    SyncSourceTheater:
+      type: object
+      required: [id, name, upcoming_showtimes, first_upcoming_date, last_upcoming_date, last_past_date]
+      properties:
+        id: { type: string, description: Public cinema identifier. }
+        name: { type: string }
+        upcoming_showtimes: { type: integer, description: Showtimes that have not started. }
+        first_upcoming_date: { type: [string, "null"], format: date }
+        last_upcoming_date: { type: [string, "null"], format: date }
+        last_past_date: { type: [string, "null"], format: date, description: Date of the last started showtime. }
+    SyncConnector:
+      type: object
+      required: [provider, last_run_at, last_success_at, median_duration_seconds, failures]
+      properties:
+        provider: { type: string }
+        last_run_at: { type: [string, "null"], format: date-time, description: Start of the last finished run. }
+        last_success_at: { type: [string, "null"], format: date-time }
+        median_duration_seconds: { type: [integer, "null"], description: Successful runs of this connector alone over the last 14 days. }
+        failures:
+          type: array
+          description: Failed runs since the last success, newest first, 10 at most.
+          items:
+            type: object
+            required: [started_at, error_code]
+            properties:
+              started_at: { type: string, format: date-time }
+              error_code: { type: string }
+              source_key: { type: string, description: Source that made the connector fail, when known. }
+              operation: { type: string }
+              category: { type: string }
+              http_status: { type: integer }
+              detail: { type: string, description: Technical cause from the sync journal. }
     SyncScheduleDefinition:
       type: object
       additionalProperties: false
@@ -1579,6 +2128,7 @@ components:
         address: { type: string }
         postal_code: { type: string }
         city: { type: string }
+        upcoming_showtimes: { type: integer, description: "Sessions of the current schedule that have not started." }
         image_revision: { type: integer, description: "Pass as `expected_revision`; 0 when no photo was ever set." }
         image:
           oneOf:
@@ -1589,6 +2139,14 @@ components:
                 width: { type: integer }
                 height: { type: integer }
                 size_bytes: { type: integer }
+                focus: { $ref: "#/components/schemas/ImageFocus" }
+    ImageFocus:
+      type: object
+      description: Framing point of a photo, in percent of its width and height; absent when none was chosen.
+      required: [x, y]
+      properties:
+        x: { type: integer, minimum: 0, maximum: 100 }
+        y: { type: integer, minimum: 0, maximum: 100 }
     TheaterLocation:
       type: object
       properties:
@@ -1599,8 +2157,8 @@ components:
         address: { type: string }
         postal_code: { type: string }
         city: { type: string }
-        status: { type: string, enum: [matched, ambiguous, not_found, manual] }
-        updated_at: { type: string, format: date-time, description: "Pass as `expected_updated_at`." }
+        status: { type: string, enum: [matched, ambiguous, not_found, manual, none], description: "`none` (never geocoded) only with `scope=all`." }
+        updated_at: { type: [string, "null"], format: date-time, description: "Pass as `expected_updated_at`; null when `status` is `none`." }
         suggestion:
           oneOf:
             - type: "null"
@@ -1613,7 +2171,26 @@ components:
                 postal_code: { type: [string, "null"] }
                 city: { type: [string, "null"] }
                 type: { type: [string, "null"] }
+                same_city: { type: boolean, description: "Only with `scope=all`." }
         can_accept_suggestion: { type: boolean }
+        slug: { type: string, description: "Public page `/cinema/{slug}`. This field and the next ones only with `scope=all`." }
+        upcoming_showtimes: { type: integer }
+        published: { type: boolean, description: "The site uses this position." }
+        latitude: { type: number, description: "Stored position, even when not published." }
+        longitude: { type: number }
+        label: { type: string, description: "Address matched by IGN." }
+        score: { type: number }
+        origin: { type: string, enum: [ign, point], description: "Where a manual position came from, when recorded." }
+        verified_at: { type: string, format: date-time, description: "Last confirmation by a person." }
+        issue: { type: string, enum: [new, address_changed, ambiguous, not_found] }
+        check:
+          type: object
+          required: [reason]
+          properties:
+            reason: { type: string, enum: [address_changed, near_theater, other_street, low_score] }
+            distance_meters: { type: integer }
+            near_theater_id: { type: string }
+            near_name: { type: string }
 
   responses:
     Session:
@@ -1650,6 +2227,7 @@ components:
             type: object
             properties:
               status: { type: string, const: manual }
+              updated_at: { type: string, format: date-time, description: "Next `expected_updated_at`." }
     TheaterImage:
       description: New photo state.
       content:
@@ -1748,10 +2326,14 @@ components:
         application/json:
           schema:
             type: object
-            required: [job, runs]
+            required: [job, runs, queue]
             properties:
               job: { oneOf: [{ $ref: "#/components/schemas/SyncStatus" }, { type: "null" }] }
               runs: { type: array, items: { $ref: "#/components/schemas/SyncStatus" } }
+              queue:
+                description: Launches waiting for the current job, in execution order. Automatic retries appear once due.
+                type: array
+                items: { $ref: "#/components/schemas/SyncQueueEntry" }
 
     Unauthorized:
       description: "`unauthorized`: missing, expired or invalid credential."

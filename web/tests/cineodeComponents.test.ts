@@ -35,7 +35,6 @@ import {
   toggleCinemaChain,
 } from '../app/utils/cinemaDirectoryChains.ts'
 import {
-  cinemaApiQuery,
   parseCinemaRoute,
   cinemaProviderLabels,
 } from '../app/utils/adminCinemaFilters.ts'
@@ -301,10 +300,7 @@ test('Cinéode empty venues remain in chain directory, maps, admin filters, stat
     theater,
   ])
   assert.deepEqual(filterCinemaDirectory([theater], '', ['ugc']), [])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'cineode' })).provider,
-    'cineode',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'cineode' }).provider, 'cineode')
   assert.equal(
     parseStatisticsQuery({ chain: 'cineode' }).query.chain,
     'cineode',
@@ -378,10 +374,7 @@ test('Cinéode schedule target availability and latest all-run status use existi
   )
   assert.equal(result.targetLabels.cineode, 'Cinéode')
   assert.equal(result.latest, job)
-  for (const name of [
-    'pages/admin/theater-locations.vue',
-    'utils/adminCinemaFilters.ts',
-  ])
+  for (const name of ['utils/adminCinemaFilters.ts'])
     assert.match(await source(name), /cineode: 'Cinéode'/)
 })
 
@@ -583,10 +576,7 @@ test('Ociné all identities flow through provider maps, directory, URL filters, 
     'ocine',
   ])
   assert.deepEqual(toggleCinemaChain([], 'ocine'), ['ocine'])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'ocine' })).provider,
-    'ocine',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'ocine' }).provider, 'ocine')
   assert.equal(parseStatisticsQuery({ chain: 'ocine' }).query.chain, 'ocine')
   for (const [day, offset] of [
     ['2026-01-15', '+01:00'],
@@ -666,8 +656,7 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
   assert.equal(result.targetLabels.ocine, 'Ociné')
   assert.equal(result.latest, job)
   for (const name of [
-    'pages/admin/sync.vue',
-    'pages/admin/theater-locations.vue',
+    'utils/adminSyncScheduleTargets.ts',
     'utils/adminCinemaFilters.ts',
   ])
     assert.match(await source(name), /ocine: 'Ociné'/)

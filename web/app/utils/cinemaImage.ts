@@ -50,6 +50,18 @@ export function publicCinemaImageSrcset(
   ].join(', ')
 }
 
+// Pages keep their default framing without a point chosen for the photo.
+export function cinemaImagePosition(
+  image: PublicTheaterImage | null | undefined,
+): string | undefined {
+  const { x, y } = image?.focus ?? {}
+  return [x, y].every(
+    (value) => Number.isInteger(value) && value! >= 0 && value! <= 100,
+  )
+    ? `object-position: ${x}% ${y}%`
+    : undefined
+}
+
 // Link previews do not need the largest photo, and some reject heavy images.
 export function publicCinemaPreviewImageUrl(
   image: PublicTheaterImage | null,

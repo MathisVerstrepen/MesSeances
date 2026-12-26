@@ -15,6 +15,15 @@ func (f runExecutorFunc) Run(ctx context.Context, options RunOptions) (Summary, 
 	return f(ctx, options)
 }
 
+func (f runExecutorFunc) Needed(context.Context, RunOptions) (bool, error) { return true, nil }
+
+type plannedExecutor struct {
+	runExecutorFunc
+	needed func() (bool, error)
+}
+
+func (e plannedExecutor) Needed(context.Context, RunOptions) (bool, error) { return e.needed() }
+
 type memoryRunStore struct {
 	mu             sync.Mutex
 	status         *RunStatus
@@ -129,7 +138,7 @@ func TestManagerStartsFixedBatchWithoutBlockingAndRejectsOverlap(t *testing.T) {
 	}
 	select {
 	case options := <-started:
-		if !options.RetryAmbiguous || !options.PreserveMatched {
+		if !options.RetryAmbiguous {
 			t.Fatalf("options=%+v", options)
 		}
 	case <-time.After(time.Second):
@@ -271,5 +280,80 @@ func TestManagerRejectedStartReleasesLeaseAndClearsBusy(t *testing.T) {
 	case <-finished:
 	case <-time.After(time.Second):
 		t.Fatal("retry did not finish")
+	}
+}
+
+func TestManagerRequestGroupsAutomaticRunsAndNeverBlocks(t *testing.T) {
+	started := make(chan RunOptions, 8)
+	release := make(chan struct{})
+	store := &memoryRunStore{}
+	manager := newGeocodingManagerForTest(t, context.Background(), plannedExecutor{
+		runExecutorFunc: func(_ context.Context, options RunOptions) (Summary, error) {
+			started <- options
+			<-release
+			return Summary{}, nil
+		},
+		needed: func() (bool, error) { return true, nil },
+	}, store, &fakeRunLocker{})
+	manager.Request()
+	select {
+	case options := <-started:
+		if options.RetryAmbiguous {
+			t.Fatal("an automatic run retries ambiguous cinemas")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("automatic run did not start")
+	}
+	for range 100 {
+		manager.Request()
+	}
+	if _, err := manager.Start(); !errors.Is(err, ErrRunInProgress) {
+		t.Fatalf("second run at the same time err=%v", err)
+	}
+	close(release)
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("requests made during the run were lost")
+	}
+	manager.Close()
+	if len(started) != 0 {
+		t.Fatalf("%d extra runs", len(started))
+	}
+	manager.Request()
+}
+
+func TestManagerRequestStartsNothingWithoutWork(t *testing.T) {
+	asked := make(chan struct{}, 8)
+	var answers = []func() (bool, error){
+		func() (bool, error) { return false, nil },
+		func() (bool, error) { return true, errors.New("database down") },
+		func() (bool, error) { panic("unexpected") },
+	}
+	call := 0
+	store := &memoryRunStore{}
+	manager := newGeocodingManagerForTest(t, context.Background(), plannedExecutor{
+		runExecutorFunc: func(context.Context, RunOptions) (Summary, error) {
+			t.Error("a run started")
+			return Summary{}, nil
+		},
+		needed: func() (bool, error) {
+			answer := answers[call]
+			call++
+			asked <- struct{}{}
+			return answer()
+		},
+	}, store, &fakeRunLocker{})
+	for range answers {
+		manager.Request()
+		select {
+		case <-asked:
+		case <-time.After(time.Second):
+			t.Fatal("request ignored")
+		}
+	}
+	manager.Close()
+	if status, _ := manager.Snapshot(context.Background()); status != nil {
+		t.Fatalf("status=%+v", status)
 	}
 }

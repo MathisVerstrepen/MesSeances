@@ -186,7 +186,8 @@ func (s *PostgresRunStore) ReconcileRunning(ctx context.Context, finishedAt time
 			case ProviderRunning:
 				target := Target(provider)
 				line := failureLog(finishedAt.UTC(), target, StageOrchestration, logFailure{Operation: operationOrchestration, Category: categoryCanceled})
-				status.Providers[provider] = ProviderStatus{State: ProviderFailed, ErrorCode: FailureCanceled, Log: []string{line}}
+				interrupted := finishedAt.UTC()
+				status.Providers[provider] = ProviderStatus{State: ProviderFailed, ErrorCode: FailureCanceled, Log: []string{line}, StartedAt: providerStatus.StartedAt, FinishedAt: &interrupted}
 			case ProviderPending:
 				status.Providers[provider] = ProviderStatus{State: ProviderSkipped}
 			}

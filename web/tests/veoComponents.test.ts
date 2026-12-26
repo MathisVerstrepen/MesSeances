@@ -23,7 +23,6 @@ import {
   toggleCinemaChain,
 } from '../app/utils/cinemaDirectoryChains.ts'
 import {
-  cinemaApiQuery,
   parseCinemaRoute,
   cinemaProviderLabels,
 } from '../app/utils/adminCinemaFilters.ts'
@@ -202,10 +201,7 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     theater,
   ])
   assert.deepEqual(filterCinemaDirectory([theater], '', ['ugc']), [])
-  assert.equal(
-    cinemaApiQuery(parseCinemaRoute({ provider: 'veo' })).provider,
-    'veo',
-  )
+  assert.equal(parseCinemaRoute({ provider: 'veo' }).provider, 'veo')
   assert.equal(parseStatisticsQuery({ chain: 'veo' }).query.chain, 'veo')
   assert.deepEqual(
     buildTheaterFeatureCollection([theater], new Set([theater.id])).features[0]!
@@ -226,10 +222,10 @@ test('Véo is exhaustive across public/admin registries, chain filters, statisti
     ),
     '',
   )
-  for (const page of ['sync', 'theater-locations']) {
-    const value = await source(`pages/admin/${page}.vue`)
+  for (const page of ['utils/adminSyncScheduleTargets.ts']) {
+    const value = await source(page)
     assert.match(value, /veo: 'Véo Cinémas'/)
-    if (page.startsWith('sync'))
+    if (page.startsWith('utils/'))
       assert.match(
         value,
         /'noecinemas',\s*'veo',\s*'majestic',\s*'cineode',\s*'cinemovida',\s*'ocine',\s*'ticketingcine',\s*'scare',\s*'webedia',\s*'cotecine',\s*'cinedigital',\s*'notrebilletterie',\s*'cinemasites',\s*'arinasoft',\s*\] as const/,
