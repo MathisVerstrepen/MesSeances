@@ -208,16 +208,13 @@ test('a visitor gets the default weights once the session is known', async (t) =
   assert.deepEqual(f.store.weights.value, defaultRatingWeights)
 })
 
-const logo = { default: '/logo.svg' }
-const logos = Object.fromEntries(
-  [
-    'allocine_logo',
-    'IMDb_logo',
-    'letterboxd_logo',
-    'senscritique',
-    'ugc_logo',
-  ].map((name) => [`~/assets/imgs/${name}.svg?no-inline`, logo]),
-)
+const logos = {
+  '~/utils/ratingLogos': {
+    ratingLogos: Object.fromEntries(
+      movieRatings.ratingKeys.map((key) => [key, `/${key}.svg`]),
+    ),
+  },
+}
 const breakdown = await compileComponent(
   'components/MovieRatingBreakdown.vue',
   {

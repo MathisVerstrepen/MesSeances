@@ -1,10 +1,5 @@
 <script setup lang="ts">
 import { ChevronDown, ExternalLink } from '@lucide/vue'
-import allocineLogo from '~/assets/imgs/allocine_logo.svg?no-inline'
-import imdbLogo from '~/assets/imgs/IMDb_logo.svg?no-inline'
-import letterboxdLogo from '~/assets/imgs/letterboxd_logo.svg?no-inline'
-import senscritiqueLogo from '~/assets/imgs/senscritique.svg?no-inline'
-import ugcLogo from '~/assets/imgs/ugc_logo.svg?no-inline'
 import type { MovieRating, RatingKey } from '~/types/ratings'
 import type { RatingLine, RatingSummary } from '~/utils/movieRatings'
 import {
@@ -14,17 +9,9 @@ import {
   ratingKeys,
   ratingLabels,
 } from '~/utils/movieRatings'
+import { ratingLogos } from '~/utils/ratingLogos'
 
 const props = defineProps<{ summary: RatingSummary; titleId: string }>()
-
-const logos = {
-  allocine_press: allocineLogo,
-  allocine_audience: allocineLogo,
-  ugc: ugcLogo,
-  senscritique: senscritiqueLogo,
-  imdb: imdbLogo,
-  letterboxd: letterboxdLogo,
-} satisfies Record<RatingKey, string>
 
 const account = useAccountSession()
 const signedIn = computed(() => account.session.value?.state === 'complete')
@@ -165,7 +152,7 @@ async function toggle(key: RatingKey) {
             @click="hasDetail(line.rating) && toggle(line.rating.key)"
           >
             <img
-              :src="logos[line.rating.key]"
+              :src="ratingLogos[line.rating.key]"
               alt=""
               class="mx-auto max-h-6 max-w-full object-contain sm:max-h-[26px]"
             >

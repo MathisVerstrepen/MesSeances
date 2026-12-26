@@ -13,6 +13,7 @@ import {
   ratingShares,
   summarizeRatings,
 } from '~/utils/movieRatings'
+import { ratingLogos } from '~/utils/ratingLogos'
 
 // How much each rating counts in the average shown on film pages, with the
 // effect on a few films on screen.
@@ -182,33 +183,43 @@ onBeforeUnmount(() => controller?.abort())
             @update:model-value="choose(key, $event)"
           >
             <template #label>
-              <div class="min-w-0">
-                <div
-                  class="flex items-baseline justify-between gap-4 font-semibold"
-                  :class="{ 'text-muted': choices[key] === 'ignored' }"
+              <div
+                class="grid min-w-0 grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-x-3"
+              >
+                <img
+                  :src="ratingLogos[key]"
+                  alt=""
+                  class="mx-auto max-h-7 max-w-full object-contain"
+                  :class="{ 'opacity-40': choices[key] === 'ignored' }"
                 >
-                  <span aria-hidden="true">{{ ratingLabels[key] }}</span>
-                  <span
-                    v-if="stored.ready.value"
-                    class="font-extrabold whitespace-nowrap tabular-nums"
-                    ><template v-if="choices[key] === 'ignored'"
-                      >Ignorée</template
-                    ><template v-else
-                      >{{ shareLabel(key)
-                      }}<span class="sr-only"> de la moyenne</span></template
-                    ></span
-                  >
-                </div>
-                <div aria-hidden="true" class="mt-1.5 h-2 bg-ink/10">
+                <div class="min-w-0">
                   <div
-                    v-if="stored.ready.value"
-                    class="h-full bg-ink transition-[width] duration-200"
-                    :style="{ width: `${shares[key]}%` }"
-                  />
+                    class="flex items-baseline justify-between gap-4 font-semibold"
+                    :class="{ 'text-muted': choices[key] === 'ignored' }"
+                  >
+                    <span aria-hidden="true">{{ ratingLabels[key] }}</span>
+                    <span
+                      v-if="stored.ready.value"
+                      class="font-extrabold whitespace-nowrap tabular-nums"
+                      ><template v-if="choices[key] === 'ignored'"
+                        >Ignorée</template
+                      ><template v-else
+                        >{{ shareLabel(key)
+                        }}<span class="sr-only"> de la moyenne</span></template
+                      ></span
+                    >
+                  </div>
+                  <div aria-hidden="true" class="mt-1.5 h-2 bg-ink/10">
+                    <div
+                      v-if="stored.ready.value"
+                      class="h-full bg-ink transition-[width] duration-200"
+                      :style="{ width: `${shares[key]}%` }"
+                    />
+                  </div>
+                  <p v-if="lastKept === key" class="mt-1.5 text-sm text-muted">
+                    Gardez au moins une note.
+                  </p>
                 </div>
-                <p v-if="lastKept === key" class="mt-1.5 text-sm text-muted">
-                  Gardez au moins une note.
-                </p>
               </div>
             </template>
           </SegmentedChoice>
