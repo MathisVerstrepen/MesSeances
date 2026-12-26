@@ -61,6 +61,13 @@ export function parseStatisticsPageQuery(
   const parsed = parseStatisticsQuery(values)
   return { query: { ...parsed.query, period }, error: parsed.error }
 }
+// The API keeps the four unfiltered periods ready; any filter runs a live
+// aggregation over the whole history.
+export function isFilteredStatisticsQuery(query: HistoryStatisticsQuery) {
+  return Object.entries(query).some(
+    ([key, value]) => key !== 'period' && value !== undefined,
+  )
+}
 export function statisticsPageSignature(route: LocationQuery) {
   return JSON.stringify([route.period, statisticsQuerySignature(route)])
 }

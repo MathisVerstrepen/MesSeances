@@ -18,6 +18,7 @@ import {
 import {
   createHistoryOptionsRequest,
   historySelectionOptions,
+  isFilteredStatisticsQuery,
   parseStatisticsPageQuery,
   statisticsParisToday,
   statisticsPeriod,
@@ -27,6 +28,25 @@ import {
   statisticsPageRoute,
   statisticsPageSignature,
 } from '../app/utils/statisticsHistory.ts'
+
+test('only a filter makes the statistics a live query, whatever the period', () => {
+  const filtered = (route: LocationQuery) =>
+    isFilteredStatisticsQuery(parseStatisticsPageQuery(route).query)
+  assert.equal(filtered({}), false)
+  assert.equal(filtered({ date: 'stale' }), false)
+  for (const { value: period } of statisticsPeriods) {
+    assert.equal(filtered({ period }), false)
+    assert.equal(filtered({ period, film: 'film-230' }), true)
+  }
+  for (const key of ['city', 'theater', 'chain', 'language', 'genre'])
+    assert.equal(
+      filtered({
+        [key]: key === 'chain' ? 'ugc' : key === 'language' ? 'VF' : 'x',
+      }),
+      true,
+      key,
+    )
+})
 
 test('exactly four presets send explicit server-owned periods, filters and no dates', () => {
   assert.deepEqual(

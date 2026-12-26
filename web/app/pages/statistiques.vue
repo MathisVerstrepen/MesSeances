@@ -24,6 +24,7 @@ import {
 } from '~/utils/statistics'
 import { languageOptionTitle } from '~/utils/languageGlossary'
 import {
+  isFilteredStatisticsQuery,
   parseStatisticsPageQuery,
   statisticsParisToday,
   statisticsPeriod,
@@ -59,11 +60,24 @@ function errorMessage(cause: unknown) {
   return getFrenchApiError(cause)
 }
 
-async function fetchStatistics(signal?: AbortSignal) {
+interface StatisticsResult {
+  response: HistoryStatisticsResponse | null
+  message: string
+  status: number
+  deferred?: boolean
+}
+
+async function fetchStatistics(
+  signal?: AbortSignal,
+): Promise<StatisticsResult> {
   today.value = statisticsParisToday()
   const parsed = parseStatisticsPageQuery(route.query)
   if (parsed.error)
     return { response: null, message: parsed.error, status: 400 }
+  // Crawlers walk every filter despite robots.txt: only a browser that runs
+  // the page asks for these figures.
+  if (import.meta.server && isFilteredStatisticsQuery(parsed.query))
+    return { response: null, message: '', status: 200, deferred: true }
   try {
     return {
       response: await api.historyStatistics(parsed.query, signal),
@@ -98,7 +112,8 @@ const optionLimits = shallowRef<
   HistoryStatisticsResponse['limits']['options'] | undefined
 >(historyData.value?.limits.options)
 const validationError = ref('')
-const pending = ref(initial.pending.value)
+const deferred = initial.data.value?.deferred ?? false
+const pending = ref(initial.pending.value || deferred)
 const showSkeleton = ref(false)
 let skeletonTimer: ReturnType<typeof setTimeout> | undefined
 let initialActive = true
@@ -120,7 +135,7 @@ watch(
   (loading) => {
     clearTimeout(skeletonTimer)
     showSkeleton.value = false
-    if (loading)
+    if (loading && !import.meta.server)
       skeletonTimer = setTimeout(() => {
         showSkeleton.value = true
       }, 250)
@@ -175,7 +190,8 @@ function refreshCalendarDay() {
 }
 onMounted(() => {
   document.addEventListener('visibilitychange', refreshCalendarDay)
-  refreshCalendarDay()
+  if (deferred) void reload()
+  else refreshCalendarDay()
 })
 onBeforeUnmount(() => {
   initialActive = false
