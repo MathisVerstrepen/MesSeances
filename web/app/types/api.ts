@@ -1169,6 +1169,9 @@ export interface AdminSyncProviderStatus {
   error_code?: AdminSyncFailureCode
   log?: string[]
   outcome?: AdminSyncProviderOutcome
+  /** Absent from the runs stored before they existed. */
+  started_at?: string
+  finished_at?: string
 }
 
 export interface AdminSyncJob {
@@ -1184,9 +1187,81 @@ export interface AdminSyncJob {
   providers: Record<Provider, AdminSyncProviderStatus>
 }
 
+export interface AdminSyncQueueEntry {
+  target: AdminSyncTarget | AdminSyncScheduleTarget
+  trigger: AdminSyncTrigger
+  scheduled_for?: string
+  enqueued_at: string
+}
+
 export interface AdminSyncResponse {
   job: AdminSyncJob | null
   runs: AdminSyncJob[]
+  queue: AdminSyncQueueEntry[]
+}
+
+export interface AdminSyncRetry {
+  target: AdminSyncScheduleTarget
+  attempt: number
+  at: string
+}
+
+export interface AdminSyncCurrentResponse {
+  job: AdminSyncJob | null
+  queue: AdminSyncQueueEntry[]
+  retries: AdminSyncRetry[]
+  latest_run_id: string | null
+}
+
+/** The part of one run that concerns one source. */
+export interface AdminSyncSourceRun {
+  id: string
+  /** The source, or `all` for its part of a run of every source. */
+  target: AdminSyncTarget
+  trigger: AdminSyncTrigger
+  occurrence?: AdminSyncOccurrence
+  state: 'succeeded' | 'failed' | 'skipped'
+  started_at: string
+  finished_at: string | null
+  error_code?: AdminSyncFailureCode
+  error_detail?: string
+  outcome?: AdminSyncProviderOutcome
+  log?: string[]
+  reference_id?: string
+}
+
+export type AdminSyncAttention = 'cinemas' | 'showtimes' | 'enrichment'
+
+export interface AdminSyncPoint {
+  at: string
+  /** Null for a failed run. */
+  showtimes: number | null
+}
+
+export interface AdminSyncMissingCinema {
+  name: string
+  city: string
+  last_seen_at: string
+}
+
+export interface AdminSyncSourceOverview {
+  target: Provider
+  last_run: AdminSyncSourceRun | null
+  failures: number
+  last_success: AdminSyncSourceRun | null
+  reference: AdminSyncSourceRun | null
+  attention: AdminSyncAttention[]
+  missing_cinemas: AdminSyncMissingCinema[]
+  median_duration_seconds: number | null
+  points: AdminSyncPoint[]
+}
+
+export interface AdminSyncOverviewResponse {
+  sources: AdminSyncSourceOverview[]
+}
+
+export interface AdminSyncSourceRunsResponse {
+  runs: AdminSyncSourceRun[]
 }
 
 export interface TimelineQuery {

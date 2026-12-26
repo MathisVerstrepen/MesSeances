@@ -666,7 +666,7 @@ test('Ociné admin ordering, latest all-run status and public statistics use coh
   assert.equal(result.targetLabels.ocine, 'Ociné')
   assert.equal(result.latest, job)
   for (const name of [
-    'pages/admin/sync.vue',
+    'utils/adminSyncScheduleTargets.ts',
     'pages/admin/theater-locations.vue',
     'utils/adminCinemaFilters.ts',
   ])

@@ -26,7 +26,10 @@ import type {
   AdminSyncScheduleItem,
   AdminSyncScheduleTarget,
   AdminSyncSchedulesResponse,
+  AdminSyncCurrentResponse,
+  AdminSyncOverviewResponse,
   AdminSyncResponse,
+  AdminSyncSourceRunsResponse,
   AdminSyncTarget,
   AdminSetManualTheaterLocationRequest,
   AdminTheaterGeocodingResponse,
@@ -874,6 +877,30 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         }),
       )
     },
+    adminCurrentSync() {
+      return withAdminRedirect(
+        apiFetch<AdminSyncCurrentResponse>(
+          `${apiBase}/api/v1/admin/syncs/current`,
+          { credentials: 'include' },
+        ),
+      )
+    },
+    adminSyncOverview() {
+      return withAdminRedirect(
+        apiFetch<AdminSyncOverviewResponse>(
+          `${apiBase}/api/v1/admin/syncs/overview`,
+          { credentials: 'include' },
+        ),
+      )
+    },
+    adminSyncSourceRuns(source: Provider) {
+      return withAdminRedirect(
+        apiFetch<AdminSyncSourceRunsResponse>(
+          `${apiBase}/api/v1/admin/syncs/${encodeURIComponent(source)}/runs`,
+          { credentials: 'include' },
+        ),
+      )
+    },
     adminSyncSchedules() {
       return withAdminRedirect(
         apiFetch<AdminSyncSchedulesResponse>(
@@ -926,12 +953,14 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
+    /** Waits its turn when another sync is running. */
     adminStartSync(target: AdminSyncTarget) {
       return withAdminRedirect(
         apiFetch<AdminSyncResponse>(
           `${apiBase}/api/v1/admin/syncs/${encodeURIComponent(target)}`,
           {
             method: 'POST',
+            query: { queue: true },
             credentials: 'include',
           },
         ),
@@ -1063,6 +1092,8 @@ export function getFrenchAdminApiError(cause: unknown): string {
     return 'Une synchronisation est déjà en cours.'
   if (code === 'sync_failed')
     return 'La synchronisation n’a pas pu démarrer. Réessayez plus tard.'
+  if (code === 'sync_state_failed')
+    return 'Impossible de charger les synchronisations. Réessayez plus tard.'
   if (code === 'invalid_sync_schedule')
     return 'La configuration est invalide. Vérifiez les champs requis et leur format, puis réessayez.'
   if (code === 'sync_schedule_not_found')
