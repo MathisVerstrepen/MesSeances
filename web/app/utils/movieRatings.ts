@@ -144,6 +144,22 @@ export function formatRatingCount({ kind, count }: MovieRating): string {
   return `${count.toLocaleString('fr-FR')} ${unit}${count > 1 ? 's' : ''}`
 }
 
+const compactCount = new Intl.NumberFormat('fr-FR', { notation: 'compact' })
+
+/**
+ * Votes behind an average, without the press reviews: « 9 412 votes », then
+ * « 531 k votes » and « 9,8 M votes ».
+ */
+export function formatVoteTotal(lines: readonly RatingLine[]): string {
+  const total = lines.reduce(
+    (sum, { rating }) => sum + (rating.kind === 'press' ? 0 : rating.count),
+    0,
+  )
+  const shown =
+    total < 10_000 ? total.toLocaleString('fr-FR') : compactCount.format(total)
+  return `${shown} vote${total > 1 ? 's' : ''}`
+}
+
 /**
  * The scores the votes of a rating are split between, from the lowest to
  * `scale`: whole ones from 1 or from 0, or every half point.

@@ -113,6 +113,7 @@ test('a film shows the average of its ratings, with the details of each site', a
   await openPage(page, film)
   const trigger = page.getByRole('button', { name: /^Note 7,0 sur 10/ })
   await expect(trigger).toBeVisible()
+  await expect(trigger).toContainText('300 votes')
   const panel = page.getByRole('dialog', { name: /Moyenne de 2 notes/ })
   await expect(panel).toBeHidden()
   await trigger.focus()

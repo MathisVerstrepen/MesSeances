@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue'
 import type { MovieRating } from '~/types/ratings'
-import { formatAverage, summarizeRatings } from '~/utils/movieRatings'
+import {
+  formatAverage,
+  formatVoteTotal,
+  summarizeRatings,
+} from '~/utils/movieRatings'
 
 // The average of the ratings of a film, with its details in a panel: previewed
 // on hover, pinned by a click, a bottom sheet on phones. Everything is read by
@@ -25,7 +29,7 @@ const label = computed(() => {
   if (!summary.value) return ''
   if (summary.value.custom) return 'Vos poids'
   const { counted } = summary.value
-  return counted.length === 1 ? counted[0]!.label : `${counted.length} notes`
+  return counted.length === 1 ? counted[0]!.label : formatVoteTotal(counted)
 })
 const accessibleLabel = computed(() => {
   if (!summary.value) return ''
@@ -34,7 +38,7 @@ const accessibleLabel = computed(() => {
     return 'Vous ignorez toutes les notes de ce film. Voir le détail'
   let origin = `moyenne de ${counted.length} notes`
   if (counted.length === 1) origin = `donnée par ${counted[0]!.label}`
-  else if (custom) origin += ' avec vos poids'
+  else origin += custom ? ' avec vos poids' : `, ${formatVoteTotal(counted)}`
   return `Note ${average.value} sur 10, ${origin}. Voir le détail`
 })
 

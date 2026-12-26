@@ -22,6 +22,7 @@ const {
   formatAverage,
   formatRatingCount,
   formatScore,
+  formatVoteTotal,
   ratingShares,
   summarizeRatings,
 } = movieRatings
@@ -113,6 +114,31 @@ test('a rating with too few votes is listed without counting', () => {
     summarizeRatings([rating('imdb', 9, 19)], defaultRatingWeights),
     null,
   )
+})
+
+test('the total of votes leaves out the press and what does not count', () => {
+  const total = (...ratings: MovieRating[]) =>
+    formatVoteTotal(
+      summarizeRatings(ratings, weights({ letterboxd: 'ignored' }))!.counted,
+    ).replace(/\s/g, ' ')
+  assert.equal(
+    total(
+      rating('allocine_press', 3, 35),
+      rating('ugc', 4, 5000),
+      rating('senscritique', 7, 4999),
+      rating('imdb', 7, 19),
+      rating('letterboxd', 4, 90_000),
+    ),
+    '9 999 votes',
+  )
+  const written = (count: number) => total(rating('imdb', 7, count))
+  assert.deepEqual([842, 17_122, 530_865, 999_999, 9_764_937].map(written), [
+    '842 votes',
+    '17 k votes',
+    '531 k votes',
+    '1 M votes',
+    '9,8 M votes',
+  ])
 })
 
 test('numbers are written the French way', () => {
