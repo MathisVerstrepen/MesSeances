@@ -17,7 +17,7 @@ info:
     - Les valeurs énumérées des réponses (chaînes, langues, formats) peuvent s'enrichir :
       traitez une valeur inconnue comme valide.
 
-    Guide pour agents : `/llms.txt`.
+    Exemples, référence et nouveautés : `/developpeurs`. Guide pour agents : `/llms.txt`.
 
     ## Conditions d'utilisation
 
@@ -50,6 +50,8 @@ info:
 
     L'API est fournie sans garantie de disponibilité ni d'exactitude : les horaires viennent
     des exploitants et peuvent changer ou être annulés, et l'API elle-même peut évoluer.
+    Un changement incompatible est annoncé sur https://messeances.fr/developpeurs au moins
+    30 jours avant.
     MesSeances peut limiter ou bloquer un usage abusif ou contraire à ces conditions. Pour
     toute question, utilisez le contact indiqué dans les mentions légales.
   contact:

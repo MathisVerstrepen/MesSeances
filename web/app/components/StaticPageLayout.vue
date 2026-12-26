@@ -21,6 +21,7 @@ defineProps<{
         >
           {{ title }}
         </h1>
+        <slot name="intro" />
       </div>
       <div
         v-if="$slots['header-actions']"

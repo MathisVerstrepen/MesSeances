@@ -64,6 +64,7 @@ Lecture seule, requêtes \`GET\` sans authentification, réponses \`application/
 - [Programme d'une ville](${url('/api/v1/cities/{slug}/programme?date=AAAA-MM-JJ')}): films d'une ville avec leurs séances par cinéma ; \`days\` (1 à 7 ; sept jours sans \`date\` ni \`days\`), \`selection=all|new|classics\` (nouveautés ou classiques), \`theaters\`, \`language\`, \`start_after\`, \`start_before\`, \`sort=showtimes|next|title|cycles\`, \`limit\` (40 par défaut, 400 au plus), \`movie\` (un seul film, toutes ses séances).
 - [Cinémas](${url('/api/v1/theaters?city={slug}')}): adresse, code postal, technologies et \`available_dates\` de chaque cinéma ; filtres \`city\` (slug de ville) ou \`near\` (du plus proche au plus lointain), et \`chain\` (ex. \`ugc\`, \`pathe\`, \`cgr\`).
 - [Séances d'un cinéma](${url('/api/v1/theaters/{slug}/showtimes?date=AAAA-MM-JJ')}): séances d'un cinéma pour une date (aujourd'hui si \`date\` est absent).
+- [Frise horaire de plusieurs cinémas](${url('/api/v1/timeline?date=AAAA-MM-JJ&theaters={id},{id}')}): séances d'une date regroupées par cinéma ; \`theaters\` ou \`near\` obligatoire (exclusifs, 100 cinémas au plus) ; \`language\`.
 - [Catalogue des films](${url('/api/v1/movies?search={titre}&page_size=20')}): recherche et liste des films ; paramètres \`search\`, \`tmdb_id\` (100 identifiants TMDB au plus, séparés par des virgules), \`currently_screened=true|false\`, \`sort\` (\`title_asc\`, \`title_desc\`, \`release_date_desc\`, \`runtime_asc\`, \`runtime_desc\`, \`showtimes_desc\`), \`genres\`, \`duration\` (\`short\`, \`medium\`, \`long\`), \`date\`, \`date_to\`, \`theaters\` ou \`near\`, \`special\` (films avec une séance spéciale, mêmes valeurs que la recherche par créneau), \`page\`, \`page_size\` (1 à 100), \`facets\` (\`none\` ou \`genres\`, \`directors\` séparés par des virgules ; les deux par défaut, une facette omise allège la réponse).
 - [Fiche d'un film](${url('/api/v1/movies/{slug}')}): titre, affiche, synopsis, réalisateurs et \`available_dates\`, sans les séances.
 - [Séances d'un film](${url('/api/v1/movies/{slug}/showtimes?date=AAAA-MM-JJ&city={slug}')}): sans \`date\`, aujourd'hui ou le prochain jour de séance ; \`city\`, \`theaters\` ou \`near\` (exclusifs ; aucun des trois pour toute la France) ; \`language\`, \`format\`, \`sort=catalog|next|distance\` (\`distance\` par défaut avec \`near\`), \`page\`. La réponse donne aussi \`available_dates\`.
@@ -74,6 +75,7 @@ Lecture seule, requêtes \`GET\` sans authentification, réponses \`application/
 
 - [Guide complet](${url('/llms-full.txt')}): ce guide, la liste de toutes les villes et cinémas avec leurs slugs, et les films les plus programmés.
 - [Guide en HTML](${url('/agents')}): ce guide sous forme de page web, pour les outils qui ne lisent pas le texte brut.
+- [Page de l'API pour les développeurs](${url('/developpeurs')}): exemples en curl, JavaScript et Python, conditions d'utilisation, référence des routes et nouveautés.
 - [Plan du site](${url('/sitemap.xml')}): index des sitemaps films, cinémas, villes et articles.
 - [Contact](${url('/contact')})
 - [Mentions légales](${url('/mentions-legales')})

@@ -65,6 +65,7 @@ test('public analytics routes fail closed and referrers discard sensitive fields
     ['/ville/lille', 'Séances par ville'],
     ['/articles', 'Articles'],
     ['/articles/imax', 'Article IMAX'],
+    ['/developpeurs', 'Développeurs'],
     ['/agents', 'Agents IA'],
     ['/contact', 'Contact'],
   ])

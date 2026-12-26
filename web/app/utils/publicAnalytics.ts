@@ -25,6 +25,7 @@ const titles = {
   '/statistiques': 'Statistiques',
   '/articles': 'Articles',
   '/articles/imax': 'Article IMAX',
+  '/developpeurs': 'Développeurs',
   '/agents': 'Agents IA',
   '/contact': 'Contact',
   '/mentions-legales': 'Mentions légales',

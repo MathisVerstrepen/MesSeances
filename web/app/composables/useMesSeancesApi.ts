@@ -94,6 +94,8 @@ import {
   adminCinemaImagePath,
   uploadAdminCinemaImage,
 } from '../utils/adminCinemaImages.ts'
+import type { ApiExampleId, ApiExampleResponses } from '../utils/apiExamples.ts'
+import type { OpenApiDocument } from '../utils/apiReference.ts'
 import {
   apiLoadResource,
   type ApiLoadOutcome,
@@ -284,6 +286,20 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
     },
     cities() {
       return apiFetch<CitiesResponse>(`${apiBase}/api/v1/cities`)
+    },
+    publicApiDocument() {
+      return apiFetch<OpenApiDocument>(`${apiBase}/api/v1/openapi.json`)
+    },
+    /** Reads the very address an example of the developer page advertises. */
+    apiExample<Id extends ApiExampleId>(
+      _id: Id,
+      path: string,
+      signal?: AbortSignal,
+    ) {
+      return apiFetch<ApiExampleResponses[Id]>(`${apiBase}${path}`, {
+        signal,
+        retry: false,
+      })
     },
     city(slug: string) {
       return apiFetch<CityDetailResponse>(

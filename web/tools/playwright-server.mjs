@@ -49,6 +49,7 @@ import {
   watchedShowtimes,
   scrollInventory,
   locatedDirectoryTheaters,
+  publicApiDocument,
 } from '../e2e/data.mjs'
 
 // 0 selects an ephemeral port, reported on the PLAYWRIGHT_READY line.
@@ -666,6 +667,8 @@ const mock = createServer((request, response) => {
         items: publicCities,
       })
     if (path === '/api/v1/sitemap-data') return json(response, sitemapData())
+    if (path === '/api/v1/openapi.json')
+      return json(response, publicApiDocument)
     const programmeRoute = /^\/api\/v1\/cities\/([^/]+)\/programme$/.exec(path)
     if (programmeRoute) {
       if (scenario.discovery === 'error')
