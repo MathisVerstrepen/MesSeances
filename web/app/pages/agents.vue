@@ -65,8 +65,14 @@ const endpoints = [
       'Catalogue et recherche de films ; paramètres search, sort, special (films avec une séance spéciale, mêmes valeurs que la recherche par créneau), page, page_size.',
   },
   {
+    path: '/api/v1/movies/{slug}',
+    description:
+      'Fiche d’un film : titre, affiche, synopsis, réalisateurs et dates de séance.',
+  },
+  {
     path: '/api/v1/movies/{slug}/showtimes',
-    description: 'Séances d’un film ; date obligatoire, city ou theaters.',
+    description:
+      'Séances d’un film ; paramètres date (sans elle, aujourd’hui ou le prochain jour de séance), city ou theaters.',
   },
   {
     path: '/api/v1/search/slot',

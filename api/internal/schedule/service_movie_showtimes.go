@@ -16,10 +16,19 @@ func (s *Service) MovieShowtimes(query MovieShowtimesQuery) (MovieSchedule, erro
 	return s.movieShowtimes(s.source.Snapshot(), s.now(), query)
 }
 
+// Movie describes one film as MovieShowtimes does, without its screenings.
+func (s *Service) Movie(slug string) (MovieDetail, error) {
+	result, err := s.MovieShowtimes(MovieShowtimesQuery{Slug: slug, Page: 1})
+	if err != nil {
+		return MovieDetail{}, err
+	}
+	return MovieDetail{ReleaseStatus: result.ReleaseStatus, Movie: result.Movie, BackdropURL: result.BackdropURL, CurrentlyScreened: result.CurrentlyScreened, AvailableDates: result.AvailableDates, CatalogRevision: result.CatalogRevision}, nil
+}
+
 // MovieShowtimesBundle freezes snapshot and clock for both scopes.
 func (s *Service) MovieShowtimesBundle(query MovieShowtimesQuery) (MovieSchedule, MovieSchedule, error) {
 	view, now := s.source.Snapshot(), s.now()
-	query.Page = 1
+	query.Page, query.DateProvided = 1, true
 	scoped, err := s.movieShowtimes(view, now, query)
 	if err != nil {
 		return MovieSchedule{}, MovieSchedule{}, err
@@ -33,6 +42,12 @@ func (s *Service) MovieShowtimesBundle(query MovieShowtimesQuery) (MovieSchedule
 }
 
 func (s *Service) movieShowtimes(view *SnapshotView, now time.Time, query MovieShowtimesQuery) (MovieSchedule, error) {
+	if query.Date == "" && !query.DateProvided {
+		query.Date = now.In(s.location).Format(time.DateOnly)
+		if query.Fallback == MovieShowtimesFallbackNone {
+			query.Fallback = MovieShowtimesFallbackNext
+		}
+	}
 	if _, err := s.parseDate(query.Date); err != nil {
 		return MovieSchedule{}, err
 	}

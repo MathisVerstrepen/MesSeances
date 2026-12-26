@@ -298,6 +298,16 @@ type MovieSchedule struct {
 	UnknownTheaters []string `json:"unknown_theaters,omitempty"`
 }
 
+// MovieDetail is a film without its screenings.
+type MovieDetail struct {
+	ReleaseStatus     string           `json:"release_status"`
+	Movie             MovieCatalogItem `json:"movie"`
+	BackdropURL       *string          `json:"backdrop_url"`
+	CurrentlyScreened bool             `json:"currently_screened"`
+	AvailableDates    []string         `json:"available_dates"`
+	CatalogRevision   string           `json:"catalog_revision"`
+}
+
 type MovieShowtimesPagination struct {
 	Page     int  `json:"page"`
 	PageSize int  `json:"page_size"`
@@ -383,15 +393,18 @@ type MovieCatalogQuery struct {
 }
 
 type MovieShowtimesQuery struct {
-	Slug       string
-	Date       string
-	City       string
-	TheaterIDs []string
-	Page       int
-	Language   Language
-	Format     Format
-	Sort       MovieShowtimesSort
-	Fallback   MovieShowtimesFallback
+	Slug string
+	Date string
+	// DateProvided refuses an empty date. Without it, an empty Date means today,
+	// or the next day with a screening.
+	DateProvided bool
+	City         string
+	TheaterIDs   []string
+	Page         int
+	Language     Language
+	Format       Format
+	Sort         MovieShowtimesSort
+	Fallback     MovieShowtimesFallback
 }
 
 type TheaterShowtimesQuery struct {

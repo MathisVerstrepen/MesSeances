@@ -84,6 +84,7 @@ var publicOpenAPISchemaTypes = map[string]reflect.Type{
 	"MovieDiscovery":            reflect.TypeFor[schedule.MovieDiscovery](),
 	"MovieTheaterShowtimes":     reflect.TypeFor[schedule.MovieTheaterShowtimes](),
 	"MovieShowtimesPagination":  reflect.TypeFor[schedule.MovieShowtimesPagination](),
+	"MovieDetail":               reflect.TypeFor[schedule.MovieDetail](),
 	"MovieSchedule":             reflect.TypeFor[schedule.MovieSchedule](),
 	"SlotTheater":               reflect.TypeFor[schedule.SlotTheater](),
 	"SlotResult":                reflect.TypeFor[schedule.SlotResult](),
@@ -99,6 +100,7 @@ var publicOpenAPIResponseTypes = map[string]reflect.Type{
 	"getTimeline":         reflect.TypeFor[schedule.Timeline](),
 	"listMovies":          reflect.TypeFor[schedule.MovieCatalog](),
 	"listUpcomingMovies":  reflect.TypeFor[schedule.UpcomingMoviesResponse](),
+	"getMovie":            reflect.TypeFor[schedule.MovieDetail](),
 	"getMovieShowtimes":   reflect.TypeFor[schedule.MovieSchedule](),
 	"searchSlot":          reflect.TypeFor[[]schedule.SlotResult](),
 }

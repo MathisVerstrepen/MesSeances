@@ -290,6 +290,15 @@ func (api *API) movies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, result)
 }
 
+func (api *API) movie(w http.ResponseWriter, r *http.Request) {
+	result, err := api.schedule.Movie(chi.URLParam(r, "slug"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
 func (api *API) movieShowtimes(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	page, ok := parsePositiveInteger(w, query, "page", "Le paramètre page doit être un entier supérieur ou égal à 1.")
@@ -297,15 +306,16 @@ func (api *API) movieShowtimes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := api.schedule.MovieShowtimes(schedule.MovieShowtimesQuery{
-		Slug:       chi.URLParam(r, "slug"),
-		Date:       query.Get("date"),
-		City:       query.Get("city"),
-		TheaterIDs: parseCSVQuery(query, "theaters"),
-		Page:       page,
-		Language:   schedule.Language(query.Get("language")),
-		Format:     schedule.Format(query.Get("format")),
-		Sort:       schedule.MovieShowtimesSort(query.Get("sort")),
-		Fallback:   schedule.MovieShowtimesFallback(query.Get("fallback")),
+		Slug:         chi.URLParam(r, "slug"),
+		Date:         query.Get("date"),
+		DateProvided: query.Has("date"),
+		City:         query.Get("city"),
+		TheaterIDs:   parseCSVQuery(query, "theaters"),
+		Page:         page,
+		Language:     schedule.Language(query.Get("language")),
+		Format:       schedule.Format(query.Get("format")),
+		Sort:         schedule.MovieShowtimesSort(query.Get("sort")),
+		Fallback:     schedule.MovieShowtimesFallback(query.Get("fallback")),
 	})
 	if err != nil {
 		writeServiceError(w, err)

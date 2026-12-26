@@ -12,6 +12,8 @@ info:
       une rafale de 20. Au-delà, la réponse est `429` avec un en-tête `Retry-After`.
     - Chaque séance porte un `booking_url` vers le site de l'exploitant. MesSeances ne vend
       pas de billets.
+    - Un paramètre de requête absent de cette description est refusé : `400 invalid_query`, avec
+      la liste des paramètres acceptés.
     - Les valeurs énumérées des réponses (chaînes, langues, formats) peuvent s'enrichir :
       traitez une valeur inconnue comme valide.
 
@@ -92,6 +94,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CityInventory"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/cities/{slug}:
@@ -108,6 +112,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CityDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
         "503":
@@ -237,6 +243,8 @@ paths:
                   $ref: "#/components/schemas/TheaterCatalogItem"
         "304":
           description: Annuaire complet inchangé depuis l'`ETag` envoyé dans `If-None-Match`.
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/theaters/{slug}/showtimes:
@@ -436,6 +444,34 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+  /api/v1/movies/{slug}:
+    get:
+      operationId: getMovie
+      summary: Fiche d'un film
+      description: Titre, affiche, synopsis, réalisateurs et dates de séance d'un film, sans ses séances (voir `getMovieShowtimes`).
+      tags: [Films]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          description: Slug du film, par exemple `film-8806`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fiche du film.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MovieDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/v1/movies/{slug}/showtimes:
     get:
       operationId: getMovieShowtimes
@@ -449,7 +485,12 @@ paths:
           description: Slug du film, par exemple `film-8806`.
           schema:
             type: string
-        - $ref: "#/components/parameters/DateRequired"
+        - name: date
+          in: query
+          description: Date de séance à l'heure de Paris. Si absente, aujourd'hui ou, à défaut de séance, le prochain jour de séance ; le champ `date` de la réponse indique le jour retenu.
+          schema:
+            type: string
+            format: date
         - $ref: "#/components/parameters/City"
         - $ref: "#/components/parameters/Theaters"
         - name: language
@@ -1655,6 +1696,28 @@ components:
           description: Nombre total de cinémas.
         has_more:
           type: boolean
+    MovieDetail:
+      type: object
+      required: [release_status, movie, backdrop_url, currently_screened, available_dates, catalog_revision]
+      properties:
+        release_status:
+          type: string
+          description: "`upcoming`, `showing`, `ended` ou `unavailable`."
+        movie:
+          $ref: "#/components/schemas/MovieCatalogItem"
+        backdrop_url:
+          type: [string, "null"]
+          format: uri
+        currently_screened:
+          type: boolean
+        available_dates:
+          type: array
+          description: Jours avec au moins une séance en France.
+          items:
+            type: string
+            format: date
+        catalog_revision:
+          type: string
     MovieSchedule:
       type: object
       required: [discovery, release_status, movie, backdrop_url, currently_screened, date, available_dates, catalog_revision, available_languages, available_formats, pagination, theaters]
