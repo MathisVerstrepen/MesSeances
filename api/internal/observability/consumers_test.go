@@ -29,6 +29,8 @@ func TestKnownConsumerMatchesOnlyDeclaredPrefixes(t *testing.T) {
 		{userAgent: "RadarCine/3.0 (outil personnel, usage prive non commercial)", want: "radarcine"},
 		{userAgent: "CineNight/0.6 (cinema showtimes)", want: "cinenight"},
 		{userAgent: "CineNightly/1.0", want: ""},
+		{userAgent: "rues-de-paris.fr/1.0 (+https://rues-de-paris.fr)", want: "rues-de-paris"},
+		{userAgent: "rues-de-paris.francais/1.0", want: ""},
 		{userAgent: "", want: ""},
 	} {
 		if got := knownConsumer(test.userAgent); got != test.want {
