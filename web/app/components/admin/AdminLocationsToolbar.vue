@@ -73,7 +73,7 @@ defineExpose({ focusSearch: () => searchInput.value?.focus() })
           v-for="item in views"
           :key="item.value"
           type="button"
-          class="flex h-10 flex-1 items-center justify-center gap-1.5 px-2 font-mono text-xs font-bold whitespace-nowrap sm:flex-none sm:px-3"
+          class="flex h-10 flex-1 items-center justify-center gap-1.5 px-1 font-mono text-xs font-bold whitespace-nowrap min-[22.5rem]:px-2 sm:flex-none sm:px-3"
           :class="view === item.value ? 'bg-ink text-white' : 'bg-surface hover:bg-highlight/50'"
           :aria-pressed="view === item.value"
           @click="view = item.value"
