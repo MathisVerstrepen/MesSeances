@@ -1184,9 +1184,18 @@ export interface AdminSyncJob {
   providers: Record<Provider, AdminSyncProviderStatus>
 }
 
+/** A launch waiting for the running sync to end, in execution order. */
+export interface AdminSyncQueueEntry {
+  target: AdminSyncTarget
+  trigger: AdminSyncTrigger
+  scheduled_for?: string
+  enqueued_at: string
+}
+
 export interface AdminSyncResponse {
   job: AdminSyncJob | null
   runs: AdminSyncJob[]
+  queue: AdminSyncQueueEntry[]
 }
 
 export interface TimelineQuery {
@@ -1612,11 +1621,71 @@ export interface AdminSyncSource {
   website?: string
   cnc_id?: string
   enabled: boolean
+  created_at: string
   updated_at: string
+  city: string
+  city_slug: string
+  address?: string
+  /** Absent for a cinema that is not published. */
+  theater?: AdminSyncSourceTheater
+}
+
+export interface AdminSyncSourceTheater {
+  id: string
+  name: string
+  upcoming_showtimes: number
+  first_upcoming_date: string | null
+  last_upcoming_date: string | null
+  last_past_date: string | null
+}
+
+/** A published cinema of a chain, which is always synchronized. */
+export interface AdminSyncChainTheater {
+  provider: Provider
+  city: string
+  city_slug: string
+  address: string
+  theater: AdminSyncSourceTheater
+}
+
+export interface AdminSyncConnector {
+  provider: Provider
+  last_run_at: string | null
+  last_success_at: string | null
+  median_duration_seconds: number | null
+  /** Failures since the last success, newest first. */
+  failures: AdminSyncConnectorFailure[]
+}
+
+export interface AdminSyncConnectorFailure {
+  started_at: string
+  error_code: AdminSyncFailureCode
+  /** Key of the cinema that made the connector fail, when known. */
+  source_key?: string
+  operation?: string
+  category?: string
+  http_status?: number
+  detail?: string
 }
 
 export interface AdminSyncSourcesResponse {
   sources: AdminSyncSource[]
+  today: string
+  chains: AdminSyncChainTheater[]
+  connectors: AdminSyncConnector[]
+}
+
+/** Showtimes per day of every published cinema, from `from` to `through`. */
+export interface AdminSyncSourceShowtimesResponse {
+  from: string
+  today: string
+  through: string
+  theaters: Record<string, number[]>
+}
+
+export interface AdminSyncSourceRef {
+  provider: Provider
+  key: string
 }
 
 export interface AdminSetSyncSourcesResponse {

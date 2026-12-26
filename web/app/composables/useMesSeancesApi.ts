@@ -1,7 +1,8 @@
 import type {
   AdminAcceptTheaterLocationSuggestionRequest,
   AdminSetSyncSourcesResponse,
-  AdminSyncSource,
+  AdminSyncSourceRef,
+  AdminSyncSourceShowtimesResponse,
   AdminSyncSourcesResponse,
   AdminAccountsQuery,
   AdminAccountsResponse,
@@ -825,23 +826,25 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         ),
       )
     },
-    adminSetSyncSource(provider: Provider, key: string, enabled: boolean) {
+    adminSyncSourceShowtimes() {
       return withAdminRedirect(
-        apiFetch<AdminSyncSource>(
-          `${apiBase}/api/v1/admin/sync-sources/${encodeURIComponent(provider)}/${encodeURIComponent(key)}`,
-          { method: 'PATCH', credentials: 'include', body: { enabled } },
+        apiFetch<AdminSyncSourceShowtimesResponse>(
+          `${apiBase}/api/v1/admin/sync-sources/showtimes`,
+          { credentials: 'include' },
         ),
       )
     },
-    /** Enables or disables every source of provider, or of all providers. */
-    adminSetSyncSources(provider: Provider | null, enabled: boolean) {
+    adminSetSyncSources(
+      sources: readonly AdminSyncSourceRef[],
+      enabled: boolean,
+    ) {
       return withAdminRedirect(
         apiFetch<AdminSetSyncSourcesResponse>(
           `${apiBase}/api/v1/admin/sync-sources/enabled`,
           {
             method: 'POST',
             credentials: 'include',
-            body: provider ? { provider, enabled } : { enabled },
+            body: { sources, enabled },
           },
         ),
       )
@@ -933,6 +936,19 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
           {
             method: 'POST',
             credentials: 'include',
+          },
+        ),
+      )
+    },
+    /** Launches a sync, or adds it to the queue behind the running one. */
+    adminQueueSync(target: AdminSyncTarget) {
+      return withAdminRedirect(
+        apiFetch<AdminSyncResponse>(
+          `${apiBase}/api/v1/admin/syncs/${encodeURIComponent(target)}`,
+          {
+            method: 'POST',
+            credentials: 'include',
+            query: { queue: 'true' },
           },
         ),
       )
@@ -1063,6 +1079,12 @@ export function getFrenchAdminApiError(cause: unknown): string {
     return 'Une synchronisation est déjà en cours.'
   if (code === 'sync_failed')
     return 'La synchronisation n’a pas pu démarrer. Réessayez plus tard.'
+  if (code === 'sync_source_not_found')
+    return 'Un cinéma sélectionné n’existe plus. La liste a été actualisée.'
+  if (code === 'sync_source_unavailable')
+    return 'La gestion des cinémas sources est temporairement indisponible.'
+  if (code === 'sync_source_failed')
+    return 'Le service des cinémas sources a rencontré une erreur. Réessayez plus tard.'
   if (code === 'invalid_sync_schedule')
     return 'La configuration est invalide. Vérifiez les champs requis et leur format, puis réessayez.'
   if (code === 'sync_schedule_not_found')
