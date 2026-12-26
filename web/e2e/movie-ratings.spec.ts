@@ -124,6 +124,15 @@ test('a film shows the average of its ratings, with the details of each site', a
   await expect(
     panel.getByRole('link', { name: 'IMDb, nouvel onglet' }),
   ).toHaveAttribute('href', 'https://example.test/imdb')
+  // The average runs unbroken through the rows, the taller ones included.
+  const gaps = await panel.locator('li[data-rating]').evaluateAll((rows) => {
+    const lines = rows.map((row) =>
+      row.querySelector('[style*="left"]')!.getBoundingClientRect(),
+    )
+    return lines.slice(1).map((line, index) => line.top - lines[index]!.bottom)
+  })
+  expect(gaps).toHaveLength(2)
+  expect(Math.max(...gaps)).toBeLessThanOrEqual(1.5)
   const press = panel.getByRole('button', { name: /^AlloCiné presse/ })
   await press.click()
   await expect(press).toHaveAttribute('aria-expanded', 'true')

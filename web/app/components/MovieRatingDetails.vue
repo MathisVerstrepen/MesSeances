@@ -213,7 +213,7 @@ async function toggle(key: RatingKey) {
             </span>
             <span
               aria-hidden="true"
-              class="relative -my-[5px] h-full min-h-[50px] self-stretch before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-[#dcdce0]"
+              class="relative -my-[5px] min-h-[50px] self-stretch before:absolute before:inset-x-0 before:top-1/2 before:border-t before:border-[#dcdce0]"
             >
               <span
                 v-if="summary.average !== null"
