@@ -18,6 +18,8 @@ var knownConsumers = []struct{ prefix, name string }{
 	{prefix: "radarcine", name: "radarcine"},
 	// Sends "CineNight/0.6 (cinema showtimes)".
 	{prefix: "cinenight", name: "cinenight"},
+	// rues-de-paris.fr sends "rues-de-paris.fr/1.0 (+https://rues-de-paris.fr ; ...)".
+	{prefix: "rues-de-paris.fr", name: "rues-de-paris"},
 }
 
 // knownConsumer returns the consumer label of a User-Agent, or an empty string.
