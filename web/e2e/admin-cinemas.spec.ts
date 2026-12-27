@@ -1,5 +1,6 @@
 import { test, expect, openPage } from './fixtures'
 import { leaveByMenu } from './adminMenu'
+import { holdSession } from './adminSession'
 import type { Page, Request } from '@playwright/test'
 import type { AdminTheater, ImageFocus } from '../app/types/api'
 
@@ -357,5 +358,21 @@ test.describe('phone cinema photos', () => {
     expect(mock.edits.map(({ id }) => id)).toEqual(['2'])
     await panel.getByRole('button', { name: 'Retour à la liste' }).click()
     await expect(panel).toHaveCount(0)
+  })
+
+  test('closing a cinema while it opens stays on the page', async ({
+    page,
+  }) => {
+    await mockCinemas(page)
+    await openCinemas(page)
+    // The history entry waits for the session check.
+    const answer = await holdSession(page)
+    await rows(page).nth(1).getByRole('button').click()
+    const panel = page.getByRole('dialog', { name: 'Le Rex' })
+    await panel.getByRole('button', { name: 'Retour à la liste' }).click()
+    await answer()
+    await expect(panel).toHaveCount(0)
+    await expect(page).toHaveURL(/\/admin\/cinemas$/)
+    await expect(rows(page)).toHaveCount(3)
   })
 })
