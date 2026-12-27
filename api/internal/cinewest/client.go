@@ -60,7 +60,24 @@ func newClient(clients []*http.Client, sleep func(context.Context, time.Duration
 
 func (c *Client) RequestCount() int { return c.executor.RequestCount() }
 func (c *Client) Bootstrap(ctx context.Context) ([]byte, error) {
-	return c.request(ctx, operationCinemas, syncproxy.Request{Method: http.MethodGet, URL: "https://www.cine-royan.com/", MediaTypes: []string{"text/html"}, NoRedirect: true})
+	return c.requestWith(ctx, operationCinemas, syncproxy.Request{Method: http.MethodGet, URL: "https://www.cine-royan.com/", MediaTypes: []string{"text/html"}, NoRedirect: true}, bootstrapPolicy())
+}
+
+// bootstrapPolicy also accepts HTTP 406, the status Cinewest sites now give
+// their complete public pages, but only when the page holds the API token.
+// Refusals (403, 429) and challenges still fail.
+func bootstrapPolicy() syncproxy.ResponsePolicy {
+	policy := syncproxy.StandardResponsePolicy()
+	standard := policy.AfterRead
+	policy.AfterRead = func(status int, body []byte) (*syncproxy.Failure, bool) {
+		if status == http.StatusNotAcceptable {
+			if _, err := bootstrapToken(body); err == nil {
+				status = http.StatusOK
+			}
+		}
+		return standard(status, body)
+	}
+	return policy
 }
 func (c *Client) Catalog(ctx context.Context, kind, token string) ([]byte, error) {
 	if !validCatalog(kind) || token == "" || len(token) > 1024 || strings.ContainsAny(token, "\r\n\x00") {
@@ -85,7 +102,10 @@ func (c *Client) Program(ctx context.Context, id string) ([]byte, error) {
 	return c.request(ctx, operationProgram, syncproxy.Request{Method: http.MethodPost, URL: "https://ws.ticketingcine.com/site", Body: body, Headers: http.Header{"Content-Type": {"application/json"}, "Referer": {root}}, NoRedirect: true})
 }
 func (c *Client) request(ctx context.Context, operation syncproxy.Operation, request syncproxy.Request) ([]byte, error) {
-	body, failure := c.executor.Do(ctx, request, syncproxy.StandardResponsePolicy())
+	return c.requestWith(ctx, operation, request, syncproxy.StandardResponsePolicy())
+}
+func (c *Client) requestWith(ctx context.Context, operation syncproxy.Operation, request syncproxy.Request, policy syncproxy.ResponsePolicy) ([]byte, error) {
+	body, failure := c.executor.Do(ctx, request, policy)
 	if failure == nil {
 		return body, nil
 	}
