@@ -43,6 +43,9 @@ func TestClientFetchesOnlySiteAndCatalogs(t *testing.T) {
 	var requested []string
 	c := testClient(t, func(r *http.Request) (*http.Response, error) {
 		requested = append(requested, r.URL.String())
+		if got := r.Header.Get("User-Agent"); got != "MesSeances-schedule-sync/1.0" {
+			t.Errorf("user agent %q", got)
+		}
 		media, body := "application/json; charset=utf-8", "[]"
 		if r.URL.RawQuery == "" {
 			media, body = "text/html; charset=UTF-8", "<html>"
