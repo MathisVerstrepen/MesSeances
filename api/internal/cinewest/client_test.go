@@ -127,3 +127,55 @@ func TestClientSafeFailuresAndDistinctRetries(t *testing.T) {
 		})
 	}
 }
+
+func TestBootstrapAcceptsNotAcceptableOnlyWithToken(t *testing.T) {
+	const page = `<html><head><meta name="api_token" content="synthetic-company"></head></html>`
+	for _, tc := range []struct {
+		name   string
+		status int
+		media  string
+		body   string
+		want   syncproxy.FailureKind
+	}{
+		{"usual page", 200, "text/html; charset=utf-8", page, 0},
+		{"complete page", 406, "text/html; charset=utf-8", page, 0},
+		{"no token", 406, "text/html", `<html><title>Not Acceptable</title></html>`, syncproxy.FailureStatus},
+		{"empty token", 406, "text/html", `<meta name="api_token" content="">`, syncproxy.FailureStatus},
+		{"challenge", 406, "text/html", page + `<div id="challenge-form"></div>`, syncproxy.FailureChallenge},
+		{"wrong media", 406, "application/json", page, syncproxy.FailureContentType},
+		{"forbidden", 403, "text/html", page, syncproxy.FailureChallenge},
+		{"missing", 404, "text/html", page, syncproxy.FailureStatus},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := newClient([]*http.Client{{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				r := response(tc.status, tc.body)
+				r.Header.Set("Content-Type", tc.media)
+				return r, nil
+			})}}, noSleep)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body, err := c.Bootstrap(t.Context())
+			if tc.want == 0 {
+				if err != nil || string(body) != tc.body {
+					t.Fatalf("complete page refused: %v", err)
+				}
+				return
+			}
+			var re *syncproxy.RequestError
+			if !errors.As(err, &re) || re.Kind != tc.want || body != nil {
+				t.Fatalf("wrong failure: %v", err)
+			}
+		})
+	}
+	// The data API keeps refusing the status, whatever it returns.
+	c, err := newClient([]*http.Client{{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return response(406, `[]`), nil
+	})}}, noSleep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Catalog(t.Context(), "shows", "synthetic-cinema"); err == nil {
+		t.Fatal("catalog status accepted")
+	}
+}
