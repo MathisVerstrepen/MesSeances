@@ -36,8 +36,8 @@ func TestClientProxyOnlyAndRequestContracts(t *testing.T) {
 	calls := 0
 	c, err := newClient([]*http.Client{{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
-		if r.Header.Get("User-Agent") == "" {
-			t.Fatal("browser user agent missing")
+		if got := r.Header.Get("User-Agent"); got != "MesSeances-schedule-sync/1.0" {
+			t.Fatalf("user agent %q", got)
 		}
 		switch r.URL.Host {
 		case "ws.ticketingcine.com":

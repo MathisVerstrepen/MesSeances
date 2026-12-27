@@ -32,6 +32,10 @@ var catalogs = map[string]bool{"media": true, "shows": true, "mediaoptions": tru
 // tokenPattern is the public API token a ticketing site gives its visitors.
 var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 
+// userAgent names the sync openly. o2switch, which hosts these sites, answers
+// HTTP 406 to a bare "Mozilla/5.0".
+const userAgent = "MesSeances-schedule-sync/1.0"
+
 type ClientConfig struct {
 	Proxies []syncproxy.Proxy
 	Timeout time.Duration
@@ -52,7 +56,7 @@ func NewClient(config ClientConfig) (*Client, error) {
 }
 
 func newClient(clients []*http.Client, sleep func(context.Context, time.Duration) error) (*Client, error) {
-	e, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{Clients: clients, ProxyBacked: true, ValidURL: allowedURL, MaxResponseBytes: MaxResponseBytes, Headers: http.Header{"User-Agent": {"Mozilla/5.0"}, "Accept-Language": {"fr-FR,fr;q=0.9"}}, CancelReadOnContext: true, Retry: syncproxy.RetryPolicy{Sleep: sleep, PreserveFailureAfterWait: true, RequestScopedFailures: true}})
+	e, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{Clients: clients, ProxyBacked: true, ValidURL: allowedURL, MaxResponseBytes: MaxResponseBytes, Headers: http.Header{"User-Agent": {userAgent}, "Accept-Language": {"fr-FR,fr;q=0.9"}}, CancelReadOnContext: true, Retry: syncproxy.RetryPolicy{Sleep: sleep, PreserveFailureAfterWait: true, RequestScopedFailures: true}})
 	if err != nil {
 		return nil, fmt.Errorf("invalid Ciné Digital executor")
 	}

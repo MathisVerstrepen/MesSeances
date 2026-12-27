@@ -19,13 +19,17 @@ export function useAdminCinemaRoute() {
   let timer: ReturnType<typeof setTimeout> | undefined
   // Only a phone opens a cinema over the page, with its own history entry.
   let pushed = false
+  // That entry is written only after the route's session check.
+  let opening: Promise<unknown> | undefined
+  let closing = false
 
   function write(push = false) {
     clearTimeout(timer)
     timer = undefined
     const query = cinemaRouteQuery(state.value, route.query)
     if (queriesEqual(route.query, query)) return
-    void (push ? router.push({ query }) : router.replace({ query }))
+    if (push) opening = router.push({ query })
+    else void router.replace({ query })
   }
 
   function update(patch: Partial<AdminCinemaRouteState>) {
@@ -41,8 +45,13 @@ export function useAdminCinemaRoute() {
     write(true)
   }
 
-  function closeOver() {
+  async function closeOver() {
     if (!pushed) return update({ cinema: '' })
+    if (closing) return
+    closing = true
+    // Going back before the entry exists would leave the page.
+    await opening
+    closing = false
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
     router.back()

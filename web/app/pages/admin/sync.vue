@@ -155,6 +155,9 @@ const activityLabel = computed(() => {
 let urlTimer: ReturnType<typeof setTimeout> | undefined
 /** The panel on narrow screens has its own history entry. */
 let pushed = false
+/** That entry is written only after the route's session check. */
+let opening: Promise<unknown> | undefined
+let closing = false
 
 function sourceQuery(source: Provider | null) {
   const { source: _, ...query } = route.query
@@ -167,7 +170,7 @@ function writeAddress(source: Provider | null) {
     urlTimer = undefined
     if (source && !pushed) {
       pushed = true
-      void router.push(sourceQuery(source))
+      opening = router.push(sourceQuery(source))
     } else void router.replace(sourceQuery(source))
     return
   }
@@ -211,7 +214,12 @@ async function focusRow(key: Provider | null) {
 }
 
 /** Only on narrow screens: beside the table the panel always stays. */
-function closePanel() {
+async function closePanel() {
+  if (closing) return
+  closing = true
+  // Going back before the entry exists would leave the page.
+  await opening
+  closing = false
   const key = openKey.value
   show(null)
   if (pushed) {

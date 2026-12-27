@@ -1,4 +1,5 @@
 import { test, expect, openPage } from './fixtures'
+import { holdSession } from './adminSession'
 import type { Page } from '@playwright/test'
 import type {
   AdminSyncCurrentResponse,
@@ -312,6 +313,24 @@ test('on a phone, Back closes the source and never overflows', async ({
       () => document.documentElement.scrollWidth - window.innerWidth,
     ),
   ).toBeLessThanOrEqual(0)
+})
+
+test('on a phone, closing a source while it opens stays on the page', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'mobile', 'the panel stays beside the table')
+  await mockSync(page)
+  await openPage(page, '/admin/sync')
+  await expect(row(page, 'UGC')).toBeVisible()
+  // The history entry waits for the session check.
+  const answer = await holdSession(page)
+  await row(page, 'UGC').click()
+  const panel = page.getByRole('dialog', { name: 'UGC' })
+  await panel.getByRole('button', { name: 'Retour' }).click()
+  await answer()
+  await expect(panel).toHaveCount(0)
+  await expect(page).toHaveURL(/\/admin\/sync$/)
+  await expect(row(page, 'UGC')).toBeVisible()
 })
 
 test('the state can be loaded again after a failure', async ({ page }) => {
