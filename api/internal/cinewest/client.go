@@ -33,6 +33,10 @@ var (
 	operationProgram = syncproxy.Operation{Phase: syncproxy.PhaseProgram}
 )
 
+// userAgent names the sync openly. o2switch, which hosts these sites, answers
+// HTTP 406 to a bare "Mozilla/5.0".
+const userAgent = "MesSeances-schedule-sync/1.0"
+
 type ClientConfig struct {
 	Proxies []syncproxy.Proxy
 	Timeout time.Duration
@@ -51,7 +55,7 @@ func NewClient(config ClientConfig) (*Client, error) {
 }
 
 func newClient(clients []*http.Client, sleep func(context.Context, time.Duration) error) (*Client, error) {
-	e, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{Clients: clients, ProxyBacked: true, ValidURL: allowedURL, MaxResponseBytes: MaxResponseBytes, Headers: http.Header{"User-Agent": {"Mozilla/5.0"}}, CancelReadOnContext: true, Retry: syncproxy.RetryPolicy{Sleep: sleep, PreserveFailureAfterWait: true}})
+	e, err := syncproxy.NewExecutor(syncproxy.ExecutorConfig{Clients: clients, ProxyBacked: true, ValidURL: allowedURL, MaxResponseBytes: MaxResponseBytes, Headers: http.Header{"User-Agent": {userAgent}}, CancelReadOnContext: true, Retry: syncproxy.RetryPolicy{Sleep: sleep, PreserveFailureAfterWait: true}})
 	if err != nil {
 		return nil, fmt.Errorf("invalid Cinewest executor")
 	}
