@@ -350,6 +350,8 @@ test('an expired session returns to the page that was asked for', async ({
   await page.getByLabel('Mot de passe').fill('synthetic')
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await expect(page).toHaveURL(/\/admin\/accounts\?vue=1$/)
+  // Leaving while the list is asked for would send its request past the mock.
+  await expect(page.locator('[data-account-row]')).toHaveCount(1)
 
   // Never outside the administration.
   for (const target of ['//exemple.fr', '/films', '/admin/%252e%252e/films']) {
