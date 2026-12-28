@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import {
+  arrivalEventData,
   createPublicAnalytics,
   locationEventData,
   publicAnalyticsPage,
@@ -10,6 +11,7 @@ import {
   catalogEventData,
   DATE_TRACKER_KEY,
   dateEventData,
+  detailsEventData,
   isAutomatedBrowser,
   LOAD_SLOW_MS,
   loadEventData,
@@ -969,7 +971,7 @@ test('account prompts and sharing carry an action and the page category only', (
   })
   owner.queuePageEvent({ name: 'partage', data: { action: 'copie' } })
   owner.settle('/cinema/un-cinema', true)
-  owner.queuePageEvent({ name: 'partage', data: { action: 'arrivee' } })
+  owner.queuePageEvent({ name: 'partage', data: { action: 'ouverture' } })
   owner.flushEvents(track)
   assert.deepEqual(
     events.map((event) =>
@@ -982,7 +984,7 @@ test('account prompts and sharing carry an action and the page category only', (
         { action: 'watchlist', page: 'film' },
       ],
       ['partage', '/film/un-film', { action: 'copie', page: 'film' }],
-      ['partage', '/cinema/un-cinema', { action: 'arrivee', page: 'cinema' }],
+      ['partage', '/cinema/un-cinema', { action: 'ouverture', page: 'cinema' }],
     ],
   )
   for (const [name, data] of [
@@ -990,6 +992,7 @@ test('account prompts and sharing carry an action and the page category only', (
     ['incitation_compte', { action: 'vu', page: 'film', email: 'x' }],
     ['partage', { action: 'copie', page: 'film', lien: 'https://x' }],
     ['partage', { action: 'natif', page: 'film' }],
+    ['partage', { action: 'arrivee', page: 'film' }],
   ] as const)
     assert.equal(sanitizeEventData(name, data), null)
   // A private page never sends either.
@@ -1001,4 +1004,102 @@ test('account prompts and sharing carry an action and the page category only', (
   owner.settle('/films', true)
   owner.flushEvents(track)
   assert.equal(events.length, 3)
+})
+
+test('details openings report the link the panel shows, never the showtime', () => {
+  const startTime = '2026-12-09T11:00:00Z'
+  for (const [kind, lien] of [
+    ['booking', 'reservation'],
+    ['website', 'site'],
+    [null, 'aucun'],
+  ] as const) {
+    const data = detailsEventData({ provider: 'ugc', kind, startTime }, NOW)
+    assert.deepEqual(data, { enseigne: 'ugc', lien, delai: '1-3h' })
+    const event = { ...data, page: 'film' }
+    assert.deepEqual(sanitizeEventData('detail_seance', event), event)
+  }
+  assert.deepEqual(
+    detailsEventData({ provider: 'ugc', kind: null, startTime: '' }, NOW),
+    { enseigne: 'ugc', lien: 'aucun' },
+  )
+  // Only the panel can lack a link.
+  assert.equal(
+    sanitizeEventData('reservation', { ...RESERVATION, lien: 'aucun' }),
+    null,
+  )
+})
+
+test('campaign names keep to short words', () => {
+  for (const name of [
+    'jean@example.test',
+    'jean.dupont',
+    'un nom',
+    'a_b',
+    '-duel',
+    'duel--x',
+    '0612345678',
+    'été',
+    'a'.repeat(41),
+  ]) {
+    const search = new URLSearchParams({
+      utm_source: 'x',
+      utm_medium: 'social',
+      utm_campaign: name,
+    })
+    assert.equal(arrivalEventData(`?${search}`, '')?.campagne, 'autre', name)
+    const event = { source: 'x', moyen: 'lien', campagne: name, page: 'film' }
+    assert.equal(sanitizeEventData('arrivee', event), null, name)
+  }
+})
+
+test('arrivals name a known origin, never an unknown received value', () => {
+  for (const [search, expected] of [
+    ['?utm_source=partage', { source: 'partage' }],
+    ['?utm_source=ig&utm_medium=social', { source: 'instagram' }],
+    ['?utm_source=chatgpt.com', { source: 'chatgpt' }],
+    [
+      '?date=2026-12-30&utm_source=X&utm_medium=social&utm_campaign=Duel',
+      { source: 'x', campagne: 'duel' },
+    ],
+    // A new campaign needs no code change.
+    [
+      '?utm_source=threads&utm_medium=social&utm_campaign=oscars-2027',
+      { source: 'threads', campagne: 'oscars-2027' },
+    ],
+    // Only social links are ours.
+    [
+      '?utm_source=qwant&utm_medium=referral&utm_campaign=promo',
+      { source: 'qwant', campagne: 'autre' },
+    ],
+    [
+      '?utm_source=jean@example.test&utm_campaign=secret',
+      { source: 'autre', campagne: 'autre' },
+    ],
+  ] as const)
+    assert.deepEqual(
+      // A link tells more than the application it was opened from.
+      arrivalEventData(search, 'android-app://com.twitter.android/'),
+      { ...expected, moyen: 'lien' },
+    )
+  for (const [referrer, source] of [
+    ['android-app://com.google.android.googlequicksearchbox/', 'google'],
+    ['android-app://com.google.android.googlequicksearchbox/https/x', 'google'],
+    ['android-app://com.instagram.android', 'instagram'],
+    ['android-app://org.example.private/', 'autre'],
+  ] as const)
+    assert.deepEqual(arrivalEventData('?utm_campaign=duel', referrer), {
+      source,
+      moyen: 'application',
+    })
+  // The cinemas of a page are not an origin: internal links carry them too.
+  for (const search of ['', '?utm_source=', '?shared_theaters=ugc-25'])
+    assert.equal(arrivalEventData(search, 'https://www.google.com/'), null)
+  const event = { source: 'x', moyen: 'lien', campagne: 'noel', page: 'film' }
+  assert.deepEqual(sanitizeEventData('arrivee', event), event)
+  for (const altered of [
+    { ...event, moyen: 'application' },
+    { ...event, source: 'x.com' },
+    { ...event, utm_term: 'x' },
+  ])
+    assert.equal(sanitizeEventData('arrivee', altered), null)
 })

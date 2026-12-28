@@ -13,6 +13,7 @@ import type {
   MovieDurationFilter,
 } from './movieCatalogFilters.ts'
 import { type SpecialChoice, specialValues } from './specialSessions.ts'
+import { SHARED_LINK_SOURCE } from './visitOrigin.ts'
 
 // Explicit public catalog routes only. Never derive analytics from fullPath or titles.
 const titles = {
@@ -77,7 +78,7 @@ export type PublicPageview = {
 
 // Custom events. Each one has a fixed name and an exact set of fields whose
 // values are fixed categories: never free text, identifiers, coordinates or
-// exact times.
+// exact times. Only the campaign name of a link is open, within a strict format.
 
 // The outcome of one location attempt; coordinates never leave the page.
 const locationEventValues = {
@@ -137,6 +138,16 @@ const reservationEventValues = {
   delai: ['<1h', '1-3h', 'aujourdhui', 'demain', '2-6j', '7j+'],
 } as const
 type ReservationEventValues = typeof reservationEventValues
+
+// One opening of the showtime details panel, the step before the booking link
+// it shows; `aucun` when it has none (no online sale, or a past showtime).
+const detailsEventValues = {
+  enseigne: reservationEventValues.enseigne,
+  lien: [...reservationEventValues.lien, 'aucun'],
+  page: pageCategories,
+  delai: reservationEventValues.delai,
+} as const
+type DetailsEventValues = typeof detailsEventValues
 
 // One date picked in a showtime date bar; never the date itself.
 const dateEventValues = {
@@ -274,13 +285,38 @@ const accountPromptEventValues = {
 } as const
 type AccountPromptEventValues = typeof accountPromptEventValues
 
-// The share button (opened, link copied or not, link not prepared) and the
-// first page of a visit opened from a shared link; never the link itself.
+// The share button (opened, link copied or not, link not prepared); never the
+// link itself. Visits opened from a shared link are `arrivee` events.
 const shareEventValues = {
-  action: ['ouverture', 'copie', 'echec_copie', 'echec_lien', 'arrivee'],
+  action: ['ouverture', 'copie', 'echec_copie', 'echec_lien'],
   page: pageCategories,
 } as const
 type ShareEventValues = typeof shareEventValues
+
+// A campaign name we write in our own links, so a new one needs no release.
+// Short lowercase words: no address, long identifier or encoded value fits.
+const CAMPAIGN_NAME = /^(?=.{1,40}$)(?!.*\d{5})[a-z0-9]+(?:-[a-z0-9]+)*$/
+
+// Where a visit comes from, when the opened link or the Android application
+// that opened it tells: a known name or `autre`, never the received value.
+const arrivalEventValues = {
+  source: [
+    SHARED_LINK_SOURCE,
+    'x',
+    'facebook',
+    'instagram',
+    'threads',
+    'google',
+    'chatgpt',
+    'perplexity',
+    'qwant',
+    'autre',
+  ],
+  moyen: ['lien', 'application'],
+  campagne: CAMPAIGN_NAME,
+  page: pageCategories,
+} as const
+type ArrivalEventValues = typeof arrivalEventValues
 
 export type LocationEventSource = LocationEventValues['source'][number]
 export type LocationEventData = {
@@ -295,6 +331,12 @@ export type ReservationEventData = {
   lien: ReservationEventValues['lien'][number]
   page: ReservationEventValues['page'][number]
   delai?: ReservationEventValues['delai'][number]
+}
+export type DetailsEventData = {
+  enseigne: DetailsEventValues['enseigne'][number]
+  lien: DetailsEventValues['lien'][number]
+  page: DetailsEventValues['page'][number]
+  delai?: DetailsEventValues['delai'][number]
 }
 export type DateEventData = {
   [Key in keyof DateEventValues]: DateEventValues[Key][number]
@@ -320,9 +362,16 @@ export type AccountPromptEventData = {
 export type ShareEventData = {
   [Key in keyof ShareEventValues]: ShareEventValues[Key][number]
 }
+export type ArrivalEventData = {
+  source: ArrivalEventValues['source'][number]
+  moyen: ArrivalEventValues['moyen'][number]
+  page: ArrivalEventValues['page'][number]
+  campagne?: string
+}
 type PublicEventDataMap = {
   localisation: LocationEventData
   reservation: ReservationEventData
+  detail_seance: DetailsEventData
   date_seances: DateEventData
   recherche: SearchEventData
   filtres_films: CatalogEventData
@@ -331,6 +380,7 @@ type PublicEventDataMap = {
   chargement: LoadEventData
   incitation_compte: AccountPromptEventData
   partage: ShareEventData
+  arrivee: ArrivalEventData
 }
 export type PublicEventName = keyof PublicEventDataMap
 export type PublicEvent = {
@@ -344,6 +394,7 @@ export type PublicEvent = {
 // owner adds the `page` category itself.
 type PageEventInputMap = {
   reservation: Omit<ReservationEventData, 'page'>
+  detail_seance: Omit<DetailsEventData, 'page'>
   date_seances: Omit<DateEventData, 'page'>
   recherche: SearchEventData
   filtres_films: CatalogEventData
@@ -351,6 +402,7 @@ type PageEventInputMap = {
   bandeau_cinemas: Omit<PromptEventData, 'page'>
   incitation_compte: Omit<AccountPromptEventData, 'page'>
   partage: Omit<ShareEventData, 'page'>
+  arrivee: Omit<ArrivalEventData, 'page'>
 }
 export type PageEvent = {
   [Name in keyof PageEventInputMap]: {
@@ -360,7 +412,7 @@ export type PageEvent = {
 }[keyof PageEventInputMap]
 
 type EventSchema = {
-  fields: Readonly<Record<string, readonly string[]>>
+  fields: Readonly<Record<string, readonly string[] | RegExp>>
   optional: readonly string[]
   valid?: (data: Readonly<Record<string, string>>) => boolean
 }
@@ -373,6 +425,7 @@ const eventSchemas = {
       !Object.hasOwn(data, 'precision') || data.resultat === 'ok',
   },
   reservation: { fields: reservationEventValues, optional: ['delai'] },
+  detail_seance: { fields: detailsEventValues, optional: ['delai'] },
   date_seances: { fields: dateEventValues, optional: [] },
   recherche: { fields: searchEventValues, optional: [] },
   filtres_films: { fields: catalogEventValues, optional: [] },
@@ -381,6 +434,12 @@ const eventSchemas = {
   chargement: { fields: loadEventValues, optional: [] },
   incitation_compte: { fields: accountPromptEventValues, optional: [] },
   partage: { fields: shareEventValues, optional: [] },
+  arrivee: {
+    fields: arrivalEventValues,
+    optional: ['campagne'],
+    // Only a link names a campaign.
+    valid: (data) => !Object.hasOwn(data, 'campagne') || data.moyen === 'lien',
+  },
 } satisfies Record<PublicEventName, EventSchema>
 
 const locationEventPage = {
@@ -473,6 +532,75 @@ export function reservationEventData(
     : null
   if (delai) data.delai = delai
   return data
+}
+
+/** What the details panel knows when it opens; the page is added by analytics. */
+export type DetailsOpening = {
+  provider: Provider
+  /** The kind of link the panel shows, or null without any. */
+  kind: ReservationOpening['kind'] | null
+  startTime: string
+}
+
+export function detailsEventData(
+  opening: DetailsOpening,
+  now = new Date(),
+): Omit<DetailsEventData, 'page'> {
+  const { provider, kind, startTime } = opening
+  if (kind) return reservationEventData({ provider, kind, startTime }, now)
+  const delai = reservationDelay(startTime, now)
+  const data = { enseigne: provider, lien: 'aucun' } as const
+  return delai ? { ...data, delai } : data
+}
+
+// `utm_source` values, including those the networks and assistants add
+// themselves, then Android applications, seen as `android-app://` referrers.
+const linkSources = new Map<string, ArrivalEventData['source']>([
+  [SHARED_LINK_SOURCE, SHARED_LINK_SOURCE],
+  ['x', 'x'],
+  ['facebook', 'facebook'],
+  ['instagram', 'instagram'],
+  ['ig', 'instagram'],
+  ['threads', 'threads'],
+  ['chatgpt.com', 'chatgpt'],
+  ['openai', 'chatgpt'],
+  ['perplexity', 'perplexity'],
+  ['qwant', 'qwant'],
+])
+const applicationSources = new Map<string, ArrivalEventData['source']>([
+  ['com.google.android.googlequicksearchbox', 'google'],
+  ['com.twitter.android', 'x'],
+  ['com.facebook.katana', 'facebook'],
+  ['com.instagram.android', 'instagram'],
+  ['com.instagram.barcelona', 'threads'],
+])
+
+/** Null when neither the link nor an Android application tells the origin. */
+export function arrivalEventData(
+  search: string,
+  referrer: string,
+): Omit<ArrivalEventData, 'page'> | null {
+  const query = new URLSearchParams(search)
+  const source = query.get('utm_source')?.toLowerCase()
+  if (source) {
+    const data = {
+      source: linkSources.get(source) ?? 'autre',
+      moyen: 'lien',
+    } as const
+    const campaign = query.get('utm_campaign')?.toLowerCase()
+    if (!campaign) return data
+    // Other sites and tools name campaigns too: only social links are ours.
+    const named =
+      query.get('utm_medium')?.toLowerCase() === 'social' &&
+      CAMPAIGN_NAME.test(campaign)
+    return { ...data, campagne: named ? campaign : 'autre' }
+  }
+  const application = /^android-app:\/\/([^/?#]+)/.exec(referrer)?.[1]
+  if (!application) return null
+  return {
+    source: applicationSources.get(application) ?? 'autre',
+    moyen: 'application',
+  }
 }
 
 function dayOffset(
@@ -798,13 +926,19 @@ export function sanitizeEventData<Name extends PublicEventName>(
       if (optional.includes(key)) continue
       return null
     }
-    const value = allowed.find((item) => item === input[key])
+    const received = input[key]
+    const value =
+      allowed instanceof RegExp
+        ? received !== undefined && allowed.test(received)
+          ? received
+          : undefined
+        : allowed.find((item) => item === received)
     if (value === undefined) return null
     copy[key] = value
   }
   if (Object.keys(input).length !== Object.keys(copy).length) return null
   if (valid && !valid(copy)) return null
-  // SAFETY: every schema field was copied from its allowlist, required fields are present and no other key remains; each schema mirrors its event data type.
+  // SAFETY: every schema field was copied from its allowlist or format, required fields are present and no other key remains; each schema mirrors its event data type.
   return copy as PublicEventDataMap[Name]
 }
 

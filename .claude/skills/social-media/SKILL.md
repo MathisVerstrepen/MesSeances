@@ -93,9 +93,9 @@ Before publishing figures:
 - The public API returns times in UTC: convert them to Paris time.
 - If the text says "ce soir" or "demain", the post must go out that day. Rewrite it if the date moves.
 
-Write in French, address readers with "vous", one idea per post. Link to the most precise page (film, cinema or city), not the home page, and add `?utm_source=<x|facebook|instagram|threads>&utm_medium=social&utm_campaign=<duel|classement|derniere-chance|pepite|noel>`. For a city on one day, use `/ville/<city>?date=<YYYY-MM-DD>` (add `&selection=classics` for older films). Do not link a prefilled `/recherche` on all cinemas: it only shows the first few in alphabetical order. Instagram and Threads already add `utm_source=ig` and `utm_source=threads` to their profile link.
+Write in French, address readers with "vous", one idea per post. Link to the most precise page (film, cinema or city), not the home page, and add `?utm_source=<x|facebook|instagram|threads>&utm_medium=social&utm_campaign=<duel|classement|derniere-chance|pepite|noel|new-name>`. For a city on one day, use `/ville/<city>?date=<YYYY-MM-DD>` (add `&selection=classics` for older films). Do not link a prefilled `/recherche` on all cinemas: it only shows the first few in alphabetical order. Instagram and Threads already add `utm_source=ig` and `utm_source=threads` to their profile link.
 
-Judge results in Umami on booking clicks and return visits, not on likes.
+Judge results in Umami on booking clicks and return visits, not on likes. The `arrivee` event gives the network (`source`) and the campaign (`campagne`) of each visit. A new campaign needs no code change: use lowercase letters without accents, digits and single hyphens (40 characters at most, no run of five digits) and keep `utm_medium=social`, or it is counted as `autre`. A new network must first be added to `web/app/utils/publicAnalytics.ts`.
 
 ## Postiz
 
