@@ -70,9 +70,9 @@ python3 -m venv ~/.cache/messeances-reels/venv
 
 ## Draft in Postiz
 
-Use `scripts/postiz` (plan format and commands in the skill `social-media`), not the browser:
+Use `scripts/social` (plan format and commands in the skill `social-media`), not the browser:
 
 1. Write the plan with the channel `instagram`, the caption, the video, `"ai": true` and `"cover": <second>` for the cover frame.
-2. `scripts/postiz create plan.json` creates the draft and checks the served video, the AI label and the cover.
-3. After the user approves the video and the caption: `scripts/postiz schedule <id>`.
-4. After the publishing time, check with `scripts/postiz list` that the state is `PUBLISHED`, then open the Reel and check the AI label shows.
+2. `scripts/social create plan.json` creates the draft and checks the served video, the AI label and the cover.
+3. After the user approves the video and the caption: `scripts/social schedule <id>`.
+4. After the publishing time, check with `scripts/social list` that the state is `PUBLISHED`, then open the Reel and check the AI label shows.

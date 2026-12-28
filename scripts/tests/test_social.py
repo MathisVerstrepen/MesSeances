@@ -10,8 +10,9 @@ import threading
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
-SCRIPT = Path(__file__).resolve().parents[1] / "postiz"
+SCRIPT = Path(__file__).resolve().parents[1] / "social"
 KEY = "test-key-never-printed"
+BUFFER_KEY = "buffer-key-never-printed"
 
 
 class FakePostiz(BaseHTTPRequestHandler):
@@ -88,7 +89,54 @@ class FakePostiz(BaseHTTPRequestHandler):
         return self.reply({})
 
 
-class PostizTest(unittest.TestCase):
+class FakeBuffer(FakePostiz):
+    """GraphQL and upload endpoints, reduced to what the script uses."""
+
+    def do_POST(self):
+        state, data = self.server.state, self.body()
+        if self.headers.get("Authorization") != f"Bearer {BUFFER_KEY}":
+            return self.reply({"message": "Unauthorized"}, 401)
+        if self.path.endswith("/uploads"):
+            asset_id = f"asset-{len(state['files']) + 1}"
+            state["files"][f"/uploads/{asset_id}"] = data
+            kind = "video" if b"video" in data else "image"
+            return self.reply({"id": asset_id, "type": kind, "status": "ready",
+                               "source": f"http://127.0.0.1:{self.server.server_port}/uploads/{asset_id}"}, 201)
+        body = json.loads(data)
+        query, value = body["query"], body["variables"].get("input", {})
+        posts = state["buffer_posts"]
+        if "createPost" in query:
+            if state["buffer_error"]:
+                return self.reply({"data": {"createPost": {"__typename": "LimitReachedError", "message": state["buffer_error"]}}})
+            post_id = f"{len(posts) + 1:024x}"
+            twitter = value.get("metadata", {}).get("twitter", {})
+            ids = [{"id": next(iter(asset.values()))["id"]} for asset in value["assets"]]
+            thread = [{"text": part["text"], "assets": [{"id": next(iter(asset.values()))["id"]} for asset in part["assets"]]}
+                      for part in twitter.get("thread", [])]
+            posts[post_id] = {"id": post_id, "status": "draft" if value["saveToDraft"] else "scheduled", "dueAt": value["dueAt"],
+                              "text": value["text"], "externalLink": None, "error": None, "assets": ids,
+                              "metadata": {"isAiGenerated": twitter.get("isAiGenerated", False), "thread": thread}}
+            state["bodies"].append(value)
+            data = {"createPost": {"__typename": "PostActionSuccess", "post": {"id": post_id}}}
+        elif "editPost" in query:
+            posts[value["id"]].update(status="draft" if value["saveToDraft"] else "scheduled", dueAt=value["dueAt"])
+            data = {"editPost": {"__typename": "PostActionSuccess", "post": {"id": value["id"]}}}
+        elif "deletePost" in query:
+            del posts[value["id"]]
+            data = {"deletePost": {"__typename": "DeletePostSuccess", "id": value["id"]}}
+        elif "organizations" in query:
+            data = {"account": {"organizations": [{"id": "org"}]}}
+        elif "channels(" in query:
+            data = {"channels": [{"id": "id-x", "name": "MesSeances", "service": "twitter",
+                                  "isDisconnected": "x" in state["disabled"], "isLocked": False}]}
+        else:
+            due = value["filter"]["dueAt"]
+            data = {"posts": {"edges": [{"node": post} for post in posts.values() if due["start"] <= post["dueAt"] <= due["end"]],
+                              "pageInfo": {"hasNextPage": False, "endCursor": None}}}
+        return self.reply({"data": data})
+
+
+class SocialTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -98,20 +146,30 @@ class PostizTest(unittest.TestCase):
         self.key_file.chmod(0o600)
         (self.folder / "image.jpg").write_bytes(b"\xff\xd8 image \r\n\r\n bytes \r\n")
         (self.folder / "reel.mp4").write_bytes(b"video bytes")
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakePostiz)
-        self.state = self.server.state = {"files": {}, "posts": {}, "bodies": [], "disabled": [], "leaks": 0,
-                                          "alter_files": False, "drop_settings": False}
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
+        self.buffer_key_file = self.folder / "buffer-key"
+        self.buffer_key_file.write_text(BUFFER_KEY)
+        self.buffer_key_file.chmod(0o600)
+        self.state = {"files": {}, "posts": {}, "buffer_posts": {}, "bodies": [], "disabled": [], "leaks": 0,
+                      "alter_files": False, "drop_settings": False, "buffer_error": None}
+        self.postiz, self.buffer = self.serve(FakePostiz), self.serve(FakeBuffer)
         self.date = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%dT18:00")
 
+    def serve(self, handler):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.state = self.state
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}"
+
     def run_script(self, *args, code=0):
-        env = {**os.environ, "POSTIZ_URL": f"http://127.0.0.1:{self.server.server_port}", "POSTIZ_KEY_FILE": str(self.key_file)}
+        env = {**os.environ, "POSTIZ_URL": self.postiz, "POSTIZ_KEY_FILE": str(self.key_file),
+               "BUFFER_URL": self.buffer, "BUFFER_UPLOAD_URL": self.buffer, "BUFFER_KEY_FILE": str(self.buffer_key_file)}
         result = subprocess.run([sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
         output = result.stdout + result.stderr
         self.assertEqual(result.returncode, code, output)
         self.assertNotIn(KEY, output)
+        self.assertNotIn(BUFFER_KEY, output)
         self.assertNotIn("Traceback", output)
         return output
 
@@ -159,12 +217,14 @@ class PostizTest(unittest.TestCase):
         cases = {
             "in the past": (self.reel(), "2020-01-01T10:00"),
             "without a time zone": (self.reel(), self.date + ":00Z"),
-            "unknown channel": (self.reel(channel="x"), None),
+            "unknown channel": (self.reel(channel="tiktok"), None),
             "missing or unsupported": (self.reel(media=["absent.mp4"]), None),
             "needs an image": (self.reel(media=[], cover=None), None),
             "single video": (self.reel(media=["image.jpg"]), None),
             "empty text": (self.reel(text=" "), None),
             "accepts only": (self.reel(covr=2), None),
+            "only works on x": (self.reel(thread=[{"text": "Suite"}]), None),
+            "four media at most": ({"channel": "x", "text": "Bonjour", "media": ["image.jpg"] * 5}, None),
         }
         for message, (post, date) in cases.items():
             with self.subTest(message):
@@ -198,6 +258,49 @@ class PostizTest(unittest.TestCase):
         self.state["posts"]["post-1"]["state"] = "QUEUE"
         self.run_script("delete", "post-1")
         self.assertEqual(self.state["posts"], {})
+
+    def test_x_thread_goes_through_buffer(self):
+        plan = self.plan({"channel": "x", "text": "Un\n\ndeux", "media": ["image.jpg"], "ai": True,
+                          "thread": [{"text": "Trois"}, {"text": "Quatre", "media": ["reel.mp4"]}]},
+                         {"channel": "threads", "text": "Bonjour"})
+        self.assertIn("thread of 3", self.run_script("create", plan))
+        postiz, buffer = self.state["bodies"]
+        self.assertEqual([post["integration"]["id"] for post in postiz["posts"]], ["id-threads"])
+        self.assertEqual((buffer["saveToDraft"], buffer["mode"], buffer["text"]), (True, "customScheduled", "Un\n\ndeux"))
+        self.assertEqual(buffer["metadata"]["twitter"]["thread"], [
+            {"text": "Un\n\ndeux", "assets": [{"image": {"id": "asset-1"}}]},
+            {"text": "Trois", "assets": []},
+            {"text": "Quatre", "assets": [{"video": {"id": "asset-2"}}]}])
+        self.assertEqual((self.state["files"]["/uploads/asset-1"], self.state["leaks"]), ((self.folder / "image.jpg").read_bytes(), 0))
+
+    def test_x_draft_is_moved_scheduled_and_deleted(self):
+        self.run_script("create", self.plan({"channel": "x", "text": "Bonjour"}))
+        post_id, post = next(iter(self.state["buffer_posts"].items()))
+        self.assertNotIn("metadata", self.state["bodies"][0])
+        self.run_script("move", post_id, f"{datetime.now().year + 1}-01-15T10:00")
+        self.assertEqual((post["status"], post["dueAt"][5:16]), ("draft", "01-15T09:00"))
+        self.run_script("schedule", post_id)
+        self.assertEqual(post["status"], "scheduled")
+        post["status"] = "sent"
+        self.run_script("delete", post_id, code=1)
+        post["status"] = "scheduled"
+        self.run_script("delete", post_id)
+        self.assertEqual(self.state["buffer_posts"], {})
+
+    def test_buffer_errors_are_reported(self):
+        self.state["buffer_error"] = "Too many scheduled posts"
+        output = self.run_script("create", "--schedule", self.plan({"channel": "x", "text": "Bonjour"}), code=1)
+        self.assertIn("Too many scheduled posts", output)
+        self.assertIn("Some posts may exist", output)
+        self.state["disabled"] = ["x"]
+        self.assertIn("x is not connected", self.run_script("create", self.plan({"channel": "x", "text": "Bonjour"}), code=1))
+
+    def test_a_broken_service_does_not_hide_the_other(self):
+        self.run_script("create", self.plan({"channel": "threads", "text": "Bonjour"}))
+        self.buffer_key_file.write_text("wrong")
+        output = self.run_script("list", "--days", "40", code=1)
+        self.assertIn("post-1", output)
+        self.assertIn("HTTP 401", output)
 
     def test_key_file_must_be_private_and_valid(self):
         self.key_file.chmod(0o644)

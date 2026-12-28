@@ -1,6 +1,6 @@
 ---
 name: social-media
-description: Facts and rules for the official MesSeances social media accounts (X, Facebook, Instagram, Threads) and Postiz - URLs, bios, links, visuals, image sizes, post formats, publishing limits. Use when writing, preparing, scheduling or publishing a post, editing a profile, banner, bio or link, adding or removing an account, or connecting a network to Postiz.
+description: Facts and rules for the official MesSeances social media accounts (X, Facebook, Instagram, Threads), Postiz and Buffer - URLs, bios, links, visuals, image sizes, post formats, publishing limits. Use when writing, preparing, scheduling or publishing a post, editing a profile, banner, bio or link, adding or removing an account, or connecting a network to Postiz or Buffer.
 ---
 
 # MesSeances Social Media
@@ -101,37 +101,47 @@ Judge results in Umami on booking clicks and return visits, not on likes.
 
 Self-hosted scheduler at https://postiz.diikstra.fr, on the production VPS in `~/config/postiz` (read its `README.md` first). Registration is closed. The user signs in themself.
 
-- **Connected:** the Facebook Page, Instagram and Threads, since 2026-12-23. X is not connected: schedule it on X itself (see below). Keys go in the `.env` file on the server and are entered by the user. Never print that file.
-- **X:** needs an X developer app. The API charges $0.015 per post and $0.20 per post with a link (checked 2026-12-23). Posting and scheduling on x.com are free.
+- **Connected:** the Facebook Page, Instagram and Threads, since 2026-12-23. X goes through Buffer (see below). Keys go in the `.env` file on the server and are entered by the user. Never print that file.
 - **Facebook and Instagram:** share the Meta app "MesSeances Publication" (Business type, Live mode, standard access). The Instagram account must stay professional and linked to the Facebook Page. Postiz records an access end date of 2027-02-20 for both and does not renew it by itself: reconnect them before then.
 - **Threads:** uses a second Meta app, "MesSeances Posts" (Threads use case, published 2026-12-23), with its own keys (`THREADS_APP_ID`, `THREADS_APP_SECRET`), not the general app ID and secret. `@messeances` is a Threads tester of that app. Postiz renews this access by itself.
-- **`scripts/postiz`** is the way to create, schedule, move, list and delete posts. It calls the public API of this instance with the key in `~/.config/postiz/api-key` (mode 0600, entered by the user): never read or print that file.
+- Create, schedule, move, list and delete posts with **`scripts/social`** (see below). It calls the public API of this instance with the key in `~/.config/postiz/api-key` (mode 0600, entered by the user): never read or print that file.
 - **MCP:** the claude.ai "Postiz" connector goes through Postiz Cloud, whose relay refuses files hosted on this instance ("URL must contain the domain: uploads.postiz.com"). Keep it for what the script does not do, such as statistics.
 - Deleting a published post in Postiz leaves it online on the network. The script refuses to do it.
 - There is no automatic backup.
 
-### Scheduling a post
+## Buffer (X only)
+
+Chosen by the user on 2026-12-28 because it publishes to X through the official API on a free plan. `scripts/social` uses it for the channel `x`.
+
+- **Free plan:** 3 channels, 10 scheduled posts per channel, one scheduled thread at a time. Never upgrade it.
+- **Key:** `~/.config/buffer/api-key` (mode 0600, entered by the user), with write access to posts and assets. Never read or print it.
+- **Images on X:** four at most per post, 5 MB each.
+- An uploaded file cannot be deleted from Buffer.
+- **Fallback:** the X API through Postiz costs $0.015 per post and $0.20 per post with a link (checked 2026-12-28), so $0.28 for a six-post thread with one link. Scheduling by hand on x.com is free.
+
+## Scheduling a post
 
 Write one JSON plan per publication, outside the repository. Media paths are relative to the plan, and the date is Paris time:
 
 ```json
 {"date": "2026-12-29T10:00",
  "posts": [
+   {"channel": "x", "text": "First post", "media": ["wide.jpg"], "thread": [{"text": "Second post", "media": []}]},
    {"channel": "facebook", "text": "Line 1\n\nLine 2", "media": ["1.jpg", "2.jpg"]},
    {"channel": "instagram", "text": "...", "media": ["reel.mp4"], "ai": true, "cover": 3.0}
  ]}
 ```
 
-`ai` sets the AI label. `cover` is the second of the video used as Reel cover.
+`thread` holds the posts after the first one, on X only. `ai` sets the AI label. `cover` is the second of the video used as Reel cover.
 
 ```sh
-scripts/postiz create plan.json --check     # checks the plan, sends nothing
-scripts/postiz create plan.json             # creates drafts
-scripts/postiz schedule <id> [<id>...]      # schedules drafts: only after approval
-scripts/postiz create plan.json --schedule  # creates and schedules: only after approval
-scripts/postiz move <id> 2026-12-30T18:00   # keeps the state (draft or scheduled)
-scripts/postiz list                         # yesterday to +14 days: state, link, error
-scripts/postiz delete <id>                  # drafts and scheduled posts only
+scripts/social create plan.json --check     # checks the plan, sends nothing
+scripts/social create plan.json             # creates drafts
+scripts/social schedule <id> [<id>...]      # schedules drafts: only after approval
+scripts/social create plan.json --schedule  # creates and schedules: only after approval
+scripts/social move <id> 2026-12-30T18:00   # keeps the state (draft or scheduled)
+scripts/social list                         # yesterday to +14 days: state, link, error
+scripts/social delete <id>                  # drafts and scheduled posts only
 ```
 
 - A draft never goes out by itself, even when its date passes.
@@ -139,20 +149,9 @@ scripts/postiz delete <id>                  # drafts and scheduled posts only
 - It refuses a channel that already has a post within 30 minutes. To change the text or media of a post, delete it and create it again.
 - If `create` fails after the uploads, run `list` before trying again: some posts may exist.
 - After the publishing time, run `list`: the state must be `PUBLISHED` without an error. Then open each post on its network. If one failed, tell the user before publishing again.
+- The four networks can share one plan. If one service fails, the other may already have its posts: run `list`.
 
 If you must use the Postiz interface: **"Post now" appears just above "Schedule" on hover and publishes at once**, and its uploader shrinks images to 1000 px. Its Instagram preview cuts about 5 % off a 4:5 image, but the stored file is intact.
-
-### Scheduling on X
-
-X has its own scheduler, which works with the browser closed. In the Orca browser, follow this order:
-
-1. Open `https://x.com/compose/post`, click the calendar icon, set the date and time (Paris time zone), then "Confirm".
-2. Paste the text with a synthetic `paste` event on `[data-testid=tweetTextarea_0]`. `orca inserttext` duplicates or mixes paragraphs, and `https://x.com/intent/post?text=` loses the time and image when the calendar closes.
-3. Add the image with `orca upload --selector '[role=dialog] input[type=file]'`. X receives it in full size.
-4. Read the text back and check that the button says "Schedule", not "Post", then click it.
-5. Check the list at `https://x.com/compose/post/unsent/scheduled`. Posts can be changed or cancelled there.
-
-X cannot schedule a thread: setting a time empties the other posts. Schedule one post with up to four images, and add the rest as replies once it is online (checked 2026-12-28).
 
 ## Adding an account
 

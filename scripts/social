@@ -1,0 +1,553 @@
+#!/usr/bin/env python3
+"""Prepare and schedule MesSeances social posts.
+
+Facebook, Instagram and Threads go through the public API of our Postiz, X goes
+through Buffer. The API keys are read from 0600 files and only sent as headers:
+they never appear in process arguments or output. There is no "publish now" command.
+
+Environment:
+  POSTIZ_URL         Postiz origin (default https://postiz.diikstra.fr)
+  POSTIZ_KEY_FILE    API key file (default ~/.config/postiz/api-key)
+  BUFFER_URL         Buffer API (default https://api.buffer.com)
+  BUFFER_UPLOAD_URL  Buffer uploads (default https://uploads.buffer.com)
+  BUFFER_KEY_FILE    API key file (default ~/.config/buffer/api-key)
+"""
+
+import argparse
+import base64
+from datetime import datetime, timedelta, timezone
+import hashlib
+import html
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from zoneinfo import ZoneInfo
+
+PARIS = ZoneInfo("Europe/Paris")
+MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4"}
+MB = 1024 * 1024
+# Networks sent to Postiz, with their settings; all accept "made_with_ai".
+POSTIZ_SETTINGS = {"facebook": {"post_type": "post"}, "instagram": {"post_type": "post"}, "threads": {}}
+CHANNELS = (*POSTIZ_SETTINGS, "x")
+OVERLAP = timedelta(minutes=30)
+PLAN_HELP = """Plan (JSON), media paths relative to the plan file, date in Paris time:
+  {"date": "2026-12-29T10:00",
+   "posts": [
+     {"channel": "x", "text": "...", "media": ["1.jpg"], "thread": [{"text": "...", "media": ["2.jpg"]}]},
+     {"channel": "facebook", "text": "Line 1\\n\\nLine 2", "media": ["1.jpg", "2.jpg"]},
+     {"channel": "instagram", "text": "...", "media": ["reel.mp4"], "ai": true, "cover": 3.0}
+   ]}
+channel: facebook, instagram, threads or x. thread: the posts after the first one, on x only.
+ai: sets the AI label (synthetic voice). cover: second of the video used as Reel cover.
+"""
+
+
+class SocialError(Exception):
+    pass
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_args):
+        return None  # A key must never follow a redirect to another host.
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def origin(variable, default):
+    url = os.environ.get(variable, default).rstrip("/")
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" and parts.hostname not in ("127.0.0.1", "localhost"):
+        raise SocialError(f"{variable} must use https")
+    return url
+
+
+def read_key(variable, default):
+    path = Path(os.environ.get(variable, default)).expanduser()
+    try:
+        if stat.S_IMODE(path.stat().st_mode) & 0o077:
+            raise SocialError(f"{path} must only be readable by you: chmod 600")
+        key = path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise SocialError(f"API key file not readable: {path}") from exc
+    if not key or not key.isascii() or not key.isprintable():
+        raise SocialError(f"API key file is empty or malformed: {path}")
+    return key
+
+
+def call(name, url, authorization, method="GET", body=None, headers=None):
+    request = urllib.request.Request(url, data=body, method=method, headers={
+        "User-Agent": "messeances-social", "Authorization": authorization, **(headers or {})})
+    try:
+        with OPENER.open(request, timeout=120) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise SocialError(f"{name}: HTTP {exc.code} {exc.read(600).decode('utf-8', 'replace')}") from exc
+    except (OSError, ValueError) as exc:
+        raise SocialError(f"{name}: {type(exc).__name__}") from exc
+
+
+def check_served(path, url):
+    """Uploaded files are public: compare them with the original, without the key."""
+    try:
+        with urllib.request.urlopen(url, timeout=120) as response:
+            served = response.read()
+    except OSError as exc:
+        raise SocialError(f"{path.name}: uploaded, but the served file cannot be read") from exc
+    if hashlib.sha256(served).digest() != hashlib.sha256(path.read_bytes()).digest():
+        raise SocialError(f"{path.name}: the served file differs from the original")
+
+
+# Both services return posts as: id, channel, state (DRAFT, QUEUE, PUBLISHED, ERROR),
+# date, parts (text and media of each post of the thread), ai, cover, link, error.
+
+
+class Postiz:
+    networks = tuple(POSTIZ_SETTINGS)
+
+    def __init__(self):
+        self.url = origin("POSTIZ_URL", "https://postiz.diikstra.fr")
+        self.key = read_key("POSTIZ_KEY_FILE", "~/.config/postiz/api-key")
+
+    def call(self, method, path, body=None, content_type="application/json"):
+        if body is not None and not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        return call(f"Postiz {method} {path.split('?')[0]}", f"{self.url}/api/public/v1{path}", self.key, method, body,
+                    {"Content-Type": content_type} if body is not None else None)
+
+    def channels(self):
+        return [{"channel": item["identifier"], "id": item["id"], "name": item["name"], "ready": not item.get("disabled")}
+                for item in self.call("GET", "/integrations")]
+
+    def posts(self, start, end):
+        query = urllib.parse.urlencode({"startDate": iso(start), "endDate": iso(end), "includeAttachments": "true"})
+        return [self.normalize(post) for post in self.call("GET", f"/posts?{query}")["posts"]]
+
+    @staticmethod
+    def normalize(post):
+        settings = post.get("settings") or {}
+        settings = json.loads(settings) if isinstance(settings, str) else settings
+        media = post.get("attachments") or []
+        offset = media[0].get("thumbnailTimestamp") if media else None
+        return {"id": post["id"], "channel": post["integration"]["providerIdentifier"], "state": post["state"],
+                "date": parse_moment(post["publishDate"]), "ai": bool(settings.get("made_with_ai")),
+                "cover": offset, "link": post.get("releaseURL"), "error": post.get("error"),
+                "parts": [{"text": to_text(post["content"]), "media": [item["path"] for item in media]}]}
+
+    def upload(self, path):
+        boundary = uuid.uuid4().hex
+        head = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="media{path.suffix.lower()}"\r\n'
+                f"Content-Type: {MEDIA_TYPES[path.suffix.lower()]}\r\n\r\n").encode()
+        media = self.call("POST", "/upload", head + path.read_bytes() + f"\r\n--{boundary}--\r\n".encode(),
+                          f"multipart/form-data; boundary={boundary}")
+        check_served(path, media["path"])
+        return {"id": media["id"], "path": media["path"], "key": media["path"]}
+
+    def create(self, date, posts, schedule):
+        body = {"type": "schedule" if schedule else "draft", "date": iso(date), "shortLink": False, "tags": [], "posts": []}
+        for post in posts:
+            image = [{"id": media["id"], "path": media["path"]} for media in post["parts"][0]["uploads"]]
+            if post["cover"] is not None:
+                image[0]["thumbnailTimestamp"] = post["cover"]
+            body["posts"].append({
+                "integration": {"id": post["channel_id"]},
+                "settings": {**POSTIZ_SETTINGS[post["channel"]], **({"made_with_ai": True} if post["ai"] else {})},
+                "value": [{"content": to_html(post["parts"][0]["text"]), "image": image}]})
+        ids = {item["integration"]: item["postId"] for item in self.call("POST", "/posts", body)}
+        return [ids.get(post["channel_id"]) for post in posts]
+
+    def schedule(self, post):
+        self.call("PUT", f"/posts/{quote(post['id'])}/status", {"status": "schedule"})
+
+    def move(self, post, date):
+        self.call("PUT", f"/posts/{quote(post['id'])}/date", {"date": iso(date)})
+
+    def delete(self, post):
+        self.call("DELETE", f"/posts/{quote(post['id'])}")
+
+
+class Buffer:
+    networks = ("x",)
+    states = {"draft": "DRAFT", "needs_approval": "DRAFT", "scheduled": "QUEUE", "sending": "SENDING", "sent": "PUBLISHED", "error": "ERROR"}
+    fields = """id status dueAt text externalLink error { message } assets { id }
+        metadata { ... on TwitterPostMetadata { isAiGenerated thread { text assets { id } } } }"""
+
+    def __init__(self):
+        self.url = origin("BUFFER_URL", "https://api.buffer.com")
+        self.upload_url = origin("BUFFER_UPLOAD_URL", "https://uploads.buffer.com")
+        self.authorization = "Bearer " + read_key("BUFFER_KEY_FILE", "~/.config/buffer/api-key")
+        self.organization = self.query("query { account { organizations { id } } }")["account"]["organizations"][0]["id"]
+
+    def query(self, query, **variables):
+        answer = call("Buffer", self.url, self.authorization, "POST",
+                      json.dumps({"query": query, "variables": variables}).encode(), {"Content-Type": "application/json"})
+        if answer.get("errors"):
+            raise SocialError("Buffer: " + "; ".join(error.get("message", "error") for error in answer["errors"]))
+        return answer["data"]
+
+    def mutate(self, name, input_type, success, value):
+        result = self.query(f"mutation($input: {input_type}!) {{ {name}(input: $input) {{ __typename {success} "
+                            "... on MutationError { message } } }", input=value)[name]
+        if "message" in result:
+            raise SocialError(f"Buffer {name}: {result['message']}")
+        return result
+
+    def channels(self):
+        found = self.query("query($input: ChannelsInput!) { channels(input: $input) { id name service isDisconnected isLocked } }",
+                           input={"organizationId": self.organization})["channels"]
+        return [{"channel": "x" if item["service"] == "twitter" else item["service"], "id": item["id"], "name": item["name"],
+                 "ready": not item["isDisconnected"] and not item["isLocked"]} for item in found]
+
+    def posts(self, start, end):
+        channels = [item["id"] for item in self.channels() if item["channel"] == "x"]
+        if not channels:
+            return []
+        posts, cursor = [], None
+        while True:
+            page = self.query(f"""query($input: PostsInput!, $after: String) {{ posts(first: 50, after: $after, input: $input) {{
+                edges {{ node {{ {self.fields} }} }} pageInfo {{ hasNextPage endCursor }} }} }}""", after=cursor, input={
+                "organizationId": self.organization, "filter": {"channelIds": channels, "dueAt": {"start": iso(start), "end": iso(end)}}})["posts"]
+            posts += [self.normalize(edge["node"]) for edge in page["edges"]]
+            if not page["pageInfo"]["hasNextPage"]:
+                return posts
+            cursor = page["pageInfo"]["endCursor"]
+
+    def normalize(self, post):
+        metadata = post.get("metadata") or {}
+        parts = metadata.get("thread") or [{"text": post["text"], "assets": post["assets"]}]
+        return {"id": post["id"], "channel": "x", "state": self.states.get(post["status"], post["status"]),
+                "date": parse_moment(post["dueAt"]), "ai": bool(metadata.get("isAiGenerated")), "cover": None,
+                "link": post.get("externalLink"), "error": (post.get("error") or {}).get("message"),
+                "parts": [{"text": part["text"], "media": [asset["id"] for asset in part["assets"]]} for part in parts]}
+
+    def upload(self, path):
+        data = path.read_bytes()
+        metadata = ",".join(f"{name} {base64.b64encode(value.encode()).decode()}" for name, value in (
+            ("filename", f"media{path.suffix.lower()}"), ("organizationId", self.organization)))
+        media = call("Buffer upload", f"{self.upload_url}/uploads", self.authorization, "POST", data, {
+            "Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream",
+            "Upload-Length": str(len(data)), "Upload-Metadata": metadata})
+        if media.get("status") != "ready":
+            raise SocialError(f"{path.name}: Buffer could not read the file")
+        check_served(path, media["source"])
+        return {"id": media["id"], "type": media["type"], "key": media["id"]}
+
+    def create(self, date, posts, schedule):
+        ids = []
+        for post in posts:
+            parts = [{"text": part["text"], "assets": [{media["type"]: {"id": media["id"]}} for media in part["uploads"]]}
+                     for part in post["parts"]]
+            twitter = {**({"thread": parts} if len(parts) > 1 else {}), **({"isAiGenerated": True} if post["ai"] else {})}
+            created = self.mutate("createPost", "CreatePostInput", "... on PostActionSuccess { post { id } }", {
+                **parts[0], "channelId": post["channel_id"], "schedulingType": "automatic", "mode": "customScheduled",
+                "dueAt": iso(date), "saveToDraft": not schedule, **({"metadata": {"twitter": twitter}} if twitter else {})})
+            ids.append(created["post"]["id"])
+        return ids
+
+    def edit(self, post, date, draft):
+        self.mutate("editPost", "EditPostInput", "... on PostActionSuccess { post { id } }", {
+            "id": post["id"], "mode": "customScheduled", "dueAt": iso(date), "saveToDraft": draft})
+
+    def schedule(self, post):
+        self.edit(post, post["date"], draft=False)
+
+    def move(self, post, date):
+        self.edit(post, date, draft=post["state"] == "DRAFT")
+
+    def delete(self, post):
+        self.mutate("deletePost", "DeletePostInput", "... on DeletePostSuccess { id }", {"id": post["id"]})
+
+
+SERVICES = (Postiz, Buffer)
+
+
+def quote(value):
+    return urllib.parse.quote(value, safe="")
+
+
+def iso(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def parse_moment(value):
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
+def paris_date(value, now):
+    try:
+        date = datetime.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise SocialError("the date must look like 2026-12-29T10:00") from exc
+    if date.tzinfo is not None:
+        raise SocialError("the date is Paris time: write it without a time zone")
+    date = date.replace(tzinfo=PARIS)
+    if date <= now:
+        raise SocialError(f"the date is in the past: {value}")
+    return date
+
+
+def to_html(text):
+    return "".join(f"<p>{html.escape(line, quote=False)}</p>" for line in text.split("\n"))
+
+
+def to_text(content):
+    return html.unescape(re.sub(r"<[^>]+>", "", re.sub(r"</p>\s*<p>", "\n", content)))
+
+
+def load_part(channel, folder, entry):
+    text, media = entry.get("text"), entry.get("media", [])
+    if not isinstance(text, str) or not text.strip():
+        raise SocialError(f"{channel}: empty text")
+    if not isinstance(media, list) or not all(isinstance(name, str) for name in media):
+        raise SocialError(f'{channel}: "media" must be a list of files')
+    files = [(folder / name).resolve() for name in media]
+    for file in files:
+        if file.suffix.lower() not in MEDIA_TYPES or not file.is_file():
+            raise SocialError(f"{channel}: missing or unsupported file {file}")
+        image = file.suffix.lower() != ".mp4"
+        limit = (5 if image else 100) if channel == "x" else (10 if image else 1024)
+        if file.stat().st_size > limit * MB:
+            raise SocialError(f"{channel}: {file.name} is over {limit} MB")
+    if channel == "x" and len(files) > 4:
+        raise SocialError("x: a post accepts four media at most")
+    return {"text": text, "files": files}
+
+
+def load_plan(path, now):
+    """Check everything that can be checked before the first upload."""
+    try:
+        plan = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SocialError(f"unreadable plan: {exc}") from exc
+    if not isinstance(plan, dict) or set(plan) != {"date", "posts"} or not isinstance(plan["posts"], list) or not plan["posts"]:
+        raise SocialError('the plan needs exactly "date" and a non-empty "posts" list')
+    date = paris_date(plan["date"], now)
+    posts, seen = [], set()
+    for entry in plan["posts"]:
+        if not isinstance(entry, dict) or set(entry) - {"channel", "text", "media", "thread", "ai", "cover"}:
+            raise SocialError('a post accepts only "channel", "text", "media", "thread", "ai" and "cover"')
+        channel, thread = entry.get("channel"), entry.get("thread", [])
+        if channel not in CHANNELS:
+            raise SocialError(f"unknown channel {channel!r}: use {', '.join(CHANNELS)}")
+        if channel in seen:
+            raise SocialError(f"{channel} appears twice in the plan")
+        seen.add(channel)
+        if not isinstance(thread, list) or not all(isinstance(part, dict) and not set(part) - {"text", "media"} for part in thread):
+            raise SocialError(f'{channel}: "thread" is a list of {{"text", "media"}}')
+        if thread and channel != "x":
+            raise SocialError(f'{channel}: "thread" only works on x')
+        parts = [load_part(channel, path.parent, part) for part in (entry, *thread)]
+        files = parts[0]["files"]
+        if channel == "instagram" and not files:
+            raise SocialError("instagram: a post needs an image or a video")
+        ai, cover = entry.get("ai", False), entry.get("cover")
+        if not isinstance(ai, bool):
+            raise SocialError(f'{channel}: "ai" must be true or false')
+        if cover is not None:
+            if isinstance(cover, bool) or not isinstance(cover, (int, float)) or cover < 0:
+                raise SocialError(f'{channel}: "cover" is a time in seconds')
+            if channel != "instagram" or len(files) != 1 or files[0].suffix.lower() != ".mp4":
+                raise SocialError(f'{channel}: "cover" needs a single video on instagram')
+            cover = round(cover * 1000)
+        posts.append({"channel": channel, "parts": parts, "ai": ai, "cover": cover})
+    return date, posts
+
+
+def resolve_channels(service, posts):
+    connected = service.channels()
+    for post in posts:
+        found = [item for item in connected if item["channel"] == post["channel"]]
+        if len(found) > 1:
+            raise SocialError(f"several {post['channel']} channels are connected")
+        if not found or not found[0]["ready"]:
+            raise SocialError(f"{post['channel']} is not connected or is disabled in {type(service).__name__}")
+        post["channel_id"] = found[0]["id"]
+
+
+def check_overlap(service, date, posts):
+    for other in service.posts(date - OVERLAP, date + OVERLAP):
+        if other["state"] != "ERROR" and other["channel"] in {post["channel"] for post in posts}:
+            raise SocialError(f"{other['channel']} already has a post within 30 minutes: {describe(other)}\n"
+                              "Delete it first, or add --allow-overlap")
+
+
+def verify(service, date, posts, ids, state):
+    """Read the posts back and compare them with the plan."""
+    stored = {post["id"]: post for post in service.posts(date - timedelta(minutes=1), date + timedelta(minutes=1))}
+    problems = []
+    for post, post_id in zip(posts, ids, strict=True):
+        saved = stored.get(post_id)
+        if not saved:
+            problems.append(f"{post['channel']}: post not found")
+            continue
+        parts = [{"text": part["text"], "media": [media["key"] for media in part["uploads"]]} for part in post["parts"]]
+        checks = {
+            "state": saved["state"] == state,
+            "date": saved["date"] == date,
+            "text": [part["text"] for part in saved["parts"]] == [part["text"] for part in parts],
+            "media": [part["media"] for part in saved["parts"]] == [part["media"] for part in parts],
+            "AI label": saved["ai"] == post["ai"],
+            "cover": post["cover"] is None or saved["cover"] == post["cover"],
+        }
+        problems += [f"{post['channel']} ({saved['id']}): wrong {name}" for name, good in checks.items() if not good]
+        print(describe(saved))
+    return problems
+
+
+def describe(post):
+    when = post["date"].astimezone(PARIS).strftime("%Y-%m-%d %H:%M")
+    first = next((line for line in post["parts"][0]["text"].split("\n") if line.strip()), "")
+    media = sum(len(part["media"]) for part in post["parts"])
+    thread = f", thread of {len(post['parts'])}" if len(post["parts"]) > 1 else ""
+    line = f"{when}  {post['state']:<9}  {post['channel']:<9}  {post['id']}  {media} media{thread}  {first[:70]}"
+    return line + "".join(f"\n    {post[key]}" for key in ("link", "error") if post.get(key))
+
+
+def each_service(action):
+    """A broken service must not hide the other one, but the command still fails."""
+    failures = []
+    for service in SERVICES:
+        try:
+            action(service())
+        except SocialError as exc:
+            failures.append(str(exc))
+    if failures:
+        raise SocialError("\n".join(failures))
+
+
+def command_channels(_args):
+    def show(service):
+        for item in service.channels():
+            print(f"{item['channel']:<9}  {type(service).__name__}  {item['id']}  {item['name']}{'' if item['ready'] else '  DISABLED'}")
+    each_service(show)
+
+
+def command_list(args):
+    today, posts = datetime.now(PARIS).replace(hour=0, minute=0, second=0, microsecond=0), []
+    try:
+        each_service(lambda service: posts.extend(service.posts(today - timedelta(days=args.past), today + timedelta(days=args.days))))
+    finally:
+        for post in sorted(posts, key=lambda item: item["date"]):
+            print(describe(post))
+
+
+def command_create(args):
+    date, plan = load_plan(args.plan, datetime.now(PARIS))
+    batches = [(kind(), posts) for kind in SERVICES if (posts := [post for post in plan if post["channel"] in kind.networks])]
+    for service, posts in batches:
+        resolve_channels(service, posts)
+        if not args.allow_overlap:
+            check_overlap(service, date, posts)
+    if args.check:
+        print(f"Plan is valid: {len(plan)} posts on {date:%Y-%m-%d %H:%M}. Nothing was sent.")
+        return
+    for service, posts in batches:
+        uploaded = {}
+        for part in (part for post in posts for part in post["parts"]):
+            for file in part["files"]:
+                if file not in uploaded:
+                    uploaded[file] = service.upload(file)
+            part["uploads"] = [uploaded[file] for file in part["files"]]
+    problems = []
+    try:
+        for service, posts in batches:
+            ids = service.create(date, posts, args.schedule)
+            problems += verify(service, date, posts, ids, "QUEUE" if args.schedule else "DRAFT")
+    except SocialError as exc:
+        raise SocialError(f"{exc}\nSome posts may exist: run `scripts/social list` before trying again") from exc
+    if problems:
+        raise SocialError("the saved posts differ from the plan:\n" + "\n".join(problems))
+    print("Scheduled." if args.schedule else "Drafts only: nothing will be published.")
+
+
+def find_post(service, post_id, states):
+    now = datetime.now(PARIS)
+    post = next((item for item in service.posts(now - timedelta(days=60), now + timedelta(days=365)) if item["id"] == post_id), None)
+    if not post:
+        raise SocialError(f"post not found: {post_id}")
+    if post["state"] not in states:
+        raise SocialError(f"the post must be {' or '.join(states)}: {describe(post)}")
+    return post
+
+
+def service_of(post_id):
+    """Buffer identifiers are 24 hexadecimal digits, Postiz ones are not."""
+    return Buffer if re.fullmatch(r"[0-9a-f]{24}", post_id) else Postiz
+
+
+def check_saved(service, expected):
+    saved = find_post(service, expected["id"], ("DRAFT", "QUEUE"))
+    print(describe(saved))
+    if saved != expected:
+        raise SocialError(f"unexpected result for {expected['id']}: check it in {type(service).__name__}")
+
+
+def command_schedule(args):
+    services = {kind: kind() for kind in {service_of(post_id) for post_id in args.ids}}
+    drafts = [(services[service_of(post_id)], find_post(services[service_of(post_id)], post_id, ("DRAFT",))) for post_id in args.ids]
+    for _service, post in drafts:
+        if post["date"] <= datetime.now(PARIS):
+            raise SocialError(f"the date is in the past, move the post first: {describe(post)}")
+    for service, post in drafts:
+        service.schedule(post)
+        check_saved(service, {**post, "state": "QUEUE"})
+
+
+def command_move(args):
+    date, service = paris_date(args.date, datetime.now(PARIS)), service_of(args.id)()
+    post = find_post(service, args.id, ("DRAFT", "QUEUE"))
+    service.move(post, date)
+    check_saved(service, {**post, "date": date})
+
+
+def command_delete(args):
+    service = service_of(args.id)()
+    post = find_post(service, args.id, ("DRAFT", "QUEUE"))
+    service.delete(post)
+    print(f"Deleted: {describe(post)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, epilog=PLAN_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(required=True, metavar="command")
+    commands.add_parser("channels", help="connected channels").set_defaults(run=command_channels)
+    listing = commands.add_parser("list", help="posts, with their state, link and error")
+    listing.add_argument("--past", type=int, default=1, help="days before today (default 1)")
+    listing.add_argument("--days", type=int, default=14, help="days from today (default 14)")
+    listing.set_defaults(run=command_list)
+    create = commands.add_parser("create", help="create the posts of a plan, as drafts by default",
+                                 epilog=PLAN_HELP, formatter_class=argparse.RawDescriptionHelpFormatter)
+    create.add_argument("plan", type=Path)
+    mode = create.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="check the plan without sending anything")
+    mode.add_argument("--schedule", action="store_true", help="schedule for real: only after the user's approval")
+    create.add_argument("--allow-overlap", action="store_true", help="accept another post on the same channel within 30 minutes")
+    create.set_defaults(run=command_create)
+    schedule = commands.add_parser("schedule", help="schedule existing drafts: only after the user's approval")
+    schedule.add_argument("ids", nargs="+", metavar="id")
+    schedule.set_defaults(run=command_schedule)
+    move = commands.add_parser("move", help="change the date of a draft or a scheduled post")
+    move.add_argument("id")
+    move.add_argument("date", help="Paris time, for example 2026-12-29T10:00")
+    move.set_defaults(run=command_move)
+    delete = commands.add_parser("delete", help="delete a draft or a scheduled post")
+    delete.add_argument("id")
+    delete.set_defaults(run=command_delete)
+    args = parser.parse_args()
+    try:
+        args.run(args)
+    except SocialError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
