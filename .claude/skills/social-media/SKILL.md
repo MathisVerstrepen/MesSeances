@@ -69,12 +69,15 @@ X comes first: it is the only network that has already brought visits. Reuse the
 
 | Network | Image | Link in the post |
 | --- | --- | --- |
-| X | 1600 x 900 (16:9) | Clickable |
+| X, one image | 1600 x 900 (16:9) | Clickable |
+| X, two to four images | 1400 x 1200 (7:6) | Clickable |
 | Threads | 1080 x 1350 (4:5) | Clickable |
 | Facebook | 1080 x 1350 (4:5) | Clickable |
 | Instagram | 1080 x 1350 (4:5) | Not clickable in captions: say "lien dans la bio" |
 
-The vertical image fills more of a phone screen. In a 4:5 image, keep text at least 40 px from the sides: the Instagram profile grid crops to 3:4. Do not enable the AI label on layouts made of real posters and real screening times (user's decision, 2026-12-23). A video with a synthetic voice does need the label: use the skill `messeances-reels` for Reels.
+X shows a post with several images as a swipeable carousel and crops the wide ones at the centre, to a width of about 1.18 times the height. Measured on a phone on 2026-12-28: a 16:9 image lost 34 % of its width, title and logo included. A 7:6 image stays under that limit and still gets nearly the widest tile. Square and vertical images are not cropped either, but they are shown narrower, so their text is smaller. X does not publish these rules: check the first post on a phone after a change.
+
+On the other networks, the vertical image fills more of a phone screen. In a 4:5 image, keep text at least 40 px from the sides: the Instagram profile grid crops to 3:4. Do not enable the AI label on layouts made of real posters and real screening times (user's decision, 2026-12-23). A video with a synthetic voice does need the label: use the skill `messeances-reels` for Reels.
 
 Film posters are allowed in visuals (user's decision, 2026-12-22). Four formats, all built from real MesSeances data:
 
@@ -117,6 +120,7 @@ Chosen by the user on 2026-12-28 because it publishes to X through the official 
 - **Key:** `~/.config/buffer/api-key` (mode 0600, entered by the user), with write access to posts and assets. Never read or print it.
 - **Images on X:** four at most per post, 5 MB each.
 - An uploaded file cannot be deleted from Buffer.
+- A published post cannot be deleted or corrected by the script. The user deletes it on X; then create it again. Never script x.com.
 - **Fallback:** the X API through Postiz costs $0.015 per post and $0.20 per post with a link (checked 2026-12-28), so $0.28 for a six-post thread with one link. Scheduling by hand on x.com is free.
 
 ## Scheduling a post
