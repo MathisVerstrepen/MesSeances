@@ -3,6 +3,7 @@ import {
   isValidShortLinkCode,
   isValidShortLinkTarget,
 } from '../../../app/utils/shortLinkTarget'
+import { withSharedLinkSource } from '../../../app/utils/visitOrigin'
 
 interface UpstreamShortLinkPayload {
   code?: string
@@ -77,5 +78,5 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  return sendRedirect(event, shortLink.target, 308)
+  return sendRedirect(event, withSharedLinkSource(shortLink.target), 308)
 })
