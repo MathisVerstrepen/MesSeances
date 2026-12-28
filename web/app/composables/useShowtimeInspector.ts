@@ -1,6 +1,9 @@
 import type { ComponentPublicInstance, InjectionKey, ShallowRef } from 'vue'
 import type { ShowtimeInspectorItem } from '~/types/showtimeInspector'
+import { safeBookingUrl } from '~/utils/bookingUrl'
 import { createOverlayHistory } from '~/utils/overlayHistory'
+import { detailsEventData } from '~/utils/publicAnalytics'
+import { showtimeTimingState } from '~/utils/showtimeTiming'
 
 type TemplateRefValue = Element | ComponentPublicInstance | null
 
@@ -24,11 +27,14 @@ const SHOWTIME_INSPECTOR: InjectionKey<ShowtimeInspectorController> =
  * on wide screens, full screen on phones. The page owns one controller and
  * renders <ShowtimeInspector :controller>; showtimes below it register while
  * they are visible, so the panel closes when its showtime disappears and
- * reopens when the user comes back to this history entry.
+ * reopens when the user comes back to this history entry. Private showtimes
+ * turn `measured` off to stay out of public analytics.
  */
 export function provideShowtimeInspector(
   panelId = 'showtime-inspector',
+  { measured = true } = {},
 ): ShowtimeInspectorController {
+  const app = useNuxtApp()
   const selected = shallowRef<ShowtimeInspectorItem | null>(null)
   const panel = shallowRef<HTMLElement | null>(null)
   const closeButton = shallowRef<HTMLElement | null>(null)
@@ -49,8 +55,32 @@ export function provideShowtimeInspector(
     () => close({ restoreFocus: false }),
   )
 
+  // Public analytics, inert without configured Umami: openings by the visitor
+  // only, not the panel reopened with its history entry.
+  function measureOpening(item: ShowtimeInspectorItem) {
+    const startTime = item.advertisedStartTime
+    const link =
+      showtimeTimingState(startTime, Date.now()) === 'past'
+        ? null
+        : safeBookingUrl(
+            item.bookingUrl,
+            item.provider,
+            item.showtimeId,
+            item.theaterId,
+          )
+    app._trackPageEvent?.({
+      name: 'detail_seance',
+      data: detailsEventData({
+        provider: item.provider,
+        kind: link?.kind ?? null,
+        startTime,
+      }),
+    })
+  }
+
   function open(item: ShowtimeInspectorItem, event?: Event) {
     const wasOpen = selected.value !== null
+    if (measured && selected.value?.key !== item.key) measureOpening(item)
     pendingKey = null
     selected.value = item
     history.show(item.key)

@@ -261,25 +261,40 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         Lorsqu’elle est configurée, une instance Umami auto-hébergée mesure les
         visites des pages publiques autorisées, sans cookie ni suivi entre
         sites. Le suivi automatique est désactivé : seules ces visites et les
-        événements de localisation, de réservation, de choix de date, de
-        recherche de séance, de filtres du catalogue, de sélection des cinémas,
-        d’invitation à choisir ses cinémas, de chargement, d’invitation à se
-        connecter et de partage décrits ci-dessous sont transmis, sans autre
-        événement personnalisé, mesure automatique des performances des pages,
-        tag ni identification des utilisateurs. Les pages de connexion, de
-        compte, de confirmation et d’administration ne transmettent aucune
-        mesure.
+        événements d’origine de la visite, de localisation, de réservation, de
+        détail d’une séance, de choix de date, de recherche de séance, de
+        filtres du catalogue, de sélection des cinémas, d’invitation à choisir
+        ses cinémas, de chargement, d’invitation à se connecter et de partage
+        décrits ci-dessous sont transmis, sans autre événement personnalisé,
+        mesure automatique des performances des pages, tag ni identification des
+        utilisateurs. Les pages de connexion, de compte, de confirmation et
+        d’administration ne transmettent aucune mesure.
       </p>
       <p>
         Les visites transmises contiennent l’identifiant du site, le nom d’hôte,
         le chemin public sans requête ni fragment, un titre fixe, les dimensions
         de l’écran et la langue du navigateur. Le référent est limité au chemin
         public précédent ou au domaine externe d’arrivée ; aucun chemin privé,
-        paramètre UTM ou identifiant de clic n’est transmis. Umami peut en
+        identifiant de clic ou paramètre UTM reçu n’est transmis. Umami peut en
         déduire le navigateur, le système d’exploitation, le type d’appareil et
         la localisation approximative à partir de la requête réseau, avec des
         identifiants techniques de session et des horodatages. L’adresse IP sert
         à déterminer la localisation, mais n’est pas enregistrée.
+      </p>
+      <p>
+        Lorsqu’une visite commence sur une page publique depuis un lien partagé,
+        un lien portant des paramètres de campagne (UTM) ou une application
+        Android, un événement « arrivee » est transmis une fois, afin de savoir
+        quels partages et quelles publications sont utiles. Il contient
+        uniquement des catégories fixes : la source (lien partagé, X, Facebook,
+        Instagram, Threads, Google, ChatGPT, Perplexity, Qwant ou autre), le
+        moyen (lien ou application), le type de publication s’il est indiqué
+        (duel, classement, dernière chance, pépite, Noël ou autre) et le type de
+        page. Une valeur inconnue devient « autre » et n’est jamais transmise.
+        Les paramètres de campagne sont ensuite retirés de l’adresse affichée.
+        Cet événement porte les mêmes données techniques qu’une visite, avec le
+        chemin public de la page d’arrivée et sans référent, et suit la même
+        durée de conservation.
       </p>
       <p>
         Sur la page Cinémas, les pages des films, le Planning et Trouver une
@@ -314,6 +329,16 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         chemin public de la page où le lien a été ouvert et sans référent, et
         suit la même durée de conservation. Une ouverture depuis une page
         privée, comme le planning personnel, n’est pas transmise.
+      </p>
+      <p>
+        Sur les pages publiques, chaque ouverture du détail d’une séance
+        transmet un événement « detail_seance », afin de savoir combien
+        d’ouvertures mènent à une réservation. Il contient uniquement les mêmes
+        catégories que l’événement « reservation » : l’enseigne, le type de lien
+        proposé (réservation, site du cinéma ou aucun), le type de page et la
+        tranche de délai avant la séance. Il porte les mêmes données techniques
+        et suit la même durée de conservation. Les séances de votre planning
+        personnel ne sont pas mesurées par cet événement.
       </p>
       <p>
         Sur les pages publiques, chaque changement de date dans la barre des
@@ -399,10 +424,8 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
       <p>
         Le bouton de partage transmet un événement « partage » à son ouverture,
         à la copie réussie ou échouée du lien et lorsque le lien n’a pas pu être
-        préparé, avec le type de page. Le premier affichage d’une visite ouverte
-        depuis un lien partagé transmet aussi un événement « partage » : seule
-        la présence de la sélection de cinémas partagée dans l’adresse est
-        utilisée, jamais cette sélection ni le lien lui-même.
+        préparé, avec le type de page. Le lien lui-même et la sélection de
+        cinémas partagée ne sont jamais transmis.
       </p>
       <p>
         Ces deux événements portent les mêmes données techniques qu’une visite,
@@ -919,7 +942,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
     <section class="legal-section" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Mise à jour de la politique</h2>
       <p>
-        Dernière mise à jour : 26 décembre 2026. Cette politique sera mise à
+        Dernière mise à jour : 28 décembre 2026. Cette politique sera mise à
         jour si les traitements, prestataires ou obligations applicables
         évoluent.
       </p>

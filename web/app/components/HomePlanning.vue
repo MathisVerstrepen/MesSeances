@@ -19,7 +19,9 @@ const MAX_ITEMS = 8
 
 const planning = usePersonalPlanning()
 const now = useShowtimeClock()
-const inspector = provideShowtimeInspector('home-planning-inspector')
+const inspector = provideShowtimeInspector('home-planning-inspector', {
+  measured: false,
+})
 const upcoming = computed(() =>
   now.value === null
     ? []
