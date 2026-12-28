@@ -105,24 +105,42 @@ Self-hosted scheduler at https://postiz.diikstra.fr, on the production VPS in `~
 - **X:** needs an X developer app. The API charges $0.015 per post and $0.20 per post with a link (checked 2026-12-23). Posting and scheduling on x.com are free.
 - **Facebook and Instagram:** share the Meta app "MesSeances Publication" (Business type, Live mode, standard access). The Instagram account must stay professional and linked to the Facebook Page. Postiz records an access end date of 2027-02-20 for both and does not renew it by itself: reconnect them before then.
 - **Threads:** uses a second Meta app, "MesSeances Posts" (Threads use case, published 2026-12-23), with its own keys (`THREADS_APP_ID`, `THREADS_APP_SECRET`), not the general app ID and secret. `@messeances` is a Threads tester of that app. Postiz renews this access by itself.
-- **MCP:** the claude.ai "Postiz" connector goes through Postiz Cloud, which relays to this instance (checked 2026-12-23). List the channels first (`integrationList`), create posts as `draft`, and use `schedule` or `now` only after the user has approved the exact post. Deleting a published post in Postiz leaves it online on the network. The relay refuses images hosted on this instance ("URL must contain the domain: uploads.postiz.com"): create the draft without an image and add it from the media library in the Postiz interface, or use a direct MCP connection to the instance. For the same reason, change an image in the interface, not with `postAttachmentsTool`.
+- **`scripts/postiz`** is the way to create, schedule, move, list and delete posts. It calls the public API of this instance with the key in `~/.config/postiz/api-key` (mode 0600, entered by the user): never read or print that file.
+- **MCP:** the claude.ai "Postiz" connector goes through Postiz Cloud, whose relay refuses files hosted on this instance ("URL must contain the domain: uploads.postiz.com"). Keep it for what the script does not do, such as statistics.
+- Deleting a published post in Postiz leaves it online on the network. The script refuses to do it.
 - There is no automatic backup.
 
 ### Scheduling a post
 
-A draft never goes out by itself, even when its date passes. After approval:
+Write one JSON plan per publication, outside the repository. Media paths are relative to the plan, and the date is Paris time:
 
-1. Open the draft in the Postiz calendar and check the channel, text, image and time. The Facebook and Instagram drafts often start with the same words: read the end of the text.
-2. To replace the image, remove it with the red cross, choose "Insert Media", click the **corner** of the new image (the centre opens a preview), then "Add selected media".
-3. Click the word "Schedule". **"Post now" appears just above it on hover and publishes at once.**
-4. List the posts (`postsListTool` with `includeAttachments`): the state must be `QUEUE`, with the right image and date (UTC).
-5. After the publishing time, check that the state is `PUBLISHED` without an error, then open each post on its network. If one failed, tell the user before publishing again.
+```json
+{"date": "2026-12-29T10:00",
+ "posts": [
+   {"channel": "facebook", "text": "Line 1\n\nLine 2", "media": ["1.jpg", "2.jpg"]},
+   {"channel": "instagram", "text": "...", "media": ["reel.mp4"], "ai": true, "cover": 3.0}
+ ]}
+```
 
-Known quirks:
+`ai` sets the AI label. `cover` is the second of the video used as Reel cover.
 
-- The Postiz Instagram preview cuts about 5 % off the top and bottom of a 4:5 image. The stored file is intact, and Instagram accepts 4:5.
-- Uploading through the interface may shrink an image to 1000 px (1600 x 900 became 1000 x 562, 1080 x 1350 became 800 x 1000). Check the size of the file Postiz serves. If it shrank, write the original over that same file in `/uploads` of the `postiz-postiz-1` container (`docker exec -i … sh -c 'cat > <path>'`), then compare the checksums.
-- In a narrow window, "Insert Media" is only an icon: the first one under the text.
+```sh
+scripts/postiz create plan.json --check     # checks the plan, sends nothing
+scripts/postiz create plan.json             # creates drafts
+scripts/postiz schedule <id> [<id>...]      # schedules drafts: only after approval
+scripts/postiz create plan.json --schedule  # creates and schedules: only after approval
+scripts/postiz move <id> 2026-12-30T18:00   # keeps the state (draft or scheduled)
+scripts/postiz list                         # yesterday to +14 days: state, link, error
+scripts/postiz delete <id>                  # drafts and scheduled posts only
+```
+
+- A draft never goes out by itself, even when its date passes.
+- `create` uploads the originals, compares each served file with its source, then reads the posts back and compares state, date, text, media, AI label and cover with the plan. Any difference ends with an error: fix it before the publishing time.
+- It refuses a channel that already has a post within 30 minutes. To change the text or media of a post, delete it and create it again.
+- If `create` fails after the uploads, run `list` before trying again: some posts may exist.
+- After the publishing time, run `list`: the state must be `PUBLISHED` without an error. Then open each post on its network. If one failed, tell the user before publishing again.
+
+If you must use the Postiz interface: **"Post now" appears just above "Schedule" on hover and publishes at once**, and its uploader shrinks images to 1000 px. Its Instagram preview cuts about 5 % off a 4:5 image, but the stored file is intact.
 
 ### Scheduling on X
 
@@ -133,6 +151,8 @@ X has its own scheduler, which works with the browser closed. In the Orca browse
 3. Add the image with `orca upload --selector '[role=dialog] input[type=file]'`. X receives it in full size.
 4. Read the text back and check that the button says "Schedule", not "Post", then click it.
 5. Check the list at `https://x.com/compose/post/unsent/scheduled`. Posts can be changed or cancelled there.
+
+X cannot schedule a thread: setting a time empties the other posts. Schedule one post with up to four images, and add the rest as replies once it is online (checked 2026-12-28).
 
 ## Adding an account
 

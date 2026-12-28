@@ -70,10 +70,9 @@ python3 -m venv ~/.cache/messeances-reels/venv
 
 ## Draft in Postiz
 
-1. Look at what is already scheduled at that time on Instagram.
-2. Create the draft with `integrationSchedulePostTool`: type `draft`, no attachment (the relay refuses files hosted on this instance), settings `post_type: post` and `made_with_ai: true`.
-3. In the Orca browser, open https://postiz.diikstra.fr/launches, click the draft, then `orca upload --selector .uppy-Dashboard-input --files <video>`. Compare the checksum of the served file with the original.
-4. Gear > "MesSeances Settings": check "Made with AI". Click the thumbnail > "Select Frame" to choose the cover, "Save Changes", then "Done".
-5. In a narrow window, "Post ▾" opens a menu: Schedule, **Post now (publishes at once)**, Save as draft. Click only the visible entry you want.
-6. Read it back with `postsListTool` and `includeAttachments`: state, date (UTC), text, video, `thumbnailTimestamp`, `made_with_ai`.
-7. After the publishing time, check the state is `PUBLISHED`, then open the Reel and check the AI label shows.
+Use `scripts/postiz` (plan format and commands in the skill `social-media`), not the browser:
+
+1. Write the plan with the channel `instagram`, the caption, the video, `"ai": true` and `"cover": <second>` for the cover frame.
+2. `scripts/postiz create plan.json` creates the draft and checks the served video, the AI label and the cover.
+3. After the user approves the video and the caption: `scripts/postiz schedule <id>`.
+4. After the publishing time, check with `scripts/postiz list` that the state is `PUBLISHED`, then open the Reel and check the AI label shows.
