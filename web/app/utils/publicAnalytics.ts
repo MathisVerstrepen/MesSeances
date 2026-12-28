@@ -78,7 +78,7 @@ export type PublicPageview = {
 
 // Custom events. Each one has a fixed name and an exact set of fields whose
 // values are fixed categories: never free text, identifiers, coordinates or
-// exact times.
+// exact times. Only the campaign name of a link is open, within a strict format.
 
 // The outcome of one location attempt; coordinates never leave the page.
 const locationEventValues = {
@@ -293,6 +293,10 @@ const shareEventValues = {
 } as const
 type ShareEventValues = typeof shareEventValues
 
+// A campaign name we write in our own links, so a new one needs no release.
+// Short lowercase words: no address, long identifier or encoded value fits.
+const CAMPAIGN_NAME = /^(?=.{1,40}$)(?!.*\d{5})[a-z0-9]+(?:-[a-z0-9]+)*$/
+
 // Where a visit comes from, when the opened link or the Android application
 // that opened it tells: a known name or `autre`, never the received value.
 const arrivalEventValues = {
@@ -309,14 +313,7 @@ const arrivalEventValues = {
     'autre',
   ],
   moyen: ['lien', 'application'],
-  campagne: [
-    'duel',
-    'classement',
-    'derniere-chance',
-    'pepite',
-    'noel',
-    'autre',
-  ],
+  campagne: CAMPAIGN_NAME,
   page: pageCategories,
 } as const
 type ArrivalEventValues = typeof arrivalEventValues
@@ -369,7 +366,7 @@ export type ArrivalEventData = {
   source: ArrivalEventValues['source'][number]
   moyen: ArrivalEventValues['moyen'][number]
   page: ArrivalEventValues['page'][number]
-  campagne?: ArrivalEventValues['campagne'][number]
+  campagne?: string
 }
 type PublicEventDataMap = {
   localisation: LocationEventData
@@ -415,7 +412,7 @@ export type PageEvent = {
 }[keyof PageEventInputMap]
 
 type EventSchema = {
-  fields: Readonly<Record<string, readonly string[]>>
+  fields: Readonly<Record<string, readonly string[] | RegExp>>
   optional: readonly string[]
   valid?: (data: Readonly<Record<string, string>>) => boolean
 }
@@ -592,9 +589,11 @@ export function arrivalEventData(
     } as const
     const campaign = query.get('utm_campaign')?.toLowerCase()
     if (!campaign) return data
-    const campagne =
-      arrivalEventValues.campagne.find((value) => value === campaign) ?? 'autre'
-    return { ...data, campagne }
+    // Other sites and tools name campaigns too: only social links are ours.
+    const named =
+      query.get('utm_medium')?.toLowerCase() === 'social' &&
+      CAMPAIGN_NAME.test(campaign)
+    return { ...data, campagne: named ? campaign : 'autre' }
   }
   const application = /^android-app:\/\/([^/?#]+)/.exec(referrer)?.[1]
   if (!application) return null
@@ -927,13 +926,19 @@ export function sanitizeEventData<Name extends PublicEventName>(
       if (optional.includes(key)) continue
       return null
     }
-    const value = allowed.find((item) => item === input[key])
+    const received = input[key]
+    const value =
+      allowed instanceof RegExp
+        ? received !== undefined && allowed.test(received)
+          ? received
+          : undefined
+        : allowed.find((item) => item === received)
     if (value === undefined) return null
     copy[key] = value
   }
   if (Object.keys(input).length !== Object.keys(copy).length) return null
   if (valid && !valid(copy)) return null
-  // SAFETY: every schema field was copied from its allowlist, required fields are present and no other key remains; each schema mirrors its event data type.
+  // SAFETY: every schema field was copied from its allowlist or format, required fields are present and no other key remains; each schema mirrors its event data type.
   return copy as PublicEventDataMap[Name]
 }
 

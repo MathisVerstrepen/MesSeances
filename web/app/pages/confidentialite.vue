@@ -286,15 +286,16 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         un lien portant des paramètres de campagne (UTM) ou une application
         Android, un événement « arrivee » est transmis une fois, afin de savoir
         quels partages et quelles publications sont utiles. Il contient
-        uniquement des catégories fixes : la source (lien partagé, X, Facebook,
-        Instagram, Threads, Google, ChatGPT, Perplexity, Qwant ou autre), le
-        moyen (lien ou application), le type de publication s’il est indiqué
-        (duel, classement, dernière chance, pépite, Noël ou autre) et le type de
-        page. Une valeur inconnue devient « autre » et n’est jamais transmise.
-        Les paramètres de campagne sont ensuite retirés de l’adresse affichée.
-        Cet événement porte les mêmes données techniques qu’une visite, avec le
-        chemin public de la page d’arrivée et sans référent, et suit la même
-        durée de conservation.
+        uniquement la source (lien partagé, X, Facebook, Instagram, Threads,
+        Google, ChatGPT, Perplexity, Qwant ou autre), le moyen (lien ou
+        application), le type de page et, pour les liens de nos publications sur
+        les réseaux sociaux, le nom de la campagne inscrit dans le lien (par
+        exemple « duel »), commun à tous ses visiteurs. Ce nom est limité à
+        quelques mots courts ; une source inconnue ou un nom d’un autre format
+        devient « autre » et n’est jamais transmis. Les paramètres de campagne
+        sont ensuite retirés de l’adresse affichée. Cet événement porte les
+        mêmes données techniques qu’une visite, avec le chemin public de la page
+        d’arrivée et sans référent, et suit la même durée de conservation.
       </p>
       <p>
         Sur la page Cinémas, les pages des films, le Planning et Trouver une

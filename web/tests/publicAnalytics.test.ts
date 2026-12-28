@@ -1029,14 +1029,47 @@ test('details openings report the link the panel shows, never the showtime', () 
   )
 })
 
-test('arrivals name a known origin and campaign, never the received values', () => {
+test('campaign names keep to short words', () => {
+  for (const name of [
+    'jean@example.test',
+    'jean.dupont',
+    'un nom',
+    'a_b',
+    '-duel',
+    'duel--x',
+    '0612345678',
+    'été',
+    'a'.repeat(41),
+  ]) {
+    const search = new URLSearchParams({
+      utm_source: 'x',
+      utm_medium: 'social',
+      utm_campaign: name,
+    })
+    assert.equal(arrivalEventData(`?${search}`, '')?.campagne, 'autre', name)
+    const event = { source: 'x', moyen: 'lien', campagne: name, page: 'film' }
+    assert.equal(sanitizeEventData('arrivee', event), null, name)
+  }
+})
+
+test('arrivals name a known origin, never an unknown received value', () => {
   for (const [search, expected] of [
     ['?utm_source=partage', { source: 'partage' }],
     ['?utm_source=ig&utm_medium=social', { source: 'instagram' }],
     ['?utm_source=chatgpt.com', { source: 'chatgpt' }],
     [
-      '?date=2026-12-30&utm_source=X&utm_campaign=Duel',
+      '?date=2026-12-30&utm_source=X&utm_medium=social&utm_campaign=Duel',
       { source: 'x', campagne: 'duel' },
+    ],
+    // A new campaign needs no code change.
+    [
+      '?utm_source=threads&utm_medium=social&utm_campaign=oscars-2027',
+      { source: 'threads', campagne: 'oscars-2027' },
+    ],
+    // Only social links are ours.
+    [
+      '?utm_source=qwant&utm_medium=referral&utm_campaign=promo',
+      { source: 'qwant', campagne: 'autre' },
     ],
     [
       '?utm_source=jean@example.test&utm_campaign=secret',
