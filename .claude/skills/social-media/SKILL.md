@@ -74,7 +74,7 @@ X comes first: it is the only network that has already brought visits. Reuse the
 | Facebook | 1080 x 1350 (4:5) | Clickable |
 | Instagram | 1080 x 1350 (4:5) | Not clickable in captions: say "lien dans la bio" |
 
-The vertical image fills more of a phone screen. In a 4:5 image, keep text at least 40 px from the sides: the Instagram profile grid crops to 3:4. Do not enable the AI label on layouts made of real posters and real screening times (user's decision, 2026-12-23).
+The vertical image fills more of a phone screen. In a 4:5 image, keep text at least 40 px from the sides: the Instagram profile grid crops to 3:4. Do not enable the AI label on layouts made of real posters and real screening times (user's decision, 2026-12-23). A video with a synthetic voice does need the label: use the skill `messeances-reels` for Reels.
 
 Film posters are allowed in visuals (user's decision, 2026-12-22). Four formats, all built from real MesSeances data:
 
