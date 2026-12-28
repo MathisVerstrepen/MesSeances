@@ -471,6 +471,17 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         l’utilisation de l’API publique par des applications tierces. Ils ne
         servent ni à la publicité ni au profilage des visiteurs.
       </p>
+      <p>
+        Ils servent aussi à retirer les robots de la mesure d’audience. Chaque
+        nuit, les visites terminées sont rapprochées de ces journaux pour
+        connaître l’opérateur réseau dont elles proviennent, à partir d’une
+        table publique consultée sur notre serveur. Une visite sans aucune
+        action, venue d’un réseau qui n’est pas celui d’un opérateur grand
+        public, peut alors être supprimée des statistiques. Aucune adresse IP
+        n’est ajoutée à la mesure d’audience ni transmise à un tiers. Les
+        visites supprimées sont archivées sans adresse IP pendant 90 jours au
+        maximum, pour corriger une erreur.
+      </p>
 
       <h3>Affiches et images distantes</h3>
       <p>
