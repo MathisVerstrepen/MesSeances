@@ -266,6 +266,8 @@ test('no width makes the page scroll sideways', async ({ page }, info) => {
   await expect(grid(page)).toBeVisible()
   for (const width of [320, 375, 700, 768, 1024, 1279, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 })
+    // The page moves the account beside the list, or away, just after a resize.
+    await expect(record(page, '', true)).toHaveCount(width >= 1280 ? 1 : 0)
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - innerWidth,
