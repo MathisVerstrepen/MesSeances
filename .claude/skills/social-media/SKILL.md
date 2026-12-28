@@ -13,6 +13,7 @@ Set up on 2026-12-23. When you change an account, update this file in the same p
 - Never open paid features: "Promouvoir", "Booster", ads, subscriptions.
 - Never type or ask for a password. If a session is missing, let the user sign in.
 - Do not change the X display name or photo: the blue check disappears until X has reviewed the change.
+- **X in the browser is allowed at a human pace** (user's decision, 2026-12-28): post, delete, browse, search, read replies or statistics. It is a question of dose: one tab, one action after another, with the pauses a person would make. Never several agents or tabs at once, bulk searches, or mass likes, follows or replies. On 2026-12-23, 27 searches in about one minute over three tabs triggered X's bot check, which only the user can clear. If it appears, stop and tell the user.
 - Check which account is signed in before acting. The browser may offer the user's personal account, especially on Threads.
 
 ## Accounts
@@ -120,8 +121,8 @@ Chosen by the user on 2026-12-28 because it publishes to X through the official 
 - **Key:** `~/.config/buffer/api-key` (mode 0600, entered by the user), with write access to posts and assets. Never read or print it.
 - **Images on X:** four at most per post, 5 MB each.
 - An uploaded file cannot be deleted from Buffer.
-- A published post cannot be deleted or corrected by the script. The user deletes it on X; then create it again. Never script x.com.
-- **Fallback:** the X API through Postiz costs $0.015 per post and $0.20 per post with a link (checked 2026-12-28), so $0.28 for a six-post thread with one link. Scheduling by hand on x.com is free.
+- A published post cannot be deleted or corrected by the script. Delete it on X in the browser, once the user has agreed, then create it again.
+- **Fallback:** the X API through Postiz costs $0.015 per post and $0.20 per post with a link (checked 2026-12-28), so $0.28 for a six-post thread with one link. Posting or scheduling on x.com in the browser is free. There, setting a time empties a thread: schedule single posts only.
 
 ## Scheduling a post
 
