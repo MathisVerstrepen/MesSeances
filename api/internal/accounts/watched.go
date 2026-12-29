@@ -169,34 +169,21 @@ func (s *Service) SaveWatched(ctx context.Context, raw, username, expectedRevisi
 				return ErrWatchlistChanged
 			}
 		}
-		// Same account-then-catalog order as watchlist; catalog writers never lock accounts.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(6211428337968315)); err != nil {
-			return ErrWatchedUnavailable
-		}
-		id, err := resolveWatchlistMovie(ctx, tx, slug)
-		if errors.Is(err, ErrWatchlistUnavailable) {
-			return ErrWatchedUnavailable
-		}
+		movie, err := readAccountMovie(ctx, tx, watchedMovieSQL, a.id, slug, ErrWatchedUnavailable)
 		if err != nil {
 			return err
 		}
-		var exists bool
-		var count int
-		if err := tx.QueryRow(ctx, watchedResolution+`SELECT EXISTS(SELECT 1 FROM resolved WHERE id=$2 AND redirect_to_id IS NULL),
- (SELECT count(*) FROM account_watched_items WHERE account_id=$1)`, a.id, id).Scan(&exists, &count); err != nil {
-			return ErrWatchedUnavailable
-		}
-		if exists != watched {
-			if watched && count >= maxWatchedItems {
+		if len(movie.saved) > 0 != watched {
+			if watched && movie.count >= maxWatchedItems {
 				return ErrWatchedLimit
 			}
 			if stored == maxTheaterPreferenceRevision {
 				return ErrWatchedUnavailable
 			}
 			if watched {
-				_, err = tx.Exec(ctx, `INSERT INTO account_watched_items(account_id,public_movie_id,watched_at) VALUES($1,$2,$3)`, a.id, id, s.now().UTC())
+				_, err = tx.Exec(ctx, `INSERT INTO account_watched_items(account_id,public_movie_id,watched_at) VALUES($1,$2,$3)`, a.id, movie.id, s.now().UTC())
 			} else {
-				_, err = tx.Exec(ctx, watchedResolution+`DELETE FROM account_watched_items WHERE account_id=$1 AND public_movie_id IN (SELECT saved_id FROM resolved WHERE id=$2 AND redirect_to_id IS NULL)`, a.id, id)
+				_, err = tx.Exec(ctx, `DELETE FROM account_watched_items WHERE account_id=$1 AND public_movie_id=ANY($2)`, a.id, movie.saved)
 			}
 			if err != nil {
 				return ErrWatchedUnavailable
@@ -205,7 +192,7 @@ func (s *Service) SaveWatched(ctx context.Context, raw, username, expectedRevisi
 				return ErrWatchedUnavailable
 			}
 			if remove {
-				if err := s.changeWatchlist(ctx, tx, a, id, watchlistRevision, false); err != nil {
+				if err := s.changeWatchlist(ctx, tx, a, slug, watchlistRevision, false); err != nil {
 					return err
 				}
 			}
@@ -252,9 +239,6 @@ func (s *Service) SaveWatchedPreferences(ctx context.Context, raw, username, exp
 		}
 		if stored != revision {
 			return ErrWatchedChanged
-		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(6211428337968315)); err != nil {
-			return ErrWatchedUnavailable
 		}
 		if current.Preferences != preferences {
 			if stored == maxTheaterPreferenceRevision {

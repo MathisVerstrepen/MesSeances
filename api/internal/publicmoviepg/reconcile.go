@@ -239,7 +239,7 @@ ORDER BY movie.provider, movie.provider_id`)
 		var publicID int64
 		err := tx.QueryRow(ctx, `SELECT id FROM public_movies
 WHERE redirect_to_id IS NULL AND identity_anchor_provider=$1 AND identity_anchor_source_movie_id=$2
-FOR UPDATE`, item.provider, item.id).Scan(&publicID)
+FOR NO KEY UPDATE`, item.provider, item.id).Scan(&publicID)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("lock reappeared public movie identity failed")
 		}
@@ -306,10 +306,13 @@ FROM public_movie_sources ORDER BY source_provider, source_movie_id`)
 	return result, nil
 }
 
+// loadPublicMovies locks every film until the publication commits. NO KEY keeps
+// foreign key checks free, so accounts can still save films meanwhile; no
+// reconciliation deletes a film or changes its ID.
 func loadPublicMovies(ctx context.Context, tx pgx.Tx) (map[int64]publicMovie, error) {
 	rows, err := tx.Query(ctx, `SELECT id, COALESCE(redirect_to_id,0), COALESCE(identity_anchor_provider,''),
        COALESCE(identity_anchor_source_movie_id,''), COALESCE(confirmed_tmdb_id,0), COALESCE(identity_anchor_tmdb_id,0)
-FROM public_movies ORDER BY id FOR UPDATE`)
+FROM public_movies ORDER BY id FOR NO KEY UPDATE`)
 	if err != nil {
 		return nil, fmt.Errorf("lock public movies failed")
 	}

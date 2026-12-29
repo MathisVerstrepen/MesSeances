@@ -156,25 +156,6 @@ func (s *Service) WatchlistScreeningMembership(ctx context.Context, raw string) 
 	return username, slugs, nil
 }
 
-func resolveWatchlistMovie(ctx context.Context, tx pgx.Tx, slug string) (int64, error) {
-	if !theaterPreferenceID.MatchString(slug) {
-		return 0, ErrInvalidInput
-	}
-	var id int64
-	err := tx.QueryRow(ctx, `WITH RECURSIVE target(id,redirect_to_id) AS (
- SELECT p.id,p.redirect_to_id FROM public_movies p WHERE 'film-' || p.id::text=$1
- UNION SELECT p.id,p.redirect_to_id FROM movie_slug_aliases a JOIN public_movies p ON p.id=a.public_movie_id WHERE a.slug=$1
- UNION SELECT p.id,p.redirect_to_id FROM target t JOIN public_movies p ON p.id=t.redirect_to_id
-) SELECT id FROM target WHERE redirect_to_id IS NULL`, slug).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, ErrMovieNotFound
-	}
-	if err != nil {
-		return 0, ErrWatchlistUnavailable
-	}
-	return id, nil
-}
-
 func watchlistMembership(ctx context.Context, tx pgx.Tx, accountID, movieID int64) (bool, int, error) {
 	var saved bool
 	var count int
@@ -186,24 +167,24 @@ func watchlistMembership(ctx context.Context, tx pgx.Tx, accountID, movieID int6
 	return saved, count, nil
 }
 
-func (s *Service) changeWatchlist(ctx context.Context, tx pgx.Tx, a account, id, revision int64, saved bool) error {
-	exists, count, err := watchlistMembership(ctx, tx, a.id, id)
+func (s *Service) changeWatchlist(ctx context.Context, tx pgx.Tx, a account, slug string, revision int64, saved bool) error {
+	movie, err := readAccountMovie(ctx, tx, watchlistMovieSQL, a.id, slug, ErrWatchlistUnavailable)
 	if err != nil {
 		return err
 	}
-	if exists == saved {
+	if len(movie.saved) > 0 == saved {
 		return nil
 	}
-	if saved && count >= maxWatchlistItems {
+	if saved && movie.count >= maxWatchlistItems {
 		return ErrWatchlistLimit
 	}
 	if revision == maxTheaterPreferenceRevision {
 		return ErrWatchlistUnavailable
 	}
 	if saved {
-		_, err = tx.Exec(ctx, `INSERT INTO account_watchlist_items(account_id,public_movie_id,added_at) VALUES($1,$2,$3)`, a.id, id, s.now().UTC())
+		_, err = tx.Exec(ctx, `INSERT INTO account_watchlist_items(account_id,public_movie_id,added_at) VALUES($1,$2,$3)`, a.id, movie.id, s.now().UTC())
 	} else {
-		_, err = tx.Exec(ctx, watchlistResolution+`DELETE FROM account_watchlist_items WHERE account_id=$1 AND public_movie_id IN (SELECT saved_id FROM resolved WHERE id=$2 AND redirect_to_id IS NULL)`, a.id, id)
+		_, err = tx.Exec(ctx, `DELETE FROM account_watchlist_items WHERE account_id=$1 AND public_movie_id=ANY($2)`, a.id, movie.saved)
 	}
 	if err != nil {
 		return ErrWatchlistUnavailable
@@ -239,15 +220,7 @@ func (s *Service) SaveWatchlist(ctx context.Context, raw, username, expectedRevi
 		if stored != revision {
 			return ErrWatchlistChanged
 		}
-		// Catalog writers never acquire account locks, so this order cannot invert.
-		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(6211428337968315)); err != nil {
-			return ErrWatchlistUnavailable
-		}
-		id, err := resolveWatchlistMovie(ctx, tx, slug)
-		if err != nil {
-			return err
-		}
-		if err = s.changeWatchlist(ctx, tx, a, id, stored, saved); err != nil {
+		if err = s.changeWatchlist(ctx, tx, a, slug, stored, saved); err != nil {
 			return err
 		}
 		view, _, err = s.readWatchlist(ctx, tx, a)
