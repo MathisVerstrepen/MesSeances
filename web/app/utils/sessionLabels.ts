@@ -1,5 +1,6 @@
 import type { HouseSelection, SessionLabel, SpecialLabel } from '~/types/api'
 import { ADVANCE_SCREENING_LABEL } from './nonFilm.ts'
+import { isPremiumRoom, PREMIUM_LABEL } from './premiumRooms.ts'
 
 export const specialLabelNames = {
   film_team: 'Équipe du film',
@@ -41,14 +42,19 @@ const houseSelectionNames = {
 const labelNames = {
   ...specialLabelNames,
   ...houseSelectionNames,
-} satisfies Record<SessionLabel, string>
+} satisfies Record<Exclude<SessionLabel, 'premium_room'>, string>
 
-/** What the cinema adds to one session: « Équipe du film », « UGC Culte »… */
+/**
+ * What the cinema adds to one session: « Équipe du film », « UGC Culte »… A
+ * premium room is written beside the room instead.
+ */
 export function sessionLabelNames(
   labels: readonly SessionLabel[] | null | undefined,
 ): string[] {
   // A label added to the API later has no name here yet.
-  return (labels ?? []).flatMap((label) => labelNames[label] ?? [])
+  return (labels ?? []).flatMap((label) =>
+    label === 'premium_room' ? [] : (labelNames[label] ?? []),
+  )
 }
 
 const youngAudienceSelections: ReadonlySet<SessionLabel> = new Set([
@@ -81,7 +87,14 @@ export function sessionNotes(session: {
   return session.advance_screening ? [ADVANCE_SCREENING_LABEL, ...names] : names
 }
 
-/** The same names at the end of an accessible name: « , Équipe du film ». */
-export function spokenNotes(names: readonly string[]): string {
-  return names.map((name) => `, ${name}`).join('')
+/**
+ * The same names at the end of an accessible name, after a premium room:
+ * « , salle Premium, Équipe du film ».
+ */
+export function spokenNotes(
+  names: readonly string[],
+  labels?: readonly SessionLabel[] | null,
+): string {
+  const room = isPremiumRoom(labels) ? [`salle ${PREMIUM_LABEL}`] : []
+  return [...room, ...names].map((name) => `, ${name}`).join('')
 }

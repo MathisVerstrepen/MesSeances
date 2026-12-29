@@ -44,7 +44,7 @@ func theaterCatalogItems(view *SnapshotView, positions []int, distances theaterD
 			continue
 		}
 		base := materializeTheater(view, position)
-		result = append(result, TheaterCatalogItem{Technologies: append([]Format{}, view.theaterTechnologies[position]...), Provider: base.Provider, ID: base.ID, Slug: base.Slug, Name: base.Name, Address: base.Address, City: base.City, CitySlug: base.CitySlug, PostalCode: base.PostalCode, AvailableDates: base.AvailableDates, AvailableFormats: theaterAvailableFormats(view, position), AcceptedPasses: base.AcceptedPasses, Latitude: cloneFloat(theater.Latitude), Longitude: cloneFloat(theater.Longitude), DistanceKM: distances.rounded(position)})
+		result = append(result, TheaterCatalogItem{Technologies: append([]Format{}, view.theaterTechnologies[position]...), Provider: base.Provider, ID: base.ID, Slug: base.Slug, Name: base.Name, Address: base.Address, City: base.City, CitySlug: base.CitySlug, PostalCode: base.PostalCode, AvailableDates: base.AvailableDates, AvailableFormats: theaterAvailableFormats(view, position), AcceptedPasses: base.AcceptedPasses, Latitude: cloneFloat(theater.Latitude), Longitude: cloneFloat(theater.Longitude), Premium: view.theaterPremium[position].clone(), DistanceKM: distances.rounded(position)})
 	}
 	return result
 }

@@ -17,6 +17,7 @@ import {
 } from '~/utils/date'
 import { formatRuntime } from '~/utils/formats'
 import { languageLabel } from '~/utils/showtimeFilters'
+import { roomName } from '~/utils/premiumRooms'
 import { safeBackdropUrl } from '~/utils/safeImageUrl'
 import { sessionNotes } from '~/utils/sessionLabels'
 import { inspectorLinks } from '~/utils/showtimeInspector'
@@ -228,7 +229,7 @@ const backdropStyle = computed(() => {
               <template v-if="item.room">
                 <dt class="font-medium text-ink">Salle</dt>
                 <dd class="text-right font-medium text-ink">
-                  {{ item.room }}
+                  {{ roomName(item.room, item.labels) }}
                 </dd>
               </template>
               <dt class="font-medium text-ink">Version</dt>

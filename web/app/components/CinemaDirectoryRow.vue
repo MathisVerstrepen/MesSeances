@@ -5,6 +5,7 @@ import { publicChain } from '~/utils/cinemaChains'
 import { cinemaChainLabel } from '~/utils/cinemaDirectoryChains'
 import { theaterTechnologies } from '~/utils/cinemaDirectoryIndex'
 import { cinemaTechnologyOptions } from '~/utils/cinemaDirectoryTechnologies'
+import { premiumCinemaLabel } from '~/utils/premiumRooms'
 import { formatTheaterDistance } from '~/utils/theaterDistance'
 import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
@@ -25,13 +26,15 @@ const chain = computed(() =>
 const location = computed(() =>
   [props.theater.postal_code, props.theater.city].filter(Boolean).join(' '),
 )
-const technologies = computed(() =>
-  theaterTechnologies(props.theater).map(
+const equipment = computed(() => {
+  const technologies = theaterTechnologies(props.theater).map(
     (value) =>
       cinemaTechnologyOptions.find((option) => option.value === value)?.label ??
       value,
-  ),
-)
+  )
+  const premium = premiumCinemaLabel(props.theater.premium)
+  return premium ? [...technologies, premium] : technologies
+})
 const toggleLabel = computed(() =>
   props.selected
     ? `Retirer ${name.value} de mes cinémas`
@@ -65,16 +68,16 @@ const toggleLabel = computed(() =>
       </p>
     </div>
     <ul
-      v-if="technologies.length"
+      v-if="equipment.length"
       class="flex flex-wrap gap-1.5"
-      aria-label="Technologies"
+      aria-label="Équipements"
     >
       <li
-        v-for="technology in technologies"
-        :key="technology"
+        v-for="item in equipment"
+        :key="item"
         class="border-2 border-ink bg-surface px-1.5 py-px font-mono text-[0.62rem] font-black tracking-[0.04em] uppercase"
       >
-        {{ technology }}
+        {{ item }}
       </li>
     </ul>
     <span

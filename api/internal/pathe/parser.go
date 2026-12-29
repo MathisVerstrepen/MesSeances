@@ -254,7 +254,11 @@ func normalizeVersion(raw string) (schedule.Language, string, error) {
 }
 
 // sessionLabels maps the tags of one session. CINADAPT names the relaxed
-// screenings of Ciné Relax and of partner associations.
+// screenings of Ciné Relax and of partner associations. Pathé marks every
+// session of a premium room: « premium-filtre-global » feeds the « Premium »
+// filter of its site, and « premium », titled « Salle Premium », its VIP rooms.
+// The tags of the cinemas themselves are incomplete, and « premium-peugeot » or
+// « premium-seats » only name the partner or the seats of those same rooms.
 func sessionLabels(tags []string) []schedule.SessionLabel {
 	var labels []schedule.SessionLabel
 	for _, tag := range tags {
@@ -263,6 +267,8 @@ func sessionLabels(tags []string) []schedule.SessionLabel {
 			labels = append(labels, schedule.LabelFilmTeam)
 		case "cinadapt":
 			labels = append(labels, schedule.LabelRelaxed)
+		case "premium-filtre-global", "premium":
+			labels = append(labels, schedule.LabelPremiumRoom)
 		}
 	}
 	return schedule.NewSessionLabels(labels...)

@@ -725,3 +725,16 @@ test('Markdown middleware renders a city page from the city and timeline endpoin
       'X-Messeances-Client-IP',
     ])
 })
+
+test('cinema Markdown tells premium rooms', () => {
+  const data = theaterResponse()
+  data.premium = { rooms: 2, whole_cinema: false }
+  for (const showtime of data.showtimes) {
+    showtime.room = '5'
+    showtime.labels = ['premium_room']
+  }
+  const body = renderCinemaMarkdown(site, data)
+  assert.ok(body.includes('- Confort : 2 salles Premium\n'))
+  assert.match(body, / · 5 · Premium/)
+  assert.doesNotMatch(renderCinemaMarkdown(site, theaterResponse()), /Premium/)
+})
