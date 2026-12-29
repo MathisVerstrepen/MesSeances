@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sort"
 	"time"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/parallel"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/sourcepages"
@@ -53,6 +55,51 @@ func Sync(ctx context.Context, g Getter, o SyncOptions) (data schedule.Dataset, 
 	return data, summary, nil
 }
 
+// discoverCinemas reads the theater catalog, a Gatsby static query whose hash
+// changes when the site is rebuilt. When the known query is missing, the home
+// page data lists the static queries the site currently publishes. Several can
+// hold allTheater (the site settings query lists bare theater ids), so the
+// catalog is the one whose theaters all parse.
+func discoverCinemas(ctx context.Context, g Getter) ([]cinema, error) {
+	body, err := g.Get(ctx, OperationCinemas, CinemasURL)
+	if err == nil {
+		return parseCinemas(body)
+	}
+	if !notFound(err) {
+		return nil, err
+	}
+	body, err = g.Get(ctx, OperationCinemas, PageDataURL)
+	if err != nil {
+		return nil, err
+	}
+	paths, err := boxoffice.ParseStaticQueryPaths(body)
+	if err != nil {
+		return nil, fmt.Errorf("parse home page data: %w", err)
+	}
+	for _, path := range paths {
+		if APIBaseURL+path == CinemasURL {
+			continue
+		}
+		body, err := g.Get(ctx, OperationCinemas, APIBaseURL+path)
+		if notFound(err) {
+			// The site was rebuilt after its home page data was read.
+			return nil, errSnapshotChanged
+		}
+		if err != nil {
+			return nil, err
+		}
+		if items, err := parseCinemas(body); err == nil {
+			return items, nil
+		}
+	}
+	return nil, fmt.Errorf("cinema catalog query is missing")
+}
+
+func notFound(err error) bool {
+	var r *syncproxy.RequestError
+	return errors.As(err, &r) && r.StatusCode == http.StatusNotFound
+}
+
 func syncSnapshot(ctx context.Context, g Getter, o SyncOptions) (schedule.Dataset, SyncSummary, error) {
 	summary := SyncSummary{GeneratedAt: o.Now.UTC()}
 	location, err := time.LoadLocation(schedule.Timezone)
@@ -69,11 +116,7 @@ func syncSnapshot(ctx context.Context, g Getter, o SyncOptions) (schedule.Datase
 	}
 	from, _ = time.ParseInLocation(time.DateOnly, o.From, location)
 	sourceFrom := from.AddDate(0, 0, -1).Format(time.DateOnly)
-	body, err := g.Get(ctx, OperationCinemas, CinemasURL)
-	if err != nil {
-		return schedule.Dataset{}, summary, err
-	}
-	items, err := parseCinemas(body)
+	items, err := discoverCinemas(ctx, g)
 	if err != nil {
 		return schedule.Dataset{}, summary, err
 	}
