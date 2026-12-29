@@ -445,7 +445,7 @@ test('cinema is usable without horizontal overflow', async ({
   const header = page.locator('main > header')
   const hero = header.locator(':scope > div').first()
   await expect(
-    header.getByRole('list', { name: 'Technologies du cinéma' }),
+    header.getByRole('list', { name: 'Équipements du cinéma' }),
   ).toHaveCount(0)
   expect((await hero.boundingBox())!.height).toBeLessThanOrEqual(
     testInfo.project.name === 'mobile' ? 220 : 320,
@@ -533,7 +533,7 @@ for (const imageState of ['photo', 'missing', 'failed']) {
     if (imageState === 'failed') await expect(photo).toHaveCount(0)
     await page.setViewportSize(testInfo.project.use.viewport!)
     const technologies = header.getByRole('list', {
-      name: 'Technologies du cinéma',
+      name: 'Équipements du cinéma',
     })
     await expect(technologies).toBeVisible()
     await expect(technologies.getByRole('listitem')).toHaveCount(8)

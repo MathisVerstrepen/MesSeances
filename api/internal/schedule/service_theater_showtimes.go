@@ -21,6 +21,7 @@ func (s *Service) TheaterShowtimes(query TheaterShowtimesQuery) (TheaterShowtime
 	result.Discovery = aggregateProgramme(view, s.now()).theater(view, position)
 	result.AvailableFormats = theaterAvailableFormats(view, position)
 	result.Technologies = append([]Format{}, view.theaterTechnologies[position]...)
+	result.Premium = view.theaterPremium[position].clone()
 	date := query.Date
 	if date == "" && len(theater.AvailableDates) > 0 {
 		date = theater.AvailableDates[0]

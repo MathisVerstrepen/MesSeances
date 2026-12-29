@@ -6,6 +6,7 @@ import {
   shortDay,
 } from '~/utils/cityProgramme'
 import { formatParisTime } from '~/utils/date'
+import { isPremiumRoom, PREMIUM_LABEL } from '~/utils/premiumRooms'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
 import { sessionLabelNames, spokenNotes } from '~/utils/sessionLabels'
 import { showtimeInspectorItem } from '~/utils/showtimeInspector'
@@ -44,14 +45,19 @@ const text = computed(() =>
 )
 const time = computed(() => formatParisTime(showtime.value.start_time))
 const day = computed(() => shortDay(showtime.value.date))
+// In the narrower boxes « Premium » would cover the time: it is only told in
+// the panel and the accessible name.
+const premium = computed(
+  () => props.size === 'day' && isPremiumRoom(showtime.value.labels),
+)
 const badge = computed(() =>
   props.size === 'dated' && props.showVersion
     ? text.value.version
-    : text.value.badge,
+    : text.value.badge || (premium.value ? PREMIUM_LABEL : ''),
 )
 const spoken = computed(
   () =>
-    `${props.film.movie.title}${props.size === 'day' || props.size === 'narrow' ? '' : `, ${day.value}`} à ${time.value}, ${props.theater.name}${spokenNotes(sessionLabelNames(showtime.value.labels))}`,
+    `${props.film.movie.title}${props.size === 'day' || props.size === 'narrow' ? '' : `, ${day.value}`} à ${time.value}, ${props.theater.name}${spokenNotes(sessionLabelNames(showtime.value.labels), showtime.value.labels)}`,
 )
 const inspector = computed(() =>
   showtimeInspectorItem(

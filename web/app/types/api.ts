@@ -371,7 +371,8 @@ export type HouseSelection =
   | 'cine_culte'
   | 'young_audience'
 
-export type SessionLabel = SpecialLabel | HouseSelection
+/** `premium_room` describes the room of the session, not the session. */
+export type SessionLabel = SpecialLabel | HouseSelection | 'premium_room'
 
 /** Values of `special` on the slot search. */
 export type SpecialFilter =
@@ -1401,6 +1402,13 @@ export interface SlotQuery {
   special?: SpecialFilter
 }
 
+/** The premium rooms on the programme of a cinema that has some. */
+export interface PremiumRooms {
+  rooms: number
+  /** Most of its rooms are premium. */
+  whole_cinema: boolean
+}
+
 export interface Theater {
   provider: Provider
   id: string
@@ -1413,6 +1421,7 @@ export interface Theater {
   available_dates: string[]
   available_formats?: ShowtimeFormat[]
   technologies?: ShowtimeFormat[]
+  premium?: PremiumRooms
   accepted_passes: string[]
   latitude?: number | null
   longitude?: number | null
@@ -1588,6 +1597,7 @@ export interface TheaterShowtimesResponse {
   theater: Theater & { image: PublicTheaterImage | null }
   available_formats?: ShowtimeFormat[]
   technologies?: ShowtimeFormat[]
+  premium?: PremiumRooms
   date: string | null
   showtimes: TimelineShowtime[]
   discovery: {

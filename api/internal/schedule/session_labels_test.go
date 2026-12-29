@@ -69,6 +69,9 @@ func TestSessionLabelsKeepOneOrder(t *testing.T) {
 	if got := NewSessionLabels(LabelCineConcert, LabelCineClub, LabelCineClub); !slices.Equal(got, []SessionLabel{LabelCineClub, LabelCineConcert}) {
 		t.Errorf("labels=%v", got)
 	}
+	if got := NewSessionLabels(LabelPremiumRoom, SelectionUGCCulte, LabelDebate); !slices.Equal(got, []SessionLabel{LabelDebate, SelectionUGCCulte, LabelPremiumRoom}) {
+		t.Errorf("labels=%v", got)
+	}
 	if NewSessionLabels() != nil {
 		t.Error("no label must stay nil")
 	}

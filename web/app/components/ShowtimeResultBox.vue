@@ -14,6 +14,7 @@ import {
 } from '~/utils/showtimeTiming'
 import { posterImageSources, safeBackdropUrl } from '~/utils/safeImageUrl'
 import { sessionLabel } from '~/utils/nonFilm'
+import { roomLabel } from '~/utils/premiumRooms'
 import { sessionLabelNames, spokenNotes } from '~/utils/sessionLabels'
 
 const props = withDefaults(
@@ -120,7 +121,7 @@ const filmUrl = computed(() =>
 )
 
 function showtimeLabel() {
-  const timing = `${spokenNotes(labelNames.value)}${showtimeTimingSuffix(timingState.value)}`
+  const timing = `${spokenNotes(labelNames.value, props.result.labels)}${showtimeTimingSuffix(timingState.value)}`
   if (props.scope === 'single-theater')
     return `Séance de ${props.result.movieTitle} à ${formatParisTime(props.result.advertisedStartTime)} au ${props.result.theaterName}${timing}`
   return `${props.result.movieTitle}, séance annoncée à ${formatParisTime(props.result.advertisedStartTime)} au cinéma ${props.result.theaterName}${timing}`
@@ -130,11 +131,6 @@ function bookingLabel() {
   return props.scope === 'single-theater'
     ? `${showtimeLabel()}, réserver`
     : `Réserver ${showtimeLabel()}`
-}
-
-function formatRoom(room: string) {
-  const roomName = room.trim().replace(/^salle\b\s*/i, '')
-  return roomName ? `Salle ${roomName}` : 'Salle'
 }
 </script>
 
@@ -185,7 +181,7 @@ function formatRoom(room: string) {
         ><ShowtimeFormat :format="result.format" />
         <template v-if="result.room"
           ><span aria-hidden="true">·</span
-          ><span>{{ formatRoom(result.room) }}</span></template
+          ><span>{{ roomLabel(result.room, result.labels) }}</span></template
         >
       </div>
       <ShowtimeTimingNotice :state="timingState" />
@@ -292,7 +288,7 @@ function formatRoom(room: string) {
       ><ShowtimeFormat :format="result.format" />
       <template v-if="result.room"
         ><span aria-hidden="true">·</span
-        ><span>{{ formatRoom(result.room) }}</span></template
+        ><span>{{ roomLabel(result.room, result.labels) }}</span></template
       >
     </div>
     <ShowtimeTimingNotice :state="timingState" />
@@ -466,7 +462,7 @@ function formatRoom(room: string) {
       ><ShowtimeFormat :format="result.format" />
       <template v-if="result.room"
         ><span aria-hidden="true">·</span
-        ><span>{{ formatRoom(result.room) }}</span></template
+        ><span>{{ roomLabel(result.room, result.labels) }}</span></template
       >
     </div>
     <ShowtimeTimingNotice :state="timingState" />
