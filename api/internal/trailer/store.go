@@ -115,16 +115,30 @@ func (s *Store) withLease(ctx context.Context, run func(*Store) error) error {
 	return run(&Store{Pool: s.Pool, conn: conn})
 }
 
+// due runs every minute. The planner expects one eligible film where there are
+// over a thousand, and could start from every showtime, a hundred times slower.
+// The materialized steps fix the order: UGC films to look up, then showtimes.
 func (s *Store) due(ctx context.Context, now time.Time) ([]string, error) {
-	rows, err := s.db().Query(ctx, `SELECT source_movie_id FROM (
- SELECT DISTINCT ON(e.public_movie_id) e.public_movie_id,e.source_movie_id,l.checked_at
- FROM movie_trailer_eligible_sources e
- LEFT JOIN movie_trailer_lookups l ON l.provider=e.provider AND l.source_movie_id=e.source_movie_id
- WHERE e.provider='ugc' AND (l.retry_after IS NULL OR l.retry_after<=$1)
- AND EXISTS(SELECT 1 FROM showtimes sh JOIN schedule_snapshot ss ON ss.version=sh.generation_id AND ss.singleton JOIN public_movie_sources ps ON ps.source_provider=sh.provider AND ps.source_movie_id=sh.movie_provider_id WHERE ps.public_movie_id=e.public_movie_id AND sh.start_time>$1)
- AND NOT EXISTS(SELECT 1 FROM movie_trailer_eligible_sources other JOIN movie_trailer_candidates c ON c.provider=other.provider AND c.source_movie_id=other.source_movie_id WHERE other.public_movie_id=e.public_movie_id AND c.available AND (c.provider<>'ugc' OR c.last_seen_at>$1-interval '7 days'))
- ORDER BY e.public_movie_id,l.checked_at ASC NULLS FIRST,e.source_movie_id
- ) due ORDER BY checked_at ASC NULLS FIRST,source_movie_id LIMIT 20`, now)
+	rows, err := s.db().Query(ctx, `WITH waiting AS MATERIALIZED (
+ SELECT s.public_movie_id,s.source_movie_id,l.checked_at FROM public_movie_sources s
+ LEFT JOIN movie_trailer_lookups l ON l.provider='ugc' AND l.source_movie_id=s.source_movie_id
+ WHERE s.source_provider='ugc' AND (l.retry_after IS NULL OR l.retry_after<=$1)
+), missing AS MATERIALIZED (
+ SELECT w.* FROM waiting w
+ CROSS JOIN LATERAL (SELECT 1 FROM movie_trailer_eligible_sources e
+  WHERE e.public_movie_id=w.public_movie_id AND e.provider='ugc' AND e.source_movie_id=w.source_movie_id LIMIT 1) eligible
+ WHERE NOT EXISTS(SELECT 1 FROM public_movie_sources o
+  JOIN movie_trailer_candidates c ON c.provider=o.source_provider AND c.source_movie_id=o.source_movie_id
+  WHERE o.public_movie_id=w.public_movie_id AND c.available AND (c.provider<>'ugc' OR c.last_seen_at>$1-interval '7 days'))
+)
+SELECT source_movie_id FROM (
+ SELECT DISTINCT ON(m.public_movie_id) m.public_movie_id,m.source_movie_id,m.checked_at FROM missing m
+ CROSS JOIN LATERAL (SELECT 1 FROM public_movie_sources ps CROSS JOIN LATERAL (
+   SELECT 1 FROM showtimes sh JOIN schedule_snapshot ss ON ss.version=sh.generation_id AND ss.singleton
+   WHERE sh.provider=ps.source_provider AND sh.movie_provider_id=ps.source_movie_id AND sh.start_time>$1 LIMIT 1) screening
+  WHERE ps.public_movie_id=m.public_movie_id LIMIT 1) upcoming
+ ORDER BY m.public_movie_id,m.checked_at ASC NULLS FIRST,m.source_movie_id
+) due ORDER BY checked_at ASC NULLS FIRST,source_movie_id LIMIT 20`, now)
 	if err != nil {
 		return nil, fmt.Errorf("select missing trailers failed")
 	}
@@ -204,7 +218,17 @@ func lockPublication(ctx context.Context, tx pgx.Tx) error {
 	return nil
 }
 
+// expire runs every minute and rarely finds anything, so it only waits for the
+// publication lock when a candidate is too old.
 func (s *Store) expire(ctx context.Context, now time.Time) error {
+	oldest := now.Add(-30 * 24 * time.Hour)
+	var expired bool
+	if err := s.db().QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM movie_trailer_candidates WHERE available AND last_seen_at<$1)`, oldest).Scan(&expired); err != nil {
+		return fmt.Errorf("find expired trailers failed")
+	}
+	if !expired {
+		return nil
+	}
 	tx, err := s.db().Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("begin trailer expiry failed")
@@ -217,7 +241,7 @@ func (s *Store) expire(ctx context.Context, now time.Time) error {
 	if err := lockPublication(ctx, tx); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `WITH expired AS(UPDATE movie_trailer_candidates SET available=false WHERE available AND last_seen_at<$1 RETURNING 1) UPDATE movie_enrichment_state SET version=version+1 WHERE singleton AND EXISTS(SELECT 1 FROM expired)`, now.Add(-30*24*time.Hour)); err != nil {
+	if _, err := tx.Exec(ctx, `WITH expired AS(UPDATE movie_trailer_candidates SET available=false WHERE available AND last_seen_at<$1 RETURNING 1) UPDATE movie_enrichment_state SET version=version+1 WHERE singleton AND EXISTS(SELECT 1 FROM expired)`, oldest); err != nil {
 		return fmt.Errorf("expire trailers failed")
 	}
 	if err := tx.Commit(ctx); err != nil {
