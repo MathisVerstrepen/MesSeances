@@ -26,9 +26,9 @@ test('search engines cannot use header or footer text as a page snippet', async 
   }
 })
 
-test('film and article index descriptions name the site', async () => {
-  for (const page of ['films', 'articles']) {
-    const source = await read(`pages/${page}/index.vue`)
+test('home, film and article index descriptions name the site', async () => {
+  for (const page of ['index', 'films/index', 'articles/index']) {
+    const source = await read(`pages/${page}.vue`)
     const description = source.match(
       /const (?:pageDescription|description) =\s*'([^']+)'/,
     )?.[1]
@@ -36,4 +36,16 @@ test('film and article index descriptions name the site', async () => {
     assert.match(description, /MesSeances/)
     assert.ok(description.length <= 160, page)
   }
+})
+
+test('the home page heading reads as the site name in one word', async () => {
+  const { descriptor } = parse(await read('pages/index.vue'))
+  const heading = descriptor.template?.content.match(/<h1[\s\S]*?<\/h1>/)?.[0]
+  assert.ok(heading)
+  const text = heading
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<br[^>]*>/g, ' ')
+    .replace(/<[^>]+>/g, '')
+    .trim()
+  assert.equal(text, 'MesSeances')
 })
