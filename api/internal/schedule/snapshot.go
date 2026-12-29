@@ -59,6 +59,7 @@ type SnapshotView struct {
 	theaterShowtimes    [][]int
 	theaterFormats      [][]Format
 	theaterTechnologies [][]Format
+	theaterPremium      []*PremiumRooms
 	movieBySlug         map[string]movieIndex
 	movieAlias          map[string]string
 	// nonFilmMovies holds the canonical slugs of activity, talk and on-site
@@ -121,6 +122,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 		theaterShowtimes:    make([][]int, len(data.Theaters)),
 		theaterFormats:      make([][]Format, len(data.Theaters)),
 		theaterTechnologies: make([][]Format, len(data.Theaters)),
+		theaterPremium:      make([]*PremiumRooms, len(data.Theaters)),
 		movieBySlug:         make(map[string]movieIndex),
 		movieAlias:          make(map[string]string),
 		nonFilmMovies:       make(map[string]bool),
@@ -288,6 +290,7 @@ func buildSnapshotView(data Dataset, readiness snapshotReadiness, revisions ...S
 			view.theaterTechnologies[position] = append(view.theaterTechnologies[position], format)
 		}
 		view.theaterTechnologies[position] = sortedFormats(view.theaterTechnologies[position])
+		view.theaterPremium[position] = premiumRooms(view.data.Showtimes, view.theaterShowtimes[position])
 	}
 	return view
 }

@@ -229,26 +229,18 @@ func (s *Service) AssignWatchlistTag(ctx context.Context, raw, username, expecte
 		return WatchlistView{}, ErrInvalidInput
 	}
 	return s.mutateWatchlistTag(ctx, raw, username, expectedRevision, func(tx pgx.Tx, a account) (bool, error) {
-		// Same account-before-catalog lock order as membership mutations.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(6211428337968315)); err != nil {
-			return false, ErrWatchlistUnavailable
-		}
 		if _, err := readWatchlistTag(ctx, tx, a.id, id); err != nil {
 			return false, err
 		}
-		movieID, err := resolveWatchlistMovie(ctx, tx, slug)
+		movie, err := readAccountMovie(ctx, tx, watchlistMovieSQL, a.id, slug, ErrWatchlistUnavailable)
 		if err != nil {
 			return false, err
 		}
-		var savedID int64
-		var present bool
-		err = tx.QueryRow(ctx, watchlistResolution+`SELECT saved_id,
- EXISTS(SELECT 1 FROM resolved r JOIN account_watchlist_item_tags t ON t.account_id=$1 AND t.public_movie_id=r.saved_id
- WHERE r.id=$2 AND r.redirect_to_id IS NULL AND t.tag_id=$3)
- FROM resolved WHERE id=$2 AND redirect_to_id IS NULL ORDER BY added_at,saved_id LIMIT 1`, a.id, movieID, id).Scan(&savedID, &present)
-		if errors.Is(err, pgx.ErrNoRows) {
+		if len(movie.saved) == 0 {
 			return false, ErrWatchlistMovieNotSaved
 		}
+		var present bool
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM account_watchlist_item_tags WHERE account_id=$1 AND public_movie_id=ANY($2) AND tag_id=$3)`, a.id, movie.saved, id).Scan(&present)
 		if err != nil {
 			return false, ErrWatchlistUnavailable
 		}
@@ -256,10 +248,9 @@ func (s *Service) AssignWatchlistTag(ctx context.Context, raw, username, expecte
 			return false, nil
 		}
 		if assigned {
-			_, err = tx.Exec(ctx, `INSERT INTO account_watchlist_item_tags(account_id,public_movie_id,tag_id) VALUES($1,$2,$3)`, a.id, savedID, id)
+			_, err = tx.Exec(ctx, `INSERT INTO account_watchlist_item_tags(account_id,public_movie_id,tag_id) VALUES($1,$2,$3)`, a.id, movie.saved[0], id)
 		} else {
-			_, err = tx.Exec(ctx, watchlistResolution+`DELETE FROM account_watchlist_item_tags WHERE account_id=$1 AND tag_id=$3
- AND public_movie_id IN (SELECT saved_id FROM resolved WHERE id=$2 AND redirect_to_id IS NULL)`, a.id, movieID, id)
+			_, err = tx.Exec(ctx, `DELETE FROM account_watchlist_item_tags WHERE account_id=$1 AND public_movie_id=ANY($2) AND tag_id=$3`, a.id, movie.saved, id)
 		}
 		if err != nil {
 			return false, ErrWatchlistUnavailable

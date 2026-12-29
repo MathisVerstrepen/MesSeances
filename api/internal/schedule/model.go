@@ -92,7 +92,8 @@ type Showtime struct {
 	// session, or that its cinema programmes it as a classic.
 	Classic bool `json:"classic,omitempty"`
 	// Labels are what the cinema adds to this session of a film: a visit of the
-	// film team, a debate, a ciné-club, a relaxed screening or live music.
+	// film team, a debate, a ciné-club, a relaxed screening or live music. They
+	// also name its house selection and tell a premium room.
 	Labels []SessionLabel `json:"labels,omitempty"`
 }
 
@@ -162,6 +163,8 @@ type TheaterCatalogItem struct {
 	AcceptedPasses   []string `json:"accepted_passes"`
 	Latitude         *float64 `json:"latitude"`
 	Longitude        *float64 `json:"longitude"`
+	// Premium is left out of a cinema without premium rooms.
+	Premium *PremiumRooms `json:"premium,omitempty"`
 	// DistanceKM is set by a search around a point.
 	DistanceKM *float64 `json:"distance_km,omitempty"`
 }
@@ -206,6 +209,8 @@ type TheaterShowtimes struct {
 	Date             *string            `json:"date"`
 	Showtimes        []TimelineShowtime `json:"showtimes"`
 	AvailableFormats []Format           `json:"available_formats"`
+	// Premium is left out of a cinema without premium rooms.
+	Premium *PremiumRooms `json:"premium,omitempty"`
 }
 
 type MovieCatalogItem struct {

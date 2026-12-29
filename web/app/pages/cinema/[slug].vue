@@ -57,6 +57,7 @@ import {
   searchQueryValue,
   singularQueryValue,
 } from '~/utils/routeQuery'
+import { premiumCinemaLabel } from '~/utils/premiumRooms'
 import { safePosterUrl } from '~/utils/safeImageUrl'
 import { absoluteSiteUrl } from '~/utils/siteUrl'
 import {
@@ -207,6 +208,7 @@ const theaterTechnologies = computed(() =>
       ),
   ),
 )
+const premiumLabel = computed(() => premiumCinemaLabel(response.value?.premium))
 
 const displayLocation = computed(() => {
   const theater = response.value?.theater
@@ -858,8 +860,8 @@ useHead(() => ({
               }}
             </p>
             <ul
-              v-if="theaterTechnologies.length"
-              aria-label="Technologies du cinéma"
+              v-if="theaterTechnologies.length || premiumLabel"
+              aria-label="Équipements du cinéma"
               class="relative mt-4 flex flex-wrap items-center gap-2"
             >
               <li
@@ -869,6 +871,12 @@ useHead(() => ({
                 class="inline-flex min-h-9 max-w-full items-center border-2 border-ink bg-surface px-3 py-2 font-mono text-sm font-black text-ink"
               >
                 <ShowtimeFormat :format="technology.value" />
+              </li>
+              <li
+                v-if="premiumLabel"
+                class="inline-flex min-h-9 max-w-full items-center border-2 border-ink bg-surface px-3 py-2 font-mono text-sm font-black text-ink"
+              >
+                {{ premiumLabel }}
               </li>
             </ul>
           </div>

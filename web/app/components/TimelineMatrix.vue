@@ -9,6 +9,7 @@ import type {
 } from '~/types/api'
 import { formatParisTime, todayInParis } from '~/utils/date'
 import { formatLabel } from '~/utils/formats'
+import { isPremiumRoom, PREMIUM_LABEL } from '~/utils/premiumRooms'
 import { sessionNotes, spokenNotes } from '~/utils/sessionLabels'
 import { languageLabel } from '~/utils/showtimeFilters'
 import { safeBackdropUrl, safePosterUrl } from '~/utils/safeImageUrl'
@@ -506,7 +507,7 @@ onBeforeUnmount(() => {
               timingState(item.showtime.start_time) === 'past' ? 'opacity-[0.72] [filter:grayscale(0.8)_saturate(0.25)]' : ''
             ]"
             :style="[{ top: `calc(var(--timeline-row-heading-height) + ${16 + item.lane * 80}px)`, left: `calc(var(--timeline-label-width) + ${item.showtime.start_offset_minutes * pixelsPerMinute}px)`, width: `${item.width}px` }, planningImageStyle(item.showtime.backdrop_url, item.showtime.poster_url)]"
-            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${spokenNotes(sessionNotes(item.showtime))}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
+            :aria-label="`${item.showtime.movie.title}, ${theaterDisplayName(item.theater)}, ${formatParisTime(item.showtime.start_time)}${item.showtime.language ? `, ${languageLabel(item.showtime.language, item.showtime.movie.original_language)}` : ''}, ${formatLabel(item.showtime.format)}${spokenNotes(sessionNotes(item.showtime), item.showtime.labels)}${showtimeTimingSuffix(timingState(item.showtime.start_time))}${timingState(item.showtime.start_time) === 'past' ? ', réservation indisponible' : ''}`"
             :aria-expanded="isSelected(item)"
             aria-controls="timeline-showtime-inspector"
             @click="selectShowtime(item, $event)"
@@ -554,6 +555,9 @@ onBeforeUnmount(() => {
                 :white-logo="!!planningImageUrl(item.showtime.backdrop_url, item.showtime.poster_url)"
                 decorative
               />
+              <template v-if="isPremiumRoom(item.showtime.labels)">
+                · {{ PREMIUM_LABEL }}</template
+              >
               <template v-for="note in sessionNotes(item.showtime)" :key="note">
                 · {{ note }}</template
               >

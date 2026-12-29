@@ -8,8 +8,8 @@ import (
 	"messeances/api/internal/liveshow"
 )
 
-// SessionLabel tells what a cinema adds to one session of a film, or the house
-// selection it shows the film in.
+// SessionLabel tells what a cinema adds to one session of a film, the house
+// selection it shows the film in, or that the room is a premium one.
 type SessionLabel string
 
 const (
@@ -18,13 +18,18 @@ const (
 	LabelCineClub    SessionLabel = "cine_club"
 	LabelRelaxed     SessionLabel = "relaxed"
 	LabelCineConcert SessionLabel = "cine_concert"
+
+	// LabelPremiumRoom describes the room, not the session: wider reclining
+	// seats, sold above the ordinary price. The special session filter ignores
+	// it.
+	LabelPremiumRoom SessionLabel = "premium_room"
 )
 
 // specialLabels are the labels that make a session special.
 var specialLabels = []SessionLabel{LabelFilmTeam, LabelDebate, LabelCineClub, LabelRelaxed, LabelCineConcert}
 
 // sessionLabels lists every label in the order sessions carry them.
-var sessionLabels = slices.Concat(specialLabels, houseSelections)
+var sessionLabels = slices.Concat(specialLabels, houseSelections, []SessionLabel{LabelPremiumRoom})
 
 // validSessionLabels accepts known labels, each once, in canonical order.
 func validSessionLabels(labels []SessionLabel) bool {

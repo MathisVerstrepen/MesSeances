@@ -386,6 +386,13 @@ func TestSessionTagsGiveLabels(t *testing.T) {
 		{[]string{"equipe", "DEFAULT"}, []schedule.SessionLabel{schedule.LabelFilmTeam}},
 		{[]string{"CINADAPT", "DEFAULT", "GRETA", "hearing-impaired", "pmr"}, []schedule.SessionLabel{schedule.LabelRelaxed}},
 		{[]string{"AVP", "DEFAULT", "SEANCESPECIALE", "live", "cinekids"}, nil},
+		// Parnasse, BNP Paribas, the VIP rooms of La Joliette, then two rooms
+		// that are not premium: Labège « Confort » and an IMAX one.
+		{[]string{"DEFAULT", "pmr", "premium-filtre-global", "premium-peugeot"}, []schedule.SessionLabel{schedule.LabelPremiumRoom}},
+		{[]string{"avp-equipe", "premium-filtre-global", "premium-seats"}, []schedule.SessionLabel{schedule.LabelFilmTeam, schedule.LabelPremiumRoom}},
+		{[]string{"PREMIUM", "premium", "vipcocoon_peugeot"}, []schedule.SessionLabel{schedule.LabelPremiumRoom}},
+		{[]string{"DEFAULT", "confort_peugeot", "peugeot"}, nil},
+		{[]string{"imax", "GPXP"}, nil},
 	} {
 		if got := sessionLabels(test.tags); !slices.Equal(got, test.want) {
 			t.Errorf("%v: labels=%v", test.tags, got)

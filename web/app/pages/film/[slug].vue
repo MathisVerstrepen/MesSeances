@@ -44,6 +44,7 @@ import {
 import { serializeJsonLd } from '~/utils/jsonLd'
 import { liveShowLabel } from '~/utils/liveShow'
 import { sessionTypeLabel } from '~/utils/nonFilm'
+import { roomLabel } from '~/utils/premiumRooms'
 import { sessionNotes, spokenNotes } from '~/utils/sessionLabels'
 import { isIndexableMovie } from '~/utils/movieIndexability'
 import { buildMovieExternalLinks } from '~/utils/movieExternalLinks'
@@ -566,7 +567,7 @@ function showtimeLabel(
   theater: MovieShowtimesTheater,
   timingState: ShowtimeTimingState,
 ): string {
-  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${spokenNotes(sessionNotes(showtime))}${showtimeTimingSuffix(timingState)}`
+  return `Séance de ${formatParisTime(showtime.start_time)} à ${theaterDisplayName(theater)}${spokenNotes(sessionNotes(showtime), showtime.labels)}${showtimeTimingSuffix(timingState)}`
 }
 
 function bookingLabel(
@@ -575,11 +576,6 @@ function bookingLabel(
   timingState: ShowtimeTimingState,
 ): string {
   return `${showtimeLabel(showtime, theater, timingState)}, réserver`
-}
-
-function formatRoom(room: string): string {
-  const roomName = room.trim().replace(/^salle\b\s*/i, '')
-  return roomName ? `Salle ${roomName}` : 'Salle'
 }
 
 interface NationwideSeoState {
@@ -2001,7 +1997,9 @@ if (
                       <ShowtimeFormat :format="showtime.format" />
                       <template v-if="showtime.room">
                         <span aria-hidden="true">·</span>
-                        <span>{{ formatRoom(showtime.room) }}</span>
+                        <span>{{
+                          roomLabel(showtime.room, showtime.labels)
+                        }}</span>
                       </template>
                     </div>
                     <ShowtimeTimingNotice :state="showtime.timingState" />

@@ -5,6 +5,12 @@
  */
 export const apiChangelog = [
   {
+    date: '2026-12-29',
+    changes: [
+      'Salles Premium : valeur `premium_room` dans `labels`, et champ `premium` sur les cinémas.',
+    ],
+  },
+  {
     date: '2026-12-26',
     changes: [
       'Recherche autour d’un point avec `near` et `radius_km`.',

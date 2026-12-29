@@ -22,6 +22,7 @@ import {
   defaultReducedTypes,
   withoutHiddenSessions,
 } from '../../app/utils/nonFilm.ts'
+import { premiumCinemaLabel, roomName } from '../../app/utils/premiumRooms.ts'
 import { safePosterUrl } from '../../app/utils/safeImageUrl.ts'
 import { sessionNotes } from '../../app/utils/sessionLabels.ts'
 import { resolveShowtimeEnd } from '../../app/utils/showtimeEnd.ts'
@@ -154,7 +155,8 @@ function showtimeLine(
     parts.push(languageLabel(showtime.language, originalLanguage))
   if (showtime.format) parts.push(formatLabel(showtime.format))
   parts.push(...sessionNotes(showtime))
-  if (showtime.room.trim()) parts.push(markdownText(showtime.room))
+  if (showtime.room.trim())
+    parts.push(roomName(markdownText(showtime.room), showtime.labels))
   const booking = safeBookingUrl(
     showtime.booking_url,
     showtime.provider,
@@ -318,6 +320,8 @@ export function renderCinemaMarkdown(
   const technologies = response.technologies ?? []
   if (technologies.length)
     lines.push(`- Technologies : ${technologies.map(formatLabel).join(', ')}`)
+  const premium = premiumCinemaLabel(response.premium)
+  if (premium) lines.push(`- Confort : ${premium}`)
   if (theater.accepted_passes.length)
     lines.push(
       `- Cartes acceptées : ${theater.accepted_passes.map(markdownText).join(', ')}`,

@@ -249,6 +249,8 @@ func (s *Service) ImportWatchlist(ctx context.Context, raw, username, expectedRe
 		if details.ID != id || details.Adult == nil || *details.Adult {
 			return enrichment.ErrMovieNotImportable
 		}
+		// An import writes the public catalog, so unlike the other list writes it
+		// waits for publications. They never lock accounts: no inversion.
 		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(6211428337968315)); err != nil {
 			return ErrWatchlistUnavailable
 		}
@@ -274,11 +276,11 @@ func (s *Service) ImportWatchlist(ctx context.Context, raw, username, expectedRe
 		if err != nil {
 			return ErrWatchlistUnavailable
 		}
-		if err = s.changeWatchlist(ctx, tx, a, publicID, stored, true); err != nil {
+		result.MovieSlug = "film-" + strconv.FormatInt(publicID, 10)
+		if err = s.changeWatchlist(ctx, tx, a, result.MovieSlug, stored, true); err != nil {
 			return err
 		}
 		result.Watchlist, _, err = s.readWatchlist(ctx, tx, a)
-		result.MovieSlug = "film-" + strconv.FormatInt(publicID, 10)
 		return err
 	})
 	if err != nil {
