@@ -44,4 +44,13 @@ test('an advance screening comes before the session labels', () => {
   assert.deepEqual(notes, ['Avant-première', 'Équipe du film'])
   assert.equal(spokenNotes(notes), ', Avant-première, Équipe du film')
   assert.equal(spokenNotes([]), '')
+  // The room is written beside its name, not among what the cinema adds.
+  assert.deepEqual(sessionNotes({ labels: ['debate', 'premium_room'] }), [
+    'Ciné-débat',
+  ])
+  assert.equal(
+    spokenNotes(['Ciné-débat'], ['debate', 'premium_room']),
+    ', salle Premium, Ciné-débat',
+  )
+  assert.equal(isSpecialLabel('premium_room'), false)
 })

@@ -35,7 +35,7 @@ test('directory and cinema detail show historical technology without currently b
   ).toBeVisible()
   await results(page).click()
   const technologies = page.getByRole('list', {
-    name: 'Technologies du cinéma',
+    name: 'Équipements du cinéma',
   })
   await expect(technologies.getByRole('listitem')).toHaveCount(2)
   await expect(technologies.getByTitle('IMAX', { exact: true })).toBeVisible()

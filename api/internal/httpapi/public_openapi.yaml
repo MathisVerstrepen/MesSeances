@@ -1034,10 +1034,10 @@ components:
           description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
         labels:
           type: array
-          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. D'autres sélections pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
+          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. Enfin `premium_room` pour une salle Premium. D'autres valeurs pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
           items:
             type: string
-            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience]
+            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience, premium_room]
     CityProgrammeOtherMovie:
       type: object
       required: [slug, title, poster_url, next_date]
@@ -1140,6 +1140,17 @@ components:
           oneOf:
             - $ref: "#/components/schemas/PublicImage"
             - type: "null"
+    PremiumRooms:
+      type: object
+      description: Salles Premium du cinéma, d'après ses séances programmées. Absent d'un cinéma qui n'en a pas ou dont le site ne l'indique pas.
+      required: [rooms, whole_cinema]
+      properties:
+        rooms:
+          type: integer
+          description: Nombre de salles Premium programmées.
+        whole_cinema:
+          type: boolean
+          description: "`true` si la plupart des salles du cinéma sont Premium."
     TheaterCatalogItem:
       type: object
       required: [technologies, provider, id, slug, name, address, city, city_slug, postal_code, available_dates, available_formats, accepted_passes, latitude, longitude]
@@ -1182,6 +1193,8 @@ components:
           type: [number, "null"]
         longitude:
           type: [number, "null"]
+        premium:
+          $ref: "#/components/schemas/PremiumRooms"
         distance_km:
           type: number
           description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
@@ -1514,10 +1527,10 @@ components:
           description: "`true` pour un classique : le film est sorti plus de dix ans avant la séance, ou son cinéma le programme comme tel (`ugc_culte`, `kinepolis_kultissime`…). Absent sinon."
         labels:
           type: array
-          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. D'autres sélections pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
+          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. Enfin `premium_room` pour une salle Premium. D'autres valeurs pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
           items:
             type: string
-            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience]
+            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience, premium_room]
     TimelineShowtime:
       type: object
       required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, movie_url, start_offset_minutes, duration_minutes, poster_url, backdrop_url]
@@ -1560,10 +1573,10 @@ components:
           description: "`true` pour un classique : le film est sorti plus de dix ans avant la séance, ou son cinéma le programme comme tel (`ugc_culte`, `kinepolis_kultissime`…). Absent sinon."
         labels:
           type: array
-          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. D'autres sélections pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
+          description: "Ce que le cinéma ajoute à cette séance : `film_team` (en présence de l'équipe du film), `debate` (débat ou rencontre), `cine_club`, `relaxed` (séance adaptée, dite Ciné-relax) ou `cine_concert` ; puis la sélection maison où la chaîne range le film, par exemple `ugc_culte` ou `kinepolis_kultissime`. Enfin `premium_room` pour une salle Premium. D'autres valeurs pourront s'ajouter : ignorez une valeur inconnue. Absent sinon."
           items:
             type: string
-            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience]
+            enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience, premium_room]
         start_offset_minutes:
           type: integer
         duration_minutes:
@@ -1638,6 +1651,8 @@ components:
           type: array
           items:
             type: string
+        premium:
+          $ref: "#/components/schemas/PremiumRooms"
     TimelineTheater:
       type: object
       required: [provider, id, slug, name, city, city_slug, accepted_passes, showtimes]

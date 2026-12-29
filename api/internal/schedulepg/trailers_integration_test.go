@@ -3,6 +3,7 @@ package schedulepg
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -285,6 +286,81 @@ func TestTrailerWriteWaitsForSchedulePublicationIntegration(t *testing.T) {
 	if loadedTrailer(t, store, 42) == nil {
 		t.Fatal("serialized lookup lost its result")
 	}
+}
+
+func TestIdleTrailerCycleDoesNotWaitForPublicationIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	data := testDataset()
+	historyPublish(t, NewStore(pool), data)
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock($1)`, snapshotWriterLockID); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	fetch := trailerFetchFunc(func(context.Context, string) (*trailer.Media, error) {
+		return nil, fmt.Errorf("unexpected lookup")
+	})
+	summary, err := trailer.RunCycle(ctx, &trailer.Store{Pool: pool}, fetch, func() time.Time { return data.GeneratedAt })
+	if err != nil || summary.Attempted != 0 {
+		t.Fatal("idle cycle waited for the publication", summary, err)
+	}
+}
+
+func TestTrailerLookupSelectionIntegration(t *testing.T) {
+	pool := newHistoryPool(t)
+	data := testDataset()
+	historyPublish(t, NewStore(pool), data)
+	trailerMatch(t, pool, "ugc", "200", 42, "")
+	now := data.GeneratedAt.Add(time.Minute)
+	attempts := func(at time.Time) []string {
+		t.Helper()
+		// Each case starts without lookups except the ones it inserts.
+		var ids []string
+		fetch := trailerFetchFunc(func(_ context.Context, id string) (*trailer.Media, error) {
+			ids = append(ids, id)
+			return nil, fmt.Errorf("synthetic failure")
+		})
+		if _, err := trailer.RunCycle(t.Context(), &trailer.Store{Pool: pool}, fetch, func() time.Time { return at }); err != nil {
+			t.Fatal(err)
+		}
+		historyExec(t, pool, `DELETE FROM movie_trailer_lookups`)
+		return ids
+	}
+	expect := func(name string, got []string, want ...string) {
+		t.Helper()
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s: looked up %v, want %v", name, got, want)
+		}
+	}
+	expect("missing trailer", attempts(now), "200")
+	expect("no future screening", attempts(now.AddDate(5, 0, 0)))
+
+	// Two UGC sources of one film: a single lookup, never-checked source first.
+	historyExec(t, pool, `INSERT INTO public_movie_sources(source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes)
+ SELECT source_provider,'999',public_movie_id,'synthetic-999',title,runtime_minutes FROM public_movie_sources WHERE source_provider='ugc' AND source_movie_id='200'`)
+	expect("one lookup per film", attempts(now), "200")
+	historyExec(t, pool, `INSERT INTO movie_trailer_lookups(provider,source_movie_id,outcome,checked_at,retry_after) VALUES('ugc','200','failed',$1,$2)`, now.Add(-2*time.Hour), now.Add(-time.Hour))
+	expect("never checked first", attempts(now), "999")
+
+	// Another provider's trailer is enough while available; a UGC one for a week.
+	historyExec(t, pool, `INSERT INTO public_movie_sources(source_provider,source_movie_id,public_movie_id,source_slug,title,runtime_minutes)
+ SELECT 'cgr','1001',public_movie_id,'synthetic-1001',title,runtime_minutes FROM public_movie_sources WHERE source_provider='ugc' AND source_movie_id='200'`)
+	historyExec(t, pool, `INSERT INTO movie_trailer_candidates(provider,source_movie_id,media_type,url,first_seen_at,last_seen_at) VALUES('cgr','1001','mp4',$1,$2,$2)`, trailerMP4, now.AddDate(0, 0, -10))
+	expect("other provider's trailer", attempts(now))
+	historyExec(t, pool, `UPDATE movie_trailer_candidates SET available=false`)
+	expect("withdrawn trailer", attempts(now), "200")
+	historyExec(t, pool, `INSERT INTO movie_trailer_candidates(provider,source_movie_id,media_type,url,first_seen_at,last_seen_at) VALUES('ugc','999','mp4',$1,$2,$2)`, trailerMP4, now.AddDate(0, 0, -6))
+	expect("recent UGC trailer", attempts(now))
+	historyExec(t, pool, `UPDATE movie_trailer_candidates SET first_seen_at=$1,last_seen_at=$1 WHERE provider='ugc'`, now.AddDate(0, 0, -8))
+	expect("UGC trailer to refresh", attempts(now), "200")
+
+	historyExec(t, pool, `INSERT INTO public_movie_metadata_overrides(public_movie_id,trailer_vf_youtube_key_overridden) SELECT id,true FROM public_movies WHERE confirmed_tmdb_id=42`)
+	expect("administrator decision", attempts(now))
 }
 
 func TestTrailerLookupRechecksAdminDecisionIntegration(t *testing.T) {

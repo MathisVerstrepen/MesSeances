@@ -124,7 +124,7 @@ const socialImageUrl = absoluteSiteUrl(
 const socialImageAlt = 'MesSeances : le bon film, le bon cinéma, au bon moment.'
 const pageTitle = 'MesSeances - Vos séances, au bon moment'
 const pageDescription =
-  'Découvrez les films actuellement à l’affiche et trouvez rapidement la séance de cinéma qui correspond à votre emploi du temps.'
+  'MesSeances réunit les horaires de plus de 1 500 cinémas en France : trouvez la séance qui correspond à votre emploi du temps.'
 const robots = computed(() =>
   Object.keys(route.query).length === 0 && !errorMessage.value
     ? 'index,follow'
@@ -167,9 +167,14 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
         <div class="min-w-0">
           <h1
             id="home-title"
+            aria-label="MesSeances"
             class="text-balance text-[clamp(4.6rem,15vw,13rem)] font-black uppercase leading-[0.72] tracking-[-0.085em] text-ink"
           >
-            Mes<span class="text-primary">.</span><br>Seances
+            <!-- The dot and line break are CSS so that search engines read "MesSeances". -->
+            Mes<span
+              class="before:whitespace-pre before:text-primary before:content-['.\a']"
+              >Seances</span
+            >
           </h1>
         </div>
 
