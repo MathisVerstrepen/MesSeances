@@ -11,14 +11,18 @@ import (
 	"time"
 	"unicode"
 
+	"messeances/api/internal/boxoffice"
 	"messeances/api/internal/schedule"
 	"messeances/api/internal/sourcepages"
 	"messeances/api/internal/syncproxy"
 )
 
 const (
-	APIBaseURL         = "https://www.noecinemas.com"
-	CinemasURL         = APIBaseURL + "/page-data/sq/d/2506275789.json"
+	APIBaseURL = "https://www.noecinemas.com"
+	// CinemasURL is the theater catalog static query of the 2026-12-29 build.
+	// A rebuild can change its hash; discovery then finds the new one.
+	CinemasURL         = APIBaseURL + "/page-data/sq/d/2379724323.json"
+	PageDataURL        = APIBaseURL + boxoffice.PageDataIndexPath
 	MaxResponseBytes   = 16 << 20
 	MaxHTMLBytes       = 2 << 20
 	MaxRequestURLBytes = 8 << 10
@@ -137,7 +141,8 @@ func operationMatchesURL(op Operation, u *url.URL) bool {
 }
 func jsonOperationMatchesURL(op Operation, u *url.URL) bool {
 	if op == OperationCinemas {
-		return u.String() == CinemasURL
+		// The catalog is one of the static queries the home page data lists.
+		return u.String() == PageDataURL || u.String() == APIBaseURL+u.Path && boxoffice.IsStaticQueryPath(u.Path)
 	}
 	q, err := url.ParseQuery(u.RawQuery)
 	if err != nil || q.Encode() != u.RawQuery {
