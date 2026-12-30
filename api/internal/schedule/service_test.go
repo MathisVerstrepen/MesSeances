@@ -233,6 +233,15 @@ func TestTimelineMediaIsNullableAndUsesCatalogPosterPrecedence(t *testing.T) {
 	if missing.PosterURL != nil {
 		t.Fatalf("missing poster is not null: %+v", missing)
 	}
+	if matched.Movie.TMDBID == nil || *matched.Movie.TMDBID != 42 || missing.Movie.TMDBID != nil {
+		t.Fatalf("tmdb ids: matched=%v missing=%v", matched.Movie.TMDBID, missing.Movie.TMDBID)
+	}
+	// Clients read a list, empty rather than null.
+	for _, theater := range timeline.Theaters {
+		if theater.AcceptedPasses == nil {
+			t.Fatalf("null accepted passes: %+v", theater)
+		}
+	}
 	if matched.StartOffsetMinutes != 240 || matched.DurationMinutes != 100 || missing.StartOffsetMinutes != 390 || missing.DurationMinutes != 95 {
 		t.Fatalf("timeline geometry changed: matched=%+v missing=%+v", matched, missing)
 	}

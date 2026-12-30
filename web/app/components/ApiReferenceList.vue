@@ -77,11 +77,28 @@ defineProps<{ groups: ApiReference['groups'] }>()
                 : 'Réponse'
             }}
           </h4>
-          <ul class="mt-2 flex flex-wrap gap-1.5">
-            <li v-for="field in route.fields" :key="field">
-              <ApiText :parts="[{ text: field, code: true }]" />
-            </li>
-          </ul>
+          <dl class="mt-1.5 divide-y divide-ink/15 text-sm">
+            <div
+              v-for="field in route.fields"
+              :key="field.name"
+              class="grid gap-x-5 gap-y-0.5 py-2.5 sm:grid-cols-[12.5rem_minmax(0,1fr)]"
+            >
+              <dt>
+                <code
+                  class="mr-2 font-mono font-bold [overflow-wrap:anywhere]"
+                  >{{
+                    field.name
+                  }}</code
+                >
+                <span class="text-xs text-[#5f5f68] sm:block">{{
+                  field.type
+                }}</span>
+              </dt>
+              <dd class="max-w-[46em]">
+                <ApiText :parts="field.description" />
+              </dd>
+            </div>
+          </dl>
         </div>
       </details>
     </div>
