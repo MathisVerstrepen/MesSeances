@@ -314,6 +314,7 @@ func (api *API) writeMovies(w http.ResponseWriter, r *http.Request, movieRatings
 		Search:             query.Get("search"),
 		Sort:               schedule.MovieCatalogSort(query.Get("sort")),
 		TheaterIDs:         parseCSVQuery(query, "theaters"),
+		City:               query.Get("city"),
 		Near:               near,
 		TMDBIDs:            parseCSVQuery(query, "tmdb_id"),
 		Genres:             parseCSVQuery(query, "genres"),

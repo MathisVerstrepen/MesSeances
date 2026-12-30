@@ -51,6 +51,8 @@ export interface ApiExampleAnswer {
   /** Shortened answer, as indented JSON; cuts read « … ». */
   json: string
   rows: ApiExampleRow[]
+  /** How a displayed value was read, when no field gives it as is. */
+  notes: string[]
 }
 
 /** The answers the examples read, by example. */
@@ -219,12 +221,20 @@ function firstOf<T>(
 
 type ExampleShowtime = Pick<
   Showtime,
-  'start_time' | 'language' | 'format' | 'room' | 'booking_url'
+  | 'start_time'
+  | 'end_time'
+  | 'estimated_end_time'
+  | 'language'
+  | 'format'
+  | 'room'
+  | 'booking_url'
 >
 
 function shortShowtime(showtime: ExampleShowtime): JsonValue {
   return {
     start_time: showtime.start_time,
+    end_time: showtime.end_time,
+    estimated_end_time: showtime.estimated_end_time,
     language: showtime.language,
     format: showtime.format,
     room: showtime.room,
@@ -246,6 +256,20 @@ function exampleSessions(
   })
 }
 
+function sessionNotes(rows: readonly ApiExampleRow[]): string[] {
+  const french = rows.some(({ sessions }) =>
+    sessions.some(({ version }) => version.startsWith('VOF')),
+  )
+  return [
+    ...(french
+      ? [
+          '« VOF » : la séance porte `language` à `VF`, et le film `original_language` à `fr`.',
+        ]
+      : []),
+    'Fin de séance : si `end_time` est égal à `start_time`, le cinéma ne la donne pas. Lisez `estimated_end_time`.',
+  ]
+}
+
 const emptyRow = { sessions: [], aside: '', asideDetail: '' }
 
 function cityAnswer(response: CityProgrammeResponse): ApiExampleAnswer {
@@ -256,6 +280,13 @@ function cityAnswer(response: CityProgrammeResponse): ApiExampleAnswer {
     const theater = film.theaters.find((item) => item.showtimes.length > 0)
     return theater ? [{ film, theater }] : []
   })
+  const rows = detailed.slice(0, FILM_LIMIT).map(({ film, theater }) => ({
+    ...emptyRow,
+    key: film.movie.slug,
+    title: film.movie.title,
+    detail: names.get(theater.id) ?? '',
+    sessions: exampleSessions(theater.showtimes, film.movie),
+  }))
   return {
     json: shortenedJson({
       from: response.from,
@@ -264,6 +295,7 @@ function cityAnswer(response: CityProgrammeResponse): ApiExampleAnswer {
         movie: {
           title: film.movie.title,
           slug: film.movie.slug,
+          original_language: film.movie.original_language,
           runtime_minutes: film.movie.runtime_minutes,
           ...cut,
         },
@@ -278,13 +310,8 @@ function cityAnswer(response: CityProgrammeResponse): ApiExampleAnswer {
       })),
       ...cut,
     }),
-    rows: detailed.slice(0, FILM_LIMIT).map(({ film, theater }) => ({
-      ...emptyRow,
-      key: film.movie.slug,
-      title: film.movie.title,
-      detail: names.get(theater.id) ?? '',
-      sessions: exampleSessions(theater.showtimes, film.movie),
-    })),
+    rows,
+    notes: sessionNotes(rows),
   }
 }
 
@@ -319,17 +346,26 @@ function nearbyAnswer(theaters: ApiNearbyTheater[]): ApiExampleAnswer {
           ? ''
           : `${distance.format(theater.distance_km)} km`,
     })),
+    notes: [],
   }
 }
 
 function filmAnswer(response: MovieShowtimesResponse): ApiExampleAnswer {
   const { movie, theaters } = response
+  const rows = theaters.slice(0, FILM_LIMIT).map((theater) => ({
+    ...emptyRow,
+    key: theater.id,
+    title: theater.name,
+    detail: theater.city,
+    sessions: exampleSessions(theater.showtimes, movie),
+  }))
   return {
     json: shortenedJson({
       movie: {
         title: movie.title,
         slug: movie.slug,
         tmdb_id: movie.tmdb_id,
+        original_language: movie.original_language,
         runtime_minutes: movie.runtime_minutes,
         ...cut,
       },
@@ -343,13 +379,8 @@ function filmAnswer(response: MovieShowtimesResponse): ApiExampleAnswer {
       })),
       ...cut,
     }),
-    rows: theaters.slice(0, FILM_LIMIT).map((theater) => ({
-      ...emptyRow,
-      key: theater.id,
-      title: theater.name,
-      detail: theater.city,
-      sessions: exampleSessions(theater.showtimes, movie),
-    })),
+    rows,
+    notes: sessionNotes(rows),
   }
 }
 
@@ -382,6 +413,9 @@ function slotAnswer(results: SlotResult[]): ApiExampleAnswer {
       aside: formatParisTime(result.effective_start_time),
       asideDetail: `fin ${formatParisTime(result.effective_end_time)}`,
     })),
+    notes: [
+      '`effective_end_time` est la fin donnée par le cinéma, ou une estimation s’il ne la donne pas.',
+    ],
   }
 }
 

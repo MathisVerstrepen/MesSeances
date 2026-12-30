@@ -396,6 +396,12 @@ paths:
           schema:
             type: string
             format: date
+        - name: city
+          in: query
+          description: "Slug de ville, donné par `/cities` : ne garde que les films qui y passent, et ne compte que leurs séances dans cette ville. Une ville inconnue renvoie une erreur `400`. Exclusif avec `theaters` et `near`."
+          schema:
+            type: string
+          example: agen
         - $ref: "#/components/parameters/Theaters"
         - $ref: "#/components/parameters/Near"
         - $ref: "#/components/parameters/RadiusKM"

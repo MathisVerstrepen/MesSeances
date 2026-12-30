@@ -394,7 +394,10 @@ type MovieCatalogQuery struct {
 	Search            string
 	Sort              MovieCatalogSort
 	TheaterIDs        []string
-	// Near replaces TheaterIDs with the cinemas around a point.
+	// City keeps the cinemas of one city, without its alias; an unknown one is
+	// refused.
+	City string
+	// Near replaces City and TheaterIDs with the cinemas around a point.
 	Near *NearQuery
 	// TMDBIDs keeps the films with one of these TMDB identities.
 	TMDBIDs   []string

@@ -1679,7 +1679,7 @@ func TestInvalidQueriesTransport(t *testing.T) {
 		{"movies empty theater", "/api/v1/movies?theaters=", "Le paramètre theaters contient un identifiant de cinéma vide."},
 		{"movies unknown theater", "/api/v1/movies?theaters=inconnu", "Le paramètre theaters ne contient aucun identifiant de cinéma connu."},
 		{"showtimes fixed page size", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&page_size=999999", "Paramètre inconnu : page_size. Paramètres acceptés : date, city, theaters, near, radius_km, language, format, sort, fallback, page."},
-		{"movies unknown search name", "/api/v1/movies?q=dune", "Paramètre inconnu : q. Paramètres acceptés : search, tmdb_id, currently_screened, sort, genres, directors, duration, exclude_special_screenings, special, date, date_to, theaters, near, radius_km, screening_summary, include_ended, facets, page, page_size."},
+		{"movies unknown search name", "/api/v1/movies?q=dune", "Paramètre inconnu : q. Paramètres acceptés : search, tmdb_id, currently_screened, sort, genres, directors, duration, exclude_special_screenings, special, date, date_to, city, theaters, near, radius_km, screening_summary, include_ended, facets, page, page_size."},
 		{"showtimes empty date", "/api/v1/movies/tmdb-film-42/showtimes?date=", "Le paramètre date est requis."},
 		{"showtimes scopes", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&city=Lille&theaters=ugc-25", "Les paramètres city, theaters et near sont mutuellement exclusifs."},
 		{"showtimes unknown theater", "/api/v1/movies/tmdb-film-42/showtimes?date=2026-08-15&theaters=inconnu", "Le paramètre theaters ne contient aucun identifiant de cinéma connu."},

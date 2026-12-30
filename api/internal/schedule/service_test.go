@@ -800,6 +800,26 @@ func TestMoviesCatalogPaginationSearchAndCurrentScope(t *testing.T) {
 	}
 }
 
+func TestMoviesCatalogCityScopeIsTheCityAlone(t *testing.T) {
+	// The Lille alias of this service must not add Villeneuve d'Ascq.
+	service := testService(t)
+	for city, theaterID := range map[string]string{"lille": "ugc-25", " Lille ": "ugc-25", "villeneuve-d-ascq": "ugc-26"} {
+		want, err := service.Movies(MovieCatalogQuery{TheaterIDs: []string{theaterID}})
+		if err != nil || want.Total == 0 {
+			t.Fatalf("theater=%s want=%+v err=%v", theaterID, want, err)
+		}
+		got, err := service.Movies(MovieCatalogQuery{City: city})
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("city=%q got=%+v want=%+v err=%v", city, got, want, err)
+		}
+	}
+	_, err := service.Movies(MovieCatalogQuery{City: "lile"})
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("unknown city err=%v", err)
+	}
+}
+
 func TestMoviesCatalogTheaterScopeFiltersCountsAndPaginates(t *testing.T) {
 	data := testDataset()
 	appendShowing := func(source int, id, theaterID string) {

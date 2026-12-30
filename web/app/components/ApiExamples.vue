@@ -9,6 +9,7 @@ import {
   apiSnippetLanguages,
   jsonTokens,
 } from '~/utils/apiExamples'
+import { apiTextParts } from '~/utils/apiText'
 
 const props = defineProps<{
   examples: readonly ApiExample[]
@@ -252,6 +253,14 @@ onBeforeUnmount(() => controller?.abort())
             </p>
           </li>
         </ul>
+        <div
+          v-if="answer && answer.rows.length > 0 && answer.notes.length > 0"
+          class="space-y-1.5 border-t border-ink/20 px-4 py-3.5 text-[13px] leading-snug text-[#5f5f68]"
+        >
+          <p v-for="note in answer.notes" :key="note">
+            <ApiText :parts="apiTextParts(note)" />
+          </p>
+        </div>
       </section>
     </div>
     <p class="sr-only" role="status">

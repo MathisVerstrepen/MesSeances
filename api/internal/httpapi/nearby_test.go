@@ -86,7 +86,10 @@ func TestInvalidNearTransport(t *testing.T) {
 	}
 	const scopes = "Les paramètres city, theaters et near sont mutuellement exclusifs."
 	for target, message := range map[string]string{
-		"/api/v1/movies?theaters=ugc-25&near=50.6,3.06":                                                       "Les paramètres theaters et near sont mutuellement exclusifs.",
+		"/api/v1/movies?theaters=ugc-25&near=50.6,3.06":                                                       scopes,
+		"/api/v1/movies?city=lille&near=50.6,3.06":                                                            scopes,
+		"/api/v1/movies?city=lille&theaters=ugc-25":                                                           scopes,
+		"/api/v1/movies?city=lile":                                                                            "Le paramètre city ne correspond à aucune ville connue. Les slugs sont donnés par /api/v1/cities.",
 		"/api/v1/timeline?date=2026-08-15&theaters=ugc-25&near=50.6,3.06":                                     "Les paramètres theaters et near sont mutuellement exclusifs.",
 		"/api/v1/movies/tmdb-film-42/showtimes?city=lille&near=50.6,3.06":                                     scopes,
 		"/api/v1/search/slot?date=2026-08-15&start_after=08:00&finish_before=02:00&city=lille&near=50.6,3.06": scopes,
