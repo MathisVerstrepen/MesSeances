@@ -155,6 +155,21 @@ func TestSyncDecodesHTMLEntities(t *testing.T) {
 	}
 }
 
+// Le Luxor's ticketing prefixes its session numbers ("p1009-27016").
+func TestSyncReadsHyphenatedSessionIDs(t *testing.T) {
+	g := &fixtureGetter{pages: [][]byte{page(t, "", row("4297122", "p1009-27016", "1000037190", "Film", "2026-11-25T14:00:00+01:00"))}}
+	data, summary, err := run(g, "4297122")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Showtimes != 1 || summary.Skipped != 0 || data.Showtimes[0].ID != "scare-showing-4297122-p1009-27016" {
+		t.Fatalf("summary=%+v showtimes=%+v", summary, data.Showtimes)
+	}
+	if _, err := schedule.PreparePublication(data); err != nil {
+		t.Fatalf("publication: %v", err)
+	}
+}
+
 func TestSyncSkipsUnmappableRows(t *testing.T) {
 	bad := []map[string]any{
 		row("1854", "", "F1", "Sans séance", "2026-11-25T14:00:00+01:00"),

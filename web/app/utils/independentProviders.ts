@@ -15,7 +15,7 @@ export type IndependentProvider =
 const PUBLIC_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 
 const SHOWING_PATTERNS = {
-  scare: /^scare-showing-([1-9][0-9]{0,18})-[A-Za-z0-9]{1,64}$/,
+  scare: /^scare-showing-([1-9][0-9]{0,18})-[A-Za-z0-9][A-Za-z0-9-]{0,63}$/,
   webedia: /^webedia-showing-([A-Z][A-Z0-9]{4})-[a-f0-9]{32}$/,
   cotecine:
     /^cotecine-showing-([1-9][0-9]{0,6})-(?:[1-9][0-9]{0,9}|[1-9][0-9]{0,6}-[a-z0-9]+(?:-[a-z0-9]+)*)-[1-9][0-9]{0,11}$/,

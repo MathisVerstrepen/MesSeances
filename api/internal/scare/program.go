@@ -29,7 +29,7 @@ var (
 
 var (
 	localFilmID = regexp.MustCompile(`^[A-Za-z0-9]{1,40}$`)
-	showID      = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
+	showID      = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
 	postalCode  = regexp.MustCompile(`^[0-9]{4,5}$`)
 )
 

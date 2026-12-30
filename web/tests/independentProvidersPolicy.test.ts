@@ -148,6 +148,21 @@ test('SCARE s, Webedia b, Cotecine a and Ciné Digital i selections round-trip o
     assert.equal(serializeShowtimeSelection([`${key}!`]), undefined)
   }
   assert.deepEqual(parseShowtimeSelection('s0854-1'), [])
+  // Le Luxor's ticketing prefixes its session numbers.
+  const luxor = 'scare-showing-4297122-p1009-27016'
+  assert.equal(
+    serializeShowtimeSelection([`scare:${luxor}`]),
+    's4297122-p1009-27016',
+  )
+  assert.deepEqual(parseShowtimeSelection('s4297122-p1009-27016'), [
+    `scare:${luxor}`,
+  ])
+  const booking = 'https://achat.leluxor.fr/reserver/r/27016/'
+  assert.deepEqual(safeBookingUrl(booking, 'scare', luxor, 'scare-4297122'), {
+    provider: 'scare',
+    url: booking,
+    kind: 'booking',
+  })
   assert.deepEqual(parseShowtimeSelection('bp5385-00'), [])
   // Repertory films are scoped to their cinema by slug.
   const repertory =
