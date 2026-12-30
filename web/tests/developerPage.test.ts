@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { apiAnnouncedChanges, apiChangelog } from '../app/utils/apiChangelog.ts'
 import {
+  apiExampleAnswer,
+  type ApiExampleResponses,
   apiExampleFilms,
   apiExamples,
   apiSnippet,
@@ -185,6 +187,70 @@ test('examples skip films without TMDB id and the film example without films', (
       path: '/api/v1/movies/tmdb-film-12/showtimes?city=lille&date=2026-12-27',
     },
   ])
+})
+
+test('an example explains VOF only when it shows it', () => {
+  const notes = (original_language: string) => {
+    const movie: ApiExampleResponses['film']['movie'] = {
+      slug: 'film-1',
+      title: 'Film',
+      original_language,
+      runtime_minutes: 100,
+      updated_at: '2026-12-30T08:00:00Z',
+      poster_url: null,
+      tmdb_id: null,
+      imdb_id: null,
+      metacritic_id: null,
+      senscritique_id: null,
+      overview: null,
+      release_date: null,
+      french_release_date: null,
+      genres: [],
+    }
+    return apiExampleAnswer('film', {
+      discovery: { window: null, cities: [] },
+      release_status: 'showing',
+      movie,
+      backdrop_url: null,
+      date: '2026-12-30',
+      currently_screened: true,
+      available_dates: ['2026-12-30'],
+      theaters: [
+        {
+          provider: 'ugc',
+          id: 'ugc-1',
+          slug: 'ugc-1',
+          name: 'Cinéma',
+          city: 'Lille',
+          city_slug: 'lille',
+          showtimes: [
+            {
+              provider: 'ugc',
+              id: 'ugc-seance-1',
+              movie,
+              start_time: '2026-12-30T18:00:00Z',
+              end_time: '2026-12-30T18:00:00Z',
+              estimated_end_time: '2026-12-30T20:00:00Z',
+              estimated_end_ads_minutes: 15,
+              language: 'VF',
+              format: '2D',
+              room: '1',
+              booking_url: null,
+              movie_url: null,
+            },
+          ],
+        },
+      ],
+      catalog_revision: 'schedule:1',
+      available_languages: ['VF'],
+      available_formats: ['2D'],
+      pagination: null,
+    }).notes
+  }
+  const [version, end] = notes('fr')
+  assert.match(version ?? '', /`original_language` à `fr`/)
+  assert.match(end ?? '', /`estimated_end_time`/)
+  assert.deepEqual(notes('en'), [end])
 })
 
 test('each language asks for the same address', () => {

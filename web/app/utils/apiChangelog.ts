@@ -6,6 +6,7 @@ export const apiChangelog = [
   {
     date: '2026-12-30',
     changes: [
+      '`city` accepté par `/movies` : les films à l’affiche d’une ville.',
       '`tmdb_id` ajouté au film de chaque séance et du programme d’une ville.',
       '`accepted_passes` est toujours une liste dans `/timeline`, vide si aucune carte n’est connue.',
       '`french_release_date` ajouté au programme d’une ville.',

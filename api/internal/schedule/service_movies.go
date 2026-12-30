@@ -109,8 +109,15 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return MovieCatalog{}, invalid("Le paramètre include_ended est incompatible avec currently_screened=true.")
 	}
 	var selectedTheaters []int
-	if query.TheaterIDs != nil && query.Near != nil {
-		return MovieCatalog{}, invalid("Les paramètres theaters et near sont mutuellement exclusifs.")
+	city := strings.TrimSpace(query.City)
+	if exclusiveScopes(city, query.TheaterIDs, query.Near) {
+		return MovieCatalog{}, invalid(exclusiveScopesMessage)
+	}
+	if city != "" {
+		if _, found := view.cityBucket(city); !found {
+			return MovieCatalog{}, invalid("Le paramètre city ne correspond à aucune ville connue. Les slugs sont donnés par /api/v1/cities.")
+		}
+		selectedTheaters = view.positionsForCities([]string{city})
 	}
 	if query.Near != nil {
 		selectedTheaters, _, err = view.nearbyTheaters(*query.Near)
@@ -132,7 +139,7 @@ func (s *Service) Movies(query MovieCatalogQuery) (MovieCatalog, error) {
 		return result, nil
 	}
 	search := moviesearch.Compile(query.Search)
-	grouped := groupCatalogMovies(view, selectedTheaters, query.TheaterIDs != nil || query.Near != nil, search, now, query.IncludeEnded && query.Special == "", dateWindow, query.Special, screeningEnd, week)
+	grouped := groupCatalogMovies(view, selectedTheaters, city != "" || query.TheaterIDs != nil || query.Near != nil, search, now, query.IncludeEnded && query.Special == "", dateWindow, query.Special, screeningEnd, week)
 	grouped = excludeSpecialScreenings(grouped, query.ExcludedScreenings)
 	grouped = filterCatalogMoviesByTMDBID(grouped, tmdbIDs)
 	if !query.OmitGenreFacet {
