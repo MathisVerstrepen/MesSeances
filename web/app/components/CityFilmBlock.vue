@@ -4,6 +4,8 @@ import { compactRuntime } from '~/utils/cityProgramme'
 import { sessionLabel } from '~/utils/nonFilm'
 
 // A film of a small city on one day: the film on the left, every session on the right.
+// Reader modes drop a <div> made mostly of links and any class holding « extra »:
+// the blocks around the title are not <div>, and its weight is a number.
 const props = defineProps<{
   film: CityProgrammeMovie
   theaters: ReadonlyMap<string, CityProgrammeTheater>
@@ -31,7 +33,7 @@ const kind = computed(() =>
   <li
     class="grid sm:grid-cols-[240px_minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)]"
   >
-    <div
+    <section
       class="flex items-center gap-3.5 bg-ink shadow-[inset_0_-1px_0_rgba(255,255,255,0.25)] px-3.5 py-[11px] text-white sm:px-[18px] sm:py-3.5"
     >
       <div
@@ -51,9 +53,9 @@ const kind = computed(() =>
         <WatchedBadge :slug="film.movie.slug" />
         <PosterScore :slug="film.movie.slug" small />
       </div>
-      <div class="min-w-0">
+      <header class="min-w-0">
         <h2
-          class="text-base leading-tight font-extrabold break-words sm:text-[17px]"
+          class="text-base leading-tight font-[800] break-words sm:text-[17px]"
         >
           <NuxtLink
             :to="filmHref"
@@ -70,8 +72,8 @@ const kind = computed(() =>
           {{ kind }}
         </p>
         <p class="mt-1.5 text-xs font-semibold text-white/85">{{ facts }}</p>
-      </div>
-    </div>
+      </header>
+    </section>
     <CityFilmTheaters
       class="self-center"
       :film="film"
