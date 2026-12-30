@@ -122,6 +122,50 @@ const userAgent = 'User-Agent: MonSite/1.0 (+https://monsite.fr)'
       <div
         class="mx-auto max-w-[1440px] divide-y-2 divide-ink px-4 sm:px-6 lg:px-10"
       >
+        <!-- The data.gouv.fr listing links to #couverture and #conditions. -->
+        <section
+          id="couverture"
+          class="developer-section"
+          aria-labelledby="coverage-heading"
+        >
+          <h2 id="coverage-heading" class="developer-heading">
+            Ce que couvre l’API
+          </h2>
+          <ul class="developer-rules min-w-0">
+            <li>
+              <h3>Les cinémas de France métropolitaine</h3>
+              <p>
+                Les grandes chaînes et la plupart des cinémas indépendants. Il
+                en manque encore, surtout de petites salles : la liste à jour
+                est dans <code>/cities</code>.
+              </p>
+            </li>
+            <li>
+              <h3>Les séances à venir</h3>
+              <p>
+                Avec la langue, le format et le lien de réservation quand le
+                cinéma les publie. Ni tarifs, ni places restantes.
+              </p>
+            </li>
+            <li>
+              <h3>Trois mises à jour par jour</h3>
+              <p>
+                Les programmes sont relus la nuit, le matin et l’après-midi. Une
+                séance ajoutée ou annulée entre deux passages apparaît au
+                suivant : le site du cinéma fait foi.
+              </p>
+            </li>
+            <li>
+              <h3>Pour quels usages</h3>
+              <p>
+                Afficher les séances d’une ville ou d’un cinéma sur un site,
+                indiquer où voir un film, ou trouver une séance qui tient dans
+                un créneau.
+              </p>
+            </li>
+          </ul>
+        </section>
+
         <section
           id="conditions"
           class="developer-section"

@@ -300,3 +300,12 @@ test('the developer page is cached and in the sitemap', async () => {
   )
   assert.ok(sitemap.includes('/developpeurs'))
 })
+
+test('the anchors used by the data.gouv.fr listing stay on the page', async () => {
+  const page = await readFile(
+    new URL('../app/pages/developpeurs.vue', import.meta.url),
+    'utf8',
+  )
+  for (const id of ['couverture', 'conditions'])
+    assert.ok(page.includes(`id="${id}"`), id)
+})
