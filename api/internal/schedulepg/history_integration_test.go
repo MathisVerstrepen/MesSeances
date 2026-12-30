@@ -550,6 +550,7 @@ func TestHistoryBudgetsIntegration(t *testing.T) {
 	}
 	<-entered
 	<-entered
+	s.historyReads.wait = 0 // admission_test.go covers the wait.
 	if _, err := s.HistoryStatistics(t.Context(), schedule.StatisticsQuery{}); !errors.Is(err, schedule.ErrHistoryBusy) {
 		t.Fatal("statistics admission", err)
 	}
@@ -559,7 +560,17 @@ func TestHistoryBudgetsIntegration(t *testing.T) {
 	if _, err := s.BackgroundHistoryStatistics(t.Context(), schedule.StatisticsQuery{}); !errors.Is(err, schedule.ErrHistoryBusy) {
 		t.Fatal("shared cache admission", err)
 	}
+	s.historyReads.wait = historyWait
+	waited := make(chan error, 1)
+	go func() {
+		_, err := s.HistoryOptions(t.Context(), schedule.HistoryOptionsQuery{Kind: "city"})
+		waited <- err
+	}()
+	time.Sleep(50 * time.Millisecond)
 	close(release)
+	if err := <-waited; errors.Is(err, schedule.ErrHistoryBusy) {
+		t.Fatal("waiting read refused", err)
+	}
 	for range 2 {
 		if err := <-done; err != nil {
 			t.Fatal(err)

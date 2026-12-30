@@ -17,15 +17,21 @@ const snapshotWriterLockID int64 = 6211428337968315
 
 type Store struct {
 	pool            *pgxpool.Pool
-	historyCalls    atomic.Int32
-	activityCalls   atomic.Int32
+	historyReads    admission
+	activityReads   admission
 	historyVerified atomic.Pointer[historyVerified]
 }
 
 var _ schedule.SnapshotReader = (*Store)(nil)
 var _ schedule.SnapshotWriter = (*Store)(nil)
 
-func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func NewStore(pool *pgxpool.Pool) *Store {
+	return &Store{
+		pool:          pool,
+		historyReads:  newAdmission(maxHistoryCalls, historyWait),
+		activityReads: newAdmission(maxActivityCalls, 0),
+	}
+}
 
 func (s *Store) CurrentRevision(ctx context.Context) (schedule.SnapshotRevision, error) {
 	return readSnapshotRevision(ctx, s.pool)
