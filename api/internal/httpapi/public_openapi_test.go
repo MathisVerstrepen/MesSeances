@@ -252,6 +252,29 @@ func TestPublicOpenAPIReferencesResolve(t *testing.T) {
 	}
 }
 
+// The developer page and generated clients show these descriptions, and the
+// operation identifiers mean nothing to their readers.
+func TestPublicOpenAPIDescribesEveryField(t *testing.T) {
+	document := loadPublicOpenAPI(t)
+	components, _ := document["components"].(map[string]any)
+	schemas, _ := components["schemas"].(map[string]any)
+	for name, rawSchema := range schemas {
+		schema, _ := rawSchema.(map[string]any)
+		properties, _ := schema["properties"].(map[string]any)
+		for field, rawProperty := range properties {
+			property, _ := rawProperty.(map[string]any)
+			if text, _ := property["description"].(string); strings.TrimSpace(text) == "" {
+				t.Errorf("%s.%s: missing description", name, field)
+			}
+		}
+	}
+	for id := range publicOpenAPIResponseTypes {
+		if strings.Contains(string(publicOpenAPISpec), "`"+id+"`") {
+			t.Errorf("a description names the operation %q instead of its path", id)
+		}
+	}
+}
+
 type goJSONField struct {
 	name      string
 	typ       reflect.Type

@@ -330,7 +330,7 @@ func TestMetacriticMovieWireContract(t *testing.T) {
 					case map[string]any:
 						if _, movie := node["runtime_minutes"]; movie {
 							value, present := node["metacritic_id"]
-							if _, catalog := node["tmdb_id"]; catalog {
+							if _, catalog := node["imdb_id"]; catalog {
 								catalogCount++
 								want := any(nil)
 								if node["tmdb_id"] == float64(42) && id != "" {

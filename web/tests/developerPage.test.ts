@@ -65,7 +65,19 @@ const document: OpenApiDocument = {
       },
     },
     schemas: {
-      Theater: { type: 'object', properties: { id: {}, name: {} } },
+      Theater: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Pour `theaters`.' },
+          latitude: { type: ['number', 'null'] },
+          updated_at: { type: 'string', format: 'date-time' },
+          dates: { type: 'array', items: { type: 'string' } },
+          image: {
+            oneOf: [{ $ref: '#/components/schemas/Image' }, { type: 'null' }],
+          },
+        },
+      },
+      Image: { type: 'object', properties: {} },
     },
   },
 }
@@ -100,7 +112,21 @@ test('the reference keeps the public routes, grouped and resolved', () => {
       },
     ],
     list: true,
-    fields: ['id', 'name'],
+    fields: [
+      {
+        name: 'id',
+        type: 'texte',
+        description: [
+          { text: 'Pour ', code: false },
+          { text: 'theaters', code: true },
+          { text: '.', code: false },
+        ],
+      },
+      { name: 'latitude', type: 'nombre ou null', description: [] },
+      { name: 'updated_at', type: 'date et heure', description: [] },
+      { name: 'dates', type: 'liste', description: [] },
+      { name: 'image', type: 'objet ou null', description: [] },
+    ],
   })
 })
 

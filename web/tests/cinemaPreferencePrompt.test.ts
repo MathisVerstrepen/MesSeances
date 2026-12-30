@@ -186,6 +186,7 @@ test('prompt waits for presence and storage, suppresses saved/inactive/private/e
   assert.equal(h.page.visible.value, true)
   for (const path of [
     '/cinemas',
+    '/developpeurs',
     '/articles',
     '/articles/imax',
     '/guides',

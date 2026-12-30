@@ -127,7 +127,7 @@ paths:
       description: |
         Films programmés dans une ville sur une ou plusieurs journées, avec leurs cinémas et leurs séances.
 
-        Sur plusieurs journées, ou dans une ville dense (`compact` à `true` : au moins cinq cinémas, ou dix classiques dans la semaine), les films aux séances trop nombreuses sont seulement comptés (`detailed` à `false`). Demandez leurs séances une journée à la fois avec `movie`.
+        Sur plusieurs journées, ou dans une ville dense (`compact` à `true` : au moins cinq cinémas, ou dix classiques dans la semaine), les films aux séances trop nombreuses sont seulement comptés (`detailed` à `false`). Demandez leurs séances une journée à la fois avec `movie`, ou celles de tous les films d'une journée avec `/timeline` et les identifiants des cinémas.
       tags: [Séances]
       parameters:
         - $ref: "#/components/parameters/CitySlugPath"
@@ -171,7 +171,7 @@ paths:
           example: "22:00"
         - name: exclude_types
           in: query
-          description: Types de séances à retirer, séparés par des virgules.
+          description: "Types de séances à retirer, séparés par des virgules : `activity` (jeu, atelier, visite…), `talk` (conférence, rencontre), `stage` (spectacle sur place), `film_lecture` (ciné-conférence) et `surprise` (film surprise)."
           schema:
             type: string
           example: activity,talk
@@ -219,7 +219,7 @@ paths:
       parameters:
         - name: city
           in: query
-          description: Slug de ville (voir `listCities`). Exclusif avec `near`.
+          description: Slug de ville, donné par `/cities`. Exclusif avec `near`.
           schema:
             type: string
           example: agen
@@ -265,7 +265,7 @@ paths:
             type: string
         - name: date
           in: query
-          description: Date de séance à l'heure de Paris. Aujourd'hui si absente.
+          description: Date de séance à l'heure de Paris. Si absente, la première journée programmée du cinéma ; le champ `date` de la réponse indique le jour retenu.
           schema:
             type: string
             format: date
@@ -462,7 +462,7 @@ paths:
     get:
       operationId: getMovie
       summary: Fiche d'un film
-      description: Titre, affiche, synopsis, réalisateurs et dates de séance d'un film, sans ses séances (voir `getMovieShowtimes`).
+      description: Titre, affiche, synopsis, réalisateurs et dates de séance d'un film, sans ses séances, que donne `/movies/{slug}/showtimes`.
       tags: [Films]
       parameters:
         - name: slug
@@ -629,14 +629,14 @@ components:
     Theaters:
       name: theaters
       in: query
-      description: "Identifiants de cinémas (`id`) séparés par des virgules. Exclusif avec `city` et `near`. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` (en-tête `X-Unknown-Theaters` pour `/api/v1/search/slot`) ; la requête n'échoue que si aucun n'est connu."
+      description: "Identifiants de cinémas (`id`) séparés par des virgules. Exclusif avec `near`, et avec `city` sur les routes qui l'acceptent. Un identifiant absent du catalogue est ignoré et signalé dans `unknown_theaters` (en-tête `X-Unknown-Theaters` pour `/api/v1/search/slot`) ; la requête n'échoue que si aucun n'est connu."
       schema:
         type: string
       example: cgr-P0867,ticketingcine-EMS0204
     Near:
       name: near
       in: query
-      description: "Point au format `latitude,longitude`, en degrés décimaux : ne garde que les cinémas à moins de `radius_km` à vol d'oiseau. Exclusif avec `city` et `theaters`. Les rares cinémas sans position connue (`latitude` à `null`) n'y figurent jamais. Si le point vient d'un de vos utilisateurs, arrondissez-le à deux ou trois décimales."
+      description: "Point au format `latitude,longitude`, en degrés décimaux : ne garde que les cinémas à moins de `radius_km` à vol d'oiseau. Ne se combine pas avec `city` ni `theaters`, sur les routes qui les acceptent. Les rares cinémas sans position connue (`latitude` à `null`) n'y figurent jamais. Si le point vient d'un de vos utilisateurs, arrondissez-le à deux ou trois décimales."
       schema:
         type: string
       example: "48.857,2.352"
@@ -660,7 +660,7 @@ components:
     Language:
       name: language
       in: query
-      description: "`ORIGINAL` regroupe VOF et VOSTFR."
+      description: "`ORIGINAL` regroupe `VOF`, `VOSTFR` et `VO`. `VOF` garde les films français : leurs séances portent `VF` dans la réponse. `VF` comprend `VF_SME` et `VFSTF`."
       schema:
         type: string
         enum: [ALL, ORIGINAL, VOF, VOSTFR, VF, VO, VF_SME, VFSTF]
@@ -712,6 +712,7 @@ components:
       required: [error]
       properties:
         error:
+          description: Détail de l'erreur.
           $ref: "#/components/schemas/ErrorDetail"
     ErrorDetail:
       type: object
@@ -719,6 +720,7 @@ components:
       properties:
         code:
           type: string
+          description: Code stable de l'erreur, à tester dans votre programme.
           example: invalid_query
         message:
           type: string
@@ -729,8 +731,10 @@ components:
       properties:
         name:
           type: string
+          description: Nom de la ville.
         slug:
           type: string
+          description: Slug de la ville, à passer dans `city`.
     CityTheater:
       type: object
       required: [provider, id, slug, name]
@@ -743,18 +747,23 @@ components:
           description: Identifiant à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
     CityInventoryItem:
       type: object
       required: [name, slug, theaters]
       properties:
         name:
           type: string
+          description: Nom de la ville.
         slug:
           type: string
+          description: Slug de la ville, à passer dans `city`.
         theaters:
           type: array
+          description: Cinémas de la ville.
           items:
             $ref: "#/components/schemas/CityTheater"
     CityInventory:
@@ -764,8 +773,10 @@ components:
         generated_at:
           type: string
           format: date-time
+          description: Date de la dernière mise à jour des horaires.
         items:
           type: array
+          description: Villes, avec leurs cinémas.
           items:
             $ref: "#/components/schemas/CityInventoryItem"
     DiscoveryWindow:
@@ -776,31 +787,39 @@ components:
         from:
           type: string
           format: date
+          description: Première journée.
         through:
           type: string
           format: date
+          description: Dernière journée, incluse.
         timezone:
           type: string
+          description: Fuseau horaire des dates, `Europe/Paris`.
     CityTheaterProgramme:
       type: object
       required: [id, movie_count, showtime_count]
       properties:
         id:
           type: string
+          description: Identifiant du cinéma.
         movie_count:
           type: integer
+          description: Nombre de films programmés sur la période.
         showtime_count:
           type: integer
+          description: Nombre de séances sur la période.
     CityDiscovery:
       type: object
       required: [window, theaters]
       properties:
         window:
+          description: Période comptée, `null` si aucun programme complet n'est disponible.
           oneOf:
             - $ref: "#/components/schemas/DiscoveryWindow"
             - type: "null"
         theaters:
           type: array
+          description: Films et séances de chaque cinéma sur la période.
           items:
             $ref: "#/components/schemas/CityTheaterProgramme"
     CityDetail:
@@ -808,18 +827,23 @@ components:
       required: [discovery, generated_at, city, theaters, movies]
       properties:
         discovery:
+          description: Activité des cinémas de la ville sur les sept prochains jours.
           $ref: "#/components/schemas/CityDiscovery"
         generated_at:
           type: string
           format: date-time
+          description: Date de la dernière mise à jour des horaires.
         city:
+          description: Ville demandée.
           $ref: "#/components/schemas/City"
         theaters:
           type: array
+          description: Cinémas de la ville.
           items:
             $ref: "#/components/schemas/Theater"
         movies:
           type: array
+          description: Films programmés dans la ville.
           items:
             $ref: "#/components/schemas/MovieCatalogItem"
     CityProgramme:
@@ -829,19 +853,24 @@ components:
         generated_at:
           type: string
           format: date-time
+          description: Date de la dernière mise à jour des horaires.
         city:
+          description: Ville demandée.
           $ref: "#/components/schemas/City"
         available_dates:
           type: array
+          description: Journées avec au moins une séance dans la ville, à partir d'aujourd'hui.
           items:
             type: string
             format: date
         from:
           type: string
           format: date
+          description: Première journée de la période renvoyée.
         through:
           type: string
           format: date
+          description: Dernière journée de la période, incluse.
         compact:
           type: boolean
           description: Ville dense, dont les films aux séances trop nombreuses sont seulement comptés.
@@ -857,9 +886,11 @@ components:
           items:
             $ref: "#/components/schemas/CityProgrammeTheater"
         selections:
+          description: Nombre de films de chaque sélection, avec les autres filtres.
           $ref: "#/components/schemas/CityProgrammeSelections"
         showtime_count:
           type: integer
+          description: Séances retenues, tous films confondus, au-delà de `limit`.
         theater_count:
           type: integer
           description: Cinémas ayant une séance retenue.
@@ -873,6 +904,7 @@ components:
             $ref: "#/components/schemas/CityProgrammeCycle"
         items:
           type: array
+          description: Films retenus, dans l'ordre de `sort`, avec leurs cinémas et leurs séances.
           items:
             $ref: "#/components/schemas/CityProgrammeMovie"
         other_movies:
@@ -886,18 +918,25 @@ components:
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         address:
           type: string
+          description: Adresse du cinéma, telle que sa source la publie.
         postal_code:
           type: string
+          description: Code postal.
         city:
           type: string
+          description: Ville du cinéma.
         showtime_count:
           type: integer
           description: Séances de la période, sans tenir compte du filtre `theaters`.
@@ -908,20 +947,26 @@ components:
       properties:
         all:
           type: integer
+          description: Tous les films.
         new:
           type: integer
+          description: Films sortis récemment en France.
         classics:
           type: integer
+          description: Classiques.
     CityProgrammeCycle:
       type: object
       required: [director, movie_count, theater_ids]
       properties:
         director:
+          description: Réalisateur du cycle.
           $ref: "#/components/schemas/Director"
         movie_count:
           type: integer
+          description: Nombre de films du cycle.
         theater_ids:
           type: array
+          description: Identifiants des cinémas qui programment ces films.
           items:
             type: string
     CityProgrammeMovie:
@@ -929,18 +974,23 @@ components:
       required: [movie, poster_url, backdrop_url, release_date, directors, cycle_director_id, showtime_count, first_start_time, last_start_time, days, detailed, theaters]
       properties:
         movie:
+          description: Film.
           $ref: "#/components/schemas/Movie"
         poster_url:
           type: [string, "null"]
           format: uri
+          description: Affiche du film, `null` si elle est inconnue.
         backdrop_url:
           type: [string, "null"]
           format: uri
+          description: Image de fond du film, `null` si elle est inconnue.
         release_date:
           type: [string, "null"]
           format: date
+          description: Première sortie connue du film, tous pays confondus. La date française, `french_release_date`, est dans `/movies/{slug}`.
         directors:
           type: array
+          description: Réalisateurs, liste vide s'ils sont inconnus.
           items:
             $ref: "#/components/schemas/Director"
         advance_screening:
@@ -951,14 +1001,18 @@ components:
           description: Réalisateur du cycle où le film est rangé, avec `sort=cycles`.
         showtime_count:
           type: integer
+          description: Séances retenues sur la période, même quand `detailed` est à `false`.
         first_start_time:
           type: string
           format: date-time
+          description: Début de la première séance retenue, en UTC.
         last_start_time:
           type: string
           format: date-time
+          description: Début de la dernière séance retenue, en UTC.
         days:
           type: array
+          description: Nombre de séances par journée.
           items:
             $ref: "#/components/schemas/CityProgrammeDay"
         detailed:
@@ -966,6 +1020,7 @@ components:
           description: Les cinémas portent toutes les séances de la période. Sinon, `showtimes` est vide.
         theaters:
           type: array
+          description: Cinémas qui programment le film, avec leurs séances si `detailed` est à `true`.
           items:
             $ref: "#/components/schemas/CityProgrammeMovieTheater"
     CityProgrammeDay:
@@ -975,22 +1030,27 @@ components:
         date:
           type: string
           format: date
+          description: Journée de cinéma.
         showtime_count:
           type: integer
+          description: Séances retenues ce jour-là.
     CityProgrammeMovieTheater:
       type: object
       required: [id, showtime_count, movie_url, showtimes]
       properties:
         id:
           type: string
+          description: Identifiant du cinéma, détaillé dans `theaters` à la racine de la réponse.
         showtime_count:
           type: integer
+          description: Séances du film dans ce cinéma sur la période.
         movie_url:
           type: [string, "null"]
           format: uri
           description: Page du film sur le site de l'exploitant de ce cinéma, ou `null` si elle est inconnue.
         showtimes:
           type: array
+          description: Séances, liste vide si `detailed` est à `false`.
           items:
             $ref: "#/components/schemas/CityProgrammeShowtime"
     CityProgrammeShowtime:
@@ -1003,32 +1063,38 @@ components:
           description: "Journée de cinéma : une séance de 00h30 appartient à la veille."
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant de la séance.
         start_time:
           type: string
           format: date-time
+          description: Début affiché de la séance, publicité comprise, en UTC.
         end_time:
           type: string
           format: date-time
-          description: Fin publiée par l'exploitant ; égale à `start_time` si inconnue.
+          description: Fin publiée par l'exploitant ; égale à `start_time` si inconnue. Lisez alors `estimated_end_time`.
         estimated_end_time:
           type: [string, "null"]
           format: date-time
-          description: Fin estimée à partir de la durée du film et de la publicité.
+          description: Fin estimée à partir de la durée du film et de la publicité, donnée seulement quand l'exploitant ne publie pas la fin. `null` sinon, ou si la durée du film est inconnue.
         estimated_end_ads_minutes:
           type: [integer, "null"]
+          description: Minutes de publicité comptées dans `estimated_end_time`, `null` sans estimation.
         language:
           type: string
-          description: "`VF`, `VO`, `VOSTFR`, `VF_SME`, `VFSTF`, ou vide si inconnue."
+          description: "`VF`, `VO`, `VOSTFR`, `VF_SME`, `VFSTF`, ou vide si inconnue. `VOF` n'est qu'un filtre : un film français porte `VF`, et se reconnaît à `original_language` égal à `fr`."
         format:
           type: string
           description: "`2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, `INFINITY_VISION`…"
         room:
           type: string
+          description: Salle, telle que l'exploitant la nomme. Vide si inconnue.
         booking_url:
           type: [string, "null"]
           format: uri
+          description: Page de réservation de la séance sur le site de l'exploitant. `null` ou vide si le cinéma n'en donne pas.
         advance_screening:
           type: boolean
           description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
@@ -1044,14 +1110,18 @@ components:
       properties:
         slug:
           type: string
+          description: Slug du film, pour `/movies/{slug}`.
         title:
           type: string
+          description: Titre français.
         poster_url:
           type: [string, "null"]
           format: uri
+          description: Affiche du film, `null` si elle est inconnue.
         next_date:
           type: string
           format: date
+          description: Prochaine journée avec une séance.
     PublicImage:
       type: object
       required: [url, width, height]
@@ -1059,10 +1129,13 @@ components:
         url:
           type: string
           format: uri
+          description: Adresse de la photo, relative à `https://messeances.fr`.
         width:
           type: integer
+          description: Largeur en pixels.
         height:
           type: integer
+          description: Hauteur en pixels.
         focus:
           description: |
             Point de cadrage de la photo, absent s'il n'a pas été choisi. Il s'utilise comme `object-position` en CSS : le point reste à la même position relative dans le cadre affiché.
@@ -1083,22 +1156,31 @@ components:
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         address:
           type: string
+          description: Adresse du cinéma, telle que sa source la publie.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         postal_code:
           type: string
+          description: Code postal.
         available_dates:
           type: array
+          description: Journées avec au moins une séance.
           items:
             type: string
             format: date
@@ -1113,30 +1195,41 @@ components:
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         address:
           type: string
+          description: Adresse du cinéma, telle que sa source la publie.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         postal_code:
           type: string
+          description: Code postal.
         available_dates:
           type: array
+          description: Journées avec au moins une séance.
           items:
             type: string
             format: date
         accepted_passes:
           type: array
+          description: Cartes et abonnements acceptés, par exemple `UGC_ILLIMITE`. Liste vide si aucun n'est connu.
           items:
             type: string
         image:
+          description: Photo du cinéma, `null` s'il n'en a pas.
           oneOf:
             - $ref: "#/components/schemas/PublicImage"
             - type: "null"
@@ -1162,63 +1255,85 @@ components:
             type: string
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         address:
           type: string
+          description: Adresse du cinéma, telle que sa source la publie.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         postal_code:
           type: string
+          description: Code postal.
         available_dates:
           type: array
+          description: Journées avec au moins une séance.
           items:
             type: string
             format: date
         available_formats:
           type: array
+          description: "Formats des séances programmées : `2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, `INFINITY_VISION`…"
           items:
             type: string
         accepted_passes:
           type: array
+          description: Cartes et abonnements acceptés, par exemple `UGC_ILLIMITE`. Liste vide si aucun n'est connu.
           items:
             type: string
         latitude:
           type: [number, "null"]
+          description: Latitude en degrés décimaux, `null` si la position est inconnue.
         longitude:
           type: [number, "null"]
+          description: Longitude en degrés décimaux, `null` si la position est inconnue.
         premium:
+          description: Salles Premium du cinéma. Absent s'il n'en a pas ou si son site ne l'indique pas.
           $ref: "#/components/schemas/PremiumRooms"
         distance_km:
           type: number
           description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
         image:
+          description: Photo du cinéma, absente s'il n'en a pas.
           $ref: "#/components/schemas/PublicImage"
     Movie:
       type: object
-      required: [original_title, original_language, slug, title, runtime_minutes, updated_at]
+      required: [original_title, original_language, slug, title, runtime_minutes, tmdb_id, updated_at]
       properties:
         original_title:
           type: [string, "null"]
+          description: Titre original, `null` si le film n'est pas identifié sur TMDB.
         original_language:
           type: [string, "null"]
           description: Code ISO 639-1 de la langue originale.
         slug:
           type: string
+          description: Slug du film, pour `/movies/{slug}`.
         title:
           type: string
+          description: Titre français.
         runtime_minutes:
           type: integer
           description: Durée en minutes, 0 si inconnue.
+        tmdb_id:
+          type: [integer, "null"]
+          description: Identifiant du film sur TMDB, `null` si le film n'est pas identifié.
         updated_at:
           type: string
           format: date-time
+          description: Dernière modification de la fiche du film.
         non_film:
           description: Présent quand la séance est une activité (jeu, atelier, visite…), une conférence ou un spectacle sur place, et non une projection.
           $ref: "#/components/schemas/NonFilm"
@@ -1239,30 +1354,40 @@ components:
         url:
           type: string
           format: uri
+          description: Adresse de la bande-annonce.
         source:
           type: string
+          description: Origine de la bande-annonce, par exemple `tmdb`.
         language:
           type: [string, "null"]
+          description: Langue de la bande-annonce, `null` si elle est inconnue.
     MovieCatalogItem:
       type: object
       required: [original_title, original_language, french_release_date, slug, title, runtime_minutes, updated_at, poster_url, tmdb_id, imdb_id, metacritic_id, senscritique_id, trailer, trailer_vf_youtube_key, trailer_vo_youtube_key, overview, release_date, genres, live_show, non_film, special_screening]
       properties:
         original_title:
           type: [string, "null"]
+          description: Titre original, `null` si le film n'est pas identifié sur TMDB.
         original_language:
           type: [string, "null"]
+          description: Code ISO 639-1 de la langue originale, `null` si elle est inconnue.
         french_release_date:
           type: [string, "null"]
           format: date
+          description: Sortie en salle en France selon TMDB, `null` si elle est inconnue. C'est la date à afficher à un public français.
         slug:
           type: string
+          description: Slug du film, pour `/movies/{slug}`.
         title:
           type: string
+          description: Titre français.
         runtime_minutes:
           type: integer
+          description: Durée en minutes, 0 si inconnue.
         updated_at:
           type: string
           format: date-time
+          description: Dernière modification de la fiche du film.
         showtime_count:
           type: integer
           description: Nombre de séances programmées.
@@ -1278,29 +1403,37 @@ components:
         poster_url:
           type: [string, "null"]
           format: uri
+          description: Affiche du film, `null` si elle est inconnue.
         tmdb_id:
           type: [integer, "null"]
+          description: Identifiant du film sur TMDB, `null` si le film n'est pas identifié.
         imdb_id:
           type: [string, "null"]
+          description: Identifiant du film sur IMDb, par exemple `tt21357150`.
         metacritic_id:
           type: [string, "null"]
+          description: Chemin de la fiche sur Metacritic, par exemple `movie/avengers-doomsday`.
         senscritique_id:
           type: [integer, "null"]
           description: Identifiant de la fiche `https://www.senscritique.com/film/-/{id}`, ou `null` si elle est inconnue.
         trailer:
+          description: Bande-annonce à proposer, en français de préférence. `null` s'il n'y en a pas.
           oneOf:
             - $ref: "#/components/schemas/Trailer"
             - type: "null"
         trailer_vf_youtube_key:
           type: [string, "null"]
+          description: Identifiant YouTube de la bande-annonce en français.
         trailer_vo_youtube_key:
           type: [string, "null"]
+          description: Identifiant YouTube de la bande-annonce en version originale.
         overview:
           type: [string, "null"]
           description: Synopsis en français.
         release_date:
           type: [string, "null"]
           format: date
+          description: "Première sortie connue du film, tous pays confondus : elle précède parfois `french_release_date`."
         genres:
           type: array
           description: Genres sous leur libellé commun à tous les cinémas (`Famille` pour `Familial`), le même que dans `available_genres`. Une séance sans film (`non_film`) garde ceux de sa source.
@@ -1349,6 +1482,7 @@ components:
       properties:
         kind:
           type: string
+          description: "Genre du spectacle : opéra, ballet, théâtre, concert ou autre spectacle."
           enum: [opera, ballet, theatre, concert, show]
         institution:
           type: [string, "null"]
@@ -1361,8 +1495,10 @@ components:
         id:
           type: integer
           format: int64
+          description: Identifiant TMDB de la personne, à passer dans `directors`.
         name:
           type: string
+          description: Nom du réalisateur.
     MovieCatalogDirector:
       type: object
       required: [id, name, movie_count]
@@ -1370,8 +1506,10 @@ components:
         id:
           type: integer
           format: int64
+          description: Identifiant TMDB de la personne, à passer dans `directors`.
         name:
           type: string
+          description: Nom du réalisateur.
         movie_count:
           type: integer
           description: Nombre de films avec séances du résultat filtré (hors filtre réalisateur ; les films sans séance inclus par `include_ended` ne comptent pas) ; 0 pour un réalisateur sélectionné sans film correspondant.
@@ -1382,16 +1520,21 @@ components:
         as_of:
           type: string
           format: date-time
+          description: "Moment du calcul : les séances déjà commencées ne comptent plus dans les séances restantes."
         timezone:
           type: string
+          description: Fuseau horaire des dates, `Europe/Paris`.
         from:
           type: string
           format: date
+          description: Première journée.
         through:
           type: string
           format: date
+          description: Dernière journée, incluse.
         day_count:
           type: integer
+          description: Nombre de journées de la période.
         week_from:
           type: string
           format: date
@@ -1403,27 +1546,36 @@ components:
         generated_at:
           type: string
           format: date-time
+          description: Date de la dernière mise à jour des horaires.
         catalog_revision:
           type: string
+          description: Version des données. Elle change quand les horaires ou les fiches des films changent.
         items:
           type: array
+          description: Films de la page.
           items:
             $ref: "#/components/schemas/MovieCatalogItem"
         available_genres:
           type: array
+          description: Genres à proposer dans `genres`. Vide si `facets` ne les demande pas.
           items:
             type: string
         available_directors:
           type: array
+          description: "Réalisateurs à proposer dans `directors`. C'est la plus grosse part de la réponse : `facets=none` la retire."
           items:
             $ref: "#/components/schemas/MovieCatalogDirector"
         page:
           type: integer
+          description: Page renvoyée, à partir de 1.
         page_size:
           type: integer
+          description: Nombre maximal de films par page.
         total:
           type: integer
+          description: Nombre total de films, toutes pages confondues.
         screening_window:
+          description: Périodes des compteurs de séances, présent avec `screening_summary=true`.
           $ref: "#/components/schemas/MovieScreeningWindow"
         unknown_theaters:
           type: array
@@ -1437,9 +1589,11 @@ components:
         from:
           type: string
           format: date
+          description: Première date de sortie retenue.
         through:
           type: string
           format: date
+          description: Dernière date de sortie retenue, incluse.
     UpcomingMovies:
       type: object
       required: [generated_at, catalog_revision, timezone, window, view, year, month, available_years, available_months, items, page, total, total_weeks, total_pages]
@@ -1447,74 +1601,95 @@ components:
         generated_at:
           type: string
           format: date-time
+          description: Date de la dernière mise à jour des sorties.
         catalog_revision:
           type: string
+          description: Version des données. Elle change quand les horaires ou les fiches des films changent.
         timezone:
           type: string
+          description: Fuseau horaire des dates, `Europe/Paris`.
         window:
+          description: Dates de sortie couvertes, `null` avec `view=history`.
           oneOf:
             - $ref: "#/components/schemas/UpcomingWindow"
             - type: "null"
         view:
           type: string
+          description: Vue renvoyée, `upcoming` ou `history`.
         year:
           type: [integer, "null"]
+          description: Année renvoyée avec `view=history`, `null` sinon.
         month:
           type: [integer, "null"]
+          description: Mois demandé avec `view=history`, `null` sinon.
         available_years:
           type: array
+          description: Années proposées avec `view=history`, liste vide sinon.
           items:
             type: integer
         available_months:
           type: array
+          description: Mois de l'année renvoyée qui ont des sorties, avec `view=history`. Liste vide sinon.
           items:
             type: integer
         items:
           type: array
+          description: Films de la page, par date de sortie française. Une page couvre quatre semaines de sorties.
           items:
             $ref: "#/components/schemas/MovieCatalogItem"
         page:
           type: integer
+          description: Page renvoyée, à partir de 1.
         total:
           type: integer
+          description: Nombre total de films, toutes pages confondues.
         total_weeks:
           type: integer
+          description: Nombre de semaines qui ont au moins une sortie.
         total_pages:
           type: integer
+          description: Nombre de pages.
     Showtime:
       type: object
       required: [provider, id, movie, start_time, end_time, estimated_end_time, estimated_end_ads_minutes, language, format, room, booking_url, movie_url]
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant de la séance.
         movie:
+          description: Film de la séance.
           $ref: "#/components/schemas/Movie"
         start_time:
           type: string
           format: date-time
+          description: Début affiché de la séance, publicité comprise, en UTC.
         end_time:
           type: string
           format: date-time
-          description: Fin publiée par l'exploitant ; égale à `start_time` si inconnue.
+          description: Fin publiée par l'exploitant ; égale à `start_time` si inconnue. Lisez alors `estimated_end_time`.
         estimated_end_time:
           type: [string, "null"]
           format: date-time
-          description: Fin estimée à partir de la durée du film et de la publicité.
+          description: Fin estimée à partir de la durée du film et de la publicité, donnée seulement quand l'exploitant ne publie pas la fin. `null` sinon, ou si la durée du film est inconnue.
         estimated_end_ads_minutes:
           type: [integer, "null"]
+          description: Minutes de publicité comptées dans `estimated_end_time`, `null` sans estimation.
         language:
           type: string
-          description: "`VF`, `VO`, `VOSTFR`, `VF_SME`, `VFSTF`, ou vide si inconnue."
+          description: "`VF`, `VO`, `VOSTFR`, `VF_SME`, `VFSTF`, ou vide si inconnue. `VOF` n'est qu'un filtre : un film français porte `VF`, et se reconnaît à `original_language` égal à `fr`."
         format:
           type: string
           description: "`2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, `INFINITY_VISION`…"
         room:
           type: string
+          description: Salle, telle que l'exploitant la nomme. Vide si inconnue.
         booking_url:
           type: [string, "null"]
           format: uri
+          description: Page de réservation de la séance sur le site de l'exploitant. `null` ou vide si le cinéma n'en donne pas.
         movie_url:
           type: [string, "null"]
           format: uri
@@ -1537,30 +1712,41 @@ components:
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant de la séance.
         movie:
+          description: Film de la séance.
           $ref: "#/components/schemas/Movie"
         start_time:
           type: string
           format: date-time
+          description: Début affiché de la séance, publicité comprise, en UTC.
         end_time:
           type: string
           format: date-time
+          description: Fin publiée par l'exploitant ; égale à `start_time` si inconnue. Lisez alors `estimated_end_time`.
         estimated_end_time:
           type: [string, "null"]
           format: date-time
+          description: Fin estimée à partir de la durée du film et de la publicité, donnée seulement quand l'exploitant ne publie pas la fin. `null` sinon, ou si la durée du film est inconnue.
         estimated_end_ads_minutes:
           type: [integer, "null"]
+          description: Minutes de publicité comptées dans `estimated_end_time`, `null` sans estimation.
         language:
           type: string
+          description: "`VF`, `VO`, `VOSTFR`, `VF_SME`, `VFSTF`, ou vide si inconnue. `VOF` n'est qu'un filtre : un film français porte `VF`, et se reconnaît à `original_language` égal à `fr`."
         format:
           type: string
+          description: "`2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, `INFINITY_VISION`…"
         room:
           type: string
+          description: Salle, telle que l'exploitant la nomme. Vide si inconnue.
         booking_url:
           type: [string, "null"]
           format: uri
+          description: Page de réservation de la séance sur le site de l'exploitant. `null` ou vide si le cinéma n'en donne pas.
         movie_url:
           type: [string, "null"]
           format: uri
@@ -1579,48 +1765,63 @@ components:
             enum: [film_team, debate, cine_club, relaxed, cine_concert, ugc_culte, ugc_family, ugc_decouvre, ugc_frissonne, ugc_docs, kinepolis_kultissime, kinepolis_classiques, kinepolis_tout_petits, kinepolis_matinee_magique, kinepolis_cine_dailleurs, pathe_autre_regard, mk2_jeunesse, mk2_revelation, cineville_cultissime, cineville_cultanim, cineville_japanimation, cineville_je_decouvre_le_cinema, cineville_bambino, cineville_vendredi_frissons, telerama, pathe_mini_seance, pathe_cine_hits, hanabi, cine_culte, young_audience, premium_room]
         start_offset_minutes:
           type: integer
+          description: Minutes entre 08:00, heure de Paris, et le début de la séance.
         duration_minutes:
           type: integer
+          description: Durée de la séance, publicité comprise, d'après la fin publiée ou estimée. 0 si aucune n'est connue.
         poster_url:
           type: [string, "null"]
           format: uri
+          description: Affiche du film, `null` si elle est inconnue.
         backdrop_url:
           type: [string, "null"]
           format: uri
+          description: Image de fond du film, `null` si elle est inconnue.
     DiscoveryTheater:
       type: object
       required: [provider, id, slug, name, city, city_slug, movie_count, showtime_count]
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         movie_count:
           type: integer
+          description: Nombre de films programmés sur la période.
         showtime_count:
           type: integer
+          description: Nombre de séances sur la période.
     TheaterDiscovery:
       type: object
       required: [window, movies, other_theaters]
       properties:
         window:
+          description: Période comptée, `null` si aucun programme complet n'est disponible.
           oneOf:
             - $ref: "#/components/schemas/DiscoveryWindow"
             - type: "null"
         movies:
           type: array
+          description: Films les plus programmés du cinéma sur la période, 6 au plus.
           items:
             $ref: "#/components/schemas/MovieCatalogItem"
         other_theaters:
           type: array
+          description: Autres cinémas de la ville les plus actifs sur la période, 6 au plus.
           items:
             $ref: "#/components/schemas/DiscoveryTheater"
     TheaterShowtimes:
@@ -1629,29 +1830,38 @@ components:
       properties:
         technologies:
           type: array
+          description: Technologies de projection du cinéma (IMAX, DOLBY…).
           items:
             type: string
         discovery:
+          description: Aperçu du cinéma et de sa ville sur les sept prochains jours.
           $ref: "#/components/schemas/TheaterDiscovery"
         generated_at:
           type: string
           format: date-time
+          description: Date de la dernière mise à jour des horaires.
         timezone:
           type: string
+          description: Fuseau horaire des dates, `Europe/Paris`.
         theater:
+          description: Cinéma demandé.
           $ref: "#/components/schemas/TheaterWithImage"
         date:
           type: [string, "null"]
           format: date
+          description: Journée renvoyée, `null` si le cinéma n'a aucune séance programmée.
         showtimes:
           type: array
+          description: Séances de la journée, dans l'ordre des horaires.
           items:
             $ref: "#/components/schemas/TimelineShowtime"
         available_formats:
           type: array
+          description: "Formats des séances programmées : `2D`, `3D`, `IMAX`, `DOLBY`, `SCREENX`, `LASER_ULTRA`, `4DX`, `ICE`, `INFINITY_VISION`…"
           items:
             type: string
         premium:
+          description: Salles Premium du cinéma. Absent s'il n'en a pas ou si son site ne l'indique pas.
           $ref: "#/components/schemas/PremiumRooms"
     TimelineTheater:
       type: object
@@ -1659,18 +1869,25 @@ components:
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         accepted_passes:
           type: array
+          description: Cartes et abonnements acceptés, par exemple `UGC_ILLIMITE`. Liste vide si aucun n'est connu.
           items:
             type: string
         distance_km:
@@ -1678,6 +1895,7 @@ components:
           description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
         showtimes:
           type: array
+          description: Séances de la journée.
           items:
             $ref: "#/components/schemas/TimelineShowtime"
     Timeline:
@@ -1687,16 +1905,21 @@ components:
         date:
           type: string
           format: date
+          description: Journée demandée.
         timezone:
           type: string
+          description: Fuseau horaire des dates, `Europe/Paris`.
         window_start_time:
           type: string
           format: date-time
+          description: "Début de la frise : 08:00 à Paris, en UTC."
         window_end_time:
           type: string
           format: date-time
+          description: "Fin de la frise : 02:00 le lendemain à Paris, en UTC."
         theaters:
           type: array
+          description: Cinémas demandés, avec leurs séances.
           items:
             $ref: "#/components/schemas/TimelineTheater"
         unknown_theaters:
@@ -1710,22 +1933,28 @@ components:
       properties:
         name:
           type: string
+          description: Nom de la ville.
         slug:
           type: string
+          description: Slug de la ville, à passer dans `city`.
         theater_count:
           type: integer
+          description: Nombre de cinémas qui programment le film sur la période.
         showtime_count:
           type: integer
+          description: Nombre de séances sur la période.
     MovieDiscovery:
       type: object
       required: [window, cities]
       properties:
         window:
+          description: Période comptée, `null` si aucun programme complet n'est disponible.
           oneOf:
             - $ref: "#/components/schemas/DiscoveryWindow"
             - type: "null"
         cities:
           type: array
+          description: Villes où le film a le plus de séances sur la période, 6 au plus.
           items:
             $ref: "#/components/schemas/DiscoveryCity"
     MovieTheaterShowtimes:
@@ -1738,21 +1967,28 @@ components:
           description: Page du film sur le site de l'exploitant.
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         distance_km:
           type: number
           description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
         showtimes:
           type: array
+          description: Séances du film dans ce cinéma pour la date renvoyée.
           items:
             $ref: "#/components/schemas/Showtime"
     MovieShowtimesPagination:
@@ -1761,13 +1997,16 @@ components:
       properties:
         page:
           type: integer
+          description: Page renvoyée, à partir de 1.
         page_size:
           type: integer
+          description: Nombre maximal de cinémas par page.
         total:
           type: integer
           description: Nombre total de cinémas.
         has_more:
           type: boolean
+          description: "`true` s'il reste une page."
     MovieDetail:
       type: object
       required: [release_status, movie, backdrop_url, currently_screened, available_dates, catalog_revision]
@@ -1776,12 +2015,15 @@ components:
           type: string
           description: "`upcoming`, `showing`, `ended` ou `unavailable`."
         movie:
+          description: Fiche du film.
           $ref: "#/components/schemas/MovieCatalogItem"
         backdrop_url:
           type: [string, "null"]
           format: uri
+          description: Image de fond du film, `null` si elle est inconnue.
         currently_screened:
           type: boolean
+          description: "`true` si le film a encore des séances programmées en France."
         available_dates:
           type: array
           description: Jours avec au moins une séance en France.
@@ -1790,46 +2032,58 @@ components:
             format: date
         catalog_revision:
           type: string
+          description: Version des données. Elle change quand les horaires ou les fiches des films changent.
     MovieSchedule:
       type: object
       required: [discovery, release_status, movie, backdrop_url, currently_screened, date, available_dates, catalog_revision, available_languages, available_formats, pagination, theaters]
       properties:
         discovery:
+          description: Villes qui programment le plus le film sur les sept prochains jours, dans toute la France.
           $ref: "#/components/schemas/MovieDiscovery"
         release_status:
           type: string
           description: "`upcoming`, `showing`, `ended` ou `unavailable`."
         movie:
+          description: Fiche du film.
           $ref: "#/components/schemas/MovieCatalogItem"
         backdrop_url:
           type: [string, "null"]
           format: uri
+          description: Image de fond du film, `null` si elle est inconnue.
         currently_screened:
           type: boolean
+          description: "`true` si le film a encore des séances programmées en France."
         date:
           type: string
           format: date
+          description: Journée renvoyée.
         available_dates:
           type: array
+          description: Journées avec au moins une séance dans les cinémas choisis.
           items:
             type: string
             format: date
         catalog_revision:
           type: string
+          description: Version des données. Elle change quand les horaires ou les fiches des films changent.
         available_languages:
           type: array
+          description: Versions proposées ce jour-là dans les cinémas choisis.
           items:
             type: string
         available_formats:
           type: array
+          description: Formats proposés ce jour-là dans les cinémas choisis.
           items:
             type: string
         pagination:
+          description: "Pagination des cinémas. `null` avec `city` ou `theaters` sans `page` : tous les cinémas sont alors dans la réponse."
           oneOf:
             - $ref: "#/components/schemas/MovieShowtimesPagination"
             - type: "null"
         theaters:
           type: array
+          description: Cinémas qui programment le film ce jour-là, avec leurs séances.
           items:
             $ref: "#/components/schemas/MovieTheaterShowtimes"
         unknown_theaters:
@@ -1843,16 +2097,22 @@ components:
       properties:
         provider:
           type: string
+          description: Chaîne ou plateforme de billetterie, par exemple `ugc` ou `ticketingcine`.
         id:
           type: string
+          description: Identifiant du cinéma, à passer dans `theaters`.
         slug:
           type: string
+          description: Slug du cinéma, pour `/theaters/{slug}/showtimes`.
         name:
           type: string
+          description: Nom du cinéma.
         city:
           type: string
+          description: Ville du cinéma.
         city_slug:
           type: string
+          description: Slug de la ville, pour `/cities/{slug}`.
         distance_km:
           type: number
           description: Distance à vol d'oiseau depuis `near`, arrondie à 10 mètres. Absente sans `near`.
@@ -1861,17 +2121,22 @@ components:
       required: [showtime, theater, effective_start_time, effective_end_time, buffer_ads_minutes, slack_before_minutes, slack_after_minutes, poster_url, backdrop_url]
       properties:
         showtime:
+          description: Séance.
           $ref: "#/components/schemas/Showtime"
         theater:
+          description: Cinéma de la séance.
           $ref: "#/components/schemas/SlotTheater"
         effective_start_time:
           type: string
           format: date-time
+          description: "Début pris en compte : l'heure affichée, ou le début estimé du film avec `include_ads=false`."
         effective_end_time:
           type: string
           format: date-time
+          description: Fin prise en compte, publiée ou estimée.
         buffer_ads_minutes:
           type: integer
+          description: Minutes de publicité estimées, telles que demandées avec `buffer_ads`.
         slack_before_minutes:
           type: integer
           description: Marge entre le début du créneau et le début effectif.
@@ -1881,6 +2146,8 @@ components:
         poster_url:
           type: [string, "null"]
           format: uri
+          description: Affiche du film, `null` si elle est inconnue.
         backdrop_url:
           type: [string, "null"]
           format: uri
+          description: Image de fond du film, `null` si elle est inconnue.

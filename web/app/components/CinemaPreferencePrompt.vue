@@ -22,6 +22,7 @@ const visible = computed(
     !preferences.writesBlocked.value &&
     !preferences.syncError.value &&
     route.path !== '/cinemas' &&
+    route.path !== '/developpeurs' &&
     !/^\/(?:articles|guides)(?:\/|$)/i.test(route.path) &&
     !isAccountPage(route.path) &&
     !/^\/admin(?:\/|$)/i.test(route.path) &&

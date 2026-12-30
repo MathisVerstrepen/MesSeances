@@ -64,6 +64,7 @@ type Movie struct {
 	Slug             string    `json:"slug"`
 	Title            string    `json:"title"`
 	RuntimeMinutes   int       `json:"runtime_minutes"`
+	TMDBID           *int64    `json:"tmdb_id"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	// NonFilm is set when the session is not a screening.
 	NonFilm *NonFilm `json:"non_film,omitempty"`
