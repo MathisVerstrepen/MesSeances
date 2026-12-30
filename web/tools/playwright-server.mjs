@@ -713,6 +713,7 @@ const mock = createServer((request, response) => {
           films,
           advance: scenario.advanceScreenings === true,
           weekMovies: scenario.cityWeekMovies,
+          compact: scenario.cityCompact,
         },
       )
       const send = () =>
