@@ -2,6 +2,7 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -35,6 +36,12 @@ func WithHTTPRequestMetadata(ctx context.Context, requestID string, keyClass Rat
 	})
 }
 
+// statusClientClosedRequest is the status nginx logs for a client that left
+// before its response. The server only cancels a request context in that case,
+// and handlers then fail with a 5xx that nobody receives: it is not an error of
+// the API or of a service it calls. It is recorded, never sent.
+const statusClientClosedRequest = 499
+
 // HTTPMiddleware logs and measures each request, including the PostgreSQL work
 // that DatabaseTracer attributes to it. serverTiming also exposes that work in
 // a Server-Timing response header. Statement counts can reveal which code path
@@ -58,6 +65,9 @@ func HTTPMiddleware(logger *slog.Logger, metrics *Metrics, serverTiming bool) fu
 			status := wrapped.Status()
 			if status == 0 {
 				status = http.StatusOK
+			}
+			if status >= 500 && errors.Is(r.Context().Err(), context.Canceled) {
+				status = statusClientClosedRequest
 			}
 			method := normalizeMethod(r.Method)
 			route := chi.RouteContext(r.Context()).RoutePattern()
