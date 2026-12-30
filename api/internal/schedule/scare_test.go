@@ -20,7 +20,11 @@ func TestScareIdentities(t *testing.T) {
 		{"movie", "1854-" + strings.Repeat("A", 41), false},
 		{"movie", "F1", false},
 		{"showing", "1854-a99", true},
+		{"showing", "4297122-p1009-27016", true},
+		{"showing", "1854-" + strings.Repeat("a", 64), true},
+		{"showing", "1854-" + strings.Repeat("a", 65), false},
 		{"showing", "1854-", false},
+		{"showing", "1854--9", false},
 		{"showing", "1854-a_9", false},
 		{"other", "1854", false},
 	} {

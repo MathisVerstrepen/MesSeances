@@ -14,7 +14,7 @@ import (
 var (
 	scareTheater = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 	scareMovie   = regexp.MustCompile(`^([1-9][0-9]{0,18})-([A-Za-z0-9]{1,40}|t[a-f0-9]{16})$`)
-	scareShowing = regexp.MustCompile(`^([1-9][0-9]{0,18})-[A-Za-z0-9]{1,64}$`)
+	scareShowing = regexp.MustCompile(`^([1-9][0-9]{0,18})-[A-Za-z0-9][A-Za-z0-9-]{0,63}$`)
 )
 
 var errScareBinding = errors.New("invalid SCARE cinema binding")
