@@ -264,7 +264,7 @@ func newRouter(service *schedule.Service, webOrigin string, options HandlerOptio
 	router.With(noStoreHistory, expensiveReads).Get("/api/v1/theaters/{slug}/activity", api.theaterActivity)
 	router.With(noStoreHistory, expensiveReads).Post("/api/v1/theaters/activity-preview", api.theaterActivityPreview)
 	router.With(knownParameters, api.requireSchedule).Get("/api/v1/theaters", api.theaters)
-	router.With(knownParameters, noStorePublicTheaterImages, api.requireSchedule, expensiveReads).Get("/api/v1/theaters/{slug}/showtimes", api.theaterShowtimes)
+	router.With(knownParameters, api.requireSchedule, expensiveReads, publicReadCache(briefPublicRead)).Get("/api/v1/theaters/{slug}/showtimes", api.theaterShowtimes)
 	router.With(noStorePublicTheaterImages, expensiveReads).Get("/api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}", api.publicTheaterImage)
 	router.With(noStorePublicTheaterImages, expensiveReads).Get("/api/v1/theaters/{provider}/{providerTheaterID}/image/{revision}/{width}", api.publicTheaterImage)
 	router.With(knownParameters, api.requireSchedule, publicReadCache(briefPublicRead)).Get("/api/v1/cities", api.cities)

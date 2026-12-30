@@ -46,7 +46,11 @@ test('the developer page shows its examples, reference and terms', async ({
 
   const route = page.locator('#reference details')
   await expect(route).toHaveCount(1)
+  const marker = route.locator('summary [aria-hidden]')
+  await expect(marker.getByText('+')).toBeVisible()
   await route.locator('summary').press('Enter')
+  await expect(marker.getByText('−')).toBeVisible()
+  await expect(marker.getByText('+')).toBeHidden()
   await expect(route).toContainText('texte, obligatoire')
   await expect(route).toContainText('distance_km')
 

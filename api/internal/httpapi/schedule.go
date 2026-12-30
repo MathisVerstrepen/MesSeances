@@ -179,6 +179,9 @@ func (api *API) theaterShowtimes(w http.ResponseWriter, r *http.Request) {
 		image, err := api.publicTheaterImages.PublicImage(ctx, cinemaimage.Identity{Provider: provider, ProviderTheaterID: id})
 		if err == nil && ctx.Err() == nil {
 			out.Theater.Image = image
+		} else {
+			// The photo may exist: do not keep an answer without it.
+			w.Header().Set("Cache-Control", "no-store")
 		}
 	}
 	writeJSON(w, http.StatusOK, out)

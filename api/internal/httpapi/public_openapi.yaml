@@ -10,12 +10,17 @@ info:
       (Europe/Paris). Les horodatages renvoyés sont en UTC (ISO 8601).
     - Les lectures coûteuses sont limitées à environ 1 requête par seconde par client, avec
       une rafale de 20. Au-delà, la réponse est `429` avec un en-tête `Retry-After`.
+    - La plupart des réponses portent un `ETag`. Renvoyez-le dans `If-None-Match` : si rien n'a
+      changé, la réponse est `304`, sans contenu. Cet appel compte dans la limite de débit.
     - Chaque séance porte un `booking_url` vers le site de l'exploitant. MesSeances ne vend
       pas de billets.
     - Un paramètre de requête absent de cette description est refusé : `400 invalid_query`, avec
       la liste des paramètres acceptés.
     - Les valeurs énumérées des réponses (chaînes, langues, formats) peuvent s'enrichir :
       traitez une valeur inconnue comme valide.
+    - À partir du 15 février 2027, `city=lille` ne renverra plus les cinémas de
+      Villeneuve-d'Ascq, et une valeur inconnue dans `city`, `chain`, `genres` ou le `sort` de
+      `/api/v1/movies` renverra une erreur `400`.
 
     Exemples, référence et nouveautés : `/developpeurs`. Guide pour agents : `/llms.txt`.
 
@@ -96,6 +101,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CityInventory"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "503":
@@ -114,6 +121,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CityDetail"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -202,6 +211,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CityProgramme"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -276,6 +287,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TheaterShowtimes"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -308,6 +321,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Timeline"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "429":
@@ -318,6 +333,7 @@ paths:
     get:
       operationId: listMovies
       summary: Catalogue et recherche de films
+      description: Chaque page porte aussi les genres et les réalisateurs à proposer comme filtres. Si vous ne les affichez pas, ajoutez `facets=none`, qui allège la réponse d'environ trois quarts.
       tags: [Films]
       parameters:
         - name: search
@@ -412,6 +428,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MovieCatalog"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "429":
@@ -452,6 +470,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UpcomingMovies"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "429":
@@ -478,6 +498,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MovieDetail"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -535,6 +557,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MovieSchedule"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -605,6 +629,8 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SlotResult"
+        "304":
+          $ref: "#/components/responses/NotModified"
         "400":
           $ref: "#/components/responses/BadRequest"
         "429":
@@ -689,6 +715,8 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    NotModified:
+      description: Réponse inchangée depuis l'`ETag` envoyé dans `If-None-Match`, sans contenu.
     TooManyRequests:
       description: Limite de débit atteinte (`rate_limited`).
       headers:
@@ -971,7 +999,7 @@ components:
             type: string
     CityProgrammeMovie:
       type: object
-      required: [movie, poster_url, backdrop_url, release_date, directors, cycle_director_id, showtime_count, first_start_time, last_start_time, days, detailed, theaters]
+      required: [movie, poster_url, backdrop_url, release_date, french_release_date, directors, cycle_director_id, showtime_count, first_start_time, last_start_time, days, detailed, theaters]
       properties:
         movie:
           description: Film.
@@ -987,7 +1015,11 @@ components:
         release_date:
           type: [string, "null"]
           format: date
-          description: Première sortie connue du film, tous pays confondus. La date française, `french_release_date`, est dans `/movies/{slug}`.
+          description: "Première sortie connue du film, tous pays confondus : elle précède parfois `french_release_date`."
+        french_release_date:
+          type: [string, "null"]
+          format: date
+          description: Sortie en salle en France selon TMDB, `null` si elle est inconnue. C'est la date à afficher à un public français.
         directors:
           type: array
           description: Réalisateurs, liste vide s'ils sont inconnus.
@@ -1094,7 +1126,7 @@ components:
         booking_url:
           type: [string, "null"]
           format: uri
-          description: Page de réservation de la séance sur le site de l'exploitant. `null` ou vide si le cinéma n'en donne pas.
+          description: Page de réservation de la séance sur le site de l'exploitant. `null` si le cinéma n'en donne pas.
         advance_screening:
           type: boolean
           description: "`true` pour une avant-première : la séance a lieu avant la sortie du film en France selon TMDB. Absent sinon."
@@ -1689,7 +1721,7 @@ components:
         booking_url:
           type: [string, "null"]
           format: uri
-          description: Page de réservation de la séance sur le site de l'exploitant. `null` ou vide si le cinéma n'en donne pas.
+          description: Page de réservation de la séance sur le site de l'exploitant. `null` si le cinéma n'en donne pas.
         movie_url:
           type: [string, "null"]
           format: uri
@@ -1746,7 +1778,7 @@ components:
         booking_url:
           type: [string, "null"]
           format: uri
-          description: Page de réservation de la séance sur le site de l'exploitant. `null` ou vide si le cinéma n'en donne pas.
+          description: Page de réservation de la séance sur le site de l'exploitant. `null` si le cinéma n'en donne pas.
         movie_url:
           type: [string, "null"]
           format: uri

@@ -203,6 +203,24 @@ func TestCityProgrammeListsASmallTownByFilm(t *testing.T) {
 	}
 }
 
+func TestCityProgrammeGivesBothReleaseDates(t *testing.T) {
+	released := cityTestMovie(1, "Sorti", "2026-08-04")
+	released.FrenchReleaseDate = "2026-08-05"
+	service := cityProgrammeService(t, 1, []PublicMovieRecord{released, cityTestMovie(2, "Sans date française", "2026-08-01")}, []cityTestSession{
+		{movie: 1, theater: "ugc-1", date: "2026-08-15", clock: "14:00"},
+		{movie: 1, theater: "ugc-1", date: "2026-08-15", clock: "17:00"},
+		{movie: 2, theater: "ugc-1", date: "2026-08-15", clock: "20:00"},
+	})
+	result, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Date: "2026-08-15"})
+	if err != nil || len(result.Items) != 2 {
+		t.Fatalf("result=%+v err=%v", result, err)
+	}
+	first, second := result.Items[0], result.Items[1]
+	if first.ReleaseDate == nil || *first.ReleaseDate != "2026-08-04" || first.FrenchReleaseDate == nil || *first.FrenchReleaseDate != "2026-08-05" || second.FrenchReleaseDate != nil {
+		t.Fatalf("first=%+v second=%+v", first, second)
+	}
+}
+
 func TestCityProgrammeOpensOnTheNextScreeningDay(t *testing.T) {
 	service := cityProgrammeService(t, 1, []PublicMovieRecord{cityTestMovie(1, "Film", "2026-08-05")}, []cityTestSession{{movie: 1, theater: "ugc-1", date: "2026-08-18", clock: "20:00"}})
 	day, err := service.CityProgramme(CityProgrammeQuery{Slug: "lille", Days: 1})

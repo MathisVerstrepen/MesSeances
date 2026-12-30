@@ -124,11 +124,14 @@ type CityProgrammeCycle struct {
 }
 
 type CityProgrammeMovie struct {
-	Movie       Movie      `json:"movie"`
-	PosterURL   *string    `json:"poster_url"`
-	BackdropURL *string    `json:"backdrop_url"`
-	ReleaseDate *string    `json:"release_date"`
-	Directors   []Director `json:"directors"`
+	Movie       Movie   `json:"movie"`
+	PosterURL   *string `json:"poster_url"`
+	BackdropURL *string `json:"backdrop_url"`
+	// ReleaseDate is the first release anywhere, FrenchReleaseDate the one in
+	// French cinemas.
+	ReleaseDate       *string    `json:"release_date"`
+	FrenchReleaseDate *string    `json:"french_release_date"`
+	Directors         []Director `json:"directors"`
 	// AdvanceScreening tells that every session of the period is held before
 	// the French release.
 	AdvanceScreening bool `json:"advance_screening,omitempty"`
@@ -618,7 +621,7 @@ func materializeCityMovie(view *SnapshotView, movie *cityProgrammeMovie, detaile
 		release = movie.item.FrenchReleaseDate
 	}
 	result := CityProgrammeMovie{
-		PosterURL: poster, BackdropURL: backdrop, ReleaseDate: release, Directors: append([]Director{}, movie.item.Directors...),
+		PosterURL: poster, BackdropURL: backdrop, ReleaseDate: release, FrenchReleaseDate: movie.item.FrenchReleaseDate, Directors: append([]Director{}, movie.item.Directors...),
 		ShowtimeCount: len(movie.sessions), FirstStartTime: first.StartTime.UTC(), LastStartTime: view.data.Showtimes[movie.sessions[len(movie.sessions)-1]].StartTime.UTC(),
 		Days: []CityProgrammeDay{}, AdvanceScreening: true, Detailed: detailed, Theaters: []CityProgrammeMovieTheater{},
 	}

@@ -205,6 +205,26 @@ func TestTimelineLilleDefaultAndExplicitFrance(t *testing.T) {
 	}
 }
 
+func TestShowtimeWithoutBookingLinkIsNull(t *testing.T) {
+	data := testDataset()
+	for i := range data.Showtimes {
+		data.Showtimes[i].BookingURL = ""
+	}
+	service, err := NewService(newTestSource(data), ServiceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll, TheaterIDs: []string{"ugc-25"}})
+	if err != nil || len(timeline.Theaters) != 1 || len(timeline.Theaters[0].Showtimes) == 0 {
+		t.Fatalf("timeline=%+v err=%v", timeline, err)
+	}
+	for _, showtime := range timeline.Theaters[0].Showtimes {
+		if showtime.BookingURL != nil {
+			t.Fatalf("booking=%q", *showtime.BookingURL)
+		}
+	}
+}
+
 func TestTimelineMediaIsNullableAndUsesCatalogPosterPrecedence(t *testing.T) {
 	data := testDataset()
 	for i := range data.Showtimes {
