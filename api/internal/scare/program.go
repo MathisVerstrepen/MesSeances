@@ -54,9 +54,28 @@ type Row struct {
 	Start      string      `json:"showstart"`
 	End        string      `json:"showend"`
 	Version    string      `json:"filmversion"`
-	Audio      string      `json:"filmaudio"`
+	Audio      Audio       `json:"filmaudio"`
 	BookingURL string      `json:"showurl"`
 	Event      string      `json:"evenement"`
+}
+
+// Audio is the comma-separated list of audio flags ("ST,7.1"). A list holding
+// only a channel layout may be published as a number (5.1), which reads as the
+// same text. Any other type fails the page.
+type Audio string
+
+func (a *Audio) UnmarshalJSON(raw []byte) error {
+	var number json.Number
+	if len(raw) > 0 && raw[0] != '"' && json.Unmarshal(raw, &number) == nil {
+		*a = Audio(number)
+		return nil
+	}
+	var text string
+	if err := json.Unmarshal(raw, &text); err != nil {
+		return err
+	}
+	*a = Audio(text)
+	return nil
 }
 
 // TMDBID is the TMDB movie the dataset attaches to a film. A missing or
@@ -189,7 +208,7 @@ func ShowingID(cinema string, r Row) string {
 // version are unknown (both empty).
 func Attributes(r Row) (schedule.Language, string, bool) {
 	version := Clean(r.Version)
-	audio := strings.ToUpper(r.Audio)
+	audio := strings.ToUpper(string(r.Audio))
 	subtitled := false
 	for _, flag := range strings.FieldsFunc(audio, func(c rune) bool { return c == ',' || c == ' ' }) {
 		if flag == "ST" || flag == "OCAP" {

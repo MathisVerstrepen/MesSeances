@@ -228,7 +228,7 @@ func TestRuntimeAndAttributes(t *testing.T) {
 		{"VOST", "ST,7.1", schedule.LanguageVOSTFR, true}, {"VERSION_ORIGINAL_LOCAL", "5.1", schedule.LanguageVF, true},
 		{"VERSION_LOCAL", "ST", schedule.LanguageVFSTF, true}, {"", "", "", true}, {"VERSION_MUET", "", "", true}, {"VFQ", "", "", false},
 	} {
-		language, _, known := Attributes(Row{Version: test.version, Audio: test.audio})
+		language, _, known := Attributes(Row{Version: test.version, Audio: Audio(test.audio)})
 		if language != test.language || known != test.known {
 			t.Fatalf("%+v got %s %v", test, language, known)
 		}
@@ -312,6 +312,43 @@ func TestTMDBIDIsOptional(t *testing.T) {
 		var r Row
 		if err := json.Unmarshal([]byte(raw), &r); err != nil || r.TMDBID != want {
 			t.Errorf("%s: id=%d err=%v", raw, r.TMDBID, err)
+		}
+	}
+}
+
+// Since 2026-12-30 some rows publish a lone channel layout as a number. It
+// carries no subtitle flag, so the session reads as with the text "5.1".
+func TestSyncReadsNumericAudio(t *testing.T) {
+	numeric := row("1854", "1", "F1", "Film", "2026-11-25T14:00:00+01:00")
+	numeric["filmversion"], numeric["filmaudio"] = "VF", 5.1
+	text := row("1854", "2", "F1", "Film", "2026-11-25T18:00:00+01:00")
+	text["filmversion"], text["filmaudio"] = "VF", "ST,5.1"
+	g := &fixtureGetter{pages: [][]byte{page(t, "", numeric, text)}}
+	data, summary, err := run(g, "1854")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Showtimes != 2 || summary.Skipped != 0 {
+		t.Fatalf("summary=%+v", summary)
+	}
+	want := map[string]schedule.Language{"1854-1": schedule.LanguageVF, "1854-2": schedule.LanguageVFSTF}
+	for _, s := range data.Showtimes {
+		if s.Language != want[s.ProviderShowingID] {
+			t.Errorf("%s: language=%s want %s", s.ProviderShowingID, s.Language, want[s.ProviderShowingID])
+		}
+	}
+}
+
+func TestAudioAcceptsOnlyTextAndNumbers(t *testing.T) {
+	for raw, want := range map[string]Audio{`"ST,7.1"`: "ST,7.1", `5.1`: "5.1", `7`: "7", `""`: "", `null`: ""} {
+		var r Row
+		if err := json.Unmarshal([]byte(`{"filmaudio":`+raw+`}`), &r); err != nil || r.Audio != want {
+			t.Errorf("%s: audio=%q err=%v", raw, r.Audio, err)
+		}
+	}
+	for _, raw := range []string{`true`, `["ST"]`, `{"a":1}`} {
+		if _, _, err := DecodePage([]byte(`{"total":1,"results":[{"filmaudio":` + raw + `}]}`)); !errors.Is(err, ErrShape) {
+			t.Errorf("%s: err=%v", raw, err)
 		}
 	}
 }
