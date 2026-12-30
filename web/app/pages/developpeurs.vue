@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiChangelog } from '~/utils/apiChangelog'
+import { apiAnnouncedChanges, apiChangelog } from '~/utils/apiChangelog'
 import {
   type ApiExampleAnswer,
   apiExampleAnswer,
@@ -78,11 +78,16 @@ const changelogDate = new Intl.DateTimeFormat('fr-FR', {
   dateStyle: 'long',
   timeZone: 'UTC',
 })
-const changelog = apiChangelog.map(({ date, changes }) => ({
-  date,
-  label: changelogDate.format(new Date(date)),
-  changes: changes.map(apiTextParts),
-}))
+const changelogEntry = (entry: {
+  date: string
+  changes: readonly string[]
+}) => ({
+  date: entry.date,
+  label: changelogDate.format(new Date(entry.date)),
+  changes: entry.changes.map(apiTextParts),
+})
+const announcedChanges = apiAnnouncedChanges.map(changelogEntry)
+const changelog = apiChangelog.map(changelogEntry)
 const citation = `<a href="${site}/ville/lille">Horaires : MesSeances</a>`
 const userAgent = 'User-Agent: MonSite/1.0 (+https://monsite.fr)'
 </script>
@@ -117,6 +122,50 @@ const userAgent = 'User-Agent: MonSite/1.0 (+https://monsite.fr)'
       <div
         class="mx-auto max-w-[1440px] divide-y-2 divide-ink px-4 sm:px-6 lg:px-10"
       >
+        <!-- The data.gouv.fr listing links to #couverture and #conditions. -->
+        <section
+          id="couverture"
+          class="developer-section"
+          aria-labelledby="coverage-heading"
+        >
+          <h2 id="coverage-heading" class="developer-heading">
+            Ce que couvre l’API
+          </h2>
+          <ul class="developer-rules min-w-0">
+            <li>
+              <h3>Les cinémas de France métropolitaine</h3>
+              <p>
+                Les grandes chaînes et la plupart des cinémas indépendants. Il
+                en manque encore, surtout de petites salles : la liste à jour
+                est dans <code>/cities</code>.
+              </p>
+            </li>
+            <li>
+              <h3>Les séances à venir</h3>
+              <p>
+                Avec la langue, le format et le lien de réservation quand le
+                cinéma les publie. Ni tarifs, ni places restantes.
+              </p>
+            </li>
+            <li>
+              <h3>Trois mises à jour par jour</h3>
+              <p>
+                Les programmes sont relus la nuit, le matin et l’après-midi. Une
+                séance ajoutée ou annulée entre deux passages apparaît au
+                suivant : le site du cinéma fait foi.
+              </p>
+            </li>
+            <li>
+              <h3>Pour quels usages</h3>
+              <p>
+                Afficher les séances d’une ville ou d’un cinéma sur un site,
+                indiquer où voir un film, ou trouver une séance qui tient dans
+                un créneau.
+              </p>
+            </li>
+          </ul>
+        </section>
+
         <section
           id="conditions"
           class="developer-section"
@@ -152,6 +201,12 @@ const userAgent = 'User-Agent: MonSite/1.0 (+https://monsite.fr)'
                   Les appels depuis le navigateur d’un autre site sont refusés.
                   Demandez des réponses compressées et réutilisez-les au lieu
                   d’interroger l’API à chaque visite.
+                </p>
+                <p>
+                  Pour vérifier une réponse gardée, renvoyez son
+                  <code>ETag</code>
+                  dans <code>If-None-Match</code> : si rien n’a changé, l’API
+                  répond <code>304</code>, sans contenu.
                 </p>
               </li>
               <li>
@@ -265,6 +320,21 @@ const userAgent = 'User-Agent: MonSite/1.0 (+https://monsite.fr)'
               Un changement incompatible est annoncé ici au moins 30 jours
               avant.
             </p>
+            <div
+              v-for="entry in announcedChanges"
+              :key="entry.date"
+              class="border-2 border-ink bg-highlight p-4"
+            >
+              <h3 class="text-lg font-black tracking-[-0.02em]">
+                À partir du
+                <time :datetime="entry.date">{{ entry.label }}</time>
+              </h3>
+              <ul class="mt-2 max-w-[46em] list-[square] space-y-1.5 pl-5">
+                <li v-for="(change, index) in entry.changes" :key="index">
+                  <ApiText :parts="change" />
+                </li>
+              </ul>
+            </div>
             <div v-for="entry in changelog" :key="entry.date">
               <h3 class="text-lg font-black tracking-[-0.02em]">
                 <time :datetime="entry.date">{{ entry.label }}</time>

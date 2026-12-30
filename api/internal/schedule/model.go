@@ -64,6 +64,7 @@ type Movie struct {
 	Slug             string    `json:"slug"`
 	Title            string    `json:"title"`
 	RuntimeMinutes   int       `json:"runtime_minutes"`
+	TMDBID           *int64    `json:"tmdb_id"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	// NonFilm is set when the session is not a screening.
 	NonFilm *NonFilm `json:"non_film,omitempty"`
@@ -393,7 +394,10 @@ type MovieCatalogQuery struct {
 	Search            string
 	Sort              MovieCatalogSort
 	TheaterIDs        []string
-	// Near replaces TheaterIDs with the cinemas around a point.
+	// City keeps the cinemas of one city, without its alias; an unknown one is
+	// refused.
+	City string
+	// Near replaces City and TheaterIDs with the cinemas around a point.
 	Near *NearQuery
 	// TMDBIDs keeps the films with one of these TMDB identities.
 	TMDBIDs   []string

@@ -330,23 +330,22 @@ func TestActivityReadBoundsIntegration(t *testing.T) {
 	s := NewStore(pool)
 	historyPublish(t, s, activityDataset(""))
 	// Running statistics never refuse activity.
-	s.historyCalls.Store(maxHistoryCalls)
+	s.historyReads = fullAdmission(t, maxHistoryCalls, 0)
 	if _, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: "ugc-25"}); err != nil {
 		t.Fatal("activity blocked by statistics", err)
 	}
 	if _, err := s.ActivityPreview(t.Context(), []string{"ugc-25"}, nil); err != nil {
 		t.Fatal("activity preview blocked by statistics", err)
 	}
-	if s.historyCalls.Load() != maxHistoryCalls || s.activityCalls.Load() != 0 {
+	if len(s.historyReads.slots) != maxHistoryCalls || len(s.activityReads.slots) != 0 {
 		t.Fatal("admission not released")
 	}
-	s.historyCalls.Store(0)
-	s.activityCalls.Store(maxActivityCalls)
+	s.historyReads, s.activityReads = newAdmission(maxHistoryCalls, 0), fullAdmission(t, maxActivityCalls, 0)
 	_, err := s.TheaterActivity(t.Context(), schedule.TheaterActivityQuery{Slug: "ugc-25"})
 	if !errors.Is(err, schedule.ErrHistoryBusy) {
 		t.Fatal("admission unbounded", err)
 	}
-	s.activityCalls.Store(0)
+	s.activityReads = newAdmission(maxActivityCalls, 0)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err = s.TheaterActivity(ctx, schedule.TheaterActivityQuery{Slug: "ugc-25"})
@@ -370,7 +369,7 @@ func TestActivityReadBoundsIntegration(t *testing.T) {
 	ctx, cancel = context.WithTimeout(t.Context(), 50*time.Millisecond)
 	defer cancel()
 	_, err = s.TheaterActivity(ctx, schedule.TheaterActivityQuery{Slug: "ugc-25"})
-	if !errors.Is(err, schedule.ErrHistoryQueryTimeout) || s.historyCalls.Load() != 0 {
+	if !errors.Is(err, schedule.ErrHistoryQueryTimeout) || len(s.historyReads.slots) != 0 {
 		t.Fatal("pool acquisition escaped deadline/admission release", err)
 	}
 }

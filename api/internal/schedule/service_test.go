@@ -205,6 +205,26 @@ func TestTimelineLilleDefaultAndExplicitFrance(t *testing.T) {
 	}
 }
 
+func TestShowtimeWithoutBookingLinkIsNull(t *testing.T) {
+	data := testDataset()
+	for i := range data.Showtimes {
+		data.Showtimes[i].BookingURL = ""
+	}
+	service, err := NewService(newTestSource(data), ServiceOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	timeline, err := service.Timeline(TimelineQuery{Date: "2026-08-15", Language: LanguageAll, TheaterIDs: []string{"ugc-25"}})
+	if err != nil || len(timeline.Theaters) != 1 || len(timeline.Theaters[0].Showtimes) == 0 {
+		t.Fatalf("timeline=%+v err=%v", timeline, err)
+	}
+	for _, showtime := range timeline.Theaters[0].Showtimes {
+		if showtime.BookingURL != nil {
+			t.Fatalf("booking=%q", *showtime.BookingURL)
+		}
+	}
+}
+
 func TestTimelineMediaIsNullableAndUsesCatalogPosterPrecedence(t *testing.T) {
 	data := testDataset()
 	for i := range data.Showtimes {
@@ -232,6 +252,15 @@ func TestTimelineMediaIsNullableAndUsesCatalogPosterPrecedence(t *testing.T) {
 	}
 	if missing.PosterURL != nil {
 		t.Fatalf("missing poster is not null: %+v", missing)
+	}
+	if matched.Movie.TMDBID == nil || *matched.Movie.TMDBID != 42 || missing.Movie.TMDBID != nil {
+		t.Fatalf("tmdb ids: matched=%v missing=%v", matched.Movie.TMDBID, missing.Movie.TMDBID)
+	}
+	// Clients read a list, empty rather than null.
+	for _, theater := range timeline.Theaters {
+		if theater.AcceptedPasses == nil {
+			t.Fatalf("null accepted passes: %+v", theater)
+		}
 	}
 	if matched.StartOffsetMinutes != 240 || matched.DurationMinutes != 100 || missing.StartOffsetMinutes != 390 || missing.DurationMinutes != 95 {
 		t.Fatalf("timeline geometry changed: matched=%+v missing=%+v", matched, missing)
@@ -768,6 +797,26 @@ func TestMoviesCatalogPaginationSearchAndCurrentScope(t *testing.T) {
 	}
 	if _, err := service.Movies(MovieCatalogQuery{PageSize: 101}); err == nil {
 		t.Fatal("oversized page accepted")
+	}
+}
+
+func TestMoviesCatalogCityScopeIsTheCityAlone(t *testing.T) {
+	// The Lille alias of this service must not add Villeneuve d'Ascq.
+	service := testService(t)
+	for city, theaterID := range map[string]string{"lille": "ugc-25", " Lille ": "ugc-25", "villeneuve-d-ascq": "ugc-26"} {
+		want, err := service.Movies(MovieCatalogQuery{TheaterIDs: []string{theaterID}})
+		if err != nil || want.Total == 0 {
+			t.Fatalf("theater=%s want=%+v err=%v", theaterID, want, err)
+		}
+		got, err := service.Movies(MovieCatalogQuery{City: city})
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("city=%q got=%+v want=%+v err=%v", city, got, want, err)
+		}
+	}
+	_, err := service.Movies(MovieCatalogQuery{City: "lile"})
+	var validation *ValidationError
+	if !errors.As(err, &validation) {
+		t.Fatalf("unknown city err=%v", err)
 	}
 }
 

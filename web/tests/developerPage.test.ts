@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { apiChangelog } from '../app/utils/apiChangelog.ts'
+import { apiAnnouncedChanges, apiChangelog } from '../app/utils/apiChangelog.ts'
 import {
+  apiExampleAnswer,
+  type ApiExampleResponses,
   apiExampleFilms,
   apiExamples,
   apiSnippet,
@@ -65,7 +67,19 @@ const document: OpenApiDocument = {
       },
     },
     schemas: {
-      Theater: { type: 'object', properties: { id: {}, name: {} } },
+      Theater: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Pour `theaters`.' },
+          latitude: { type: ['number', 'null'] },
+          updated_at: { type: 'string', format: 'date-time' },
+          dates: { type: 'array', items: { type: 'string' } },
+          image: {
+            oneOf: [{ $ref: '#/components/schemas/Image' }, { type: 'null' }],
+          },
+        },
+      },
+      Image: { type: 'object', properties: {} },
     },
   },
 }
@@ -100,7 +114,21 @@ test('the reference keeps the public routes, grouped and resolved', () => {
       },
     ],
     list: true,
-    fields: ['id', 'name'],
+    fields: [
+      {
+        name: 'id',
+        type: 'texte',
+        description: [
+          { text: 'Pour ', code: false },
+          { text: 'theaters', code: true },
+          { text: '.', code: false },
+        ],
+      },
+      { name: 'latitude', type: 'nombre ou null', description: [] },
+      { name: 'updated_at', type: 'date et heure', description: [] },
+      { name: 'dates', type: 'liste', description: [] },
+      { name: 'image', type: 'objet ou null', description: [] },
+    ],
   })
 })
 
@@ -161,6 +189,70 @@ test('examples skip films without TMDB id and the film example without films', (
   ])
 })
 
+test('an example explains VOF only when it shows it', () => {
+  const notes = (original_language: string) => {
+    const movie: ApiExampleResponses['film']['movie'] = {
+      slug: 'film-1',
+      title: 'Film',
+      original_language,
+      runtime_minutes: 100,
+      updated_at: '2026-12-30T08:00:00Z',
+      poster_url: null,
+      tmdb_id: null,
+      imdb_id: null,
+      metacritic_id: null,
+      senscritique_id: null,
+      overview: null,
+      release_date: null,
+      french_release_date: null,
+      genres: [],
+    }
+    return apiExampleAnswer('film', {
+      discovery: { window: null, cities: [] },
+      release_status: 'showing',
+      movie,
+      backdrop_url: null,
+      date: '2026-12-30',
+      currently_screened: true,
+      available_dates: ['2026-12-30'],
+      theaters: [
+        {
+          provider: 'ugc',
+          id: 'ugc-1',
+          slug: 'ugc-1',
+          name: 'Cinéma',
+          city: 'Lille',
+          city_slug: 'lille',
+          showtimes: [
+            {
+              provider: 'ugc',
+              id: 'ugc-seance-1',
+              movie,
+              start_time: '2026-12-30T18:00:00Z',
+              end_time: '2026-12-30T18:00:00Z',
+              estimated_end_time: '2026-12-30T20:00:00Z',
+              estimated_end_ads_minutes: 15,
+              language: 'VF',
+              format: '2D',
+              room: '1',
+              booking_url: null,
+              movie_url: null,
+            },
+          ],
+        },
+      ],
+      catalog_revision: 'schedule:1',
+      available_languages: ['VF'],
+      available_formats: ['2D'],
+      pagination: null,
+    }).notes
+  }
+  const [version, end] = notes('fr')
+  assert.match(version ?? '', /`original_language` à `fr`/)
+  assert.match(end ?? '', /`estimated_end_time`/)
+  assert.deepEqual(notes('en'), [end])
+})
+
 test('each language asks for the same address', () => {
   const site = 'https://site.test'
   const path = '/api/v1/theaters?near=50.637,3.064&radius_km=5'
@@ -192,7 +284,7 @@ test('coloured JSON reads back as the same text', () => {
 test('changelog entries are dated once each, newest first', () => {
   const dates = apiChangelog.map(({ date }) => date)
   assert.deepEqual(dates, [...new Set(dates)].sort().reverse())
-  for (const { date, changes } of apiChangelog) {
+  for (const { date, changes } of [...apiAnnouncedChanges, ...apiChangelog]) {
     assert.equal(new Date(date).toISOString().slice(0, 10), date)
     assert.ok(changes.length > 0)
     for (const change of changes)
@@ -207,4 +299,13 @@ test('the developer page is cached and in the sitemap', async () => {
     'utf8',
   )
   assert.ok(sitemap.includes('/developpeurs'))
+})
+
+test('the anchors used by the data.gouv.fr listing stay on the page', async () => {
+  const page = await readFile(
+    new URL('../app/pages/developpeurs.vue', import.meta.url),
+    'utf8',
+  )
+  for (const id of ['couverture', 'conditions'])
+    assert.ok(page.includes(`id="${id}"`), id)
 })

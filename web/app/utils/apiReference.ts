@@ -18,6 +18,8 @@ const REFERENCE_TAGS = ['Séances', 'Films', 'Cinémas']
 export interface OpenApiSchema {
   $ref?: string
   type?: string | string[]
+  description?: string
+  oneOf?: OpenApiSchema[]
   format?: string
   enum?: (string | number)[]
   default?: string | number | boolean
@@ -63,6 +65,12 @@ export interface ApiReferenceParameter {
   defaultValue: string
 }
 
+export interface ApiReferenceField {
+  name: string
+  type: string
+  description: ApiTextPart[]
+}
+
 export interface ApiReferenceRoute {
   id: string
   path: string
@@ -71,7 +79,7 @@ export interface ApiReferenceRoute {
   parameters: ApiReferenceParameter[]
   /** Whether the answer is a list of objects holding the fields. */
   list: boolean
-  fields: string[]
+  fields: ApiReferenceField[]
 }
 
 export interface ApiReference {
@@ -116,6 +124,25 @@ function typeName(schema: OpenApiSchema): string {
   return typeNames.get(type ?? '') ?? 'texte'
 }
 
+function fieldTypeName(
+  document: OpenApiDocument,
+  schema: OpenApiSchema,
+): string {
+  const nullable =
+    (Array.isArray(schema.type) && schema.type.includes('null')) ||
+    (schema.oneOf?.some(({ type }) => type === 'null') ?? false)
+  const value = resolveSchema(
+    document,
+    schema.oneOf?.find(({ type }) => type !== 'null') ?? schema,
+  )
+  const type = Array.isArray(value.type) ? value.type[0] : value.type
+  let name = typeName(value)
+  if (type === 'array') name = 'liste'
+  else if (type === 'object') name = 'objet'
+  else if (value.format === 'date-time') name = 'date et heure'
+  return nullable ? `${name} ou null` : name
+}
+
 function referenceParameter(
   document: OpenApiDocument,
   raw: OpenApiParameter,
@@ -155,7 +182,11 @@ function referenceRoute(
       referenceParameter(document, parameter),
     ),
     list,
-    fields: Object.keys(fields.properties ?? {}),
+    fields: Object.entries(fields.properties ?? {}).map(([name, field]) => ({
+      name,
+      type: fieldTypeName(document, field),
+      description: apiTextParts(field.description ?? ''),
+    })),
   }
 }
 

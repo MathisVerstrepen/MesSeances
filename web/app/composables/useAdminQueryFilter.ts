@@ -14,6 +14,7 @@ export function useAdminQueryFilter<const T extends string>(
   const read = () =>
     enumQueryValue(singularQueryValue(route.query[key]), values) ?? values[0]
   const filter: Ref<T> = shallowRef(read())
+  let pending: Promise<unknown> | undefined
 
   watch(
     () => route.query[key],
@@ -22,12 +23,20 @@ export function useAdminQueryFilter<const T extends string>(
     },
   )
   watch(filter, (value) => {
-    if (value === read()) return
-    void router.replace({
-      query: mergeOwnedQuery(route.query, [key], {
-        [key]: value === values[0] ? undefined : value,
-      }),
-    })
+    // The address changes only after the session check of the page. Going back
+    // to its current value before that must still cancel the pending change, or
+    // it would land and bring the old filter back.
+    if (value === read() && !pending) return
+    const navigation = router
+      .replace({
+        query: mergeOwnedQuery(route.query, [key], {
+          [key]: value === values[0] ? undefined : value,
+        }),
+      })
+      .finally(() => {
+        if (pending === navigation) pending = undefined
+      })
+    pending = navigation
   })
 
   return filter

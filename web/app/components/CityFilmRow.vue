@@ -16,6 +16,7 @@ import { theaterDisplayName } from '~/utils/theaterDisplayName'
 
 // One film on a compact row: any week, or a day in a dense city. A rare film shows its sessions,
 // a widely shown one opens on its cinemas.
+// The blocks around the title are not <div>, see CityFilmBlock.
 const props = defineProps<{
   film: CityProgrammeMovie
   theaters: ReadonlyMap<string, CityProgrammeTheater>
@@ -140,11 +141,11 @@ const openLabel = computed(
 
 <template>
   <li class="border-t border-[#d4d4d8] first:border-t-0">
-    <div
+    <section
       class="px-3 py-2.5 lg:px-[18px]"
       :class="isOpen ? 'bg-[#fff3c4]' : undefined"
     >
-      <div
+      <section
         class="grid grid-cols-[42px_minmax(0,1fr)_78px] items-center gap-x-[11px] lg:gap-x-4"
         :class="[
           isWeek && 'lg:gap-x-3.5',
@@ -175,11 +176,11 @@ const openLabel = computed(
           <PosterScore :slug="film.movie.slug" small />
         </div>
 
-        <div
+        <header
           class="min-w-0"
           :class="strip.length ? 'max-lg:col-span-2' : undefined"
         >
-          <h3 class="text-base leading-tight font-extrabold break-words">
+          <h3 class="text-base leading-tight font-[800] break-words">
             <NuxtLink
               :to="filmHref"
               class="underline decoration-2 underline-offset-[3px] hover:text-primary"
@@ -219,7 +220,7 @@ const openLabel = computed(
               }}</NuxtLink
             ><template v-else>{{ cinemas.length }} cinémas</template>
           </p>
-        </div>
+        </header>
 
         <!-- Small screens: sessions on the right, or what opens them. -->
         <ul v-if="stacked" class="grid gap-1.5 lg:hidden">
@@ -377,7 +378,7 @@ const openLabel = computed(
             />
           </button>
         </div>
-      </div>
+      </section>
 
       <ul
         v-if="strip.length && onlyCinema"
@@ -408,7 +409,7 @@ const openLabel = computed(
           </button>
         </li>
       </ul>
-    </div>
+    </section>
 
     <div
       v-if="isOpen"

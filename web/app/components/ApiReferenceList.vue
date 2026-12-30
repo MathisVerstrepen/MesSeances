@@ -15,12 +15,18 @@ defineProps<{ groups: ApiReference['groups'] }>()
         class="group scroll-mt-28"
       >
         <summary
-          class="relative grid min-h-11 cursor-pointer list-none gap-x-5 gap-y-0.5 py-3 pr-11 pl-3.5 transition-colors after:absolute after:top-1/2 after:right-3.5 after:-translate-y-1/2 after:font-mono after:text-xl after:leading-none after:font-black after:content-['+'] group-open:border-b-2 group-open:border-ink group-open:bg-highlight group-open:after:content-['−'] hover:bg-highlight focus-visible:ring-inset sm:grid-cols-2 sm:items-center [&::-webkit-details-marker]:hidden"
+          class="relative grid min-h-11 cursor-pointer list-none gap-x-5 gap-y-0.5 py-3 pr-11 pl-3.5 transition-colors group-open:border-b-2 group-open:border-ink group-open:bg-highlight hover:bg-highlight focus-visible:ring-inset sm:grid-cols-2 sm:items-center [&::-webkit-details-marker]:hidden"
         >
           <span class="font-mono text-sm font-bold [overflow-wrap:anywhere]">{{
             route.path
           }}</span>
           <span class="text-sm">{{ route.summary }}</span>
+          <span
+            aria-hidden="true"
+            class="absolute top-1/2 right-3.5 -translate-y-1/2 font-mono text-xl leading-none font-black"
+            ><span class="group-open:hidden">+</span
+            ><span class="hidden group-open:inline">−</span></span
+          >
         </summary>
         <div class="px-3.5 pt-4 pb-5 text-[15px]">
           <ApiTextBlocks
@@ -77,11 +83,28 @@ defineProps<{ groups: ApiReference['groups'] }>()
                 : 'Réponse'
             }}
           </h4>
-          <ul class="mt-2 flex flex-wrap gap-1.5">
-            <li v-for="field in route.fields" :key="field">
-              <ApiText :parts="[{ text: field, code: true }]" />
-            </li>
-          </ul>
+          <dl class="mt-1.5 divide-y divide-ink/15 text-sm">
+            <div
+              v-for="field in route.fields"
+              :key="field.name"
+              class="grid gap-x-5 gap-y-0.5 py-2.5 sm:grid-cols-[12.5rem_minmax(0,1fr)]"
+            >
+              <dt>
+                <code
+                  class="mr-2 font-mono font-bold [overflow-wrap:anywhere]"
+                  >{{
+                    field.name
+                  }}</code
+                >
+                <span class="text-xs text-[#5f5f68] sm:block">{{
+                  field.type
+                }}</span>
+              </dt>
+              <dd class="max-w-[46em]">
+                <ApiText :parts="field.description" />
+              </dd>
+            </div>
+          </dl>
         </div>
       </details>
     </div>

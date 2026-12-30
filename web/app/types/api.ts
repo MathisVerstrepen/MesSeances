@@ -242,6 +242,7 @@ export interface Movie {
   original_title?: string | null
   original_language: string | null
   runtime_minutes: number
+  tmdb_id?: number | null
   updated_at: string
   /** Activity, talk or on-site show rather than a screening; null or omitted for a film. */
   non_film?: NonFilm | null
@@ -1514,6 +1515,7 @@ export interface CityProgrammeMovie {
   poster_url: string | null
   backdrop_url: string | null
   release_date: string | null
+  french_release_date?: string | null
   directors: MovieDirector[]
   /** Every session is held before the French release; absent otherwise. */
   advance_screening?: boolean

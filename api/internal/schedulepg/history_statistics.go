@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -26,6 +25,9 @@ const HistoryCacheTimeout = 2 * time.Minute
 const (
 	maxHistoryCalls  = 2
 	maxActivityCalls = 4
+	// Aggregations take about a second: a short wait answers the next request
+	// instead of refusing it.
+	historyWait = 2 * time.Second
 )
 
 func (s *Store) historyRead(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
@@ -36,29 +38,23 @@ func (s *Store) historyReadWithTimeout(ctx context.Context, timeout time.Duratio
 	if s == nil || s.pool == nil {
 		return schedule.ErrHistoryUnavailable
 	}
-	return s.admittedRead(ctx, &s.historyCalls, maxHistoryCalls, timeout, statementTimeout, read)
+	return s.admittedRead(ctx, s.historyReads, timeout, statementTimeout, read)
 }
 
 func (s *Store) activityRead(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
 	if s == nil || s.pool == nil {
 		return schedule.ErrHistoryUnavailable
 	}
-	return s.admittedRead(ctx, &s.activityCalls, maxActivityCalls, 3*time.Second, "2s", read)
+	return s.admittedRead(ctx, s.activityReads, 3*time.Second, "2s", read)
 }
 
-// Every entry point has one deadline, including pool acquisition. There is no
-// waiting queue and no independently timed subqueries.
-func (s *Store) admittedRead(ctx context.Context, calls *atomic.Int32, limit int32, timeout time.Duration, statementTimeout string, read func(context.Context, pgx.Tx) error) error {
-	for {
-		active := calls.Load()
-		if active >= limit {
-			return schedule.ErrHistoryBusy
-		}
-		if calls.CompareAndSwap(active, active+1) {
-			break
-		}
+// Once admitted, every entry point has one deadline, including pool acquisition.
+// There are no independently timed subqueries.
+func (s *Store) admittedRead(ctx context.Context, reads admission, timeout time.Duration, statementTimeout string, read func(context.Context, pgx.Tx) error) error {
+	if err := reads.enter(ctx); err != nil {
+		return err
 	}
-	defer calls.Add(-1)
+	defer reads.leave()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})

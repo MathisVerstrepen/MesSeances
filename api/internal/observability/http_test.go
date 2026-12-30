@@ -2,6 +2,7 @@ package observability
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,5 +69,53 @@ func TestHTTPMiddlewareNormalizesUnknownMethodAndUnmatchedRoute(t *testing.T) {
 	metrics.Handler().ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	if !strings.Contains(scrape.Body.String(), `messeances_http_requests_total{method="OTHER",route="unmatched",status="404"} 1`) {
 		t.Fatalf("metrics=%q", scrape.Body.String())
+	}
+}
+
+func TestHTTPMiddlewareRecordsAbandonedRequestsAsClientClosed(t *testing.T) {
+	canceled := func(ctx context.Context) context.Context {
+		ctx, cancel := context.WithCancel(ctx)
+		cancel()
+		return ctx
+	}
+	expired := func(ctx context.Context) context.Context {
+		ctx, cancel := context.WithTimeout(ctx, 0)
+		t.Cleanup(cancel)
+		return ctx
+	}
+	present := func(ctx context.Context) context.Context { return ctx }
+	for _, test := range []struct {
+		name     string
+		context  func(context.Context) context.Context
+		written  int
+		recorded string
+		level    string
+	}{
+		{"abandoned failure", canceled, http.StatusBadGateway, "499", "WARN"},
+		{"abandoned success", canceled, http.StatusOK, "200", "INFO"},
+		{"abandoned client error", canceled, http.StatusNotFound, "404", "WARN"},
+		{"failure", present, http.StatusBadGateway, "502", "ERROR"},
+		{"expired failure", expired, http.StatusBadGateway, "502", "ERROR"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			metrics := NewMetrics()
+			router := chi.NewRouter()
+			router.Use(HTTPMiddleware(NewLogger(&logs), metrics, false))
+			router.Get("/items", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(test.written) })
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequestWithContext(test.context(t.Context()), http.MethodGet, "/items", nil))
+			if response.Code != test.written {
+				t.Fatalf("sent status=%d, want %d", response.Code, test.written)
+			}
+			if !strings.Contains(logs.String(), `"status":`+test.recorded+`,`) || !strings.Contains(logs.String(), `"level":"`+test.level+`"`) {
+				t.Fatalf("logs=%q", logs.String())
+			}
+			scrape := httptest.NewRecorder()
+			metrics.Handler().ServeHTTP(scrape, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+			if !strings.Contains(scrape.Body.String(), `messeances_http_requests_total{method="GET",route="/items",status="`+test.recorded+`"} 1`) {
+				t.Fatalf("metrics=%q", scrape.Body.String())
+			}
+		})
 	}
 }

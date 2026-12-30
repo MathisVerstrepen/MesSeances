@@ -92,6 +92,7 @@ func TestPublicCatalogReadsCarryCachePolicies(t *testing.T) {
 		{target: "/api/v1/timeline?date=2026-08-15&theaters=ugc-25,ugc-26,ugc-99", policy: "max-age=60"},
 		{target: "/api/v1/search/slot?theaters=ugc-25,ugc-99&date=2026-08-15&start_after=12:00&finish_before=15:00&buffer_ads=0", policy: "max-age=60"},
 		{target: "/api/v1/cities", policy: "max-age=60"},
+		{target: "/api/v1/theaters/ugc-lille/showtimes?date=2026-08-15", policy: "max-age=60"},
 	} {
 		first := cachedRequest(t, handler, http.MethodGet, test.target, map[string]string{"Origin": "http://localhost:3000"})
 		tag := first.Header().Get("ETag")

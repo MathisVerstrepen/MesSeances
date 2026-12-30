@@ -754,6 +754,7 @@ export function cityProgramme(
     films = null,
     advance = false,
     weekMovies = undefined,
+    compact = films !== null,
   } = {},
 ) {
   const detail = cityDetail(slug, mode)
@@ -845,7 +846,7 @@ export function cityProgramme(
     available_dates: mode === 'empty' ? [] : [date],
     from,
     through: through.toISOString().slice(0, 10),
-    compact: films !== null,
+    compact,
     upcoming_movie_count: weekMovies ?? inventory.length,
     upcoming_classic_count: 0,
     theaters: detail.theaters
