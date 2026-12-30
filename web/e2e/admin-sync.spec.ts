@@ -290,6 +290,24 @@ test('filters and search narrow the sources', async ({ page }) => {
   await expect(page.getByText('Aucune source.')).toBeVisible()
 })
 
+test('a filter left while its address waits does not come back', async ({
+  page,
+}) => {
+  await mockSync(page)
+  await openPage(page, '/admin/sync')
+  await expect(row(page, 'UGC')).toBeVisible()
+  // The address waits for the session check.
+  const answer = await holdSession(page)
+  await page.getByRole('button', { name: 'Échec 1' }).click()
+  await expect(page.locator('[data-source-key]')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Toutes 4' }).click()
+  await answer()
+  // A later address change shows what the first one left behind.
+  await row(page, 'UGC').click()
+  await expect(page).toHaveURL(/\/admin\/sync\?source=ugc$/)
+  await expect(page.locator('[data-source-key]')).toHaveCount(4)
+})
+
 test('on a phone, Back closes the source and never overflows', async ({
   page,
 }, info) => {
