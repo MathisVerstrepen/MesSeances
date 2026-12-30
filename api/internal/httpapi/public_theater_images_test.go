@@ -57,7 +57,12 @@ func (f *publicTheaterImagesFake) ReadVariant(ctx context.Context, id cinemaimag
 
 func assertPublicCinemaHeaders(t *testing.T, response *httptest.ResponseRecorder) {
 	t.Helper()
-	if response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Set-Cookie") != "" {
+	assertPublicCinemaPolicy(t, response, "no-store")
+}
+
+func assertPublicCinemaPolicy(t *testing.T, response *httptest.ResponseRecorder, policy string) {
+	t.Helper()
+	if (response.Header().Get("ETag") != "") != (policy == briefPublicRead) || response.Header().Get("Cache-Control") != policy || response.Header().Get("Set-Cookie") != "" {
 		t.Fatal("cache/cookie contract", response.Header())
 	}
 }
@@ -134,7 +139,12 @@ func TestTheaterShowtimesCinemaImageMetadata(t *testing.T) {
 			}
 			handler := testHandlerWithOptions(t, HandlerOptions{PublicTheaterImages: controller})
 			response := performRequest(t, handler, "/api/v1/theaters/ugc-lille/showtimes")
-			assertPublicCinemaHeaders(t, response)
+			// An answer that may lack its photo is not kept.
+			policy := briefPublicRead
+			if name == "storage error" || name == "timeout" {
+				policy = "no-store"
+			}
+			assertPublicCinemaPolicy(t, response, policy)
 			var payload map[string]any
 			if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &payload) != nil {
 				t.Fatal(response.Code, response.Body.String())
@@ -175,7 +185,7 @@ func TestTheaterShowtimesCinemaImageMetadata(t *testing.T) {
 				image = &cinemaimage.PublicImage{URL: "/api/v1/theaters/ugc/25/image/" + strconv.Itoa(revision), Width: 20, Height: 10}
 			}
 			response := performRequest(t, handler, "/api/v1/theaters/ugc-lille/showtimes")
-			assertPublicCinemaHeaders(t, response)
+			assertPublicCinemaPolicy(t, response, briefPublicRead)
 			var payload map[string]any
 			if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &payload) != nil {
 				t.Fatal(response.Code)
@@ -200,7 +210,7 @@ func TestTheaterShowtimesCinemaImageMetadata(t *testing.T) {
 		}
 		for _, path := range []string{"/api/v1/theaters/ugc-lille/showtimes?date=invalid", "/api/v1/theaters/unknown/showtimes"} {
 			response := performRequest(t, handler, path)
-			assertPublicCinemaHeaders(t, response)
+			assertPublicCinemaPolicy(t, response, "")
 			if response.Code != 400 && response.Code != 404 {
 				t.Fatal(response.Code)
 			}

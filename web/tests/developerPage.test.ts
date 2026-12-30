@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
-import { apiChangelog } from '../app/utils/apiChangelog.ts'
+import { apiAnnouncedChanges, apiChangelog } from '../app/utils/apiChangelog.ts'
 import {
   apiExampleFilms,
   apiExamples,
@@ -218,7 +218,7 @@ test('coloured JSON reads back as the same text', () => {
 test('changelog entries are dated once each, newest first', () => {
   const dates = apiChangelog.map(({ date }) => date)
   assert.deepEqual(dates, [...new Set(dates)].sort().reverse())
-  for (const { date, changes } of apiChangelog) {
+  for (const { date, changes } of [...apiAnnouncedChanges, ...apiChangelog]) {
     assert.equal(new Date(date).toISOString().slice(0, 10), date)
     assert.ok(changes.length > 0)
     for (const change of changes)

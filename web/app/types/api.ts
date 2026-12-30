@@ -1515,6 +1515,7 @@ export interface CityProgrammeMovie {
   poster_url: string | null
   backdrop_url: string | null
   release_date: string | null
+  french_release_date?: string | null
   directors: MovieDirector[]
   /** Every session is held before the French release; absent otherwise. */
   advance_screening?: boolean

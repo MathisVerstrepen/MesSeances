@@ -57,7 +57,7 @@ func materializeShowtime(view *SnapshotView, record ShowtimeRecord, adsMinutes i
 		showtime.Labels = record.Labels
 		showtime.Classic = isClassic(movie, record)
 	}
-	if provider == ProviderOcine && booking == "" {
+	if booking == "" {
 		showtime.BookingURL = nil
 	}
 	showtime.EstimatedEndTime, showtime.EstimatedEndAdsMinutes = estimateShowtimeEnd(showtime, adsMinutes)
