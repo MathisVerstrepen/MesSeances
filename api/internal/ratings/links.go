@@ -33,6 +33,13 @@ func (d Dependencies) matchedSources(pattern string, providers ...string) Links 
 WHERE metadata_provider='tmdb' AND status='matched' AND metadata_movie_id=ANY($1) AND source_provider=ANY($2)`, regexp.MustCompile(pattern), providers)
 }
 
+// checkedPages reads the identifiers a site gave at earlier checks. Those equal
+// to the TMDB ID are left out: that is how a site was once asked.
+func (d Dependencies) checkedPages(source string) Links {
+	return d.queryLinks(`SELECT tmdb_id, site_id FROM movie_rating_checks
+WHERE tmdb_id=ANY($1) AND source=$2 AND status IN ('rated','unrated','failed') AND site_id<>tmdb_id::text`, nil, source)
+}
+
 func (d Dependencies) queryLinks(query string, pattern *regexp.Regexp, args ...any) Links {
 	return func(ctx context.Context, tmdbIDs []int64) (map[int64][]string, error) {
 		failed := errors.New("read rating identifiers failed")

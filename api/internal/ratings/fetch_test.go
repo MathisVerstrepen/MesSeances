@@ -67,6 +67,28 @@ func TestFetcherStopsOnRefusal(t *testing.T) {
 	}
 }
 
+func TestFetcherFollowsAllowedRedirects(t *testing.T) {
+	valid := func(u *url.URL) bool { return strings.HasPrefix(u.String(), "https://site.test/film/") }
+	for location, ok := range map[string]bool{"https://site.test/film/new/": true, "https://site.test/login/": false} {
+		client := &http.Client{CheckRedirect: syncproxy.NewRedirectChecker(valid), Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			response := &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader(r.URL.Path)), Request: r}
+			if r.URL.Path == "/film/old/" {
+				response.StatusCode = 301
+				response.Header.Set("Location", location)
+			}
+			return response, nil
+		})}
+		fetch, err := newClientFetcher([]*http.Client{client}, 0, valid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fetch.redirect = true
+		if body, err := fetch.page(t.Context(), "https://site.test/film/old/"); (err == nil) != ok || ok && string(body) != "/film/new/" {
+			t.Errorf("%s: body=%q err=%v", location, body, err)
+		}
+	}
+}
+
 func TestFetcherRestoresProxies(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		broken, used := true, [2]int{}
