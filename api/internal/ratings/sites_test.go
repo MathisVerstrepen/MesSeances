@@ -124,33 +124,28 @@ func TestParseAllocineVotes(t *testing.T) {
 
 func TestParseLetterboxd(t *testing.T) {
 	document := sample(t, "letterboxd.html")
-	want := filmPage{Settled: true, SiteID: "avengers-doomsday", Ratings: []Rating{{Kind: Audience, Score: 2.82, Scale: 5, Count: 2302912,
-		Votes: []int{59968, 103123, 121959, 270368, 319364, 486791, 376168, 320284, 100442, 144445}}}}
-	if page, err := parseLetterboxd([]byte(document)); err != nil || !reflect.DeepEqual(page, want) || !page.about(Film{TMDBID: 1, Title: "Other"}) {
+	want := filmPage{
+		identity: identity{Titles: []string{"Avengers: Doomsday"}, Directors: []string{"Joe Russo", "Anthony Russo"}, Runtime: 152},
+		TMDBID:   1003596, SiteID: "avengers-doomsday",
+		Ratings: []Rating{{Kind: Audience, Score: 2.77, Scale: 5, Count: 2729841}},
+	}
+	page, err := parseLetterboxd([]byte(document))
+	if err != nil || !reflect.DeepEqual(page, want) {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}
-	// Few votes come without an average, a film not out yet without votes.
-	unrated := map[string]string{
-		"avis-de-tempete-2026": sample(t, "letterboxd_few_votes.html"),
-		"tomorrow":             `<a class="ratings" href="https://letterboxd.com/film/tomorrow/"></a>`,
+	// The TMDB ID settles the match, whatever the titles say.
+	if !page.about(Film{TMDBID: 1003596, Title: "Other"}) || page.about(Film{TMDBID: 1, Title: "Avengers: Doomsday", Directors: []string{"Joe Russo"}, Runtime: 152}) {
+		t.Fatal("matched against the TMDB ID")
 	}
-	for slug, body := range unrated {
-		if page, err := parseLetterboxd([]byte(body)); err != nil || !reflect.DeepEqual(page, filmPage{Settled: true, SiteID: slug}) {
-			t.Errorf("%s: page=%+v err=%v", slug, page, err)
-		}
+	// Few votes come without an average.
+	start := strings.Index(document, `,"aggregateRating"`)
+	end := start + strings.Index(document[start:], "}") + 1
+	want.Ratings = nil
+	if page, err := parseLetterboxd([]byte(document[:start] + document[end:])); err != nil || !reflect.DeepEqual(page, want) {
+		t.Fatalf("unrated page=%+v err=%v", page, err)
 	}
-	for name, body := range map[string]string{
-		"challenge":       "<title>Just a moment...</title>",
-		"no film":         `<a class="ratings" href="https://letterboxd.com/"></a>`,
-		"missing bar":     strings.Replace(document, "barcolumn", "", 1),
-		"unknown bar":     strings.Replace(document, "486,791 ★★★ ratings", "487K", 1),
-		"bars moved":      strings.Replace(document, "486,791 ★★★ ratings", "486,791 ★★ ratings", 1),
-		"wrong total":     strings.Replace(document, "486,791 ★★★ ratings", "486,792 ★★★ ratings", 1),
-		"unknown average": strings.Replace(document, "Weighted average of", "About", 1),
-	} {
-		if page, err := parseLetterboxd([]byte(body)); !errors.Is(err, errFormat) {
-			t.Errorf("%s: page=%+v err=%v", name, page, err)
-		}
+	if page, err := parseLetterboxd([]byte("<title>Just a moment...</title>")); !errors.Is(err, errFormat) {
+		t.Fatalf("page=%+v err=%v", page, err)
 	}
 }
 
@@ -230,7 +225,7 @@ func TestExtractPagesStops(t *testing.T) {
 func TestExtractPagesReadsVotes(t *testing.T) {
 	films := make([]Film, 20)
 	for i := range films {
-		films[i] = Film{TMDBID: int64(i + 1), SiteIDs: []string{"x"}}
+		films[i] = Film{TMDBID: int64(i + 1), Title: "One", Directors: []string{"Ada Bell"}, SiteIDs: []string{"x"}}
 	}
 	unavailable := errors.New("unavailable")
 	for name, tc := range map[string]struct {
@@ -247,7 +242,7 @@ func TestExtractPagesReadsVotes(t *testing.T) {
 		var results []Result
 		requests := 0
 		err := extractPages(func(context.Context, string) ([]byte, error) { return nil, nil }, func([]byte) (filmPage, error) {
-			return filmPage{Settled: true, SiteID: "slug", Split: tc.split, Ratings: []Rating{{Kind: Press, Score: 3, Scale: 5, Count: 4}, {Kind: Audience, Score: 4, Scale: 5, Count: 90}}}, nil
+			return filmPage{identity: identity{Titles: []string{"One"}, Directors: []string{"Ada Bell"}}, SiteID: "slug", Split: tc.split, Ratings: []Rating{{Kind: Press, Score: 3, Scale: 5, Count: 4}, {Kind: Audience, Score: 4, Scale: 5, Count: 90}}}, nil
 		}, func(_ context.Context, siteID string) ([]int, error) {
 			requests++
 			if siteID != "slug" {

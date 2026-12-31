@@ -27,12 +27,13 @@ const (
 type fetcher struct {
 	executor *syncproxy.Executor
 	wait     func(context.Context) error
+	redirect bool // Follow redirects to the allowed URLs. They are failures otherwise.
 
 	mu       sync.Mutex
 	restored time.Time // Last time all proxies were put back in rotation.
 }
 
-// newFetcher accepts only the URLs that match allowed. Redirects are failures.
+// newFetcher accepts only the URLs that match allowed, redirects included.
 func newFetcher(proxies []syncproxy.Proxy, timeout, gap time.Duration, allowed *regexp.Regexp) (*fetcher, error) {
 	valid := func(u *url.URL) bool { return u != nil && allowed.MatchString(u.String()) }
 	clients, err := syncproxy.NewHTTPClients(proxies, timeout, syncproxy.NewRedirectChecker(valid))
@@ -79,7 +80,7 @@ func pacer(gap time.Duration) func(context.Context) error {
 }
 
 func (f *fetcher) page(ctx context.Context, rawURL string) ([]byte, error) {
-	return f.do(ctx, syncproxy.Request{Method: http.MethodGet, URL: rawURL, MediaTypes: []string{"text/html"}, NoRedirect: true})
+	return f.do(ctx, syncproxy.Request{Method: http.MethodGet, URL: rawURL, MediaTypes: []string{"text/html"}, NoRedirect: !f.redirect, AllowRedirect: f.redirect})
 }
 
 func (f *fetcher) postJSON(ctx context.Context, rawURL string, body []byte) ([]byte, error) {
@@ -107,7 +108,7 @@ func (f *fetcher) do(ctx context.Context, request syncproxy.Request) ([]byte, er
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case failure.Kind == syncproxy.FailureChallenge:
-		return nil, ErrBlocked
+		return nil, fmt.Errorf("%w (status %d)", ErrBlocked, failure.StatusCode)
 	case failure.StatusCode == http.StatusNotFound || failure.StatusCode == http.StatusGone:
 		return nil, ErrNotFound
 	}
