@@ -35,6 +35,15 @@ SELECT 'ugc',n::text,'tmdb','matched',n,1,'film',90,now(),now(),now() FROM gener
 	if ids, err := links.matchedSources(`^[1-9]$`, "ugc", "cgr")(ctx, []int64{1, 12}); err != nil || len(ids) != 1 || !slices.Equal(ids[1], []string{"1"}) {
 		t.Fatalf("matched links=%v err=%v", ids, err)
 	}
+	// Pages found earlier, not those of other films nor the TMDB IDs once asked for.
+	if _, err := pool.Exec(ctx, `INSERT INTO movie_rating_checks(tmdb_id,source,site_id,status,checked_at,next_check_at) VALUES
+ (1,'pages','one','rated',now(),now()), (2,'pages','two','unrated',now(),now()), (3,'pages','three','failed',now(),now()),
+ (4,'pages','other','mismatch',now(),now()), (5,'pages','5','not_found',now(),now()), (6,'pages','6','failed',now(),now()), (1,'other','no','rated',now(),now())`); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := links.checkedPages("pages")(ctx, []int64{1, 3, 4, 5, 6}); err != nil || len(ids) != 2 || !slices.Equal(ids[1], []string{"one"}) || !slices.Equal(ids[3], []string{"three"}) {
+		t.Fatalf("checked links=%v err=%v", ids, err)
+	}
 
 	now := time.Now().UTC().Truncate(time.Second).Add(time.Hour)
 	var asked []int64

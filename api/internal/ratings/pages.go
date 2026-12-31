@@ -27,14 +27,17 @@ var errRepeatedFailures = errors.New("too many consecutive failures")
 // filmPage is what a parser reads on the page of one film.
 type filmPage struct {
 	identity
-	Settled bool   // The page was asked for by TMDB ID: no match to check.
-	SiteID  string // The film's identifier on the site, when asked for by another.
+	TMDBID  int64  // Known on some sites only; it then settles the match.
+	SiteID  string // The film's identifier on the site, when the page tells it.
 	Ratings []Rating
 	Split   int // Votes that a second page splits between the scores.
 }
 
 func (p filmPage) about(film Film) bool {
-	return p.Settled || film.matches(p.identity)
+	if p.TMDBID != 0 {
+		return p.TMDBID == film.TMDBID
+	}
+	return film.matches(p.identity)
 }
 
 func (p filmPage) votes() (total int) {
