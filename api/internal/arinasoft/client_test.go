@@ -36,13 +36,20 @@ func TestClientFetchesOnlyProgrammes(t *testing.T) {
 	if body, err := c.Week(t.Context(), site, "3355", "2027-01-06"); err != nil || len(body) == 0 {
 		t.Fatalf("body=%q err=%v", body, err)
 	}
-	if want := []string{site + "horaires.php", site + "film_detail_ajax.php?lepremierjour=2027-01-06&id_film=3355"}; !slices.Equal(requested, want) || c.RequestCount() != 2 {
+	if body, err := c.Index(t.Context(), site); err != nil || len(body) == 0 {
+		t.Fatalf("body=%q err=%v", body, err)
+	}
+	if body, err := c.Film(t.Context(), site, "3355"); err != nil || len(body) == 0 {
+		t.Fatalf("body=%q err=%v", body, err)
+	}
+	if want := []string{site + "horaires.php", site + "film_detail_ajax.php?lepremierjour=2027-01-06&id_film=3355", site + "index.php", site + "film_detail.php?id_film=3355"}; !slices.Equal(requested, want) || c.RequestCount() != 4 {
 		t.Fatalf("requested=%v", requested)
 	}
 	for name, call := range map[string]func() ([]byte, error){
 		"insecure": func() ([]byte, error) { return c.Programme(t.Context(), "http://concordemitry.webticket.fr/") },
 		"path":     func() ([]byte, error) { return c.Programme(t.Context(), site+"admin/") },
 		"film":     func() ([]byte, error) { return c.Week(t.Context(), site, "3355&x=1", "2027-01-06") },
+		"own page": func() ([]byte, error) { return c.Film(t.Context(), site, "3355&x=1") },
 		"day":      func() ([]byte, error) { return c.Week(t.Context(), site, "3355", "demain") },
 	} {
 		_, err := call()
@@ -51,7 +58,7 @@ func TestClientFetchesOnlyProgrammes(t *testing.T) {
 			t.Fatalf("%s err=%v", name, err)
 		}
 	}
-	if len(requested) != 2 {
+	if len(requested) != 4 {
 		t.Fatal("invalid request reached the network")
 	}
 	for _, raw := range []string{site + "login.php?first=login", site + "summary.php", site + "horaires.php?x=1", site + "horaires.php#x", "https://user@concordemitry.webticket.fr/horaires.php", "https://127.0.0.1/horaires.php"} {

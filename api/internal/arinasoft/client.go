@@ -22,10 +22,13 @@ const MaxResponseBytes = 4 << 20
 var (
 	operationProgramme = syncproxy.Operation{Name: "programme", Phase: syncproxy.PhaseProgram}
 	operationWeek      = syncproxy.Operation{Name: "week", Phase: syncproxy.PhaseProgram}
+	operationIndex     = syncproxy.Operation{Name: "index", Phase: syncproxy.PhaseProgram}
+	operationFilm      = syncproxy.Operation{Name: "film", Phase: syncproxy.PhaseProgram}
 )
 
-// route is the programme of a site, or a week of one of its films.
-var route = regexp.MustCompile(`^(?:horaires\.php|film_detail_ajax\.php\?lepremierjour=[0-9]{4}-[0-9]{2}-[0-9]{2}&id_film=[1-9][0-9]{0,18})$`)
+// route is the programme of a site, its home page, one of its films, or a week
+// of one of its films.
+var route = regexp.MustCompile(`^(?:horaires\.php|index\.php|film_detail\.php\?id_film=[1-9][0-9]{0,18}|film_detail_ajax\.php\?lepremierjour=[0-9]{4}-[0-9]{2}-[0-9]{2}&id_film=[1-9][0-9]{0,18})$`)
 
 type ClientConfig struct {
 	Proxies []syncproxy.Proxy
@@ -75,6 +78,16 @@ func (c *Client) Programme(ctx context.Context, website string) ([]byte, error) 
 // Week fetches the seven days of sessions of a film from a day.
 func (c *Client) Week(ctx context.Context, website, film, day string) ([]byte, error) {
 	return c.get(ctx, operationWeek, website+"film_detail_ajax.php?lepremierjour="+day+"&id_film="+film)
+}
+
+// Index fetches the home page, which on some sites lists every film.
+func (c *Client) Index(ctx context.Context, website string) ([]byte, error) {
+	return c.get(ctx, operationIndex, website+"index.php")
+}
+
+// Film fetches the page of a film, with its first week of sessions.
+func (c *Client) Film(ctx context.Context, website, film string) ([]byte, error) {
+	return c.get(ctx, operationFilm, website+"film_detail.php?id_film="+film)
 }
 
 func (c *Client) get(ctx context.Context, operation syncproxy.Operation, raw string) ([]byte, error) {

@@ -1,6 +1,8 @@
 // Package arinasoft synchronizes the cinemas whose ticketing site is made by
 // ArinaSoft. Every site has the same pages: a programme listing all the films
-// with their first week of sessions, and the following weeks film by film.
+// with their first week of sessions, and the following weeks film by film. A
+// film without any session left can cut the programme off: the films are then
+// read one by one from the list of the home page.
 // Cinemas are configured as sync sources: a short key, the site URL, and the
 // cinema name and address, which the programme does not give.
 package arinasoft
@@ -40,6 +42,8 @@ type Source struct {
 type Getter interface {
 	Programme(ctx context.Context, website string) ([]byte, error)
 	Week(ctx context.Context, website, film, day string) ([]byte, error)
+	Index(ctx context.Context, website string) ([]byte, error)
+	Film(ctx context.Context, website, film string) ([]byte, error)
 	RequestCount() int
 }
 
@@ -122,13 +126,42 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	return dataset, summary, nil
 }
 
-// fetchFilms reads the programme of a site, then the weeks it does not show.
-func fetchFilms(ctx context.Context, getter Getter, website string, location *time.Location) ([]film, error) {
+// fetchProgramme reads the films of a site with their first week of sessions.
+func fetchProgramme(ctx context.Context, getter Getter, website string, location *time.Location) ([]film, error) {
 	body, err := getter.Programme(ctx, website)
 	if err != nil {
 		return nil, err
 	}
+	if complete(body) {
+		return parseProgramme(body, location)
+	}
+	// Nothing tells which films a cut programme misses, so only a home page
+	// listing them all replaces it; on other sites it is no programme.
+	if body, err = getter.Index(ctx, website); err != nil {
+		return nil, err
+	}
 	films, err := parseProgramme(body, location)
+	if err != nil {
+		return nil, fmt.Errorf("programme cut off, home page: %w", err)
+	}
+	if len(films) == 0 {
+		return nil, fmt.Errorf("%w: programme cut off, home page without films", ErrShape)
+	}
+	for i := range films {
+		f := &films[i]
+		if body, err = getter.Film(ctx, website, f.id); err != nil {
+			return nil, err
+		}
+		if err := f.readPage(body, location); err != nil {
+			return nil, fmt.Errorf("film %s: %w", f.id, err)
+		}
+	}
+	return films, nil
+}
+
+// fetchFilms reads the programme of a site, then the weeks it does not show.
+func fetchFilms(ctx context.Context, getter Getter, website string, location *time.Location) ([]film, error) {
+	films, err := fetchProgramme(ctx, getter, website, location)
 	if err != nil {
 		return nil, err
 	}
