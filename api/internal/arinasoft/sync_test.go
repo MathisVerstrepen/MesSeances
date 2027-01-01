@@ -36,6 +36,12 @@ func (s fakeSites) Programme(_ context.Context, website string) ([]byte, error) 
 func (s fakeSites) Week(_ context.Context, website, film, day string) ([]byte, error) {
 	return s.page(website + " " + film + " " + day)
 }
+func (s fakeSites) Index(_ context.Context, website string) ([]byte, error) {
+	return s.page(website + " index")
+}
+func (s fakeSites) Film(_ context.Context, website, film string) ([]byte, error) {
+	return s.page(website + " film " + film)
+}
 func (s fakeSites) RequestCount() int { return len(*s.requested) }
 
 // seance is a cell session: its id, time, and version mark.
@@ -69,7 +75,18 @@ func filmBlock(id, title, director, genre string, weeks, tables string) string {
 
 func programmePage(films ...string) string {
 	// The basket script of every page also names data-seance.
-	return `<h2 class="page-heading">Liste des films</h2><script>var x = '<a data-seance="1">';</script>` + strings.Join(films, "")
+	return `<h2 class="page-heading">Liste des films</h2><script>var x = '<a data-seance="1">';</script>` + strings.Join(films, "") + `</body></html>`
+}
+
+// cutPage is a page the site stops writing in the table of a film without any
+// session left, whose first day it dates from 1970.
+func cutPage(body string) string {
+	return strings.TrimSuffix(body, `</body></html>`) + `<span id="yourdiv"><table><tr class="rates"><th>Jeudi<br>1 Janvier 1970</th><th>Jeudi<br>31 D&eacute;cembre 2026</th></tr><tr class="rates"><td class="rates__vote">`
+}
+
+// filmPage is the page of a film, which also has the table of the basket.
+func filmPage(weeks, tables string) string {
+	return `<html><body><table><tr><th>Produit</th></tr></table><select name="nbweek">` + weeks + `</select><span id="yourdiv">` + tables + `</span></body></html>`
 }
 
 var (
@@ -137,6 +154,75 @@ func TestSyncReadsProgrammeAndLaterWeeks(t *testing.T) {
 	movie := data.Showtimes[0].Movie
 	if movie.Title != "ASTERIX LE ROYAUME DE NUBIE" || movie.RuntimeMinutes != 86 || movie.PosterURL != "https://fr.web.img5.acsta.net/img/5d/82/3355.jpg" || !slices.Equal(movie.SourceDirectors, []string{"Alexandre Heboyan"}) {
 		t.Fatalf("movie=%+v", movie)
+	}
+}
+
+// cutSites is the same site with a programme cut off by a film without sessions.
+func cutSites() fakeSites {
+	s := sites()
+	list := func(id, title, director, genre string) string { return filmBlock(id, title, director, genre, "", "") }
+	s.pages[site] = cutPage(programmePage())
+	s.pages[site+" index"] = programmePage(list("3355", "ASTERIX LE ROYAUME DE NUBIE", "Alexandre Heboyan", ""), list("1908", "L HIVER D EDMOND ET LUCY", "François Narboux", ""), list("765", "ALGORITHME", "Cie Les 7 Fromentins", "THEATRE"))
+	s.pages[site+" film 3355"] = filmPage(yearEnd+january, table("th", currentWeek, map[int]string{0: seance("10", "14:00", "", "0"), 2: seance("12", "00:15", "VO", "0")}))
+	s.pages[site+" film 1908"] = cutPage(`<html><body>`)
+	s.pages[site+" film 765"] = filmPage(yearEnd, table("th", currentWeek, map[int]string{4: seance("16", "20:30", "", "0")}))
+	return s
+}
+
+func TestSyncReadsFilmsOneByOneWhenTheProgrammeIsCutOff(t *testing.T) {
+	getter := cutSites()
+	data, summary, err := Sync(t.Context(), getter, options(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schedule.ValidateDataset(data, true); err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, s := range data.Showtimes {
+		ids = append(ids, s.ProviderShowingID)
+	}
+	slices.Sort(ids)
+	if want := []string{"concordemitry-10", "concordemitry-12", "concordemitry-17"}; !slices.Equal(ids, want) || summary.Movies != 1 || summary.Skipped != 1 {
+		t.Fatalf("sessions=%v summary=%+v", ids, summary)
+	}
+	if want := []string{site, site + " index", site + " film 3355", site + " film 1908", site + " film 765", site + " 3355 2027-01-06"}; !slices.Equal(*getter.requested, want) {
+		t.Fatalf("requested=%v", *getter.requested)
+	}
+	if movie := data.Showtimes[0].Movie; movie.Title != "ASTERIX LE ROYAUME DE NUBIE" || movie.RuntimeMinutes != 86 || len(movie.SourceDirectors) != 1 {
+		t.Fatalf("movie=%+v", movie)
+	}
+}
+
+func TestSyncRejectsCutProgrammeItCannotComplete(t *testing.T) {
+	index, film := site+" index", site+" film 3355"
+	days := table("th", currentWeek, nil)
+	for name, change := range map[string]func(map[string]string){
+		"no home page":       func(p map[string]string) { delete(p, index) },
+		"other home page":    func(p map[string]string) { p[index] = "<html><body></body></html>" },
+		"home page cut":      func(p map[string]string) { p[index] = strings.TrimSuffix(p[index], "</body></html>") },
+		"home page empty":    func(p map[string]string) { p[index] = programmePage() },
+		"missing film":       func(p map[string]string) { delete(p, film) },
+		"film without table": func(p map[string]string) { p[film] = filmPage(yearEnd, "") },
+		"film redesigned":    func(p map[string]string) { p[film] = "<html><body></body></html>" },
+		"cut after weeks": func(p map[string]string) {
+			p[film] = cutPage(`<html><body><select>` + yearEnd + `</select>`)
+		},
+		"cut elsewhere": func(p map[string]string) { p[film] = strings.TrimSuffix(filmPage("", days), "</body></html>") },
+		"cut with sessions": func(p map[string]string) {
+			p[film] = cutPage(`<html><body>`) + seance("10", "14:00", "", "0")
+		},
+		"session outside the table": func(p map[string]string) {
+			p[film] = filmPage(yearEnd, days) + seance("98", "14:00", "", "0")
+		},
+	} {
+		getter := cutSites()
+		change(getter.pages)
+		data, _, err := Sync(t.Context(), getter, options(source))
+		var failed *schedule.SourceError
+		if !errors.As(err, &failed) || failed.Key != source.Cinema || len(data.Showtimes) != 0 {
+			t.Errorf("%s accepted or not attributed: %v", name, err)
+		}
 	}
 }
 

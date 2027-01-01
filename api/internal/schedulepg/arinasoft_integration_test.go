@@ -2,6 +2,7 @@ package schedulepg
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -18,6 +19,12 @@ func (g arinasoftFixtureGetter) Programme(context.Context, string) ([]byte, erro
 func (arinasoftFixtureGetter) Week(context.Context, string, string, string) ([]byte, error) {
 	return nil, context.Canceled
 }
+func (arinasoftFixtureGetter) Index(context.Context, string) ([]byte, error) {
+	return nil, errors.New("unexpected home page request")
+}
+func (arinasoftFixtureGetter) Film(context.Context, string, string) ([]byte, error) {
+	return nil, errors.New("unexpected film request")
+}
 func (arinasoftFixtureGetter) RequestCount() int { return 1 }
 
 // arinasoftTestDataset is the Florida on Friday 16 October 2026: a film in
@@ -26,7 +33,7 @@ func arinasoftTestDataset(t *testing.T) Dataset {
 	t.Helper()
 	data, _, err := arinasoft.Sync(t.Context(), arinasoftFixtureGetter(`<h2 class="page-heading">Liste des films</h2><div class="movie"><a href="film_detail.php?id_film=1990" class="movie__title">LADY BIRD</a><p class="movie__time">1h34</p>
 <p class="movie__option"><strong>Réalisateur: </strong>Greta Gerwig</p>
-<table><tr><th>Vendredi<br>16 Octobre 2026</th></tr><tr><td><a data-seance="31" data-Type3D="0">14:00</a><a data-seance="32" data-Type3D="0">20:00 (Vost)</a></td></tr></table></div>`),
+<table><tr><th>Vendredi<br>16 Octobre 2026</th></tr><tr><td><a data-seance="31" data-Type3D="0">14:00</a><a data-seance="32" data-Type3D="0">20:00 (Vost)</a></td></tr></table></div></body></html>`),
 		arinasoft.SyncOptions{From: "2026-10-16", Now: time.Date(2026, 10, 16, 8, 0, 0, 0, time.UTC), Sources: []arinasoft.Source{{Cinema: "florida", Website: "https://cinemaflorida.fr/", Name: "Florida", Address: "65 quai des Fleurs", PostalCode: "17350", City: "Saint-Savinien"}}})
 	if err != nil {
 		t.Fatal(err)

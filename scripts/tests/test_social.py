@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
 
 SCRIPT = Path(__file__).resolve().parents[1] / "social"
 KEY = "test-key-never-printed"
@@ -153,6 +154,10 @@ class SocialTest(unittest.TestCase):
                       "alter_files": False, "drop_settings": False, "buffer_error": None}
         self.postiz, self.buffer = self.serve(FakePostiz), self.serve(FakeBuffer)
         self.date = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%dT18:00")
+        # The script looks for posts up to 365 days ahead.
+        self.new_date = (datetime.now() + timedelta(days=60)).strftime("%Y-%m-%dT10:00")
+        new_date = datetime.fromisoformat(self.new_date).replace(tzinfo=ZoneInfo("Europe/Paris"))
+        self.new_date_utc = new_date.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M")
 
     def serve(self, handler):
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -250,9 +255,8 @@ class SocialTest(unittest.TestCase):
 
     def test_move_and_delete(self):
         self.run_script("create", self.plan(self.reel()))
-        year = datetime.now().year + 1
-        self.run_script("move", "post-1", f"{year}-01-15T10:00")
-        self.assertEqual(self.state["posts"]["post-1"]["publishDate"], f"{year}-01-15T09:00:00.000Z")
+        self.run_script("move", "post-1", self.new_date)
+        self.assertEqual(self.state["posts"]["post-1"]["publishDate"], f"{self.new_date_utc}:00.000Z")
         self.state["posts"]["post-1"]["state"] = "PUBLISHED"
         self.assertIn("must be DRAFT or QUEUE", self.run_script("delete", "post-1", code=1))
         self.state["posts"]["post-1"]["state"] = "QUEUE"
@@ -277,8 +281,8 @@ class SocialTest(unittest.TestCase):
         self.run_script("create", self.plan({"channel": "x", "text": "Bonjour"}))
         post_id, post = next(iter(self.state["buffer_posts"].items()))
         self.assertNotIn("metadata", self.state["bodies"][0])
-        self.run_script("move", post_id, f"{datetime.now().year + 1}-01-15T10:00")
-        self.assertEqual((post["status"], post["dueAt"][5:16]), ("draft", "01-15T09:00"))
+        self.run_script("move", post_id, self.new_date)
+        self.assertEqual((post["status"], post["dueAt"][:16]), ("draft", self.new_date_utc))
         self.run_script("schedule", post_id)
         self.assertEqual(post["status"], "scheduled")
         post["status"] = "sent"
