@@ -1,6 +1,7 @@
 package arinasoft
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
@@ -53,8 +54,16 @@ type session struct {
 	version  string
 }
 
-// parseProgramme reads the films of a site and their first week of sessions.
+// complete reports whether the site wrote a page to its end: it stops in the
+// middle of one, still answering 200, when it fails on a film.
+func complete(body []byte) bool { return bytes.Contains(body, []byte("</html>")) }
+
+// parseProgramme reads the films of a site and their first week of sessions. The
+// home page of some sites is the same list, without any session.
 func parseProgramme(body []byte, location *time.Location) ([]film, error) {
+	if !complete(body) {
+		return nil, fmt.Errorf("%w: programme cut off", ErrShape)
+	}
 	root, err := markup.Parse(body)
 	if err != nil {
 		return nil, err
@@ -109,16 +118,51 @@ func parseFilm(item *html.Node, location *time.Location) (film, error) {
 			f.poster = poster
 		}
 	}
-	for _, option := range markup.All(item, markup.Tagged("option")) {
+	err := f.readSessions(item, item, location)
+	return f, err
+}
+
+// readSessions reads the weeks n offers, and the first one from its tables.
+func (f *film) readSessions(n, tables *html.Node, location *time.Location) error {
+	for _, option := range markup.All(n, markup.Tagged("option")) {
 		w := week{from: markup.Attr(option, "value"), to: parseDate(markup.Text(option))}
 		if _, err := time.Parse(time.DateOnly, w.from); err != nil {
-			return film{}, fmt.Errorf("%w: week", ErrShape)
+			return fmt.Errorf("%w: week", ErrShape)
 		}
 		f.weeks = append(f.weeks, w)
 	}
 	var err error
-	f.sessions, f.days, err = parseSessions(item, location)
-	return f, err
+	f.sessions, f.days, err = parseSessions(tables, location)
+	return err
+}
+
+// readPage reads the weeks and the first sessions of a film from its own page.
+func (f *film) readPage(body []byte, location *time.Location) error {
+	root, err := markup.Parse(body)
+	if err != nil {
+		return err
+	}
+	// The page also has the table of the basket.
+	tables := markup.First(root, func(n *html.Node) bool { return markup.Attr(n, "id") == "yourdiv" })
+	if tables == nil {
+		return fmt.Errorf("%w: film page", ErrShape)
+	}
+	if !complete(body) {
+		// The site fails on a film without any session left: it offers no week,
+		// and dates the first day from a missing session.
+		first := markup.First(tables, isCell)
+		if len(markup.All(root, markup.Tagged("option"))) > 0 || len(markup.All(root, isSession)) > 0 || first == nil || parseDate(markup.Text(first)) != "1970-01-01" {
+			return fmt.Errorf("%w: film page cut off", ErrShape)
+		}
+		return nil
+	}
+	if err := f.readSessions(root, tables, location); err != nil {
+		return err
+	}
+	if len(f.days) == 0 || len(f.sessions) != len(markup.All(root, isSession)) {
+		return fmt.Errorf("%w: film page sessions", ErrShape)
+	}
+	return nil
 }
 
 func parseWeek(body []byte, location *time.Location) ([]session, error) {
