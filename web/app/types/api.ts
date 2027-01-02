@@ -1953,6 +1953,13 @@ export interface AdminSummaryResponse {
   } | null
   /** Only the last run of each site, and no problem. */
   ratings: AdminRatingsResponse | null
+  /** What looks wrong in the published data; the first alerts of the page. */
+  data_quality: {
+    evaluated_at: string | null
+    open: number
+    important: number
+    items: AdminDataQualityAlert[]
+  } | null
   theater_images: {
     missing: number
     /** Photos of each width: the page decides which are small. */
@@ -2024,6 +2031,49 @@ export interface AdminRatingSite {
   splits: number
   /** The first ones only: `films` has the numbers. */
   problems: AdminRatingProblem[]
+}
+
+export type AdminDataQualitySeverity = 'important' | 'to_check' | 'info'
+
+export interface AdminDataQualityCheck {
+  key: string
+  title: string
+  severity: AdminDataQualitySeverity
+}
+
+/** One problem of one cinema; `message` is a French sentence. */
+export interface AdminDataQualityAlert {
+  id: string
+  /** Key of an `AdminDataQualityCheck`. */
+  check: string
+  theater_id: string
+  name: string
+  city: string
+  provider: Provider
+  /** False once the cinema has no public page any more. */
+  published: boolean
+  message: string
+  since: string
+}
+
+/** An alert declared normal. */
+export interface AdminDataQualityDismissal extends AdminDataQualityAlert {
+  /** The problem is gone for now; it would stay hidden if it came back. */
+  closed: boolean
+  reason: string
+  /** Last day, as YYYY-MM-DD. */
+  until: string | null
+  dismissed_at: string
+}
+
+/** `GET /admin/data-quality`; checks and alerts are the most serious first. */
+export interface AdminDataQualityResponse {
+  evaluated_at: string | null
+  /** Cinemas that cannot be judged before the programme of Wednesday. */
+  undetermined: number
+  checks: AdminDataQualityCheck[]
+  alerts: AdminDataQualityAlert[]
+  dismissed: AdminDataQualityDismissal[]
 }
 
 /** `GET /admin/ratings`. */

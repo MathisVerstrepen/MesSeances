@@ -48,6 +48,8 @@ tags:
     description: Published movie metadata and manual overrides.
   - name: ratings
     description: Ratings of films read on other sites.
+  - name: data-quality
+    description: What looks wrong in published data although synchronizations succeed.
   - name: syncs
   - name: theaters
   - name: accounts
@@ -104,6 +106,69 @@ paths:
               schema: { $ref: "#/components/schemas/RatingOverview" }
         "400": { $ref: "#/components/responses/InvalidQuery" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/AdminUnavailable" }
+  /data-quality:
+    get:
+      tags: [data-quality]
+      operationId: getDataQuality
+      x-risk: read
+      summary: Open alerts on published data, and those declared normal.
+      description: |
+        The API evaluates every check about 20 minutes after the last
+        publication of a wave, and at least every six hours. Alerts follow the
+        order of `checks`, the most serious first, then the showtimes concerned.
+      responses:
+        "200":
+          description: Checks, open alerts and dismissals in force.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataQuality" }
+        "400": { $ref: "#/components/responses/InvalidQuery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503": { $ref: "#/components/responses/AdminUnavailable" }
+  /data-quality/alerts/{id}/dismissal:
+    put:
+      tags: [data-quality]
+      operationId: dismissDataQualityAlert
+      x-risk: review
+      summary: Declare an open alert normal.
+      description: |
+        Hides the alerts of this cinema about the same problem, also those that
+        come back. They are listed again after `until`; without an end, the
+        dismissal is forgotten once the problem has been gone for 14 days.
+        Calling it again replaces the reason and the end.
+      parameters:
+        - $ref: "#/components/parameters/DataQualityAlertID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 200 }
+                until: { type: [string, "null"], format: date, description: "Last day of the dismissal in Paris, today or later." }
+      responses:
+        "204": { description: Alert declared normal. }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/AdminUnavailable" }
+    delete:
+      tags: [data-quality]
+      operationId: restoreDataQualityAlert
+      x-risk: review
+      summary: Cancel the dismissal of an alert.
+      description: Takes the `id` of an entry of `dismissed`, closed or not.
+      parameters:
+        - $ref: "#/components/parameters/DataQualityAlertID"
+      responses:
+        "204": { description: Dismissal cancelled. }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/AdminUnavailable" }
 
   # ---------------------------------------------------------------- auth
@@ -1564,6 +1629,11 @@ components:
       name: limit
       in: query
       schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    DataQualityAlertID:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[1-9][0-9]*$" }
     Offset:
       name: offset
       in: query
@@ -1689,7 +1759,7 @@ components:
                     next_check_at: { type: string, format: date-time }
     Summary:
       type: object
-      required: [generated_at, sync, sync_sources, sync_schedules, tmdb_matches, upcoming_movies, movies, ratings, theater_images, theater_locations]
+      required: [generated_at, sync, sync_sources, sync_schedules, tmdb_matches, upcoming_movies, movies, ratings, theater_images, theater_locations, data_quality]
       properties:
         generated_at: { type: string, format: date-time, description: When the oldest part was read. }
         sync:
@@ -1782,6 +1852,58 @@ components:
             to_check: { type: integer }
             last_geocoding_at: { type: [string, "null"], format: date-time }
             items: { type: array, items: { $ref: "#/components/schemas/SummaryCinema" } }
+        data_quality:
+          type: [object, "null"]
+          properties:
+            evaluated_at: { type: [string, "null"], format: date-time }
+            open: { type: integer, description: Every open alert. }
+            important: { type: integer, description: Part of `open` from important checks. }
+            items: { type: array, items: { $ref: "#/components/schemas/DataQualityAlert" } }
+    DataQuality:
+      type: object
+      required: [evaluated_at, undetermined, checks, alerts, dismissed]
+      properties:
+        evaluated_at: { type: [string, "null"], format: date-time, description: Null before the first evaluation. }
+        undetermined: { type: integer, minimum: 0, description: Cinemas that cannot be judged before the programme of the next Wednesday. }
+        checks:
+          type: array
+          description: Every check, the most serious first.
+          items:
+            type: object
+            required: [key, title, severity]
+            properties:
+              key: { type: string, description: "For instance `emptying`. New checks may be added." }
+              title: { type: string, description: French name. }
+              severity: { type: string, enum: [important, to_check, info] }
+        alerts:
+          type: array
+          items: { $ref: "#/components/schemas/DataQualityAlert" }
+        dismissed:
+          type: array
+          description: Dismissals in force with their last alert, the latest first.
+          items:
+            allOf:
+              - $ref: "#/components/schemas/DataQualityAlert"
+              - type: object
+                required: [closed, reason, until, dismissed_at]
+                properties:
+                  closed: { type: boolean, description: The problem is gone for now. }
+                  reason: { type: string }
+                  until: { type: [string, "null"], format: date }
+                  dismissed_at: { type: string, format: date-time }
+    DataQualityAlert:
+      type: object
+      required: [id, check, theater_id, name, city, provider, published, message, since]
+      properties:
+        id: { type: string }
+        check: { type: string, description: "`key` of its check." }
+        theater_id: { type: string }
+        name: { type: string }
+        city: { type: string }
+        provider: { type: string }
+        published: { type: boolean, description: False once its source no longer lists the cinema. }
+        message: { type: string, description: French sentence with the numbers. }
+        since: { type: string, format: date-time, description: First detection. }
     SummaryCinema:
       type: object
       properties:

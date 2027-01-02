@@ -42,6 +42,7 @@ INTEGRATION_PACKAGES = (
     "./internal/enrichment", "./internal/synccontrol", "./internal/syncschedule",
     "./internal/shortlink", "./internal/accounts", "./internal/accountmail", "./cmd/api",
     "./internal/dbtest", "./internal/senscritique", "./internal/ratings",
+    "./internal/dataquality",
 )
 INTEGRATION_FAILURE_TEST_LIMIT = 20
 INTEGRATION_FAILURE_NAME_LIMIT = 128

@@ -1,6 +1,6 @@
 # Database schema
 
-This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [136_luxor_webedia.sql](136_luxor_webedia.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
+This document describes the PostgreSQL schema after applying migrations `001_initial.sql` through [137_data_quality_alerts.sql](137_data_quality_alerts.sql). The SQL files are the source of truth. Update this document when adding a migration; this is the resulting schema, not a migration-by-migration changelog or a report of a deployed database.
 
 ## Migration execution
 
@@ -460,6 +460,14 @@ One row per site, created by the worker: `source text PRIMARY KEY`, `next_run_at
 ### `rating_runs`
 
 One row per pass of the worker over a site, for the admin page (migration 132): `id bigint identity` primary key, `source text`, `started_at timestamptz NOT NULL`, nullable `finished_at timestamptz` and `outcome text` (`succeeded`, `blocked`, `mass_loss`, `repeated_failures`, `timeout` or `failed`), both null while the run is open or when it was interrupted. `films integer` counts the films to read; `rated`, `unrated`, `not_found`, `mismatch` and `failed` count those read so far and are saved during the run. The end of a run deletes the runs of its site older than 60 days. Index `(source, started_at DESC, id DESC)`.
+
+### Data quality alerts
+
+Written only by package `dataquality` (migration 137); no other table refers to them.
+
+- `data_quality_alerts` has one row per problem found in the published programme: `id bigint identity` primary key, `check_key`, `topic` (checks of one topic describe the same problem), `theater_id` (no foreign key: the cinema may be gone), `provider` (references `providers`), `theater_name`, `city`, the French `message`, `weight` (showtimes concerned, for the order), `first_detected_at`, `last_detected_at`, nullable `closed_at`, `notify` and nullable `notified_at`. The partial unique index `data_quality_alerts_open_idx` on `(check_key, theater_id) WHERE closed_at IS NULL` allows one open alert per check and cinema; a return after `closed_at` is a new row. Rows closed for 180 days are deleted. Index `data_quality_alerts_topic_idx` on `(topic, theater_id, last_detected_at DESC)`.
+- `data_quality_dismissals` hides the alerts of one cinema on one topic: primary key `(topic, theater_id)`, `reason` of 1 to 200 characters, nullable `until date` (last day, in Paris) and `dismissed_at`. An evaluation deletes those past their end, and those without an end whose problem has been gone for 14 days.
+- `data_quality_state` is a singleton seeded by the migration: `evaluated_at`, `duration_ms`, `schedule_version` and `undetermined` (cinemas waiting for the next cinema week) of the last evaluation, and `known_checks text[]`, the checks that have covered every cinema once. What a check finds before that notifies nobody.
 
 ### `movie_enrichment_state` and `theater_location_state`
 

@@ -203,3 +203,30 @@ func TestLoadAPISyncFailureWebhook(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadDataQualityWebhook(t *testing.T) {
+	const target = "http://host.docker.internal:8644/webhooks/messeances-status"
+	secret := strings.Repeat("0123456789abcdef", 4)
+	load := func(values map[string]string) (Config, error) {
+		values["DATABASE_URL"] = "postgres://localhost/test"
+		return Load(APIBase, environment(values))
+	}
+	if loaded, err := load(map[string]string{}); err != nil || loaded.DataQuality.WebhookURL != "" {
+		t.Fatalf("optional webhook: %+v err=%v", loaded.DataQuality, err)
+	}
+	loaded, err := load(map[string]string{"DATA_QUALITY_WEBHOOK_URL": target, "DATA_QUALITY_WEBHOOK_SECRET": secret, "SYNC_FAILURE_WEBHOOK_URL": "http://host.docker.internal:8644/webhooks/messeances-sync"})
+	if err != nil || loaded.DataQuality.WebhookURL != target || loaded.DataQuality.WebhookSecret != secret {
+		t.Fatalf("webhook not loaded: err=%v", err)
+	}
+	for name, values := range map[string]map[string]string{
+		"no secret":    {"DATA_QUALITY_WEBHOOK_URL": target},
+		"no address":   {"DATA_QUALITY_WEBHOOK_SECRET": secret},
+		"short secret": {"DATA_QUALITY_WEBHOOK_URL": target, "DATA_QUALITY_WEBHOOK_SECRET": "short"},
+		// Data alerts must never start the automatic repair of syncs.
+		"repair webhook": {"DATA_QUALITY_WEBHOOK_URL": target, "DATA_QUALITY_WEBHOOK_SECRET": secret, "SYNC_FAILURE_WEBHOOK_URL": target},
+	} {
+		if _, err := load(values); err == nil || err.Error() != "configuration error" {
+			t.Fatalf("%s: err=%v", name, err)
+		}
+	}
+}

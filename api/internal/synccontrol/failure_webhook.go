@@ -1,18 +1,13 @@
 package synccontrol
 
 import (
-	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
 	"strconv"
 	"time"
+
+	"messeances/api/internal/webhook"
 )
 
 const (
@@ -24,7 +19,7 @@ const (
 	failureWebhookInterval    = time.Minute
 	failureWebhookMaxInterval = 15 * time.Minute
 	failureWebhookWindow      = 12 * time.Hour
-	failureWebhookTimeout     = 10 * time.Second
+	failureWebhookReadTimeout = 10 * time.Second
 )
 
 // FinalFailure is a scheduled provider run whose last attempt failed.
@@ -78,10 +73,8 @@ type finalFailureSource interface {
 // least once: deliveries are remembered in memory only, so an API restart can
 // repeat a recent event and receivers must deduplicate on run_id.
 type FailureWebhook struct {
-	url       string
-	secret    []byte
+	poster    *webhook.Poster
 	source    finalFailureSource
-	client    *http.Client
 	logger    *slog.Logger
 	now       func() time.Time
 	delivered map[int64]struct{}
@@ -89,12 +82,7 @@ type FailureWebhook struct {
 
 func NewFailureWebhook(url, secret string, source finalFailureSource, logger *slog.Logger) *FailureWebhook {
 	return &FailureWebhook{
-		url: url, secret: []byte(secret), source: source, logger: logger, now: time.Now,
-		client: &http.Client{
-			Timeout: failureWebhookTimeout,
-			// A redirect would hand the signed event to another endpoint.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		poster: webhook.NewPoster(url, secret), source: source, logger: logger, now: time.Now,
 		delivered: make(map[int64]struct{}),
 	}
 }
@@ -120,7 +108,7 @@ func (w *FailureWebhook) Run(ctx context.Context) {
 
 // deliverPending reports whether every pending event was accepted.
 func (w *FailureWebhook) deliverPending(ctx context.Context) bool {
-	readCtx, cancel := context.WithTimeout(ctx, failureWebhookTimeout)
+	readCtx, cancel := context.WithTimeout(ctx, failureWebhookReadTimeout)
 	failures, err := w.source.FinalFailures(readCtx, w.now().Add(-failureWebhookWindow))
 	cancel()
 	if err != nil {
@@ -162,35 +150,11 @@ type failureWebhookPayload struct {
 
 // post returns an empty code once the receiver accepted the event. The payload
 // carries no provider text: receivers read the run's log from the admin API.
-// Transport errors are not logged because they contain the configured URL.
 func (w *FailureWebhook) post(ctx context.Context, failure FinalFailure) string {
-	body, err := json.Marshal(failureWebhookPayload{
+	w.poster.Now = w.now
+	return w.poster.Post(ctx, failureWebhookPayload{
 		EventType: failureWebhookEvent, RunID: strconv.FormatInt(failure.RunID, 10),
 		Provider: failure.Provider, ErrorCode: failure.ErrorCode, Attempts: lastScheduledAttempt + 1,
 		ScheduledFor: failure.ScheduledFor.UTC(), StartedAt: failure.StartedAt.UTC(), FinishedAt: failure.FinishedAt.UTC(),
 	})
-	if err != nil {
-		return "encoding_error"
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
-	if err != nil {
-		return "request_error"
-	}
-	timestamp := strconv.FormatInt(w.now().Unix(), 10)
-	signature := hmac.New(sha256.New, w.secret)
-	signature.Write([]byte(timestamp + "."))
-	signature.Write(body)
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-Webhook-Timestamp", timestamp)
-	request.Header.Set("X-Webhook-Signature-V2", hex.EncodeToString(signature.Sum(nil)))
-	response, err := w.client.Do(request)
-	if err != nil {
-		return "transport_error"
-	}
-	defer func() { _ = response.Body.Close() }()
-	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
-	if response.StatusCode < 200 || response.StatusCode > 299 {
-		return "http_status_" + strconv.Itoa(response.StatusCode)
-	}
-	return ""
 }

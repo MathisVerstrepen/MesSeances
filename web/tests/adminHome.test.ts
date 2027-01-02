@@ -42,6 +42,7 @@ test('one row per tool, with the numbers of its page', () => {
     'Sans planification': 2,
     'Marge négative': 1,
   })
+  assert.deepEqual(numbers('quality'), { Alertes: 102, Importantes: 12 })
   assert.deepEqual(numbers('identities'), {
     'Non résolus': 65,
     'Hors films': 36,
@@ -79,6 +80,7 @@ test('the subtitles give the last run, the next one and the last geocoding', () 
   assert.equal(rowOf('sync', summary).subtitle, '12:15 MK2 · puis 16:00')
   assert.equal(rowOf('locations', adminSummary()).subtitle, 'Géocodage 23/12')
   assert.equal(rowOf('releases', adminSummary()).subtitle, 'TMDB 00:32')
+  assert.equal(rowOf('quality', adminSummary()).subtitle, 'Évaluée 13:02')
   assert.equal(rowOf('ratings', adminSummary()).subtitle, '06:41 AlloCiné')
   assert.deepEqual(texts('releases'), ['King | 25 déc. · 78 séances'])
 })
@@ -111,6 +113,10 @@ test('each item says what waits', () => {
     'Sites de cinémas | Non planifiée',
     'ArinaSoft | Non planifiée',
     'UGC | Lun. 18:00 · −4 min 24',
+  ])
+  assert.deepEqual(texts('quality').slice(0, 2), [
+    'Café des Images | 1 séance sur 7 jours, contre 69 par semaine d’habitude',
+    'Le Cézanne | Absent de sa source',
   ])
   assert.deepEqual(texts('movies'), [
     'Le Noël d’Ernest et Célestine | Date, synopsis',
@@ -156,6 +162,7 @@ test('links open one record or the list of the number', () => {
     etat: 'sans-seance',
     cinema: 'ticketingcine-EMS0002',
   })
+  assert.deepEqual(item('quality')?.query, { alerte: '1' })
   assert.deepEqual(item('ratings')?.query, { site: 'letterboxd' })
   for (const row of buildAdminHomeRows(summary, SUMMARY_NOW))
     for (const { to } of [...(row.counts ?? []), ...row.items])
@@ -192,6 +199,7 @@ test('the menu shows one number per tool, the failures before the rest', () => {
   assert.equal(badge('sync', failingAdminSummary()), '1 échec (failed)')
   assert.equal(badge('sources'), '2 sans séance (attention)')
   assert.equal(badge('schedules'), '3 à revoir (attention)')
+  assert.equal(badge('quality'), '102 alertes (attention)')
   assert.equal(badge('identities'), '101 à identifier (stock)')
   assert.equal(badge('releases'), '31 à examiner (stock)')
   assert.equal(badge('movies'), '412 incomplets (stock)')

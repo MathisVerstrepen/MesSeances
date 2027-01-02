@@ -28,6 +28,7 @@ import type {
   AdminSyncScheduleTarget,
   AdminSyncSchedulesResponse,
   AdminSyncCurrentResponse,
+  AdminDataQualityResponse,
   AdminRatingsResponse,
   AdminSummaryResponse,
   AdminSyncOverviewResponse,
@@ -768,6 +769,40 @@ export function useMesSeancesApi(options: MesSeancesApiOptions = {}) {
         }),
       )
     },
+    adminDataQuality() {
+      return withAdminRedirect(
+        apiFetch<AdminDataQualityResponse>(
+          `${apiBase}/api/v1/admin/data-quality`,
+          {
+            credentials: 'include',
+            retry: false,
+            cache: 'no-store',
+            timeout: 15000,
+          },
+        ),
+      )
+    },
+    /** Hides an alert until the end of a day, or without an end. */
+    adminDismissDataQualityAlert(
+      id: string,
+      reason: string,
+      until: string | null,
+    ) {
+      return withAdminRedirect(
+        apiFetch<void>(
+          `${apiBase}/api/v1/admin/data-quality/alerts/${encodeURIComponent(id)}/dismissal`,
+          { method: 'PUT', credentials: 'include', body: { reason, until } },
+        ),
+      )
+    },
+    adminRestoreDataQualityAlert(id: string) {
+      return withAdminRedirect(
+        apiFetch<void>(
+          `${apiBase}/api/v1/admin/data-quality/alerts/${encodeURIComponent(id)}/dismissal`,
+          { method: 'DELETE', credentials: 'include' },
+        ),
+      )
+    },
     adminSummary(refresh = false) {
       return withAdminRedirect(
         apiFetch<AdminSummaryResponse>(`${apiBase}/api/v1/admin/summary`, {
@@ -1219,6 +1254,10 @@ export function getFrenchAdminApiError(cause: unknown): string {
     return 'Impossible de charger les films.'
   if (code === 'admin_movie_update_failed')
     return 'Impossible d’enregistrer le film.'
+  if (code === 'data_quality_unavailable')
+    return 'Les alertes de qualité sont temporairement indisponibles.'
+  if (code === 'alert_not_found')
+    return 'Cette alerte n’est plus dans la liste. La liste a été actualisée.'
   if (code === 'review_unavailable')
     return 'Le service de validation TMDB est temporairement indisponible.'
   if (code === 'review_conflict')

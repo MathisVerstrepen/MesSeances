@@ -8,6 +8,7 @@ import {
   ADMIN_SYNC_SCHEDULE_TARGETS,
   isAdminSyncScheduleProvider,
 } from '../../app/utils/adminSyncScheduleTargets.ts'
+import { dataQuality } from './adminDataQuality.ts'
 import { ratingRun, ratingsOverview } from './adminRatings.ts'
 import { sourceOverview, sourceRun } from './syncOverview.ts'
 
@@ -177,6 +178,12 @@ export function adminSummary(
       letterboxd: { runs: [ratingRun({ outcome: 'blocked' })] },
       ugc: { next_run_at: '2026-12-24T11:00:00Z' },
     }),
+    data_quality: {
+      evaluated_at: '2026-12-24T12:02:00Z',
+      open: 102,
+      important: 12,
+      items: dataQuality().alerts.slice(0, 5),
+    },
     theater_images: {
       missing: 1107,
       widths: [

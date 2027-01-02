@@ -99,7 +99,9 @@ const MAX_ITEMS = 5
 const SOON_MS = 7 * 86_400_000
 
 /** The city, unless the name already ends with it. */
-function cityBeside(cinema: Pick<AdminSummaryCinema, 'name' | 'city'>): string {
+export function cityBeside(
+  cinema: Pick<AdminSummaryCinema, 'name' | 'city'>,
+): string {
   const name = ` ${normalizeLocalMovieTitle(cinema.name)} `
   const city = normalizeLocalMovieTitle(cinema.city)
   return city && !name.includes(` ${city} `) ? cinema.city : ''
@@ -285,6 +287,39 @@ function schedulesPart({ sync_schedules: schedules }: AdminSummaryResponse) {
         to: { path, query: { schedule: row.key } },
       })),
     ],
+  } satisfies Part
+}
+
+function qualityPart(
+  { data_quality: quality }: AdminSummaryResponse,
+  now: number,
+) {
+  if (!quality) return null
+  const path = '/admin/data-quality'
+  return {
+    subtitle: quality.evaluated_at
+      ? `Évaluée ${formatPastRun(Date.parse(quality.evaluated_at), now)}`
+      : '',
+    counts: [
+      {
+        label: 'Alertes',
+        value: quality.open,
+        tone: 'stock',
+        to: { path },
+      },
+      {
+        label: 'Importantes',
+        value: quality.important,
+        tone: 'attention',
+        to: { path, query: { etat: 'importantes' } },
+      },
+    ],
+    items: quality.items.map((alert) => ({
+      key: alert.id,
+      title: alert.name,
+      detail: alert.message,
+      to: { path, query: { alerte: alert.id } },
+    })),
   } satisfies Part
 }
 
@@ -542,6 +577,7 @@ const PARTS = {
   sync: syncPart,
   sources: sourcesPart,
   schedules: schedulesPart,
+  quality: qualityPart,
   identities: identitiesPart,
   releases: releasesPart,
   movies: moviesPart,
@@ -603,6 +639,9 @@ export function adminMenuBadge(row: AdminHomeRow): AdminMenuBadge | null {
       tone: first.tone,
       label: key === 'schedules' ? 'à revoir' : 'à identifier',
     }
+  // Every open alert, marked when some are important.
+  else if (second?.value && key === 'quality')
+    shown = { ...shown, tone: second.tone }
   // Films without a poster are incomplete too.
   else if (second && key === 'movies') shown = badge(second)
   return shown.value ? shown : null
