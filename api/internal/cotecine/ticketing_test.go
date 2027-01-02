@@ -84,6 +84,15 @@ func TestSyncReadsTicketingFunnel(t *testing.T) {
 	}
 }
 
+func TestSyncPrefersConfiguredName(t *testing.T) {
+	source := ticketingSource()
+	source.Name = "Petit Écran"
+	data, _, err := run(funnelFixtures(), source)
+	if err != nil || len(data.Theaters) != 1 || data.Theaters[0].Name != "Petit Écran" {
+		t.Fatalf("theaters=%+v err=%v", data.Theaters, err)
+	}
+}
+
 func TestSyncMergesFunnelWithProgrammePages(t *testing.T) {
 	g := fixtures()
 	for k, v := range funnelFixtures().pages {

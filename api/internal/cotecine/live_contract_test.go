@@ -23,6 +23,7 @@ var seededSources = []string{
 	"../database/migrations/112_cotecine_ticketing_sources.sql",
 	"../database/migrations/115_missing_provider_cinemas.sql",
 	"../database/migrations/122_vendor_lookup_sources.sql",
+	"../database/migrations/134_cafe_des_images_cotecine.sql",
 }
 
 // movedSources moves the cinemas that left Cotecine to another provider.
@@ -62,6 +63,7 @@ func seeded(t *testing.T) []Source {
 			continue
 		}
 		var params struct {
+			Name          string   `json:"name"`
 			Address       string   `json:"address"`
 			PostalCode    string   `json:"postal_code"`
 			City          string   `json:"city"`
@@ -74,7 +76,7 @@ func seeded(t *testing.T) []Source {
 		}
 		// Migration 128 makes the connector read the page of Le Grand Rex.
 		params.ProgrammePage = m[1] == "577"
-		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Address: params.Address, PostalCode: params.PostalCode, City: params.City, Mode: params.Mode, ExcludedFilms: params.ExcludedFilms, ProgrammePage: params.ProgrammePage})
+		sources = append(sources, Source{TheaterID: m[1], Website: m[2], Name: params.Name, Address: params.Address, PostalCode: params.PostalCode, City: params.City, Mode: params.Mode, ExcludedFilms: params.ExcludedFilms, ProgrammePage: params.ProgrammePage})
 	}
 	if len(moved) != 0 {
 		t.Fatal("a moved source was never seeded")
@@ -84,7 +86,7 @@ func seeded(t *testing.T) []Source {
 
 func TestSeededSourcesAreValid(t *testing.T) {
 	sources := seeded(t)
-	if len(sources) != 24-5+1+8+19+4 {
+	if len(sources) != 24-5+1+8+19+4+1 {
 		t.Fatalf("seeded sources=%d", len(sources))
 	}
 	for i, s := range sources {
