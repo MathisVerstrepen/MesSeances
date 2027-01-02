@@ -167,7 +167,11 @@ function onAuxClick(event: MouseEvent) {
     @auxclick="onAuxClick"
   >
     <slot :available="true" :kind="reservation.kind" :label="reservation.label"
-      ><BrandedText :text="reservation.label" decorative /></slot
+      ><BrandedText
+        :text="reservation.label"
+        decorative
+        :white-logo="!unstyled"
+      /></slot
     >
   </a>
   <button
