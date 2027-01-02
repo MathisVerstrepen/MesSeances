@@ -27,6 +27,13 @@ export const ADMIN_TOOLS = [
     menuName: 'Planification',
   },
   {
+    key: 'quality',
+    group: 'Séances',
+    path: '/admin/data-quality',
+    name: 'Qualité des données',
+    menuName: 'Qualité des données',
+  },
+  {
     key: 'identities',
     group: 'Films',
     path: '/admin/tmdb-matches',
@@ -101,7 +108,12 @@ export function findAdminTools(search: string): AdminTool[] {
   })
 }
 
+/** Pages with a digit on the home page: « 1 » to « 9 », then « 0 ». */
+export const ADMIN_TOOL_DIGITS = 10
+
 /** « 1 » to « 9 » on the home page, then « 0 » for the tenth page. */
 export function adminToolOfDigit(key: string): AdminTool | undefined {
-  return /^\d$/.test(key) ? ADMIN_TOOLS[(Number(key) || 10) - 1] : undefined
+  return /^\d$/.test(key)
+    ? ADMIN_TOOLS[(Number(key) || ADMIN_TOOL_DIGITS) - 1]
+    : undefined
 }

@@ -29,6 +29,7 @@ import (
 	runtimeconfig "messeances/api/internal/config"
 	"messeances/api/internal/cotecine"
 	"messeances/api/internal/database"
+	"messeances/api/internal/dataquality"
 	"messeances/api/internal/enrichment"
 	"messeances/api/internal/geocoding"
 	"messeances/api/internal/grandecran"
@@ -59,6 +60,7 @@ import (
 	"messeances/api/internal/ugc"
 	"messeances/api/internal/veo"
 	"messeances/api/internal/webedia"
+	"messeances/api/internal/webhook"
 	"messeances/api/internal/webpush"
 	"messeances/api/internal/wikidata"
 )
@@ -303,6 +305,14 @@ func run(ctx context.Context) error {
 			ratings.Run(taskCtx("ratings"), ratingMonitor.Store, ratingSources, logger)
 		}()
 	}
+	quality := dataquality.NewStore(pool)
+	admin.options.DataQuality = quality
+	qualityWorker := &dataquality.Worker{Store: quality, PageURL: cfg.Server.Origin + "/admin/data-quality", Logger: logger}
+	if cfg.DataQuality.WebhookURL != "" {
+		qualityWorker.Webhook = webhook.NewPoster(cfg.DataQuality.WebhookURL, cfg.DataQuality.WebhookSecret)
+	}
+	polling.Add(1)
+	go func() { defer polling.Done(); qualityWorker.Run(taskCtx("data_quality")) }()
 	historyCache := &httpapi.HistoryCache{}
 	historyUpdates := make(chan time.Time, 1)
 	polling.Add(4)
@@ -319,9 +329,9 @@ func run(ctx context.Context) error {
 		runSyncRunRetention(taskCtx("sync_run_retention"), runStore, logger, time.Now)
 	}()
 	if syncConfig.Sync.FailureWebhookURL != "" {
-		webhook := synccontrol.NewFailureWebhook(syncConfig.Sync.FailureWebhookURL, syncConfig.Sync.FailureWebhookSecret, runStore, logger)
+		failures := synccontrol.NewFailureWebhook(syncConfig.Sync.FailureWebhookURL, syncConfig.Sync.FailureWebhookSecret, runStore, logger)
 		polling.Add(1)
-		go func() { defer polling.Done(); webhook.Run(taskCtx("sync_failure_webhook")) }()
+		go func() { defer polling.Done(); failures.Run(taskCtx("sync_failure_webhook")) }()
 	}
 	go func() {
 		defer polling.Done()

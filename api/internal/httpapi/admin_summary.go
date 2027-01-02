@@ -49,6 +49,8 @@ type adminSummaryResponse struct {
 	Ratings          *ratings.Overview      `json:"ratings"`
 	TheaterImages    *adminSummaryImages    `json:"theater_images"`
 	TheaterLocations *adminSummaryLocations `json:"theater_locations"`
+	// DataQuality counts the open alerts on published data.
+	DataQuality *adminSummaryDataQuality `json:"data_quality"`
 }
 
 type adminSummarySync struct {
@@ -137,6 +139,7 @@ type adminSummaryCache struct {
 	ratings       summaryPart[ratings.Overview]
 	images        summaryPart[adminSummaryImages]
 	locations     summaryPart[adminSummaryLocations]
+	dataQuality   summaryPart[adminSummaryDataQuality]
 }
 
 // summaryPart keeps the last successful read. Its lock is held while reading,
@@ -216,6 +219,7 @@ func (a *adminAPI) adminSummary(w http.ResponseWriter, r *http.Request) {
 	readSummaryPart(reader, "ratings", &a.summary.ratings, &response.Ratings, a.summarizeRatings)
 	readSummaryPart(reader, "theater_images", &a.summary.images, &response.TheaterImages, a.summarizeImages)
 	readSummaryPart(reader, "upcoming_movies", &a.summary.upcoming, &response.UpcomingMovies, a.summarizeUpcoming)
+	readSummaryPart(reader, "data_quality", &a.summary.dataQuality, &response.DataQuality, a.summarizeDataQuality)
 	reader.group.Wait()
 	response.GeneratedAt = reader.oldest.UTC()
 	writeJSON(w, http.StatusOK, response)

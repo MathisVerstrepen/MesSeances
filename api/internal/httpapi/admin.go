@@ -37,6 +37,7 @@ type adminAPI struct {
 	movies          *enrichment.AdminMovieService
 	accounts        AdminAccountsLister
 	ratings         AdminRatingReader
+	dataQuality     DataQualityController
 	summary         adminSummaryCache
 	now             func() time.Time
 }
@@ -74,6 +75,7 @@ func newAdminAPI(origin string, options AdminOptions) *adminAPI {
 		upcomingReview: options.UpcomingReviews,
 		accounts:       options.Accounts,
 		ratings:        options.Ratings,
+		dataQuality:    options.DataQuality,
 		theaterImages:  options.TheaterImages,
 		syncHistory:    options.SyncHistory,
 		syncConnectors: options.SyncConnectors,

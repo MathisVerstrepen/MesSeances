@@ -154,6 +154,8 @@ test('each number opens its list and each item its record', async ({
     '2 Sans séance': '/admin/sync-sources?etat=sans-seance',
     '2 Sans planification': '/admin/sync-schedules?filter=unscheduled',
     '1 Marge négative': '/admin/sync-schedules?filter=overlap',
+    '102 Alertes': '/admin/data-quality',
+    '12 Importantes': '/admin/data-quality?etat=importantes',
     '65 Non résolus': '/admin/tmdb-matches',
     '36 Hors films': '/admin/tmdb-matches?non_film=1',
     '31 À examiner': '/admin/upcoming-movies',
@@ -225,7 +227,7 @@ test('without any number the tools still open, and the numbers come back', async
   state.summary = null
   await openPage(page, '/admin')
   const retry = page.getByRole('button', { name: /^Indisponible, réessayer/ })
-  await expect(retry).toHaveCount(10)
+  await expect(retry).toHaveCount(11)
   await expect(row(page, 'Planification')).toHaveAttribute(
     'href',
     '/admin/sync-schedules',
@@ -256,7 +258,7 @@ test('digits open the pages, except while the menu is open', async ({
   await page.keyboard.press('Escape')
   await expect(adminMenu(page)).toHaveCount(0)
   await page.keyboard.press('0')
-  await expect(page).toHaveURL(/\/admin\/accounts$/)
+  await expect(page).toHaveURL(/\/admin\/theater-locations$/)
 })
 
 test('the menu opens from any page and gives the focus back', async ({
@@ -278,6 +280,9 @@ test('the menu opens from any page and gives the focus back', async ({
   )
   await expect(
     menu.getByRole('link', { name: 'Identités des films 101 à identifier' }),
+  ).toBeVisible()
+  await expect(
+    menu.getByRole('link', { name: 'Qualité des données 102 alertes' }),
   ).toBeVisible()
   await expectNoSideScroll(page)
   if (info.project.name === 'mobile') {

@@ -90,6 +90,7 @@ type AdminOptions struct {
 	Movies           *enrichment.AdminMovieService
 	Accounts         AdminAccountsLister
 	Ratings          AdminRatingReader
+	DataQuality      DataQualityController
 	Now              func() time.Time
 	Logger           *slog.Logger
 	Metrics          *observability.Metrics

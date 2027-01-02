@@ -42,8 +42,11 @@ type Config struct {
 	}
 	Internal struct{ SharedSecret string }
 	TMDB     struct{ Token string }
-	Proxy    struct{ Path string }
-	Sync     struct {
+	// DataQuality receives the new alerts on published data. It must not be the
+	// webhook of sync failures, which starts an automatic repair.
+	DataQuality struct{ WebhookURL, WebhookSecret string }
+	Proxy       struct{ Path string }
+	Sync        struct {
 		RequestTimeout           time.Duration
 		KinepolisRequestInterval time.Duration
 		CinevilleRequestInterval time.Duration
@@ -111,6 +114,9 @@ func Load(profile Profile, getenv func(string) string) (Config, error) {
 		result.Proxy.Path = strings.TrimSpace(getenv("PROXY_FILE"))
 		result.Accounts, err = loadAccounts(origin, getenv)
 		if err != nil {
+			return Config{}, err
+		}
+		if err := loadDataQualityWebhook(&result, getenv); err != nil {
 			return Config{}, err
 		}
 		result.CinemaImageDir, err = loadCinemaImageDir(getenv("CINEMA_IMAGE_DIR"), result.Accounts)
@@ -206,16 +212,32 @@ func loadOperationTimeout(result *Config, getenv func(string) string) error {
 
 // loadFailureWebhook accepts no webhook at all, or a URL with its signing secret.
 func loadFailureWebhook(result *Config, getenv func(string) string) error {
-	target, secret := getenv("SYNC_FAILURE_WEBHOOK_URL"), getenv("SYNC_FAILURE_WEBHOOK_SECRET")
+	var err error
+	result.Sync.FailureWebhookURL, result.Sync.FailureWebhookSecret, err = loadWebhook("SYNC_FAILURE_WEBHOOK", getenv)
+	return err
+}
+
+// loadDataQualityWebhook refuses the address of the other webhook: a data alert
+// must never start the repair pipeline.
+func loadDataQualityWebhook(result *Config, getenv func(string) string) error {
+	target, secret, err := loadWebhook("DATA_QUALITY_WEBHOOK", getenv)
+	if err != nil || target != "" && target == getenv("SYNC_FAILURE_WEBHOOK_URL") {
+		return configurationError()
+	}
+	result.DataQuality.WebhookURL, result.DataQuality.WebhookSecret = target, secret
+	return nil
+}
+
+func loadWebhook(name string, getenv func(string) string) (string, string, error) {
+	target, secret := getenv(name+"_URL"), getenv(name+"_SECRET")
 	if target == "" && secret == "" {
-		return nil
+		return "", "", nil
 	}
 	parsed, err := url.Parse(target)
 	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil || strings.Contains(target, "#") || !lowerHex(secret, 64) {
-		return configurationError()
+		return "", "", configurationError()
 	}
-	result.Sync.FailureWebhookURL, result.Sync.FailureWebhookSecret = target, secret
-	return nil
+	return target, secret, nil
 }
 
 func parseDuration(raw string, fallback time.Duration, destination *time.Duration) error {
