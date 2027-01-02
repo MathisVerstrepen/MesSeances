@@ -194,6 +194,7 @@ func TestEmbeddedMigrations(t *testing.T) {
 		{133, "133_account_watchlist_rating_sort.sql"},
 		{134, "134_cafe_des_images_cotecine.sql"},
 		{135, "135_star_cinesar_webedia.sql"},
+		{136, "136_luxor_webedia.sql"},
 	}
 
 	items, err := embeddedMigrations()
