@@ -21,7 +21,8 @@ type CreditBrand =
   | 'Cinéparadis'
   | 'Dulac Cinémas'
   | 'Le Grand Club'
-  | 'Cinéma'
+  | 'TicketingCiné'
+  | 'SCARE'
   | 'IMAX'
   | 'KINEPOLIS'
   | 'PATHE'
@@ -35,6 +36,8 @@ type CreditBrand =
 interface Credit {
   brand: CreditBrand
   name: string
+  // Name of the mark when the card title says more than that.
+  trademark?: string
   url: string
 }
 
@@ -131,13 +134,15 @@ const creditSections: Array<{
         url: 'https://www.cinemas-legrandclub.fr/',
       },
       {
-        brand: 'Cinéma',
+        brand: 'TicketingCiné',
         name: 'TicketingCiné (cinémas indépendants)',
+        trademark: 'TicketingCiné',
         url: 'https://www.ticketingcine.com/',
       },
       {
-        brand: 'Cinéma',
+        brand: 'SCARE',
         name: 'SCARE, Programmation des cinémas indépendants (Licence Ouverte)',
+        trademark: 'SCARE',
         url: 'https://datacinesindes.fr/datasets/programmation-cinemas',
       },
     ],
@@ -273,7 +278,7 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
           <section
             v-for="credit in section.credits"
             :key="credit.brand"
-            class="flex min-w-0 flex-col border-r-2 border-b-2 border-ink bg-surface [&:nth-child(3n+1)_.provider-link]:shadow-[inset_0_-4px_0_var(--color-highlight)] [&:nth-child(3n+2)_.provider-link]:shadow-[inset_0_-4px_0_#ffcf3f] [&:nth-child(3n)_.provider-link]:shadow-[inset_0_-4px_0_var(--color-accent)]"
+            class="row-span-3 grid min-w-0 grid-rows-subgrid border-r-2 border-b-2 border-ink bg-surface [&:nth-child(3n+1)_.provider-link]:shadow-[inset_0_-4px_0_var(--color-highlight)] [&:nth-child(3n+2)_.provider-link]:shadow-[inset_0_-4px_0_#ffcf3f] [&:nth-child(3n)_.provider-link]:shadow-[inset_0_-4px_0_var(--color-accent)]"
             :aria-labelledby="`credit-${credit.brand.replaceAll(' ', '-')}`"
           >
             <div
@@ -300,11 +305,12 @@ useHead({ link: [{ rel: 'canonical', href: canonicalUrl }] })
               </span>
             </a>
             <p
-              class="mt-auto border-t-2 border-ink px-4 py-4 text-xs leading-5 text-ink sm:py-5"
+              class="border-t-2 border-ink px-4 py-4 text-xs leading-5 text-ink sm:py-5"
             >
-              La marque et le logo {{ credit.name }} appartiennent à leurs
-              propriétaires respectifs. Leur présence n’implique ni affiliation
-              avec MesSeances, ni approbation de MesSeances.
+              La marque et le logo {{ credit.trademark ?? credit.name }}
+              appartiennent à leurs propriétaires respectifs. Leur présence
+              n’implique ni affiliation avec MesSeances, ni approbation de
+              MesSeances.
             </p>
           </section>
         </div>
