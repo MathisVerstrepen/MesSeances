@@ -158,6 +158,13 @@ func TestSyncMapsConfiguredSites(t *testing.T) {
 // A national film published without runtime or poster by the first site and
 // completed by the second must give every session the same record, or
 // publication rejects the snapshot.
+func TestSyncPrefersConfiguredName(t *testing.T) {
+	data, _, err := run(&fixtureGetter{bodies: siteFixtures(t, "www.a.fr", "P0001")}, Source{TheaterID: "P0001", Origin: "https://www.a.fr/", Name: "Le Star"})
+	if err != nil || len(data.Theaters) != 1 || data.Theaters[0].Name != "Le Star" {
+		t.Fatalf("theaters=%+v err=%v", data.Theaters, err)
+	}
+}
+
 func TestSyncBindsSessionsToTheMergedFilm(t *testing.T) {
 	bodies := siteFixtures(t, "www.a.fr", "P0001")
 	bodies["www.a.fr"+moviesPath] = mustJSON(t, []any{

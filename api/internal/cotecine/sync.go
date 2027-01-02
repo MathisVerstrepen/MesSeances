@@ -31,6 +31,8 @@ type Source struct {
 	// the ticketing funnel Website + "reserver/" with ModeTicketing.
 	Website                   string
 	Address, PostalCode, City string
+	// Name replaces the cinema name of the site when set.
+	Name string
 	// Mode is empty for a programme page, or ModeTicketing.
 	Mode string
 	// ExcludedFilms are the film ids of funnel entries that are not films, such
@@ -132,7 +134,11 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 		}
 		s := options.Sources[i]
 		theaterID := string(schedule.ProviderCotecine) + "-" + s.TheaterID
-		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderCotecine, ID: theaterID, ProviderID: s.TheaterID, Slug: theaterID, Name: p.name, Address: clean(s.Address), City: clean(s.City), PostalCode: s.PostalCode, AcceptedPasses: []string{}})
+		name := clean(s.Name)
+		if name == "" {
+			name = p.name
+		}
+		builder.AddTheater(schedule.TheaterRecord{Provider: schedule.ProviderCotecine, ID: theaterID, ProviderID: s.TheaterID, Slug: theaterID, Name: name, Address: clean(s.Address), City: clean(s.City), PostalCode: s.PostalCode, AcceptedPasses: []string{}})
 		summary.Cinemas++
 		summary.Skipped += p.skipped
 		if p.detailFailure {

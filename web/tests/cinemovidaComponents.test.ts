@@ -212,6 +212,20 @@ test('Ciné-Movida booking link stays safe, labeled and unavailable for invalid 
   }
 })
 
+test('the booking logo turns white on the dark button only', async () => {
+  const props = {
+    provider: 'cinemovida',
+    showtimeId: `cinemovida-showing-P0176-${'ab'.repeat(32)}`,
+    theaterId: 'cinemovida-P0176',
+    url: 'https://achat.cinema-castillet.com/reserver/r/123',
+  }
+  assert.match(await render(BookingLink!, props), /brightness-0 invert/)
+  assert.doesNotMatch(
+    await render(BookingLink!, { ...props, unstyled: true }),
+    /brightness-0 invert/,
+  )
+})
+
 test('Ciné-Movida empty venue participates in directory, maps, images, admin and statistics', async () => {
   const theater = { ...cinemovidaTheaters[3], latitude: 44.1, longitude: 1.08 }
   assert.equal(THEATER_PROVIDER_LABELS.cinemovida, 'Ciné-Movida')

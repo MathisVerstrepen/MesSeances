@@ -28,15 +28,15 @@ func TestSyncSourcesStoreAndConstraintsIntegration(t *testing.T) {
 		t.Fatal("seeded TicketingCiné sources", seeded, enabled, err)
 	}
 	var scare, scareEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='scare' AND source_key ~ '^[1-9][0-9]*$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&scare, &scareEnabled); err != nil || scare != 94+2+1 || scareEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='scare' AND source_key ~ '^[1-9][0-9]*$' AND cnc_id IS NOT NULL AND name <> ''`).Scan(&scare, &scareEnabled); err != nil || scare != 94+2+1-1-1-1 || scareEnabled != 0 {
 		t.Fatal("seeded SCARE sources", scare, scareEnabled, err)
 	}
 	var webedia, webediaEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='webedia' AND source_key ~ '^[A-Z][A-Z0-9]{4}$' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL`).Scan(&webedia, &webediaEnabled); err != nil || webedia != 67+4+12+97+6 || webediaEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='webedia' AND source_key ~ '^[A-Z][A-Z0-9]{4}$' AND website ~ '^https://[a-z0-9.-]+/$' AND cnc_id IS NOT NULL`).Scan(&webedia, &webediaEnabled); err != nil || webedia != 67+4+12+97+6+3 || webediaEnabled != 0 {
 		t.Fatal("seeded Webedia sources", webedia, webediaEnabled, err)
 	}
 	var cotecine, cotecineEnabled int
-	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cotecine' AND source_key ~ '^[1-9][0-9]*$' AND website ~ '^https://[a-z0-9.-]+/([a-z0-9-]+/)*$' AND cnc_id IS NOT NULL AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cotecine, &cotecineEnabled); err != nil || cotecine != 24-5+1+8+19+4 || cotecineEnabled != 0 {
+	if err := pool.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE enabled) FROM sync_sources WHERE provider='cotecine' AND source_key ~ '^[1-9][0-9]*$' AND website ~ '^https://[a-z0-9.-]+/([a-z0-9-]+/)*$' AND cnc_id IS NOT NULL AND params->>'address' <> '' AND params->>'postal_code' ~ '^[0-9]{5}$' AND params->>'city' <> ''`).Scan(&cotecine, &cotecineEnabled); err != nil || cotecine != 24-5+1+8+19+4+1 || cotecineEnabled != 0 {
 		t.Fatal("seeded Cotecine sources", cotecine, cotecineEnabled, err)
 	}
 	var cinedigital, cinedigitalEnabled int
@@ -239,6 +239,96 @@ func TestGrandRexProgrammePageMigrationIntegration(t *testing.T) {
 	}
 }
 
+// Migration 134 moves Café des Images from SCARE to Cotecine with its enabled
+// state, the accounts that chose it and its coming sessions.
+func TestCafeDesImagesMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "sync_sources_cafe_")
+	if err := RunMigrationsThrough(ctx, pool, 133); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`UPDATE sync_sources SET enabled = true WHERE provider = 'scare' AND source_key = '1854'`,
+		`INSERT INTO accounts (email, created_at, pending_kind) SELECT 'fixture' || n || '@example.test', now(), 'email' FROM generate_series(1, 2) n`,
+		`INSERT INTO account_theater_preferences (account_id, revision, theater_ids) VALUES (1, 4, ARRAY['scare-1854', 'ugc-1']), (2, 7, ARRAY['ugc-2', 'ugc-1'])`,
+		`INSERT INTO account_activity_hidden_theaters (account_id, revision, theater_ids) VALUES (1, 2, ARRAY['scare-1854'])`,
+		`INSERT INTO account_notification_rules (account_id, kind, theater_scope, theater_ids, include_returns, armed_after_event_id, created_at, updated_at) VALUES (1, 'cinema_activity', 'custom', ARRAY['scare-1854', 'ugc-1'], false, 5, now(), now())`,
+		`INSERT INTO public_movies (identity_anchor_provider, identity_anchor_source_movie_id, title, runtime_minutes) VALUES ('scare', '1', 'Film', 100)`,
+		`INSERT INTO public_movie_sources (source_provider, source_movie_id, public_movie_id, source_slug, title, runtime_minutes) SELECT 'scare', '1', id, 'film', 'Film', 100 FROM public_movies`,
+		`INSERT INTO screening_history_theaters (provider, id, provider_id, slug, name, address, city, postal_code, city_slug, city_name, passes, last_observed_at)
+			SELECT 'scare', 'scare-' || id, id, 'scare-' || id, id, '', 'Ville', '14200', 'ville', 'Ville', '{}', now() FROM unnest(ARRAY['1854', '1000035']) id`,
+		`INSERT INTO screening_history_showtimes (id, provider, provider_showing_id, theater_id, movie_provider_id, service_date, start_time, end_time, first_part_duration_minutes, language, provider_version, format, room, booking_url, first_seen_at, last_seen_at, source_generated_at, last_generation)
+			SELECT 'scare-showing-' || provider_id || '-' || days + 9, 'scare', provider_id || '-' || days + 9, id, '1', current_date + days, now() + days * interval '1 day', now() + days * interval '1 day', 0, 'VF', 'VF', '2D', '1', '', now(), now(), now(), 1
+			FROM screening_history_theaters, unnest(ARRAY[-5, 5]) days`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(statement, err)
+		}
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range map[string]string{
+		"source": `SELECT count(*) = 1 AND bool_and(provider = 'cotecine' AND source_key = '1904' AND enabled AND params->>'name' = 'Café des Images' AND params->>'mode' = 'ticketing')
+			FROM sync_sources WHERE cnc_id = '195741' OR (provider, source_key) = ('scare', '1854')`,
+		"selection": `SELECT bool_and(CASE account_id WHEN 1 THEN revision = 5 AND theater_ids = ARRAY['cotecine-1904', 'ugc-1']
+			ELSE revision = 7 AND theater_ids = ARRAY['ugc-2', 'ugc-1'] END) FROM account_theater_preferences`,
+		"hidden":  `SELECT revision = 3 AND theater_ids = ARRAY['cotecine-1904'] FROM account_activity_hidden_theaters`,
+		"rule":    `SELECT theater_ids = ARRAY['cotecine-1904', 'ugc-1'] FROM account_notification_rules`,
+		"history": `SELECT count(*) = 4 AND bool_and(withdrawn = (theater_id = 'scare-1854' AND start_time > now())) FROM screening_history_showtimes`,
+	} {
+		var ok bool
+		if err := pool.QueryRow(ctx, query).Scan(&ok); err != nil || !ok {
+			t.Errorf("%s ok=%t err=%v", name, ok, err)
+		}
+	}
+}
+
+// Migration 135 moves Le Star to Webedia with its enabled state, the accounts
+// that chose it and its coming sessions; the two other cinemas stay disabled.
+func TestStarCinesarMigrationIntegration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	pool, _ := newMigrationTestPool(t, ctx, "sync_sources_star_")
+	if err := RunMigrationsThrough(ctx, pool, 134); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`UPDATE sync_sources SET enabled = true WHERE provider = 'scare'`,
+		`INSERT INTO accounts (email, created_at, pending_kind) VALUES ('fixture@example.test', now(), 'email')`,
+		`INSERT INTO account_theater_preferences (account_id, revision, theater_ids) VALUES (1, 4, ARRAY['scare-8368801', 'ugc-1'])`,
+		`INSERT INTO account_activity_hidden_theaters (account_id, revision, theater_ids) VALUES (1, 2, ARRAY['scare-8368801'])`,
+		`INSERT INTO account_notification_rules (account_id, kind, theater_scope, theater_ids, include_returns, armed_after_event_id, created_at, updated_at) VALUES (1, 'cinema_activity', 'custom', ARRAY['scare-8368801'], false, 5, now(), now())`,
+		`INSERT INTO public_movies (identity_anchor_provider, identity_anchor_source_movie_id, title, runtime_minutes) VALUES ('scare', '1', 'Film', 100)`,
+		`INSERT INTO public_movie_sources (source_provider, source_movie_id, public_movie_id, source_slug, title, runtime_minutes) SELECT 'scare', '1', id, 'film', 'Film', 100 FROM public_movies`,
+		`INSERT INTO screening_history_theaters (provider, id, provider_id, slug, name, address, city, postal_code, city_slug, city_name, passes, last_observed_at)
+			VALUES ('scare', 'scare-8368801', '8368801', 'scare-8368801', 'Le Star', '', 'Strasbourg', '67000', 'strasbourg', 'Strasbourg', '{}', now())`,
+		`INSERT INTO screening_history_showtimes (id, provider, provider_showing_id, theater_id, movie_provider_id, service_date, start_time, end_time, first_part_duration_minutes, language, provider_version, format, room, booking_url, first_seen_at, last_seen_at, source_generated_at, last_generation)
+			SELECT 'scare-showing-' || days + 9, 'scare', days + 9, 'scare-8368801', '1', current_date + days, now() + days * interval '1 day', now() + days * interval '1 day', 0, 'VF', 'VF', '2D', '1', '', now(), now(), now(), 1 FROM unnest(ARRAY[-5, 5]) days`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(statement, err)
+		}
+	}
+	if err := RunMigrations(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for name, query := range map[string]string{
+		"sources": `SELECT string_agg(provider || ':' || source_key || ':' || enabled || ':' || coalesce(params->>'name', ''), ' ' ORDER BY source_key) = 'webedia:P0025:false:Le Star Saint-Exupéry webedia:P0027:true:Le Star webedia:W5740:false:'
+			FROM sync_sources WHERE cnc_id IN ('353161', '368801', '369781')`,
+		"selection": `SELECT revision = 5 AND theater_ids = ARRAY['ugc-1', 'webedia-P0027'] FROM account_theater_preferences`,
+		"hidden":    `SELECT revision = 3 AND theater_ids = ARRAY['webedia-P0027'] FROM account_activity_hidden_theaters`,
+		"rule":      `SELECT theater_ids = ARRAY['webedia-P0027'] FROM account_notification_rules`,
+		"history":   `SELECT count(*) = 2 AND bool_and(withdrawn = (start_time > now())) FROM screening_history_showtimes`,
+	} {
+		var ok bool
+		if err := pool.QueryRow(ctx, query).Scan(&ok); err != nil || !ok {
+			t.Errorf("%s ok=%t err=%v", name, ok, err)
+		}
+	}
+}
+
 // Migration 121 moves Cineville Lorient out of Vannes and leaves any other
 // position, such as a later manual correction, untouched.
 func TestCinevilleLorientLocationMigrationIntegration(t *testing.T) {
@@ -336,7 +426,7 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	}
 	store := syncsource.NewPostgresStore(pool)
 	all, err := store.List(ctx)
-	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2+6 || all[0].Provider != schedule.ProviderArinasoft || all[0].Enabled {
+	if err != nil || len(all) != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2+6+1 || all[0].Provider != schedule.ProviderArinasoft || all[0].Enabled {
 		t.Fatalf("list=%d first=%+v err=%v", len(all), all[0], err)
 	}
 	updated, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0963", true)
@@ -346,17 +436,17 @@ func TestSyncSourcesAdminTogglesIntegration(t *testing.T) {
 	if _, err := store.SetEnabled(ctx, schedule.ProviderTicketingcine, "EMS0000", true); !errors.Is(err, syncsource.ErrNotFound) {
 		t.Fatalf("missing source err=%v", err)
 	}
-	if n, err := store.SetAllEnabled(ctx, schedule.ProviderScare, true); err != nil || n != 94+2+1 {
+	if n, err := store.SetAllEnabled(ctx, schedule.ProviderScare, true); err != nil || n != 94+2+1-1-1-1 {
 		t.Fatalf("provider bulk=%d err=%v", n, err)
 	}
 	enabled, err := store.Enabled(ctx, schedule.ProviderScare)
-	if err != nil || len(enabled) != 94+2+1 {
+	if err != nil || len(enabled) != 94+2+1-1-1-1 {
 		t.Fatalf("enabled=%d err=%v", len(enabled), err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1+8+4+89+150+6-1+24+2+6 {
+	if n, err := store.SetAllEnabled(ctx, "", true); err != nil || n != 134+481+1-1+67+4+12+24-5+1+8+4+89+150+6-1+24+2+6+1+3 {
 		t.Fatalf("all bulk=%d err=%v", n, err)
 	}
-	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2+6 {
+	if n, err := store.SetAllEnabled(ctx, "", false); err != nil || n != 134+481+1-1+94+2+67+4+12+24-5+1+8+4+89+151+6+24+2+6+1 {
 		t.Fatalf("disable all=%d err=%v", n, err)
 	}
 }

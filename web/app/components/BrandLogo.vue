@@ -43,6 +43,8 @@ import patheLogoLarge from '~/assets/imgs/pathe_logo_large.webp?no-inline'
 import patheLogoSmall from '~/assets/imgs/pathe_logo_small.webp?no-inline'
 import screenXLogoLarge from '~/assets/imgs/logo_screenx_large.webp?no-inline'
 import screenXLogoSmall from '~/assets/imgs/logo_screenx_small.webp?no-inline'
+import scareLogo from '~/assets/imgs/scare_logo.webp?no-inline'
+import ticketingcineLogo from '~/assets/imgs/ticketingcine_logo.webp?no-inline'
 import ugcLogo from '~/assets/imgs/ugc_logo.svg?no-inline'
 
 type Brand =
@@ -67,6 +69,8 @@ type Brand =
   | 'Le Grand Club'
   | 'Art et Essai'
   | 'Cinéma'
+  | 'TicketingCiné'
+  | 'SCARE'
   | 'IMAX'
   | 'KINEPOLIS'
   | 'PATHE'
@@ -115,6 +119,8 @@ const sources = {
   'Le Grand Club': { inline: grandclubLogo, display: grandclubLogo },
   'Art et Essai': { inline: artEtEssaiLogoSmall, display: artEtEssaiLogo },
   Cinéma: { inline: cinemaLogo, display: cinemaLogo },
+  TicketingCiné: { inline: ticketingcineLogo, display: ticketingcineLogo },
+  SCARE: { inline: scareLogo, display: scareLogo },
   IMAX: { inline: imaxLogoSmall, display: imaxLogoLarge },
   KINEPOLIS: { inline: kinepolisLogoSmall, display: kinepolisLogoLarge },
   PATHE: { inline: patheLogoSmall, display: patheLogoLarge },
@@ -153,6 +159,8 @@ const dimensions = {
   'Le Grand Club': { inline: [400, 241], display: [400, 241] },
   'Art et Essai': { inline: [58, 40], display: [187, 40] },
   Cinéma: { inline: [40, 40], display: [40, 40] },
+  TicketingCiné: { inline: [640, 212], display: [640, 212] },
+  SCARE: { inline: [600, 300], display: [600, 300] },
   IMAX: { inline: [300, 57], display: [3840, 728] },
   KINEPOLIS: { inline: [300, 302], display: [1488, 1498] },
   PATHE: { inline: [300, 224], display: [1280, 956] },
@@ -182,6 +190,7 @@ const filledBrands: ReadonlySet<Brand> = new Set([
   'Confluences',
   'Cineplanet',
   'Le Grand Club',
+  'SCARE',
   'KINEPOLIS',
   'PATHE',
 ])
@@ -233,6 +242,8 @@ const accessibleNames = {
   'Le Grand Club': 'Le Grand Club',
   'Art et Essai': 'Cinéma classé Art et Essai',
   Cinéma: 'Cinéma',
+  TicketingCiné: 'TicketingCiné',
+  SCARE: 'SCARE',
   IMAX: 'IMAX',
   KINEPOLIS: 'Kinepolis',
   PATHE: 'Pathé',
@@ -245,8 +256,8 @@ const accessibleNames = {
   INFINITY_VISION: 'Infinity Vision',
 } satisfies Record<Brand, string>
 
-// Brands of cinemas read through a ticketing platform: two-line or detailed
-// logos, taller than the text to stay readable.
+// Brands of cinemas read through a ticketing platform, and the platforms
+// themselves: two-line or detailed logos, taller than the text to stay readable.
 const cinemaBrandSizes: ReadonlyMap<
   Brand,
   Record<'inline' | 'display', string>
@@ -277,6 +288,18 @@ const cinemaBrandSizes: ReadonlyMap<
   [
     'Le Grand Club',
     { inline: 'h-[1.6em] w-auto align-middle', display: 'w-28 sm:w-32' },
+  ],
+  [
+    'TicketingCiné',
+    { inline: 'h-[1.6em] w-auto align-middle', display: 'w-40 sm:w-48' },
+  ],
+  [
+    'SCARE',
+    {
+      inline: 'h-[1.6em] w-auto align-middle',
+      // The file has a white background: blend it into the card's hover color.
+      display: 'w-28 mix-blend-multiply sm:w-32',
+    },
   ],
 ])
 const cinemaBrandSize = computed(
