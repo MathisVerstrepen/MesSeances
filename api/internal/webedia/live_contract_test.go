@@ -21,7 +21,7 @@ var seededSources = []string{
 	"../database/migrations/111_paris_area_sources.sql",
 	"../database/migrations/115_missing_provider_cinemas.sql",
 	"../database/migrations/122_vendor_lookup_sources.sql",
-	"../database/migrations/135_cinesar_star_saint_exupery.sql",
+	"../database/migrations/135_star_cinesar_webedia.sql",
 }
 
 // This opt-in contract synchronizes every seeded cinema through proxies, one
