@@ -33,9 +33,10 @@ var (
 	// ticketingLabel is a session label: clock, version, then optional
 	// projection and room details ("20h00 - VOST - 4K 7.1 Grand Large").
 	ticketingLabel = regexp.MustCompile(`^([0-9]{1,2}h[0-9]{2}) - (.+)$`)
-	// ticketCategory ends the title of an entry selling a ticket category (VIP
-	// seats, wheelchair spaces) of a session also listed under its film.
-	ticketCategory = regexp.MustCompile(`(?i)\s(?:VIP|\(PMR\))$`)
+	// ticketCategory matches the title of an entry selling a ticket category (VIP
+	// seats, wheelchair spaces) or a festival pass ("1-PASS Hanabi 2027") for a
+	// session also listed under its film.
+	ticketCategory = regexp.MustCompile(`(?i)^[0-9]+-PASS\s|\s(?:VIP|\(PMR\))$`)
 )
 
 // ticketingVersions maps the funnel's version codes. "VO" sessions are shown

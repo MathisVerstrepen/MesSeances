@@ -327,9 +327,9 @@ func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLi
 
 // CotecineConnector serves the Cotecine (Cinegroup) cinemas listed in
 // sync_sources: the source key is the Cinegroup theater id, the website the
-// site base URL and params the cinema address, plus "mode", "excluded_films" and
-// "programme_page" for a cinema read from its ticketing funnel. A source whose params do not
-// decode keeps an empty address, which the synchronizer rejects.
+// site base URL and params the cinema address, optionally its "name", plus
+// "mode", "excluded_films" and "programme_page" for a cinema read from its
+// ticketing funnel. A source whose params do not decode keeps an empty address, which the synchronizer rejects.
 func CotecineConnector(newClient func() (cotecine.Getter, error), sources SourceLister, details MovieDetailLister) *SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary] {
 	return &SourceConnector[cotecine.Getter, cotecine.SyncOptions, cotecine.SyncSummary]{
 		target: TargetCotecine, newClient: newClient, sync: cotecine.Sync, sources: sources,
@@ -349,6 +349,7 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 			o.Sources = make([]cotecine.Source, len(sources))
 			for i, source := range sources {
 				var params struct {
+					Name          string   `json:"name"`
 					Address       string   `json:"address"`
 					PostalCode    string   `json:"postal_code"`
 					City          string   `json:"city"`
@@ -361,6 +362,7 @@ func CotecineConnector(newClient func() (cotecine.Getter, error), sources Source
 					continue
 				}
 				o.Sources[i].Address, o.Sources[i].PostalCode, o.Sources[i].City = params.Address, params.PostalCode, params.City
+				o.Sources[i].Name = params.Name
 				o.Sources[i].Mode, o.Sources[i].ExcludedFilms, o.Sources[i].ProgrammePage = params.Mode, params.ExcludedFilms, params.ProgrammePage
 			}
 			return o
