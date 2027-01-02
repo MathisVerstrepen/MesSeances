@@ -302,8 +302,8 @@ func ScareConnector(newClient func() (scare.Getter, error), sources SourceLister
 }
 
 // WebediaConnector serves the Webedia Movies Pro cinemas listed in
-// sync_sources: the source key is the Boxoffice theater id and the website
-// the site origin.
+// sync_sources: the source key is the Boxoffice theater id, the website the
+// site origin and params optionally the "name" replacing the site's one.
 func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLister) *SourceConnector[webedia.Getter, webedia.SyncOptions, webedia.SyncSummary] {
 	return &SourceConnector[webedia.Getter, webedia.SyncOptions, webedia.SyncSummary]{
 		target: TargetWebedia, newClient: newClient, sync: webedia.Sync, sources: sources,
@@ -313,7 +313,12 @@ func WebediaConnector(newClient func() (webedia.Getter, error), sources SourceLi
 		withSources: func(o webedia.SyncOptions, sources []syncsource.Source) webedia.SyncOptions {
 			o.Sources = make([]webedia.Source, len(sources))
 			for i, source := range sources {
-				o.Sources[i] = webedia.Source{TheaterID: source.Key, Origin: source.Website}
+				var params struct {
+					Name string `json:"name"`
+				}
+				// The name is optional: undecodable params keep the site's one.
+				_ = json.Unmarshal(source.Params, &params)
+				o.Sources[i] = webedia.Source{TheaterID: source.Key, Origin: source.Website, Name: params.Name}
 			}
 			return o
 		},

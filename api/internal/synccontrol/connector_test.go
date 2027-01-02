@@ -21,6 +21,7 @@ import (
 	"messeances/api/internal/syncsource"
 	"messeances/api/internal/ticketingcine"
 	"messeances/api/internal/veo"
+	"messeances/api/internal/webedia"
 )
 
 func TestProviderRegistryCoversEverySourceProviderOnce(t *testing.T) {
@@ -216,6 +217,18 @@ func TestSourceConnectorPassesEnabledSourcesToSync(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].SiteID != "EMS1234" || got[1].SiteID != "EMS0042" {
 		t.Fatalf("sources=%+v", got)
+	}
+}
+
+func TestWebediaConnectorDecodesSources(t *testing.T) {
+	connector := WebediaConnector(nil, nil)
+	options := connector.withSources(connector.options("2027-01-02", time.Now()), []syncsource.Source{
+		{Key: "P0027", Website: "https://a.example/", Params: json.RawMessage(`{"name":"Le Star"}`)},
+		{Key: "W5740", Website: "https://b.example/", Params: json.RawMessage(`{}`)},
+	})
+	want := []webedia.Source{{TheaterID: "P0027", Origin: "https://a.example/", Name: "Le Star"}, {TheaterID: "W5740", Origin: "https://b.example/"}}
+	if !reflect.DeepEqual(options.Sources, want) {
+		t.Fatalf("sources=%+v", options.Sources)
 	}
 }
 

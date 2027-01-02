@@ -44,6 +44,8 @@ var languageTag = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,15}$`)
 type Source struct {
 	TheaterID string
 	Origin    string
+	// Name replaces the cinema name of the site when set.
+	Name string
 }
 
 type Getter interface {
@@ -147,7 +149,11 @@ func Sync(ctx context.Context, getter Getter, options SyncOptions) (result sched
 	for _, st := range sites {
 		theaterID := string(schedule.ProviderWebedia) + "-" + st.source.TheaterID
 		l := st.theater.PracticalInfo.Location
-		record := schedule.TheaterRecord{Provider: schedule.ProviderWebedia, ID: theaterID, ProviderID: st.source.TheaterID, Slug: theaterID, Name: clean(st.theater.Name), Address: clean(l.Address), City: clean(l.City), PostalCode: clean(l.Zip), AcceptedPasses: []string{}}
+		name := clean(st.source.Name)
+		if name == "" {
+			name = clean(st.theater.Name)
+		}
+		record := schedule.TheaterRecord{Provider: schedule.ProviderWebedia, ID: theaterID, ProviderID: st.source.TheaterID, Slug: theaterID, Name: name, Address: clean(l.Address), City: clean(l.City), PostalCode: clean(l.Zip), AcceptedPasses: []string{}}
 		if c := st.theater.PracticalInfo.Coordinates; c != nil && c.Latitude != nil && c.Longitude != nil && *c.Latitude >= -90 && *c.Latitude <= 90 && *c.Longitude >= -180 && *c.Longitude <= 180 && (*c.Latitude != 0 || *c.Longitude != 0) {
 			lat, lon := *c.Latitude, *c.Longitude
 			record.Latitude, record.Longitude = &lat, &lon
