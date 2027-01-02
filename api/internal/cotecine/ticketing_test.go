@@ -84,6 +84,22 @@ func TestSyncReadsTicketingFunnel(t *testing.T) {
 	}
 }
 
+func TestSyncDropsPassesSoldOnFilmSessions(t *testing.T) {
+	g := funnelFixtures()
+	g.pages[funnel+"reserver/"] = []string{funnelPage(`<option value="639543">1-PASS Hanabi 2027</option><option value="614278">Fujiko</option>`)}
+	g.pages[funnel+"639543"] = []string{`{"2026-11-25":"mercredi 25 novembre"}`}
+	g.pages[funnel+"639543/2026-11-25"] = []string{fmt.Sprintf(`{"%s":"20h00 - VOST"}`, key(25, 20, 0, "VOST", "9980"))}
+	data, summary, err := run(g, ticketingSource())
+	if err != nil || summary.Movies != 1 {
+		t.Fatalf("summary=%+v err=%v", summary, err)
+	}
+	for _, s := range data.Showtimes {
+		if s.Movie.Title != "Fujiko" {
+			t.Fatalf("pass published as a screening: %+v", s)
+		}
+	}
+}
+
 func TestSyncPrefersConfiguredName(t *testing.T) {
 	source := ticketingSource()
 	source.Name = "Petit Écran"
